@@ -22,7 +22,7 @@ visibility = {o.name:(o.hide_get(),o.hide_render) for o in root.children_recursi
 for o in root.children_recursive:
     o.hide_set(False);o.hide_render=False
 export_asset('apartment-interior.glb',[root,*root.children_recursive])
-architecture = [root,scene.objects['floorplan_origin'],*[o for name in ['floors','walls_lower','walls_upper','doors_and_windows'] for o in [scene.objects[name],*scene.objects[name].children_recursive]]]
+architecture = [root,scene.objects['floorplan_origin'],*[o for name in ['floors','walls_lower','walls_upper','ceilings','doors_and_windows'] for o in [scene.objects[name],*scene.objects[name].children_recursive]]]
 export_asset('apartment-structure.glb',architecture)
 for o in root.children_recursive:
     hidden,render = visibility[o.name]
@@ -72,6 +72,8 @@ door_rotations={name:scene.objects[name].rotation_euler.copy() for name in json.
 for name in door_rotations:
     scene.objects[name].rotation_euler.z=0
 for obj in scene.objects['walls_upper'].children_recursive:
+    obj.hide_render=False
+for obj in [scene.objects['ceilings'],*scene.objects['ceilings'].children_recursive]:
     obj.hide_render=False
 shots = {
     'bedroom':((-.55,.08,2.25),(-2.45,1.78,1.38),64),

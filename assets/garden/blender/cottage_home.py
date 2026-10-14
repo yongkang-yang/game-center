@@ -7,6 +7,7 @@ import ast
 import json
 from pathlib import Path
 from mathutils import Vector
+from math import radians
 
 REPO = Path(DUET_INTERIOR_ROOT)
 SOURCE = REPO/'assets/garden/blender'
@@ -103,6 +104,7 @@ home_manifest = {**manifest,'root':'cottage_home','model':'cottage-home.glb',
     'units':'island_units','source_units':'metres',
     'source':'assets/garden/blender/cottage-home.blend','exterior_included':True,
     'interior_root':interior.name,'interior_scale':parts['interior_scale'],
+    'ceilings':['home_'+n for n in manifest['ceilings']],
     'interior_position':parts['interior_position'],'exterior_nodes':exterior_names,
     'entry':'entry_front_hinge','cutaway_hide':['home_'+n for n in manifest['cutaway_hide']],
     'doors':['home_'+name for name in manifest['doors']],
@@ -160,7 +162,8 @@ root.select_set(True)
 bpy.context.view_layer.objects.active = root
 bpy.data.libraries.write(str(SOURCE/'cottage-home.blend'),{scene},fake_user=True,compress=True)
 scene.render.filepath = str(SOURCE/'cottage-home-cutaway.png')
-bpy.ops.render.render(write_still=True)
+if globals().get('DUET_RENDER_PREVIEWS',True):
+    bpy.ops.render.render(write_still=True)
 entry = scene.objects['home_entry_front_hinge']
 entry_rotation = entry.rotation_euler.copy()
 entry.rotation_euler.z = 0
@@ -174,12 +177,32 @@ camera_pose = (camera.location.copy(),camera.rotation_euler.copy(),camera_data.o
 camera.location = (6,-8,6.3)
 camera.rotation_euler = (Vector((0,0,1.6))-camera.location).to_track_quat('-Z','Y').to_euler()
 camera_data.ortho_scale = 7
-bpy.ops.render.render(write_still=True)
+if globals().get('DUET_RENDER_PREVIEWS',True):
+    bpy.ops.render.render(write_still=True)
 camera.location,camera.rotation_euler,camera_data.ortho_scale = camera_pose
 entry.rotation_euler = entry_rotation
-for name in exterior_names+home_manifest['cutaway_hide']:
-    parent = scene.objects[name]
-    for obj in [parent,*parent.children_recursive]:
-        obj.hide_set(True)
-        obj.hide_render = True
-print('Merged existing cottage roof/porch and apartment; one shared set of doors and windows.')
+# The saved scene now opens at human eye height with complete walls and ceiling.
+# The cutaway camera is kept as an optional modelling view, not the game view.
+overview = camera.copy()
+overview.data = camera.data.copy()
+overview.name = 'Cottage Cutaway Review Camera'
+scene.collection.objects.link(overview)
+for fixture in [*manifest['fixtures'],{'position':[4.46,5.40,2.40]}]:
+    data = bpy.data.lights.new('Home Interior Light','POINT')
+    data.energy,data.shadow_soft_size = 10,.10
+    light = bpy.data.objects.new('Home Interior Light',data)
+    scene.collection.objects.link(light)
+    light.parent = interior
+    light.location = (fixture['position'][0]-3.98,-(fixture['position'][1]-3.10),fixture['position'][2]-.04)
+bpy.context.view_layer.update()
+camera_data.type = 'PERSP'
+camera_data.angle = radians(72)
+camera_data.clip_start = .002
+camera.location = interior.matrix_world @ Vector((.48,-2.80,1.62))
+target = interior.matrix_world @ Vector((.48,-1.1,1.62))
+camera.rotation_euler = (target-camera.location).to_track_quat('-Z','Y').to_euler()
+scene.render.filepath = str(SOURCE/'cottage-home-walk-in.png')
+bpy.data.libraries.write(str(SOURCE/'cottage-home.blend'),{scene},fake_user=True,compress=True)
+if globals().get('DUET_RENDER_PREVIEWS',True):
+    bpy.ops.render.render(write_still=True)
+print('Merged cottage with white walls and complete ceiling; saved eye-height entry camera.')

@@ -1,14 +1,15 @@
 import {
-  Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, Object3D, PointLight,
+  AmbientLight, Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, Object3D, PointLight,
   Raycaster, Vector3, type MeshStandardMaterial,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Geo } from './artisan';
 import { cottage } from './scenery';
 import { InteriorInteractions, type InteriorInteraction } from './interior-interactions';
+import { HomeNavigation, type WalkRoom } from './indoor-walk';
 
 export const HOME_LAYER = 2;
-export interface HomeRoom { label: string; node: string; floor: string; size?: [number, number] }
+export interface HomeRoom extends WalkRoom { node: string; floor: string; size?: [number, number] }
 export interface HomeManifest {
   model: string;
   root: string;
@@ -31,14 +32,19 @@ export class CottageHome {
   readonly group = new Group();
   manifest: HomeManifest | null = null;
   interactions: InteriorInteractions | null = null;
+  navigation: HomeNavigation | null = null;
   private asset: Group | null = null;
   private fallback: Group;
   private pending: Promise<void> | null = null;
   private lights: PointLight[] = [];
   private litNight: boolean | null = null;
+  private indoorLight = new AmbientLight('#ffffff',1.3);
 
   constructor(glow: MeshStandardMaterial) {
     this.group.name = 'cottage_home_world';
+    this.indoorLight.layers.set(HOME_LAYER);
+    this.indoorLight.visible = false;
+    this.group.add(this.indoorLight);
     const geo = new Geo();
     cottage(geo);
     this.fallback = geo.toGroup({ glow });
@@ -68,6 +74,7 @@ export class CottageHome {
       this.interactions = new InteriorInteractions(this.asset,manifest.interactions);
       this.interactions.setOpen(manifest.entry,false,true);
       const interior = this.asset.getObjectByName(manifest.interior_root)!;
+      this.navigation = new HomeNavigation(interior,manifest.rooms);
       for (const fixture of manifest.fixtures) {
         const light = new PointLight('#ffdf9d',0,3,2);
         light.position.set(fixture.position[0]-3.98,fixture.position[2],fixture.position[1]-3.10);
@@ -85,9 +92,11 @@ export class CottageHome {
 
   setIndoor(inside: boolean): void {
     if (!this.asset || !this.manifest) return;
+    this.indoorLight.visible = inside;
+    // Gameplay is a closed house. Cutaway visibility belongs to the review page.
     for (const name of this.manifest.cutaway_hide) {
       const object = this.asset.getObjectByName(name);
-      if (object) object.visible = !inside;
+      if (object) object.visible = true;
     }
   }
 
@@ -113,6 +122,7 @@ export class CottageHome {
     if (!id) return null;
     const part = this.manifest!.interactions.find(part=>part.id===id)!;
     if (!inside && part.kind!=='window' && id!==this.manifest!.entry) return null;
+    if (inside && hit.distance>2.2*this.navigation!.scale) return null;
     return {id,distance:hit.distance};
   }
 

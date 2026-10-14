@@ -275,7 +275,8 @@
     }
   ],
   "palette": {
-    "wall": "F1DFBC",
+    "wall": "FAFAF7",
+    "ceiling": "FFFFFF",
     "trim": "FFEFDF",
     "floor": "C5AF94",
     "floor2": "CFBA9D",
@@ -355,7 +356,7 @@
       "label": "阳台门",
       "kind": "door",
       "axis": "+Y",
-      "open_degrees": -72,
+      "open_degrees": -90,
       "default_open": true,
       "structure": true
     },
@@ -388,7 +389,7 @@
       "label": "玄关门",
       "kind": "door",
       "axis": "+Y",
-      "open_degrees": 72,
+      "open_degrees": 90,
       "default_open": true,
       "structure": true
     },
@@ -399,7 +400,7 @@
       "label": "卧室门",
       "kind": "door",
       "axis": "+Y",
-      "open_degrees": -72,
+      "open_degrees": -90,
       "default_open": true,
       "structure": true
     },
@@ -410,7 +411,7 @@
       "label": "厨房门",
       "kind": "door",
       "axis": "+Y",
-      "open_degrees": -72,
+      "open_degrees": -90,
       "default_open": true,
       "structure": true
     },
@@ -421,7 +422,7 @@
       "label": "客厅门",
       "kind": "door",
       "axis": "+Y",
-      "open_degrees": 72,
+      "open_degrees": 90,
       "default_open": true,
       "structure": true
     },
@@ -432,7 +433,7 @@
       "label": "卫生间门",
       "kind": "door",
       "axis": "+Y",
-      "open_degrees": 72,
+      "open_degrees": 90,
       "default_open": true,
       "structure": true
     },
@@ -443,7 +444,7 @@
       "label": "储物柜门",
       "kind": "door",
       "axis": "+Y",
-      "open_degrees": 72,
+      "open_degrees": -90,
       "default_open": true,
       "structure": true
     },
@@ -663,7 +664,12 @@
       "label": "我和小鱼的合照"
     }
   ],
+  "ceilings": [
+    "home_ceilings"
+  ],
+  "wall_height": 2.55,
   "cutaway_hide": [
+    "home_ceilings",
     "home_bathroom_east_upper",
     "home_bathroom_front_upper",
     "home_bedroom_living_upper",
@@ -681,8 +687,8 @@
     "home_storage_east_upper",
     "home_storage_north_upper"
   ],
-  "triangles": 46740,
-  "mesh_objects": 144,
+  "triangles": 46768,
+  "mesh_objects": 145,
   "furniture_groups": [
     "home_furniture_balcony_balcony_planter",
     "home_furniture_balcony_folding_chair_0",

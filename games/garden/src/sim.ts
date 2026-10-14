@@ -1,4 +1,4 @@
-import { cottagePoint, inCottage } from './layout.js';
+import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
 import { avatarOk } from './avatars.js';
@@ -712,6 +712,34 @@ export function petWalkable(g: Pick<Garden, 'decor' | 'trees'> & LandscapeState,
   if (((x + 4.7) / 1.85) ** 2 + ((z - 3.7) / 1.5) ** 2 < 1) return false;
   if (g.decor.some((d) => Math.hypot(x - d.x, z - d.z) < petDecorRadius(d.kind))) return false;
   if (g.trees.some((t) => Math.hypot(x - t.x, z - t.z) < 0.75)) return false;
+  return true;
+}
+/** Check the whole segment, so a short corner crossing cannot slip between samples. */
+export function petPathClear(g: Pick<Garden, 'decor' | 'trees'> & LandscapeState, a: {x:number;z:number}, b: {x:number;z:number}): boolean {
+  if (!petWalkable(g,a.x,a.z) || !petWalkable(g,b.x,b.z)) return false;
+  const circle = (cx:number,cz:number,rx:number,rz=rx) => {
+    const x=(a.x-cx)/rx,z=(a.z-cz)/rz,dx=(b.x-a.x)/rx,dz=(b.z-a.z)/rz;
+    const t=Math.max(0,Math.min(1,-(x*dx+z*dz)/(dx*dx+dz*dz || 1)));
+    return (x+t*dx)**2+(z+t*dz)**2<1;
+  };
+  const rectangle = (ax:number,az:number,bx:number,bz:number,xmin:number,xmax:number,zmin:number,zmax:number) => {
+    let lo=0,hi=1;
+    for (const [p,d,min,max] of [[ax,bx-ax,xmin+1e-8,xmax-1e-8],[az,bz-az,zmin+1e-8,zmax-1e-8]]) {
+      if(Math.abs(d)<1e-10) { if(p<=min || p>=max)return false;continue; }
+      const u=(min-p)/d,v=(max-p)/d;
+      lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
+    }
+    return lo<hi;
+  };
+  if(rectangle(a.x,a.z,b.x,b.z,-3.12,3.12,.7-3.12,.7+3.12))return false;
+  const c=Math.cos(COTTAGE_AT.rot),s=Math.sin(COTTAGE_AT.rot);
+  const local=(p:{x:number;z:number})=>[(p.x-COTTAGE_AT.x)*c-(p.z-COTTAGE_AT.z)*s,(p.x-COTTAGE_AT.x)*s+(p.z-COTTAGE_AT.z)*c];
+  const aa=local(a),bb=local(b);
+  if(rectangle(aa[0],aa[1],bb[0],bb[1],-COTTAGE_AT.halfW-.05,COTTAGE_AT.halfW+.05,COTTAGE_AT.back-.05,COTTAGE_AT.front+.05))return false;
+  if(circle(BOARD_AT[0],BOARD_AT[1],.75) || circle(-4.7,3.7,1.85,1.5))return false;
+  if(originalPresent(g,'native-tree:large') && circle(5.2,-3.5,.8))return false;
+  if(originalPresent(g,'native-tree:small') && circle(6.6,-1.2,.6))return false;
+  if(g.decor.some(d=>circle(d.x,d.z,petDecorRadius(d.kind))) || g.trees.some(t=>circle(t.x,t.z,.75)))return false;
   return true;
 }
 export const petDecorRadius = (kind: DecorKind) => ['bench', 'swing', 'arch'].includes(kind) ? 0.85 : 0.55;

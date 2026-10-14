@@ -6,9 +6,11 @@
 
 ## 查看模型
 
-Blender 打开合并文件 `assets/garden/blender/cottage-home.blend`，选择场景 **Duet Garden - Cottage Home BD178**。数字小键盘 `0` 切换到总览相机；没有小键盘可用菜单 **View → Cameras → Active Camera**。默认隐藏屋顶、阁楼外壳、门廊和部分上墙以展示家具；重新显示 `cottage_roof`、`cottage_loft`、`cottage_porch` 可查看外壳。米制室内源文件仍保存在 `apartment-interior.blend`。
+Blender 打开合并文件 `assets/garden/blender/cottage-home.blend`，选择场景 **Duet Garden - Cottage Home BD178**。数字小键盘 `0` 查看玄关的平视相机；没有小键盘可用菜单 **View → Cameras → Active Camera**。默认完整显示白墙、白色天花板、屋顶和门廊。资产检查页保留可选的剖面总览；米制室内源文件保存在 `apartment-interior.blend`。
 
-游戏里点击小屋房门进入；室内可以选择房间、点击门窗/柜门开合，通过玄关门或「回花园」按钮返回。返回恢复外部镜头，门自动关闭；窗户和家具状态在本次页面会话内保留。
+游戏里点击小屋房门进入，视点在玄关内、距地面 1.62 m。用 WASD / 方向键走动，拖动画面转头；手机用屏幕方向键走动、拖动转头。靠近门窗或柜门后点击，或对准画面中心按 E /「开合」按钮。移动会受到墙、门、家具和玻璃的阻挡；打开房门才能走过，调整屏幕大小保持当前站位。打开玄关门走出去，或使用「回花园」/ Esc 返回，恢复原花园镜头。窗户和家具状态在本次页面会话内保留。
+
+![进屋平视](../assets/garden/blender/cottage-home-walk-in.png)
 
 浏览器运行 `npm run dev:garden`，打开 `/interior-preview.html`。可以旋转、缩放、查看各房间，切换完整室内/户型结构、墙体剖开。点击活动部件即可开合，也可通过「可用部件」选择并用按钮操作。此页面用于资产检查。
 
@@ -31,13 +33,13 @@ Blender 打开合并文件 `assets/garden/blender/cottage-home.blend`，选择�
 资产位于 `games/garden/public/models/interior/`：
 
 - `cottage-home.glb` / `home-manifest.json`：游戏使用的合并小屋，包含已有屋顶/门廊、与户型一致的墙体和门窗、全部家具与合照。
-- `apartment-interior.glb`：带全部家具的室内，36,754 三角形、138 个网格对象，约 2.54 MB（含合照）。
-- `apartment-structure.glb`：地面、墙体、门窗，可单独复用。
+- `apartment-interior.glb`：带全部家具的室内，约 3.7 万三角形，约 2.54 MB（含合照）。
+- `apartment-structure.glb`：地面、白墙、完整天花板和门窗，可单独复用。
 - `manifest.json`：房间轮廓、尺寸、节点名、可隐藏上墙、门轴、家具分组、28 个交互部件和建模假设。
 
 GLB 单位为米，Y 向上，根节点 `apartment_interior` 无缩放。图中坐标转换为 `x = plan_x - 3.98`、`y = height`、`z = plan_y - 3.10`；地面顶面为 `y = 0`。`room_<name>` 保留房间分组；`furniture_<room>_<name>` 保留独立家具父节点，方便后续交互或替换。固定部件合并到家具自己的网格，多个材质仍可能产生多个绘制批次。
 
-合并小屋使用岛上的游戏单位：室内统一缩放为 0.4，入口对齐原门廊，小屋仍位于原位置。室内节点添加 `home_` 前缀；米制户型资产保持原尺寸。外墙百叶窗和花箱附着在同一个窗框上；开合窗扇只有一套，内外没有独立副本。屋顶和外侧装饰使用单独渲染层，进屋后只切换视角和可见层，不重新加载或复制家具。碰撞/摆放范围随新外墙略微调整。
+合并小屋使用岛上的游戏单位：室内统一缩放为 0.4，入口对齐原门廊，小屋仍位于原位置。室内节点添加 `home_` 前缀；米制户型资产保持原尺寸。外墙百叶窗和花箱附着在同一个窗框上；开合窗扇只有一套，内外没有独立副本。进屋后保留完整墙顶，窗外仍能看到同一座花园；室内相机固定眼高，禁用外部轨道旋转，不重新加载或复制家具。碰撞/摆放范围随新外墙略微调整。
 
 墙体在 0.95 m 处分成 `walls_lower` 和 `walls_upper`；按清单 `cutaway_hide` 隐藏指定上墙可恢复默认剖面效果。七个门轴独立保留，`hinge_axis` 为 `+Y`、`default_open_degrees` 为带正负号的默认角度，门板是其子节点。玻璃使用透明材质。卧室床头搁板的相框使用用户提供的合照，保持原比例；贴图保存在 `assets/garden/blender/textures/bedroom-couple-photo.jpg`，并打包进 `.blend` 和完整 GLB，无外部贴图依赖。
 
@@ -47,7 +49,7 @@ GLB 单位为米，Y 向上，根节点 `apartment_interior` 无缩放。图中�
 
 `manifest.interactions` 提供稳定 ID、节点、房间、标签、局部轴、开合角度或抽屉行程、初始状态，以及是否属于纯结构资产。每个活动父节点都有 `interactive` 与 `interaction_id` 属性，活动网格挂在其下，不会与固定家具合并。
 
-`games/garden/src/scene/interior-interactions.ts` 的 `InteriorInteractions` 驱动开合，`home.ts` 管理统一小屋资产，`World` 管理进出和室内相机。`fromObject(hit.object)` 可从射线命中的叶节点找到部件 ID。开合约 0.35 秒，支持中途反向，反复开关不会积累位移。室内灯具随游戏日夜变化；家具开合为本地会话交互，不写入花园服务器状态。
+`games/garden/src/scene/interior-interactions.ts` 的 `InteriorInteractions` 驱动开合，`home.ts` 管理统一小屋资产，`World` 管理进出和室内相机；`indoor-walk.ts` 以实际网格检测墙体、活动门扇和家具碰撞，在户型内行走。`fromObject(hit.object)` 可从射线命中的叶节点找到部件 ID。开合约 0.35 秒，支持中途反向，反复开关不会积累位移。室内灯具随游戏日夜变化；家具开合为本地会话交互，不写入花园服务器状态。
 
 ## 重建与检查
 
@@ -68,4 +70,6 @@ Windows Blender 访问 WSL 仓库时使用 `r'\\wsl.localhost\Ubuntu\home\ykyan\
 
 运行 `npm run test:interior`，用 Three 的 GLTFLoader 检查三个实际 GLB 的房间尺寸、地面高度、有限顶点、门轴与默认角度、玻璃透明度、家具节点及三角形预算。同时逐一验证活动部件确实移动、固定部件不受影响，开关、反向和重复操作后精确归位；合并小屋的窗位与户型数据对应，并使用同一对窗扇。
 
-本次包含建模、进出小屋、房间视角、门窗与柜门/抽屉开合、日夜灯具和床头合照。BD-178 中家具背包与室内纸条仍属后续功能。
+本次包含建模、进出小屋、第一人称室内漫游、白墙和天花板、门窗与柜门/抽屉开合、日夜灯具和床头合照。BD-178 中家具背包与室内纸条仍属后续功能。
+
+小狗寻路使用 0.25 岛单位网格与完整线段障碍检查，保留默认狗窝经过池塘的窄路。移动仅平滑朝向，位置沿已验证路径前进，避免切过池塘或花田的角；新放置物件覆盖小狗时将其移到最近的可走草地。
