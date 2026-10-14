@@ -338,7 +338,8 @@ body[data-tool="plant"] .hint, body[data-tool="decor"] .hint { bottom: calc(216p
 }
 
 /* every panel is a sheet of warm paper with a faint stitched edge */
-.sheet, .card.info { background: var(--grain), var(--paper); border: 1px solid var(--paper-line); position: relative; }
+.sheet, .card.info { background: var(--grain), var(--paper); border: 1px solid var(--paper-line); }
+.sheet { position: relative; } /* the info card stays position: fixed at the side */
 .sheet::before { content: ""; position: absolute; inset: 7px; border: 1.5px dashed rgba(170, 128, 76, .22); border-radius: 16px; pointer-events: none; }
 .sheet h2 { color: var(--wood-ink); letter-spacing: .5px; }
 
@@ -416,3 +417,12 @@ input, textarea, .loc-select { background: #fffdf7; border-color: var(--paper-li
 .reset-view svg { width: 18px; height: 18px; fill: none; }
 @keyframes rise2 { from { opacity: 0; transform: translateY(6px); } }
 @media (max-width: 560px) { .reset-view { bottom: calc(84px + env(safe-area-inset-bottom)); right: 10px; height: 34px; } }
+.memos { display: flex; flex-direction: column; gap: 6px; }
+.memo-edit { display: grid; grid-template-columns: 1fr 140px 84px 30px; gap: 6px; align-items: center; }
+.memo-edit input, .memo-edit select { min-width: 0; font-size: 14px; padding: 7px 9px; border-radius: 10px; border: 1.5px solid var(--paper-line); background: #fffdf7; font-family: inherit; color: var(--ink); }
+.x-btn { border: 0; background: transparent; font-size: 20px; color: var(--muted); }
+.memo-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.memo-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; border-bottom: 1px dashed var(--paper-line); padding: 3px 0; }
+.memo-row small { color: var(--muted); }
+#setModal .spacer { flex: 1; }
+@media (max-width: 440px) { .memo-edit { grid-template-columns: 1fr 1fr 30px; } .memo-edit select { grid-column: 1; } }
