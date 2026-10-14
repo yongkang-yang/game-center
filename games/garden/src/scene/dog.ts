@@ -1,12 +1,13 @@
 // A low-poly golden retriever that lives on the island: wanders, sits, sniffs, sleeps on its cushion at night,
 // lies by its bowl when hungry, chases critters away, fetches a ball and jumps for joy when petted.
-// Built from a few rigid parts (body, head, ears, four legs, tail) that are animated procedurally.
+// Blender clips animate the approved age models; procedural parts remain a loading fallback.
 import {
   BufferGeometry, Group, Mesh, MeshStandardMaterial, IcosahedronGeometry, CylinderGeometry, ConeGeometry, BoxGeometry,
   OctahedronGeometry, SphereGeometry, Vector3, MathUtils, Object3D,
 } from 'three';
 import { paint, place, merge, rng, jitter } from './lowpoly';
 import { decorSpotOk, inCottage, cottagePoint, BOARD_AT } from '../sim';
+import { DogAnimation, DogClip, DogStage, loadDog } from './dog-animation';
 
 const mat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
 const GOLD = '#d9a441', LIGHT = '#f1cd86', DARK = '#b8812f', NOSE = '#2a1d17';
@@ -34,7 +35,8 @@ function walkable(x: number, z: number) {
   return true;
 }
 
-type Mode = 'idle' | 'walk' | 'sit' | 'sniff' | 'sleep' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy';
+type Mode = 'idle' | 'walk' | 'sit' | 'sniff' | 'sleep' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy' | 'eat' | 'pet' | 'shake' | 'roll_over';
+const SPECIAL: Mode[] = ['chase', 'fetch', 'bring', 'happy', 'eat', 'pet', 'shake', 'roll_over'];
 
 export class Dog {
   group = new Group();
@@ -58,6 +60,13 @@ export class Dog {
   private size = 1;
   private headScale = 1;
   private stuck = 0;
+  private animation: DogAnimation | null = null;
+  private requestedStage: DogStage | null = null;
+  private loadVersion = 0;
+  private lastMode: Mode | null = null;
+  private feeding = false;
+  private resumeBark: DogClip | null = null;
+  private ballHideAt = Infinity;
   hungry = false;
   night = false;
   visible = false;
@@ -152,17 +161,58 @@ export class Dog {
     this.headScale = 1.3 - 0.3 * opts.age;
     this.group.scale.setScalar(this.size * SCALE);
     this.head.scale.setScalar(this.headScale);
+    if (opts.visible) this.loadAge(opts.age < 5 / 14 ? 'puppy' : opts.age < 1 ? 'young' : 'adult');
     const food = this.props.getObjectByName('food');
     if (food) food.visible = !opts.hungry;
     const changed = this.hungry !== opts.hungry || this.night !== opts.night;
     this.hungry = opts.hungry; this.night = opts.night;
-    if (changed && !['chase', 'fetch', 'bring', 'happy'].includes(this.mode)) this.decide();
+    if (changed && !SPECIAL.includes(this.mode)) this.decide();
+  }
+
+  private loadAge(stage: DogStage) {
+    if (stage === this.requestedStage) return;
+    this.requestedStage = stage;
+    const version = ++this.loadVersion;
+    void loadDog(stage).then((animation) => {
+      if (version !== this.loadVersion) { animation.dispose(); return; }
+      const carrying = this.mode === 'bring';
+      if (carrying) this.scene?.attach(this.ball);
+      this.animation?.dispose();
+      this.animation = animation;
+      this.group.add(animation.group);
+      this.body.visible = false;
+      this.lastMode = null;
+      if (carrying) this.pickUpBall();
+    }).catch((error: unknown) => {
+      if (version === this.loadVersion) this.requestedStage = null;
+      console.warn('Golden retriever model could not load; keeping the fallback.', error);
+    });
   }
 
   get position() { return this.group.position; }
 
   // ---------- commands ----------
   happy() { this.mode = 'happy'; this.timer = 1.6; this.hop = 0; this.barkOnce(); }
+
+  pet() { this.mode = 'pet'; this.timer = 2; this.lastMode = null; }
+  shake() {
+    if (!this.visible || this.night || this.hungry || SPECIAL.includes(this.mode)) return;
+    this.mode = 'shake'; this.timer = 1.5; this.lastMode = null;
+  }
+  rollOver() { this.mode = 'roll_over'; this.timer = 3.5; this.lastMode = null; }
+  feed() {
+    this.feeding = true;
+    this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30;
+  }
+
+  private bowlSpot() { return BOWL.clone().add(new Vector3(0, 0, 1.05 * this.size)); }
+
+  private pickUpBall() {
+    const socket = this.animation?.socket ?? this.head;
+    socket.add(this.ball);
+    this.ball.position.set(0, this.animation ? 0 : -0.03, this.animation ? 0 : 0.27);
+    this.ball.scale.setScalar(1 / (this.size * SCALE * (this.animation ? 1 : this.headScale)));
+  }
 
   chase() {
     if (!this.visible) return;
@@ -182,6 +232,7 @@ export class Dog {
     const flight = 1.1;
     this.ballVel.set((to.x - HOME_FRONT.x) / flight, 4.9 * flight / 2 + (0.07 - 1.2) / flight, (to.z - HOME_FRONT.z) / flight);
     this.ballFlying = true;
+    this.ballHideAt = Infinity;
     this.fetchPlanned = false;
     this.goTo(to);
     this.mode = 'fetch';
@@ -189,7 +240,7 @@ export class Dog {
     this.barkOnce();
   }
 
-  private barkOnce() { this.bark = 0.35; this.onBark?.(); }
+  private barkOnce() { this.bark = 0.75; this.onBark?.(); }
 
   // ---------- behaviour ----------
   private randomSpot(minDist = 0): Vector3 {
@@ -259,12 +310,13 @@ export class Dog {
   }
 
   private decide() {
-    if (this.hungry) { this.goTo(BOWL.clone().add(new Vector3(0.42, 0, 0.25))); this.mode = 'walk'; this.timer = 30; return; }
+    if (this.hungry || this.feeding) { this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30; return; }
     if (this.night) { this.goTo(BED); this.mode = 'walk'; this.timer = 35; return; }
     const x = this.r();
     if (x < 0.55) { this.goTo(this.randomSpot(1.5)); this.mode = 'walk'; this.timer = 15; }
     else if (x < 0.75) { this.mode = 'sit'; this.timer = 3 + this.r() * 5; }
     else if (x < 0.9) { this.mode = 'sniff'; this.timer = 2 + this.r() * 3; }
+    else if (x < 0.94) { this.mode = 'shake'; this.timer = 1.5; }
     else { this.mode = 'idle'; this.timer = 2 + this.r() * 3; }
   }
 
@@ -298,6 +350,7 @@ export class Dog {
   }
 
   update(dt: number, t: number) {
+    if (t >= this.ballHideAt) { this.ball.visible = false; this.ballHideAt = Infinity; }
     if (this.ballFlying) {
       this.ballVel.y -= 4.9 * 2 * dt;
       this.ball.position.addScaledVector(this.ballVel, dt);
@@ -305,6 +358,22 @@ export class Dog {
       if (this.ball.position.y <= 0.07) { this.ball.position.y = 0.07; this.ballFlying = false; }
     }
     if (!this.visible) return;
+    // A bark briefly plants the dog before the chase resumes. Ball-carrying and
+    // other one-shot reactions retain their own mouth/pose animation.
+    if (this.animation && this.bark > 0 && ['idle', 'walk', 'sniff', 'chase', 'fetch'].includes(this.mode)) {
+      if (!this.resumeBark) {
+        this.resumeBark = this.animation.clip ?? 'idle';
+        this.animation.play('bark', true, true);
+      }
+      this.animation.update(dt);
+      this.bark = Math.max(0, this.bark - dt);
+      if (this.bark === 0) {
+        this.animation.play(this.resumeBark);
+        this.resumeBark = null;
+      }
+      return;
+    }
+    this.resumeBark = null;
     this.timer -= dt;
     let gait = 0;           // 0 still, 1 walk, 2 run
     let pose: 'stand' | 'sit' | 'lie' | 'curl' = 'stand';
@@ -314,7 +383,8 @@ export class Dog {
       case 'walk': {
         gait = 1;
         if (this.moveToward(dt, 0.9) || this.timer < 0) {
-          if (this.hungry && this.group.position.distanceTo(BOWL) < 1) { this.mode = 'sad'; this.timer = 30; this.faceToward(BOWL); }
+          if (this.feeding && this.group.position.distanceTo(this.bowlSpot()) < 0.35) { this.mode = 'eat'; this.timer = 4; this.faceToward(BOWL); }
+          else if (this.hungry && this.group.position.distanceTo(BOWL) < 1.3) { this.mode = 'sad'; this.timer = 30; this.faceToward(BOWL); }
           else if (this.night && this.group.position.distanceTo(BED) < 0.5) { this.mode = 'sleep'; this.timer = 60; }
           else this.decide();
         }
@@ -336,9 +406,7 @@ export class Dog {
         if ((this.moveToward(dt, 2.6) && !this.ballFlying) || this.timer < 0) {
           // pick it up in the mouth
           this.ballFlying = false;
-          this.head.add(this.ball);
-          this.ball.position.set(0, -0.03, 0.27);
-          this.ball.scale.setScalar(1 / (this.size * SCALE * this.headScale));
+          this.pickUpBall();
           this.mode = 'bring'; this.goTo(HOME_FRONT); this.timer = 16;
         }
         break;
@@ -350,7 +418,7 @@ export class Dog {
           this.ball.scale.setScalar(1);
           this.ball.position.y = 0.07;
           this.mode = 'happy'; this.timer = 1.6; this.barkOnce();
-          setTimeout(() => { this.ball.visible = false; }, 4000);
+          this.ballHideAt = t + 4;
         }
         break;
       }
@@ -359,6 +427,23 @@ export class Dog {
         this.hop += dt;
         if (this.timer < 0) this.decide();
         break;
+      case 'eat':
+        headDown = 0.8;
+        if (this.timer < 0) { this.feeding = false; this.happy(); }
+        break;
+      case 'pet': case 'shake': case 'roll_over':
+        wag = this.mode === 'pet' ? 16 : 4;
+        if (this.timer < 0) {
+          if (this.mode === 'pet' && this.r() < 0.15 && !this.hungry && !this.night) this.rollOver();
+          else this.decide();
+        }
+        break;
+    }
+
+    if (this.animation) {
+      this.animateAsset(dt, gait);
+      this.bark = Math.max(0, this.bark - dt);
+      return;
     }
 
     // ---------- animate ----------
@@ -392,6 +477,25 @@ export class Dog {
     this.earL.rotation.x = flop; this.earR.rotation.x = -flop;
     this.tail.rotation.y = Math.sin(t * wag) * (wag > 1 ? 0.6 : 0.15);
     this.tail.rotation.x += (-tailUp - this.tail.rotation.x) * Math.min(1, dt * 4);
+  }
+
+  private animateAsset(dt: number, gait: number) {
+    const animation = this.animation!;
+    // Place the sleeping dog on top of its cushion in world units.
+    const cushion = this.mode === 'sleep' ? 0.13 / (this.size * SCALE) : 0;
+    animation.group.position.y = MathUtils.damp(animation.group.position.y, cushion, 8, dt);
+    const changed = this.lastMode !== this.mode;
+    this.lastMode = this.mode;
+    if (this.mode === 'sit') {
+      if (changed) animation.play('sit', true, true);
+      else if (animation.clip === 'sit' && animation.finished) animation.play('sit_idle');
+    } else {
+      const clip: DogClip = this.mode === 'bring' ? (gait === 2 ? 'carry_run' : 'carry')
+        : ['chase', 'fetch'].includes(this.mode) ? (gait === 2 ? 'run' : 'walk')
+        : this.mode as DogClip;
+      animation.play(clip, ['happy', 'pet', 'shake', 'roll_over'].includes(this.mode), changed);
+    }
+    animation.update(dt);
   }
 
   private faceToward(p: Vector3) {
