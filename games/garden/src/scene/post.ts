@@ -7,6 +7,37 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import type { Object3D, Material } from 'three';
+
+/**
+ * Ambient occlusion that darkens creases and contact spots (under pots, between rocks, where the
+ * cottage meets the grass). Rendered at half resolution; sprites, transparent things, the sky dome
+ * and the sea are left out of the normal/depth pass so they never cast AO halos.
+ */
+type Vis = { _overrideVisibility(): void; _restoreVisibility(): void };
+const base = GTAOPass.prototype as unknown as Vis;
+class SoftAO extends GTAOPass {
+  private hidden: Object3D[] = [];
+  setSize(w: number, h: number) { super.setSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2))); }
+  _overrideVisibility() {
+    base._overrideVisibility.call(this);
+    this.scene.traverse((o) => {
+      if (!o.visible) return;
+      const m = (o as unknown as { material?: Material | Material[] }).material;
+      const mat = Array.isArray(m) ? m[0] : m;
+      if ((o as { isSprite?: boolean }).isSprite || o.userData.noAO || (mat && (mat.transparent || (mat as { isShaderMaterial?: boolean }).isShaderMaterial))) {
+        o.visible = false;
+        this.hidden.push(o);
+      }
+    });
+  }
+  _restoreVisibility() {
+    base._restoreVisibility.call(this);
+    for (const o of this.hidden) o.visible = true;
+    this.hidden.length = 0;
+  }
+}
 
 const GradeShader = {
   uniforms: {
@@ -42,12 +73,18 @@ const GradeShader = {
 export class Post {
   composer: EffectComposer;
   bloom: UnrealBloomPass;
+  ao: GTAOPass;
   grade: ShaderPass;
   constructor(private renderer: WebGLRenderer, scene: Scene, camera: Camera) {
     const size = renderer.getDrawingBufferSize(new Vector2());
     const rt = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
+    this.ao = new SoftAO(scene, camera, size.x / 2, size.y / 2);
+    this.ao.blendIntensity = 0.85;
+    this.ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12, distanceFallOff: 1 });
+    this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+    this.composer.addPass(this.ao);
     this.bloom = new UnrealBloomPass(new Vector2(size.x / 2, size.y / 2), 0.32, 0.55, 0.88);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
