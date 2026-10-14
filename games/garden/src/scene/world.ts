@@ -170,6 +170,16 @@ export class World {
   private stormClouds = new Group();
   private stormMat = new MeshStandardMaterial({ color: '#9aa1aa', flatShading: true, roughness: 1, transparent: true, opacity: 0 });
   private groundMat = flat({ side: DoubleSide });
+  /** 0..1: how much snow lies on upward-facing ground (lit like the grass, so it never glows at night). */
+  private snowU = { value: 0 };
+  private initSnow() {
+    this.groundMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uSnow = this.snowU;
+      sh.fragmentShader = 'uniform float uSnow;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        float snowUp = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.85, 0.83), uSnow * smoothstep(0.5, 0.82, snowUp));`);
+    };
+  }
   private snowCover = 0;
   private hemiBase = 1;
   private low = false;
@@ -229,6 +239,7 @@ export class World {
     this.buildStormClouds();
     this.dog.addTo(this.scene);
     this.scene.add(this.wfx.group);
+    this.initSnow();
     this.post = new Post(this.renderer, this.scene, this.camera);
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -957,7 +968,7 @@ export class World {
     this.hemi.intensity = this.hemiBase + this.wfx.flash * 2.5;
     const wantSnow = this.weatherKind === 'snow' ? 0.42 : this.weatherKind === 'sleet' || this.weatherKind === 'hail' ? 0.12 : 0;
     this.snowCover += (wantSnow - this.snowCover) * Math.min(1, dt * (wantSnow > this.snowCover ? 0.03 : 0.08));
-    this.groundMat.emissive.setScalar(this.snowCover);
+    this.snowU.value = Math.min(1, this.snowCover / 0.42) * 0.85;
     this.dog.update(dt, t);
     this.signs.traverse((o) => { if (o.userData.bob) { o.position.y = 0.98 + Math.sin(t * 3) * 0.05; o.rotation.y = t * 2; } });
     this.glowMat.emissiveIntensity *= 0.98 + Math.random() * 0.04;
