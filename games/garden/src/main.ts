@@ -1,3 +1,4 @@
+import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, img } from './scene/thumbs';
 import './style.css';
 import type { Vector3 } from 'three';
 import { World, SPOT_POS, CamView } from './scene/world';
@@ -144,14 +145,19 @@ function renderHud() {
   const t = now();
   $('gName').textContent = garden.name;
   const p = partner();
-  $('gSub').innerHTML = p
-    ? `和 <b>${esc(p.nick)}</b> 一起 · TA ${ago(p.lastSeen)}来过`
-    : `等 TA 加入 · 配对码 <b class="mono">${code}</b>`;
+  const mine = garden.members.find((m) => m.id === me);
+  const initial = (n?: string) => esc([...(n || '?').trim()][0] ?? '?');
+  const sub = `<span class="twosome"><span class="av me" title="${esc(mine?.nick ?? '你')}">${initial(mine?.nick)}</span><span class="heart">♥</span>${
+    p ? `<span class="av ta" title="${esc(p.nick)}">${initial(p.nick)}</span>` : '<span class="av empty" data-pair="1" title="邀请 TA">+</span>'}</span>${
+    p ? `<span>和 <b>${esc(p.nick)}</b> 一起 · TA ${ago(p.lastSeen)}来过</span>` : '<span>等 TA 加入 · 点 + 邀请</span>'}`;
+  if ($('gSub').innerHTML !== sub) $('gSub').innerHTML = sub;
+  $('codeTag').textContent = code;
+  $('locTag').textContent = garden.loc?.name ?? '关';
   const unread = garden.signs.filter((s) => !s.readBy.includes(me)).length;
   $('unread').hidden = !unread;
   $('unread').textContent = String(unread);
   $('petals').textContent = String(garden.petals);
-  $('btnSound').classList.toggle('off', !soundOn());
+  $('soundTag').textContent = soundOn() ? '开' : '关';
 
   // status chips: hidden notes, problems, fish, gift
   const chips: string[] = [];
@@ -258,7 +264,7 @@ const HINTS: Record<Tool, string> = {
 };
 function setTool(t: Tool) {
   tool = t;
-  document.querySelectorAll<HTMLButtonElement>('.tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
+  document.querySelectorAll<HTMLButtonElement>('.tools button[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
   $('seedBar').hidden = t !== 'plant';
   $('subBar').hidden = t !== 'sign' && t !== 'decor';
   document.body.dataset.tool = t;
@@ -286,7 +292,7 @@ function renderSeeds() {
   $('seedBar').innerHTML = SPECIES.map((s) => {
     const locked = !owned.includes(s.id);
     return `<button class="seed${s.id === seed ? ' on' : ''}${locked ? ' locked' : ''}" data-seed="${s.id}">
-      <span class="sw">${s.colors.slice(0, 3).map((c) => `<i style="background:${c}"></i>`).join('')}</span>
+      ${img(flowerThumb(s.id), s.name)}
       <b>${s.name}</b><small>${locked ? `✿ ${s.price} 解锁` : `约 ${(s.hours / 24).toFixed(1)} 天开花`}</small>
     </button>`;
   }).join('');
@@ -310,7 +316,7 @@ function renderDecorBar() {
   if (!garden) return;
   const inv = DECOR.filter((d) => (garden!.inventory[d.kind] ?? 0) > 0);
   const html = (inv.length
-    ? inv.map((d) => `<button class="seed${decorKind === d.kind ? ' on' : ''}" data-decor="${d.kind}"><b>${d.name}</b><small>仓库里 ${garden!.inventory[d.kind]} 个</small></button>`).join('')
+    ? inv.map((d) => `<button class="seed${decorKind === d.kind ? ' on' : ''}" data-decor="${d.kind}">${img(decorThumb(d.kind), d.name)}<b>${d.name}</b><small>仓库里 ${garden!.inventory[d.kind]} 个</small></button>`).join('')
     : `<div class="sub-note">仓库是空的。</div>`)
     + (decorKind ? `<button class="seed slim" data-rot="1"><b>↻</b><small>旋转</small></button>` : '')
     + `<button class="seed slim" data-shopdecor="1"><b>商店</b><small>买装饰</small></button>`;
@@ -659,7 +665,6 @@ function openBoard(focus?: string) {
   $('boardList').querySelector('.focus')?.scrollIntoView({ block: 'center' });
 }
 $('btnBoard').addEventListener('click', () => openBoard());
-$('btnWish').addEventListener('click', () => { openBoard(); boardTab('wishes'); setTimeout(() => $('wishTitle').focus(), 80); });
 
 $('digOk').addEventListener('click', () => {
   $('digModal').hidden = true;
@@ -688,23 +693,23 @@ function renderShop() {
       html = SPECIES.filter((s) => s.price > 0).map((s) => {
         const owned = g.species.includes(s.id);
         return card(s.name, `${s.blurb} · 约 ${(s.hours / 24).toFixed(1)} 天开花 · 收获 ✿ ${s.yield}`, owned ? 0 : s.price, owned ? '已解锁' : '解锁', `data-unlock="${s.id}"`, owned,
-          `<span class="sw big">${s.colors.slice(0, 3).map((c) => `<i style="background:${c}"></i>`).join('')}</span>`);
-      }).join('') + `<p class="muted small-print">基础花种（郁金香、薰衣草、百合、绣球、玫瑰、向日葵）一直免费。</p>`;
+          img(flowerThumb(s.id), s.name));
+      }).join('') + `<p class="muted small-print">基础花种（雏菊、郁金香、薰衣草、百合、绣球、玫瑰、向日葵）一直免费。</p>`;
       break;
     case 'fish':
-      html = FISH.map((f) => card(f.name, `${f.blurb}${g.fish.some((x) => x.kind === f.kind) ? ' · 池塘里有' : ''}`, f.price, f.price ? '买一条' : '领一条', `data-fish="${f.kind}"`, g.fish.length >= MAX_FISH))
+      html = FISH.map((f) => card(f.name, `${f.blurb}${g.fish.some((x) => x.kind === f.kind) ? ' · 池塘里有' : ''}`, f.price, f.price ? '买一条' : '领一条', `data-fish="${f.kind}"`, g.fish.length >= MAX_FISH, img(fishThumb(f.kind), f.name)))
         .join('') + `<p class="muted small-print">池塘最多 ${MAX_FISH} 条，现在 ${g.fish.length} 条。鱼要每天喂，不喂会不动，但不会死。</p>`;
       break;
     case 'decor':
-      html = DECOR.map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`)).join('')
+      html = DECOR.map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`, false, img(decorThumb(d.kind), d.name))).join('')
         + `<p class="muted small-print">买来的装饰放在仓库里，用<b>装饰</b>工具摆到岛上。稻草人能防偷种子的鸟。</p>`;
       break;
     case 'pet':
-      html = g.pet ? card(g.pet.name, `你们的金毛 · ${PET_STAGES[petAge(g.pet, now()).stage]}`, 0, '看看它', 'data-showpet="1"')
-        : card('金毛小狗', '会慢慢长大，要每天喂；吃饱了会帮忙赶走偷吃的鸟、兔子、松鼠', 0, '免费领养', 'data-adopt="1"');
+      html = g.pet ? card(g.pet.name, `你们的金毛 · ${PET_STAGES[petAge(g.pet, now()).stage]}`, 0, '看看它', 'data-showpet="1"', false, img(dogThumb(), '金毛'))
+        : card('金毛小狗', '会慢慢长大，要每天喂；吃饱了会帮忙赶走偷吃的鸟、兔子、松鼠', 0, '免费领养', 'data-adopt="1"', false, img(dogThumb(), '金毛'));
       break;
     case 'land':
-      html = card('小岛花圃', '吊桥那边的小岛，多 4 块地', g.isletOpen ? 0 : ISLET_PRICE, g.isletOpen ? '已开垦' : '开垦', 'data-expand="1"', g.isletOpen);
+      html = card('小岛花圃', '吊桥那边的小岛，多 4 块地', g.isletOpen ? 0 : ISLET_PRICE, g.isletOpen ? '已开垦' : '开垦', 'data-expand="1"', g.isletOpen, img(isletThumb(), '小岛'));
       break;
   }
   $('shopList').innerHTML = html;
@@ -961,7 +966,25 @@ function openAlbum() {
   $('albumModal').hidden = false;
 }
 $('btnAlbum').addEventListener('click', openAlbum);
-$('btnSound').addEventListener('click', () => { const on = toggleSound(); $('btnSound').classList.toggle('off', !on); toast(on ? '声音开了' : '声音关了'); });
+$('btnSound').addEventListener('click', () => { const on = toggleSound(); $('soundTag').textContent = on ? '开' : '关'; toast(on ? '声音开了' : '声音关了'); });
+$('btnLoc').addEventListener('click', () => openLoc());
+$('gSub').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-pair]')) $('btnCode').click(); });
+
+// ---------- glass popovers: ⋯ menu (top-right) and 镜头 (bottom dock) ----------
+function setPop(btn: string, pop: string, open: boolean) {
+  $(pop).hidden = !open;
+  $(btn).setAttribute('aria-expanded', String(open));
+}
+const closePops = () => { setPop('btnMore', 'moreMenu', false); setPop('btnCam', 'camPop', false); };
+$('btnMore').addEventListener('click', (e) => { e.stopPropagation(); const o = $('moreMenu').hidden; closePops(); setPop('btnMore', 'moreMenu', o); sfx.tap(); });
+$('moreMenu').addEventListener('click', () => setPop('btnMore', 'moreMenu', false));
+$('btnCam').addEventListener('click', (e) => { e.stopPropagation(); const o = $('camPop').hidden; closePops(); if (o && tool !== 'look') setTool('look'); setPop('btnCam', 'camPop', o); sfx.tap(); });
+$('camPop').addEventListener('click', (e) => e.stopPropagation());
+addEventListener('pointerdown', (e) => {
+  const t = e.target as HTMLElement;
+  if (!t.closest('#moreMenu, #btnMore')) setPop('btnMore', 'moreMenu', false);
+  if (!t.closest('#camPop, #btnCam')) setPop('btnCam', 'camPop', false);
+});
 
 // ---------- camera: preset views, slow spin, 留影 (photo), 沉浸 (no UI) ----------
 function setView(v: CamView) {
@@ -1006,7 +1029,7 @@ async function takePhoto() {
   toast('留影已保存 📷', 'love');
 }
 $('btnShot').addEventListener('click', takePhoto);
-$('btnClean').addEventListener('click', () => { hideInfo(); document.body.classList.add('clean'); });
+$('btnClean').addEventListener('click', () => { hideInfo(); closePops(); document.body.classList.add('clean'); });
 $('btnUnclean').addEventListener('click', () => document.body.classList.remove('clean'));
 
 // ---------- pairing ----------
@@ -1101,6 +1124,7 @@ addEventListener('keydown', (e) => {
   if ((e.key === 'r' || e.key === 'R') && tool === 'decor') rotateGhost();
   if (e.key === 'Escape' && document.body.classList.contains('clean')) { document.body.classList.remove('clean'); return; }
   if (e.key === 'Escape') {
+    closePops();
     document.querySelectorAll<HTMLElement>('.modal:not(#welcome)').forEach((m) => { m.hidden = true; });
     hideInfo();
     if (tool === 'decor' && decorKind) { decorKind = null; world.previewDecor(null); renderDecorBar(); updateHint(); }

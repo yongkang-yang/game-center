@@ -221,30 +221,99 @@ h3.sec { margin: 14px 0 6px; font-size: 15px; }
 .state.canceled { background: #eee; color: #999; text-decoration: line-through; }
 .hearts { color: #e8607a; letter-spacing: 2px; }
 
-.pill.wish-pill { background: #fff6d8; border-color: #f0d68a; color: #7a5a10; }
+/* ---------- HUD: cream cartoon cards with green highlights ---------- */
+/* brand, top-left (serif name + leaf, letter-spaced eyebrow, like the island art pack) */
+.brandmark { pointer-events: auto; color: #fff8ec; text-shadow: 0 3px 18px rgba(51, 40, 52, .45), 0 1px 2px rgba(51, 40, 52, .4); max-width: min(420px, 62vw); }
+.eyebrow { font-size: 9.5px; letter-spacing: .28em; font-weight: 800; opacity: .92; margin: 2px 0 4px 2px; }
+.g-name { font-family: Georgia, "Songti SC", "Noto Serif SC", "STSong", serif; font-weight: 600; font-size: clamp(28px, 3.2vw, 44px); line-height: 1; letter-spacing: -.5px; display: flex; align-items: flex-start; gap: 6px; }
+.g-name #gName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-name .leaf { width: .5em; height: .5em; flex: none; margin-top: -.08em; filter: drop-shadow(0 2px 4px rgba(60, 50, 40, .3)); }
+.g-sub { margin-top: 10px; display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); text-shadow: none; background: var(--cream); border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px 3px 4px; box-shadow: 0 4px 12px rgba(30,20,10,.18); font-weight: 700; }
+.g-sub b { color: var(--ink); font-weight: 800; }
+.twosome { display: flex; align-items: center; gap: 3px; }
+.av { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; display: grid; place-items: center; font: 800 12.5px/1 "Nunito", sans-serif; color: #fff; box-shadow: 0 2px 6px rgba(30, 20, 10, .2); }
+.av.me { background: #7fb069; }
+.av.ta { background: #e8907a; }
+.av.empty { background: var(--cream-2); border: 2px dashed var(--green); color: var(--green-d); cursor: pointer; font-size: 16px; }
+.av.empty:hover { background: #fff; }
+.twosome .heart { color: var(--rose); font-size: 12px; }
 
-/* ---------- camera bar, 留影, 沉浸 ---------- */
-.cambar { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; z-index: 5; }
-body:not([data-tool="look"]) .cambar { display: none; }
-.seg { display: flex; gap: 2px; padding: 5px; border-radius: 999px; background: rgba(52, 62, 92, .62); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 8px 24px rgba(20,24,40,.28); backdrop-filter: blur(8px); }
-.seg button { border: 0; background: transparent; color: #fff6e6; font-weight: 700; font-size: 13.5px; height: 34px; padding: 0 16px; border-radius: 999px; letter-spacing: .5px; }
-.seg button.on { background: #f3e2bf; color: #4a3b2a; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
-.round { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.16); background: rgba(52, 62, 92, .62); color: #fff6e6; display: grid; place-items: center; box-shadow: 0 8px 24px rgba(20,24,40,.28); backdrop-filter: blur(8px); }
-.round svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.round.on { background: #f3e2bf; color: #4a3b2a; }
-body[data-tool="look"] .hint { bottom: calc(146px + env(safe-area-inset-bottom)); }
+/* top-right: three pills + a menu */
+.pills { position: relative; display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; max-width: none; }
+.gbtn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 40px; padding: 0 15px; border-radius: 999px; border: 1px solid var(--line); background: var(--cream); color: var(--ink); font-weight: 800; font-size: 14px; white-space: nowrap; box-shadow: 0 4px 14px rgba(30, 20, 10, .18); transition: background .15s, transform .15s; }
+.gbtn:hover { background: #fff; transform: translateY(-1px); }
+.gbtn.icon { width: 40px; padding: 0; }
+.gbtn svg { width: 20px; height: 20px; fill: currentColor; }
+.gbtn[aria-expanded="true"] { background: var(--green); color: #fff; border-color: var(--green-d); box-shadow: 0 3px 0 var(--green-d); }
+.gbtn.petals { background: #fff4f6; border-color: #f4c6d1; color: #a23a58; }
+.gbtn.petals .petal-ico { color: var(--rose); font-size: 15px; }
+.gbtn .badge { margin-left: 2px; height: 18px; min-width: 18px; font-size: 11px; }
+.glass-menu { position: absolute; top: calc(100% + 8px); right: 0; min-width: 210px; display: flex; flex-direction: column; padding: 6px; border-radius: 18px; background: var(--cream); border: 1px solid var(--line); box-shadow: var(--shadow); animation: pop .16s ease-out; transform-origin: top right; z-index: 20; }
+.glass-menu > * { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font-weight: 800; font-size: 14px; text-decoration: none; text-align: left; white-space: nowrap; }
+.glass-menu > *:hover { background: var(--cream-2); }
+.glass-menu svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--green-d); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.glass-menu .tag { margin-left: auto; padding-left: 12px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.glass-menu .tag.mono { letter-spacing: 2px; font-size: 13px; color: var(--green-d); font-weight: 800; background: #eef6e6; border-radius: 8px; padding: 2px 8px; }
+
+/* bottom dock: camera button at the end */
+.tools { align-items: center; }
+.tools .divider { flex: none; width: 1px; align-self: stretch; margin: 10px 3px; background: var(--line); }
+.tools .cam[aria-expanded="true"] { background: var(--green); color: #fff; box-shadow: 0 3px 0 var(--green-d); }
+
+/* camera popover (镜头 · 慢旋 · 留影 · 沉浸) */
+.campop { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px; border-radius: 20px; background: var(--cream); border: 1px solid var(--line); box-shadow: var(--shadow); animation: rise .18s ease-out; max-width: calc(100vw - 20px); }
+@keyframes rise { from { opacity: 0; transform: translate(-50%, 8px); } }
+.seg { display: flex; gap: 2px; padding: 4px; border-radius: 14px; background: var(--cream-2); }
+.seg button { border: 0; background: transparent; color: var(--muted); font-weight: 800; font-size: 13px; height: 34px; padding: 0 14px; border-radius: 11px; white-space: nowrap; flex: none; }
+.seg button.on { background: var(--green); color: #fff; box-shadow: 0 3px 0 var(--green-d); }
+.cam-acts { display: flex; gap: 4px; }
+.cam-acts button { border: 0; background: transparent; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 66px; padding: 6px 4px; border-radius: 13px; font-size: 12px; font-weight: 700; }
+.cam-acts button:hover { background: var(--cream-2); color: var(--ink); }
+.cam-acts .ic { display: grid; place-items: center; }
+.cam-acts button.on { background: var(--green); color: #fff; box-shadow: 0 3px 0 var(--green-d); }
+.cam-acts svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.seed .thumb { width: 54px; height: 54px; margin: -2px 0 1px; }
+
+/* soft cinematic vignette over the canvas (also hides the hard screen edge) */
+#stage::after { content: ""; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 52% 44%, transparent 52%, rgba(36, 40, 64, .22) 100%); }
+
+/* 沉浸 & 留影 */
 .unclean { display: none; }
 body.clean #hud, body.clean #toasts { display: none !important; }
-body.clean .unclean { display: block; position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 30; border: 1px solid rgba(255,255,255,.2); background: rgba(52, 62, 92, .55); color: #fff6e6; border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: 13px; backdrop-filter: blur(8px); }
+body.clean .unclean { display: block; position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 30; border: 1px solid var(--line); background: var(--cream); color: var(--ink); border-radius: 999px; padding: 8px 14px; font-weight: 800; font-size: 13px; box-shadow: 0 4px 14px rgba(30,20,10,.18); }
 .flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 60; transition: opacity .5s ease-out; }
 .flash.on { opacity: .85; transition: none; }
+
+/* shop thumbnails */
+.thumb { width: 64px; height: 64px; flex: none; border-radius: 14px; background: radial-gradient(circle at 50% 38%, #fffaf0, #f3e4c8); border: 1px solid var(--line); object-fit: contain; display: block; }
+.item .thumb { width: 72px; height: 72px; }
+.seed .thumb { background: none; border: 0; border-radius: 0; }
+
 @media (max-width: 560px) {
-  .cambar { bottom: calc(80px + env(safe-area-inset-bottom)); gap: 5px; }
-  .seg button { font-size: 12.5px; padding: 0 11px; height: 32px; }
-  .round { width: 40px; height: 40px; }
-  #btnSpin { display: none; }
-  body[data-tool="look"] .hint { bottom: calc(128px + env(safe-area-inset-bottom)); }
+  .brandmark { max-width: 56vw; }
+  .g-name { font-size: 26px; }
+  .eyebrow { font-size: 8px; letter-spacing: .22em; }
+  .g-sub { font-size: 11px; gap: 6px; margin-top: 8px; }
+  .av { width: 24px; height: 24px; font-size: 11px; }
+  .gbtn { height: 36px; padding: 0 12px; font-size: 13px; }
+  .gbtn.icon { width: 36px; }
+  .pills { gap: 5px; }
+  .tools .divider { margin: 10px 1px; }
+  .campop { bottom: calc(80px + env(safe-area-inset-bottom)); padding: 10px; }
+  .seg button { font-size: 12px; padding: 0 11px; height: 32px; }
 }
-@media (max-width: 380px) { .seg button { padding: 0 8px; font-size: 12px; } }
-.seg button { white-space: nowrap; flex: none; }
-.cambar { max-width: calc(100vw - 16px); }
+@media (max-width: 380px) {
+  .seg button { padding: 0 9px; }
+}
+.campop:not([hidden]) ~ .hint { display: none; }
+body[data-tool="plant"] .hint, body[data-tool="decor"] .hint { bottom: calc(216px + env(safe-area-inset-bottom)); }
+@media (max-width: 560px) {
+  body[data-tool="plant"] .hint, body[data-tool="decor"] .hint { bottom: calc(200px + env(safe-area-inset-bottom)); }
+  .seed { width: 78px; }
+  .seed .thumb { width: 46px; height: 46px; }
+}
+@media (max-width: 440px) {
+  .tools { gap: 1px; padding: 4px 3px; }
+  .tools button { width: 38px; font-size: 10px; }
+  .tools svg { width: 20px; height: 20px; }
+}

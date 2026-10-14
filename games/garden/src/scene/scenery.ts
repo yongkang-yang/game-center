@@ -6,9 +6,9 @@ export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
 /** Grass shades per season (the pack's palette is summer). */
 export const GRASS_BY_SEASON: Record<Season, [string, string, string, string]> = {
-  spring: ['#8db35c', '#a8c271', '#76a050', '#83a656'],
-  summer: [P.grass, P.grass2, P.grass3, P.lip],
-  autumn: ['#93a457', '#b0b46b', '#7f924e', '#8a9a53'],
+  spring: ['#8db35c', '#9cbb67', '#7da653', '#83a656'],
+  summer: [P.grass, '#93ad5f', '#7c9c53', P.lip],
+  autumn: ['#93a457', '#a2ab62', '#86984f', '#8a9a53'],
   winter: ['#a2b392', '#b9c6aa', '#8fa182', '#98a98a'],
 };
 export const TREE_BY_SEASON: Record<Season, string[]> = {

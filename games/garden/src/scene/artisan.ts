@@ -151,7 +151,7 @@ export class Geo {
       if (tint) tint(c);
       for (let i = 0; i < arr.length; i += 9) {
         // tiny per-face shade jitter keeps the faceted look lively
-        const j = 1 + (((i * 2654435761) >>> 0) % 1000 / 1000 - 0.5) * 0.06;
+        const j = 1 + (((i * 2654435761) >>> 0) % 1000 / 1000 - 0.5) * 0.035;
         for (let v = 0; v < 3; v++) { pos.push(arr[i + v * 3], arr[i + v * 3 + 1], arr[i + v * 3 + 2]); col.push(c.r * j, c.g * j, c.b * j); }
       }
     }
