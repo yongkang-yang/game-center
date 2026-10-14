@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Mesh, Object3D, Scene, Vector3 } from 'three';
-import { apply, applyAll, ballSpotOk, DEFAULT_PET_BED, Garden, HOUR, join, newGarden, normalize, petBedSpotOk, petWalkable } from '../src/sim';
+import { apply, applyAll, ballSpotOk, DEFAULT_PET_BED, Garden, HOUR, join, newGarden, normalize, petBedSpotOk, petWalkable, petPathClear } from '../src/sim';
 import { Dog } from '../src/scene/dog';
 import { BALL_RADIUS, FETCH_RETURN, THROW_FROM, ballPoint, flightDuration } from '../src/scene/ball-flight';
 
@@ -85,12 +85,38 @@ for (const target of [new Vector3(2.5, 0, 5), new Vector3(5, 0, 0), new Vector3(
   assert.equal(state.ball.parent, scene);
   assert(dog.position.distanceTo(FETCH_RETURN) < 0.3, 'dog returns the ball to the player');
 }
+// The default dog starts beside the pond, across the narrow grass passage from
+// the fetch-return area. Previously only tests starting at FETCH_RETURN existed.
+for(const start of [new Vector3(DEFAULT_PET_BED.x+.7,0,DEFAULT_PET_BED.z+.6),new Vector3(-6,0,2),new Vector3(-6.5,0,3)]) {
+  dog.position.copy(start);
+  const target=new Vector3(5,0,0);
+  assert(dog.canFetch(target),`pond-side dog must reach open grass from ${start.toArray()}`);
+  dog.throwBall(target);
+  let carried=false,returned=false;
+  for(let i=0;i<6000;i++) {
+    advance();
+    assert(petWalkable(garden,dog.position.x,dog.position.z),'pond route must stay on grass');
+    if(state.mode==='bring')carried=true;
+    if(carried && state.mode==='happy'){returned=true;break;}
+  }
+  assert(carried && returned,'dog must leave the pond, pick up the ball and return');
+}
+assert(!petPathClear(garden,{x:-3.1329726,z:-2.3566696},{x:-2.75,z:-2.75}),'reject very short crossings of the plot corner');
 garden.decor.push({ id: 'blocking-pot', kind: 'pot', x: 5, z: 0, rot: 0, by: 'a', at: now });
 dog.setGarden(garden);
 assert(!dog.canFetch(new Vector3(5, 0, 0)), 'new decorations invalidate routes into their footprint');
 garden.decor.pop();
 dog.setGarden(garden);
 assert(dog.canFetch(new Vector3(5, 0, 0)), 'picking up a decoration restores the route');
+// Moving the bed only needs a route to the bed, even if a decoration currently
+// blocks the player's fixed ball-return point.
+garden.decor.push({id:'return-blocker',kind:'pot',x:FETCH_RETURN.x,z:FETCH_RETURN.z,rot:0,by:'a',at:now});
+dog.setGarden(garden);
+assert(petWalkable(garden,dog.position.x,dog.position.z),'new obstacles must free an overlapped dog');
+assert(dog.canReach(new Vector3(5,0,0)));
+assert(!dog.canFetch(new Vector3(5,0,0)));
+garden.decor.pop();dog.setGarden(garden);
+
 apply(garden, { op: 'movePetBed', x: 4.5, z: 2 }, 'b', now);
 dog.setGarden(garden);
 dog.setState({ visible: true, age: 1, hungry: false, night: true });
