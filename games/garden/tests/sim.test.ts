@@ -20,9 +20,10 @@ assert.equal(progress(p, t0 + 10 * HOUR).t, 0);
 assert(isThirsty(p, t0 + 10 * HOUR));
 apply(g, { op: 'water', plots: [0] }, 'b', t0 + 10 * HOUR);
 assert(isWet(p, t0 + 11 * HOUR));
-assert.equal(Math.round(progress(p, t0 + 40 * HOUR).t * 60), 24);
+assert.equal(progress(p, t0 + 11 * HOUR).t, 0.25); // 1 of the tulip's 4 hours
+assert.equal(progress(p, t0 + 14 * HOUR).stage, 4, 'a tulip blooms within hours');
 apply(g, { op: 'water', plots: [0] }, 'a', t0 + 11 * HOUR);
-assert.equal(p.wateredUntil, t0 + 41 * HOUR);
+assert.equal(p.wateredUntil, t0 + 21 * HOUR); // 8 hours more, capped at 10 hours ahead
 
 // Problems stop growth until fixed.
 apply(g, { op: 'plant', plot: 3, species: 'lily', seed: 2 }, 'a', t0);
@@ -34,12 +35,13 @@ assert.equal(progress(lily, t0 + 10 * HOUR).t, 0);
 const petals = g.petals;
 apply(g, { op: 'fix', id: 'x' }, 'b', t0 + 10 * HOUR);
 assert.equal(g.petals, petals + 3);
-assert(progress(lily, t0 + 20 * HOUR).t > 0.1, 'grows again after the fix');
+apply(g, { op: 'water', plots: [3] }, 'a', t0 + 10 * HOUR);
+assert(progress(lily, t0 + 12 * HOUR).t > 0.1, 'grows again after the fix');
 
 // Harvest: bloom -> petals, back to a bud.
 let now = t0 + 41 * HOUR;
 for (let d = 0; d < 3; d++) { apply(g, { op: 'water', plots: [0] }, 'a', now); now += 24 * HOUR; }
-assert.equal(progress(p, now).stage, 4, 'tulip blooms after ~2.5 days of watering');
+assert.equal(progress(p, now).stage, 4, 'tulip in bloom');
 const before = g.petals;
 apply(g, { op: 'harvest', plots: [0] }, 'b', now);
 assert.equal(g.petals, before + speciesOf('tulip').yield);
@@ -106,3 +108,54 @@ assert.equal(old.plots.length, PLOTS); assert.equal(old.fish.length, 2);
   assert.deepEqual(dailyGift(d, 'a', 99), dailyGift(d, 'a', 99));
 }
 console.log('garden sim tests passed');
+
+// Petting and playing: unlimited, but only the first few a day count.
+{
+  const d = newGarden('狗', { id: 'a', nick: 'A' }, t0, 0);
+  apply(d, { op: 'adopt', name: '豆豆' }, 'a', t0);
+  const p0 = d.petals, a0 = d.pet!.affection;
+  for (let k = 0; k < 6; k++) apply(d, { op: 'petPet' }, 'a', t0 + k * 1000);
+  assert.equal(d.petals, p0 + 2, 'only the first pat of the day gives petals');
+  assert.equal(d.pet!.affection, a0 + 9, 'only three pats a day raise affection');
+  apply(d, { op: 'petPet' }, 'a', t0 + 24 * HOUR);
+  assert.equal(d.petals, p0 + 4, 'a new day counts again');
+  for (let k = 0; k < 4; k++) apply(d, { op: 'ball' }, 'a', t0 + k * 1000);
+  assert.equal(d.pet!.affection, a0 + 9 + 3 + 10);
+}
+
+// Trees: bought as saplings, planted on the grass, grow over days, shaken once a day each.
+{
+  const d = newGarden('树', { id: 'a', nick: 'A' }, t0, 0);
+  join(d, { id: 'b', nick: 'B' }, t0);
+  d.petals = 300;
+  apply(d, { op: 'buyTree', kind: 'sakura' }, 'a', t0);
+  assert.equal(d.saplings.sakura, 1);
+  assert.throws(() => apply(d, { op: 'plantTree', id: 't1', kind: 'sakura', x: 0, z: 0.7 }, 'a', t0), /种不下/);
+  apply(d, { op: 'plantTree', id: 't1', kind: 'sakura', x: 5.4, z: 1.6 }, 'a', t0);
+  assert.equal(d.saplings.sakura, 0);
+  assert.throws(() => apply(d, { op: 'shakeTree', id: 't1' }, 'a', t0 + 24 * HOUR), /还小/);
+  const grown = t0 + 7 * 24 * HOUR, p0 = d.petals;
+  apply(d, { op: 'shakeTree', id: 't1' }, 'a', grown);
+  assert(d.petals >= p0 + 3 && d.petals <= p0 + 6);
+  assert.throws(() => apply(d, { op: 'shakeTree', id: 't1' }, 'a', grown + HOUR), /摇过/);
+  apply(d, { op: 'shakeTree', id: 't1' }, 'b', grown + HOUR);
+  apply(d, { op: 'buyDecor', kind: 'bench' }, 'a', grown);
+  assert.throws(() => apply(d, { op: 'place', id: 'b1', kind: 'bench', x: 5.6, z: 1.9, rot: 0 }, 'a', grown), /树/);
+  apply(d, { op: 'moveTree', id: 't1' }, 'a', grown);
+  assert.equal(d.trees.length, 0);
+  assert.equal(d.saplings.sakura, 1);
+}
+
+// Old saves: sakura in a bed (or just unlocked) becomes a sapling.
+{
+  const d = newGarden('旧', { id: 'a', nick: 'A' }, t0, 0) as Garden;
+  (d.species as string[]).push('sakura');
+  d.plots[2] = { species: 'sakura', seed: 1, plantedAt: t0, plantedBy: 'a', growth: 10, updatedAt: t0, wateredUntil: t0 };
+  normalize(d, t0);
+  assert.equal(d.plots[2], null);
+  assert.equal(d.saplings.sakura, 1);
+  assert(!d.species.includes('sakura'));
+  normalize(d, t0);
+  assert.equal(d.saplings.sakura, 1, 'migrates only once');
+}
+console.log('pacing, pets and trees tests passed');

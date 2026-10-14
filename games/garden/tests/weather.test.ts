@@ -68,7 +68,8 @@ assert.equal(petAge(d.pet!, t0 + 15 * 24 * HOUR).stage, 2);
 const petals = d.petals;
 apply(d, { op: 'petPet' }, 'b', t0);
 assert.equal(d.petals, petals + 2, 'first pat of the day gives petals');
-assert.throws(() => apply(d, { op: 'petPet' }, 'b', t0 + HOUR), /刚被摸过/);
+apply(d, { op: 'petPet' }, 'b', t0 + HOUR); // no cooldown any more
+assert.equal(d.petals, petals + 2, 'later pats that day give no petals');
 apply(d, { op: 'ball' }, 'a', t0);
 assert.throws(() => apply(d, { op: 'feedPet' }, 'a', t0), /还饱着/);
 assert(!petHungry(d, t0 + 23 * HOUR) && petHungry(d, t0 + 25 * HOUR));

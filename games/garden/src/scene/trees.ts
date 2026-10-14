@@ -1,0 +1,67 @@
+// Trees the two of you plant on the grass: sakura, maple, orange. Three sizes (sapling, young, grown),
+// coloured by season. Built with the same Geo toolkit as the island so they match the scenery.
+import { Group } from 'three';
+import { Geo, P, Rand } from './artisan';
+import * as art from './scenery';
+import type { Season } from './scenery';
+import type { TreeKind } from '../sim';
+
+const LEAVES: Record<TreeKind, Record<Season, string[]>> = {
+  sakura: {
+    spring: ['#f9c5d5', '#f6b0c8', '#fde0ea', '#f7bcd0'],
+    summer: ['#f6b9cd', '#f3a9c2', '#fbd7e3', '#8fb15a'],
+    autumn: ['#f0b3c4', '#e99fb6', '#d9895e', '#f7cbd8'],
+    winter: ['#e8c2cf', '#dcb2c1'],
+  },
+  maple: {
+    spring: ['#9cc464', '#8bb556', '#b2d27a'],
+    summer: ['#6f9a46', '#7fa84f', '#5f8a3e'],
+    autumn: ['#c8452e', '#d9682f', '#e08a3a', '#b8362a'],
+    winter: ['#b8562e', '#a4492a'],
+  },
+  orange: {
+    spring: ['#5f8f3e', '#6f9e48', '#557f37'],
+    summer: ['#4f7f34', '#5f8f3e', '#476f2e'],
+    autumn: ['#567f36', '#5f8f3e', '#6a8a3a'],
+    winter: ['#4c7333', '#567a3a'],
+  },
+};
+/** Grown-tree scale for the scenery `tree` builder (the big island tree is 1.1). */
+const SIZE = [0, 0.36, 0.6];
+
+export function treeModel(kind: TreeKind, stage: 0 | 1 | 2, seed: number, season: Season) {
+  const g = new Geo(), r = new Rand(seed);
+  const leaves = LEAVES[kind][season];
+  if (stage === 0) {
+    // a sapling: a thin stake-supported stem with a few leaves, in a ring of turned soil
+    g.ell(0, 0.01, 0, 0.32, 0.04, 0.32, P.soil, 8, 2);
+    g.cyl([0, 0, 0], [0.02, 0.62, 0], 0.03, P.wood, 6, 0.018);
+    g.cyl([0.09, 0, 0.05], [0.09, 0.48, 0.05], 0.015, P.woodlight, 4, 0.015);
+    for (let k = 0; k < 4; k++) {
+      const a = k * 1.7 + r.uniform(0, 0.4);
+      g.ell(Math.cos(a) * 0.1, 0.5 + k * 0.05, Math.sin(a) * 0.1, 0.12, 0.08, 0.1, r.choice(leaves), 6, 3);
+    }
+  } else {
+    const s = SIZE[stage];
+    art.tree(g, r, 0, 0, s, leaves, season === 'winter');
+    if (kind === 'orange' && season !== 'winter') {
+      // little oranges hanging in the canopy
+      for (let k = 0; k < (stage === 2 ? 16 : 6); k++) {
+        const a = r.uniform(0, Math.PI * 2), d = r.uniform(1.0, 1.4) * s, o = 0.13 * s / 0.6;
+        g.ell(Math.cos(a) * d, r.uniform(2.2, 3.4) * s, Math.sin(a) * d * 0.85, o, o, o, r.choice(['#f39c32', '#f7a93e', '#ee8c25']), 7, 4);
+      }
+    }
+    if (kind === 'sakura' && season !== 'winter' && stage === 2) {
+      // a few fallen petals at its feet
+      for (let k = 0; k < 14; k++) {
+        const a = r.uniform(0, Math.PI * 2), d = r.uniform(0.3, 1.3);
+        g.ell(Math.cos(a) * d, 0.012, Math.sin(a) * d, 0.05, 0.008, 0.04, r.choice(['#f9c5d5', '#fde0ea']), 5, 2);
+      }
+    }
+  }
+  const grp: Group = g.toGroup({ cast: true, receive: true });
+  return grp;
+}
+
+/** Height of the canopy top, for placing the "shake me" badge. */
+export const treeTop = (stage: 0 | 1 | 2) => (stage === 0 ? 0.9 : SIZE[stage] * 4.2);
