@@ -891,7 +891,7 @@ function showPet() {
 function feedPet() {
   const p = garden?.pet;
   if (!p) return;
-  act([{ op: 'feedPet' }], `${p.name}吃得香香的`).then((ok) => { if (ok) { world.dog.happy(); sfx.feed(); } });
+  act([{ op: 'feedPet' }], `${p.name}吃得香香的`).then((ok) => { if (ok) { world.dog.feed(); sfx.feed(); } });
 }
 $('info').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pet]');
@@ -904,7 +904,7 @@ $('info').addEventListener('click', (e) => {
       const n = (p.pets?.[me]?.[0] === day ? p.pets[me][1] : 0) + 1;
       const msg = n === 1 ? `${p.name}开心地摇尾巴 ♥ +2 花瓣` : n <= PETS_COUNTED ? `${p.name}开心地摇尾巴 ♥` : ['蹭了蹭你的手', '翻过来露出肚皮', '舒服地眯起眼睛', '尾巴摇成了螺旋桨'][n % 4];
       world.hearts(world.dog.position.clone().setY(0.4), n <= PETS_COUNTED ? 4 : 2);
-      act([{ op: 'petPet' }], n > PETS_COUNTED ? `${p.name}${msg}` : msg).then((ok) => { if (ok) { world.dog.happy(); showPet(); } });
+      act([{ op: 'petPet' }], n > PETS_COUNTED ? `${p.name}${msg}` : msg).then((ok) => { if (ok) { world.dog.pet(); showPet(); } });
       break;
     }
     case 'ball':

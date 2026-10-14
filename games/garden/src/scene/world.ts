@@ -499,6 +499,8 @@ export class World {
   /** Real weather (or null for none): particles, sky, fog, wind. */
   private weatherSet = false;
   setWeather(kind: WeatherKind | null, wind = 0) {
+    const wet = ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'];
+    if (this.weatherKind && wet.includes(this.weatherKind) && (!kind || !wet.includes(kind))) this.dog.shake();
     this.weatherKind = kind;
     if (!this.weatherSet) {
       // first weather after opening the page: show it right away instead of fading in
