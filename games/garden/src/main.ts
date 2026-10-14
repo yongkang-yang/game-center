@@ -1,3 +1,4 @@
+import { landscapeItem } from './landscape';
 import { AVATARS, avatarSvg } from './avatars';
 import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, img } from './scene/thumbs';
 import './style.css';
@@ -9,7 +10,7 @@ import {
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, WeatherKind, CRITTERS,
-  petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius,
+  petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, spotAvailable,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED,
@@ -83,7 +84,7 @@ function plantKey(p: Plant | null, t: number, fallen: boolean) {
 /** Partner's notes that are still hidden, and those that have been waiting long enough to sparkle. */
 const hiddenForMe = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by !== me);
 const mineHidden = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by === me);
-const freeSpots = () => SPOTS.filter((s) => !garden?.notes.some((n) => n.spot === s.id && !n.foundAt)).map((s) => s.id);
+const freeSpots = () => SPOTS.filter((s) => (!garden || spotAvailable(garden, s.id)) && !garden?.notes.some((n) => n.spot === s.id && !n.foundAt)).map((s) => s.id);
 
 function render() {
   if (!garden) return;
@@ -128,6 +129,7 @@ function render() {
     night,
   );
   world.setDecor(garden.decor);
+  world.setLandscape(garden.cleared);
   { // the chalkboard by the door, and fireworks on birthdays / anniversaries
     const bt = boardToday(garden, t);
     world.board.set(bt, garden.chalk);
@@ -297,7 +299,7 @@ const HINTS: Record<Tool, string> = {
   sign: '',
   feed: '点一下池塘撒鱼食',
   decor: '',
-  dig: '点一株植物把它铲掉；点装饰把它收回仓库',
+  dig: '点野花、石头、草丛或草坪整理换花瓣；种下自己的树后可移除原树。装饰仍可收回仓库',
 };
 function setTool(t: Tool) {
   cancelPetInteraction();
@@ -376,17 +378,19 @@ function rotateGhost() {
   if (decorKind && ghostAt) world.previewDecor(decorKind, ghostAt.x, ghostAt.z, decorRot, decorOk(ghostAt.x, ghostAt.z));
 }
 const decorOk = (x: number, z: number) => !garden ? false : isTree(decorKind) ? treeSpotOk(garden, x, z)
-  : decorSpotOk(x, z) && petPropsClear(garden, x, z, petDecorRadius(decorKind as DecorKind))
+  : decorSpotOk(x, z, garden) && petPropsClear(garden, x, z, petDecorRadius(decorKind as DecorKind))
     && !garden.decor.some((d) => Math.hypot(d.x - x, d.z - z) < 0.7) && !garden.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 0.9);
 
 // ---------- info card ----------
 let info: (() => void) | null = null;
 function openInfo(fn: () => string) {
+  $('info').classList.remove('cleanup');
+  world.landscape.highlight(null);
   info = () => { $('infoBody').innerHTML = fn(); };
   info();
   $('info').hidden = false;
 }
-function hideInfo() { info = null; $('info').hidden = true; }
+function hideInfo() { info = null; $('info').hidden = true; world.landscape.highlight(null); }
 $('infoClose').addEventListener('click', hideInfo);
 
 const problemRows = (list: Problem[]) => list.map((pr) => `
@@ -735,11 +739,19 @@ function tap(x: number, y: number, pointer: string) {
 
   const hit = world.pick(x, y);
   if (!hit) {
+    if (tool === 'dig') {
+      const ground = world.pickGround(x, y);
+      const id = ground && world.landscape.grassAt(ground.x, ground.z);
+      if (id) { showLandscape(id); return; }
+    }
     // looking around under stones etc.: a gentle nudge when nothing is there
     if (tool === 'look' && hidden.length && world.spotAt(x, y, Object.keys(SPOT_POS))) toast('这里什么也没有……');
     hideInfo(); return;
   }
   switch (hit.kind) {
+    case 'landscape':
+      if (tool === 'look' || tool === 'dig') showLandscape(hit.id!);
+      return;
     case 'gift': openGift(); return;
     case 'petBed': startPetInteraction('bed'); return;
     case 'dog':
@@ -772,6 +784,42 @@ function tap(x: number, y: number, pointer: string) {
   }
   if (hit.plot >= 0) plotAction(hit.plot);
 }
+
+// ---------- shared landscape cleanup ----------
+let cleanupPending = false;
+function showLandscape(id: string) {
+  const item = landscapeItem(id);
+  if (!garden || !item) return;
+  openInfo(() => {
+    if (!garden) return '';
+    const reason = landscapeClearReason(garden, item);
+    world.landscape.highlight(reason === '这里已经整理过了' ? null : id);
+    return `<h3>${esc(item.name)}<small>花园整理</small></h3>
+      <p>${item.kind === 'grass' ? '修掉选中范围内的草叶，留下平整的草地。' : '移除选中的环境对象，腾出位置布置花园。'}整理后不会重新长回来。</p>
+      <p>整理可获得 <b>✿ ${item.reward} 片花瓣</b>${item.kind === 'tree' ? ' · 已种下自己的树，就能替换原树' : ''}</p>
+      ${reason ? `<p class="muted" role="status">${esc(reason)}</p>` : ''}
+      <div class="btns"><button class="primary small" data-cleanup="${esc(id)}" ${reason || cleanupPending ? 'disabled' : ''}>整理这里 · ✿ +${item.reward}</button>
+      <button class="pill small" data-cancel-cleanup>取消</button></div>`;
+  });
+  $('info').classList.add('cleanup');
+}
+$('info').addEventListener('click', async (e) => {
+  const el = e.target as HTMLElement;
+  if (el.closest('[data-cancel-cleanup]')) { hideInfo(); return; }
+  const button = el.closest<HTMLButtonElement>('[data-cleanup]');
+  if (!button || button.disabled || cleanupPending || busy || !garden) return;
+  const id = button.dataset.cleanup!, item = landscapeItem(id);
+  if (!item || landscapeClearReason(garden, item)) return;
+  cleanupPending = true; button.disabled = true;
+  const currentInfo = info;
+  try {
+    const ok = await act([{ op: 'clearLandscape', id }]);
+    if (ok) {
+      toast(`整理了${item.name} · ✿ +${item.reward}`); sfx.coin();
+      if (info === currentInfo) hideInfo();
+    }
+  } finally { cleanupPending = false; if (info) info(); }
+});
 
 // ---------- signs & message board ----------
 $('signText').addEventListener('input', () => { $('signCount').textContent = `${($('signText') as HTMLTextAreaElement).value.length} / 80`; });
@@ -1551,7 +1599,8 @@ addEventListener('keydown', (e) => {
 let last = performance.now();
 let slowFrames = 0, sampled = 0;
 function frame(t: number) {
-  const dt = (t - last) / 1000;
+  // A delayed first frame may have a timestamp from before module initialization finished.
+  const dt = Math.max(0, (t - last) / 1000);
   last = t;
   world.update(Math.min(0.1, dt));
   if (!world.lowQuality && document.visibilityState === 'visible' && dt < 1) {

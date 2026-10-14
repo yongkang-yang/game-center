@@ -1,3 +1,6 @@
+import { cottagePoint, inCottage } from './layout.js';
+export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
+import { landscapeItem, LANDSCAPE_SPOTS, type LandscapeItem } from './landscape.js';
 import { avatarOk } from './avatars.js';
 // Duet Garden rules, shared by the browser and the API (so the server applies exactly the same logic).
 // Time is wall-clock milliseconds; the server's clock is the one that counts.
@@ -103,7 +106,7 @@ export function shakePetals(g: Garden, t: Tree, who: string, now: number) {
 }
 /** Trees need more room than a decoration. */
 export function treeSpotOk(g: Garden, x: number, z: number, ignore?: string) {
-  if (!decorSpotOk(x, z)) return false;
+  if (!decorSpotOk(x, z, g)) return false;
   if (!petPropsClear(g, x, z, 0.75)) return false;
   if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 0.8) return false; // not right on the rim
   if (g.trees.some((t) => t.id !== ignore && Math.hypot(t.x - x, t.z - z) < 1.5)) return false;
@@ -181,7 +184,7 @@ export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; rew
   realrain: { name: '下雨了', desc: '外面真的下雨了，花园里的植物都喝饱了水', reward: 0 },
 };
 
-export type LogKind = 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
+export type LogKind = 'landscape' | 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
 export interface LogEntry { by: string; kind: LogKind; at: number; plot?: number; species?: SpeciesId; what?: string }
 
 // ---------- pet ----------
@@ -334,6 +337,7 @@ export interface Garden {
   decor: Decor[];
   inventory: Partial<Record<DecorKind, number>>;
   trees: Tree[];
+  cleared: string[];           // permanent landscape catalogue IDs; each rewards the garden once
   saplings: Partial<Record<TreeKind, number>>;
   problems: Problem[];
   happenings: Happening[];
@@ -370,6 +374,7 @@ export type Action =
   | { op: 'buyTree'; kind: TreeKind }
   | { op: 'plantTree'; id: string; kind: TreeKind; x: number; z: number }
   | { op: 'moveTree'; id: string }
+  | { op: 'clearLandscape'; id: string }
   | { op: 'shakeTree'; id: string }
   | { op: 'expand' }
   | { op: 'daily' }
@@ -416,6 +421,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.decor ??= [];
   g.inventory ??= { pot: 1 };
   g.trees ??= [];
+  g.cleared ??= [];
   g.saplings ??= {};
   // sakura moved out of the beds: planted ones (and an unlocked-but-unplanted one) become saplings
   if (g.species.includes('sakura' as SpeciesId) || g.plots.some((p) => p?.species === 'sakura')) {
@@ -657,33 +663,34 @@ const spend = (g: Garden, n: number) => {
   g.petals -= n;
 };
 
-/** The cottage: centre, turn, and its footprint (incl. porch and steps) in its own frame, front toward +z. */
-export const COTTAGE_AT = { x: -5.6, z: -3.3, rot: 0.1, halfW: 1.72, back: -1.3, front: 3.05 };
-/** Cottage-frame coordinates → world. */
-export function cottagePoint(lx: number, lz: number): [number, number] {
-  const c = Math.cos(COTTAGE_AT.rot), s = Math.sin(COTTAGE_AT.rot);
-  return [COTTAGE_AT.x + lx * c + lz * s, COTTAGE_AT.z - lx * s + lz * c];
-}
-export function inCottage(x: number, z: number, margin = 0) {
-  const dx = x - COTTAGE_AT.x, dz = z - COTTAGE_AT.z, c = Math.cos(COTTAGE_AT.rot), s = Math.sin(COTTAGE_AT.rot);
-  const lx = dx * c - dz * s, lz = dx * s + dz * c;
-  return Math.abs(lx) < COTTAGE_AT.halfW + margin && lz > COTTAGE_AT.back - margin && lz < COTTAGE_AT.front + margin;
-}
-
 /** The chalkboard stands on the porch, left of the door (same deck as the coffee table). */
 export const BOARD_AT: [number, number] = cottagePoint(-0.72, 1.98);
 const bedPoint = cottagePoint(-1.4, 3.55), bowlPoint = cottagePoint(-2.15, 3.0);
 export const DEFAULT_PET_BED = { x: bedPoint[0], z: bedPoint[1] };
 export const PET_BOWL = { x: bowlPoint[0], z: bowlPoint[1] };
 
+export interface LandscapeState { cleared?: readonly string[] }
+export const originalPresent = (g: LandscapeState, id: string) => !g.cleared?.includes(id);
+export function spotAvailable(g: LandscapeState, spot: string) {
+  const id = LANDSCAPE_SPOTS.get(spot as NonNullable<LandscapeItem['spot']>);
+  return !id || originalPresent(g, id);
+}
+export function landscapeClearReason(g: Garden, item: LandscapeItem): string | null {
+  if (!originalPresent(g, item.id)) return '这里已经整理过了';
+  if (item.kind === 'tree' && !g.trees.length) return '先在草地种下你们自己的树，再移除原来的树';
+  if (item.spot && g.notes.some((n) => n.spot === item.spot && !n.foundAt)) return '这里还有没找到的纸条，找到以后再来整理吧';
+  return null;
+}
+
 /** Shared by placement validation and the dog's navigation. */
-export function petWalkable(g: Pick<Garden, 'decor' | 'trees'>, x: number, z: number) {
+export function petWalkable(g: Pick<Garden, 'decor' | 'trees'> & LandscapeState, x: number, z: number) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
   if ((x / 8.2) ** 2 + (z / 7) ** 2 > 1) return false;
   if (Math.abs(x) < 3.12 && Math.abs(z - 0.7) < 3.12) return false;
   if (inCottage(x, z, 0.05)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.75) return false;
-  if (Math.hypot(x - 5.2, z + 3.5) < 0.8 || Math.hypot(x - 6.6, z + 1.2) < 0.6) return false;
+  if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 0.8) return false;
+  if (originalPresent(g, 'native-tree:small') && Math.hypot(x - 6.6, z + 1.2) < 0.6) return false;
   if (((x + 4.7) / 1.85) ** 2 + ((z - 3.7) / 1.5) ** 2 < 1) return false;
   if (g.decor.some((d) => Math.hypot(x - d.x, z - d.z) < petDecorRadius(d.kind))) return false;
   if (g.trees.some((t) => Math.hypot(x - t.x, z - t.z) < 0.75)) return false;
@@ -691,13 +698,17 @@ export function petWalkable(g: Pick<Garden, 'decor' | 'trees'>, x: number, z: nu
 }
 export const petDecorRadius = (kind: DecorKind) => ['bench', 'swing', 'arch'].includes(kind) ? 0.85 : 0.55;
 const PET_SCENERY: [number, number, number][] = [
-  [2.4, -5.4, 0.95], [2, -5, 0.42], [-6.9, 0.8, 0.7], [-6.9, 1.7, 0.65],
+  [-6.9, 1.7, 0.65],
   [4.4, 2.9, 0.4], [1.15, 4.55, 0.2],
   [...cottagePoint(-2.35, 0.8), 0.4], [...cottagePoint(2.25, -0.4), 0.4],
   [...cottagePoint(1.25, 3.4), 0.4], // daily gift
 ];
 function petSpaceOk(g: Garden, x: number, z: number, radius: number) {
   if (!petWalkable(g, x, z)) return false;
+  if (['native-rock:large', 'native-rock:small', 'native-bush'].some((id) => {
+    const item = landscapeItem(id)!;
+    return originalPresent(g, id) && Math.hypot(x - item.x, z - item.z) < item.radius + radius;
+  })) return false;
   if (PET_SCENERY.some(([sx, sz, r]) => Math.hypot(x - sx, z - sz) < r + radius)) return false;
   for (let i = 0; i < 16; i++) {
     const a = i * Math.PI / 8;
@@ -718,12 +729,13 @@ export function petPropsClear(g: Garden, x: number, z: number, radius: number) {
     && Math.hypot(x - PET_BOWL.x, z - PET_BOWL.z) >= radius + 0.2;
 }
 /** Where decorations may stand: on the grass, clear of the garden, house, tree and pond. */
-export function decorSpotOk(x: number, z: number) {
+export function decorSpotOk(x: number, z: number, g: LandscapeState = {}) {
   if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 1) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
   if (inCottage(x, z, 0.3)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.9) return false; // the blackboard
-  if (Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
+  if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
+  if (originalPresent(g, 'native-tree:small') && Math.hypot(x - 6.6, z + 1.2) < 0.8) return false;
   if (Math.hypot(x + 4.7, z - 3.7) < 1.9) return false;
   return true;
 }
@@ -798,7 +810,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       for (const s of g.signs) if (a.ids.includes(s.id) && !s.readBy.includes(who)) s.readBy.push(who);
       break;
     case 'hide': {
-      if (!SPOTS.some((s) => s.id === a.spot)) throw new GardenError('没有这个地方');
+      if (!SPOTS.some((s) => s.id === a.spot) || !spotAvailable(g, a.spot)) throw new GardenError('这个藏纸条的地方已经整理掉了');
       const text = a.text.trim().slice(0, 120);
       if (!text) throw new GardenError('纸条是空的');
       if (g.notes.some((n) => n.spot === a.spot && !n.foundAt)) throw new GardenError('这里已经藏了一张纸条');
@@ -876,7 +888,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       if (!DECOR.some((x) => x.kind === a.kind)) throw new GardenError('没有这种装饰');
       if (!(g.inventory[a.kind] ?? 0)) throw new GardenError('仓库里没有这个了');
       if (g.decor.length >= MAX_DECOR) throw new GardenError('装饰太多啦');
-      if (!Number.isFinite(a.x) || !Number.isFinite(a.z) || !decorSpotOk(a.x, a.z) || !petPropsClear(g, a.x, a.z, petDecorRadius(a.kind))) throw new GardenError('这里放不下');
+      if (!Number.isFinite(a.x) || !Number.isFinite(a.z) || !decorSpotOk(a.x, a.z, g) || !petPropsClear(g, a.x, a.z, petDecorRadius(a.kind))) throw new GardenError('这里放不下');
       if (g.decor.some((d) => Math.hypot(d.x - a.x, d.z - a.z) < 0.7)) throw new GardenError('离别的装饰太近了');
       if (g.trees.some((t) => Math.hypot(t.x - a.x, t.z - a.z) < 0.9)) throw new GardenError('离树太近了');
       g.inventory[a.kind] = (g.inventory[a.kind] ?? 0) - 1;
@@ -908,6 +920,16 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.saplings[t.kind] = (g.saplings[t.kind] ?? 0) - 1;
       g.trees.push({ id: String(a.id).slice(0, 24), kind: t.kind, x: Math.round(a.x * 100) / 100, z: Math.round(a.z * 100) / 100, plantedAt: now, by: who, shaken: {} });
       pushLog(g, { by: who, kind: 'tree', at: now, what: t.name });
+      break;
+    }
+    case 'clearLandscape': {
+      const item = landscapeItem(a.id);
+      if (!item) throw new GardenError('没有这个环境对象');
+      const reason = landscapeClearReason(g, item);
+      if (reason) throw new GardenError(reason);
+      g.cleared.push(item.id);
+      g.petals += item.reward;
+      pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
       break;
     }
     case 'moveTree': {
@@ -1117,6 +1139,7 @@ export function partnerSummary(g: Garden, me: string, since: number): string | n
   if (n('note')) parts.push('偷偷藏了纸条');
   if (n('found')) parts.push('找到了你藏的纸条');
   if (n('decor')) parts.push('摆了新装饰');
+  if (n('landscape')) parts.push(`整理了 ${n('landscape')} 处花园`);
   const petLog = mine.filter((e) => e.kind === 'pet').map((e) => e.what);
   if (petLog.includes('adopt')) parts.push('领养了一只小金毛');
   else if (petLog.length) parts.push(`陪${g.pet?.name ?? '小狗'}玩了`);

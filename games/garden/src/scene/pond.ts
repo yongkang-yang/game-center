@@ -3,9 +3,9 @@
 import { gpuPond } from './grass';
 import {
   Group, Mesh, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute, CylinderGeometry, SphereGeometry, ConeGeometry,
-  DodecahedronGeometry, OctahedronGeometry, Color, Vector3, DoubleSide, RingGeometry, MeshBasicMaterial,
+  OctahedronGeometry, Color, Vector3, DoubleSide, RingGeometry, MeshBasicMaterial,
 } from 'three';
-import { paint, jitter, place, merge, rng, Rng } from './lowpoly';
+import { paint, place, merge, rng, Rng } from './lowpoly';
 import type { FishKind } from '../sim';
 
 export const POND_C = new Vector3(-4.7, 0, 3.7);
@@ -89,13 +89,7 @@ export class Pond {
     const bottom = new CylinderGeometry(1, 1, 0.04, 18);
     bottom.scale(POND_RX, 1, POND_RZ);
     parts.push(paint(place(bottom, [0, 0.03, 0]), '#24465a', 0.05, r));
-    // rim stones
-    const N = 16;
-    for (let k = 0; k < N; k++) {
-      const a = (k / N) * Math.PI * 2;
-      const s = jitter(new DodecahedronGeometry(0.26 + r() * 0.08, 0), 0.04, r);
-      parts.push(paint(place(s, [Math.cos(a) * (POND_RX + 0.12), 0.1, Math.sin(a) * (POND_RZ + 0.12)], [r(), r(), r()], [1.1, 0.75, 1]), ['#c2bbad', '#aea697', '#d0c9bb'][k % 3], 0.08, r));
-    }
+    // Removable rim stones are rendered by the shared landscape batch.
     // reeds at the back edge
     for (let k = 0; k < 7; k++) {
       const a = -2.2 + k * 0.12;
