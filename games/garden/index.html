@@ -72,10 +72,16 @@
   </div>
   <button id="btnReset" class="gbtn reset-view" hidden title="回到默认视角"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>复位</button>
   <div id="hint" class="hint"></div>
+  <div id="homeCrosshair" class="home-crosshair" aria-hidden="true" hidden>+</div>
+  <nav id="homeMovePad" class="home-move-pad" aria-label="屋内走动" hidden>
+    <button data-home-move="w" aria-label="向前走">↑</button>
+    <button data-home-move="a" aria-label="向左走">←</button>
+    <button data-home-move="s" aria-label="向后走">↓</button>
+    <button data-home-move="d" aria-label="向右走">→</button>
+  </nav>
   <div id="homePanel" class="card home-panel" hidden>
-    <label>在家里<select id="homeRoom" aria-label="室内房间"><option value="all">整套户型</option></select></label>
-    <label>门窗与柜门<select id="homePart" aria-label="室内可用部件"></select></label>
-    <button id="homeToggle" class="pill" type="button">开合</button>
+    <b id="homeRoomLabel">玄关</b>
+    <button id="homeToggle" class="pill" type="button">对准门窗或柜门</button>
     <button id="homeExit" class="pill" type="button">回花园</button>
     <span id="homeStatus" role="status"></span>
   </div>
