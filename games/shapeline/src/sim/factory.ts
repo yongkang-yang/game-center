@@ -1,5 +1,7 @@
-// Pure-data factory simulation: grid, resources, entities, belts, machines, hub.
-import { parseShape, shapeKey, cutHalf, rotateCW, stack, paint, Color } from './shape';
+// Pure-data factory simulation: grid, resources, entities, belts, machines, hub, upgrades.
+import {
+  parseShape, shapeKey, cutHalf, cutQuad, rotateCW, rotateCCW, rotate180, stack, paint, mixColors, Color,
+} from './shape';
 
 export const MAP = 96;
 export const HUB_SIZE = 4;
@@ -14,24 +16,37 @@ export const opp = (d: number) => (d + 2) & 3;
 export type Item = string;
 export const isColor = (it: Item) => it[0] === '#';
 
-export type BType = 'belt' | 'extractor' | 'cutter' | 'rotator' | 'stacker' | 'painter' | 'trash' | 'hub';
+export type BType =
+  | 'belt' | 'extractor' | 'cutter' | 'cutterQuad' | 'rotator' | 'rotatorCCW' | 'rotator180'
+  | 'stacker' | 'painter' | 'painterDouble' | 'mixer' | 'balancer' | 'tunnelIn' | 'tunnelOut' | 'trash' | 'hub';
+export type Building = Exclude<BType, 'hub'>;
 type Side = 'front' | 'back' | 'left' | 'right';
-// `label` is drawn on the machine next to the port: a shape key shows that shape as an icon, anything else is text.
-interface PortDef { cell: number; side: Side; kind?: 'shape' | 'color'; label?: string }
-interface BDef { w: number; inputs: PortDef[]; outputs: PortDef[]; time: number; name: string; desc: string }
+// `label` is drawn on the machine next to the port: "half:W|E" and "quad:0-3" are icons, anything else is text.
+export interface PortDef { cell: number; side: Side; kind?: 'shape' | 'color'; label?: string }
+export type SpeedClass = 'belt' | 'extract' | 'process' | 'paint';
+interface BDef { w: number; inputs: PortDef[]; outputs: PortDef[]; time: number; speed?: SpeedClass; name: string; desc: string }
 
-export const DEFS: Record<Exclude<BType, 'hub'>, BDef> = {
+export const DEFS: Record<Building, BDef> = {
   belt: { w: 1, inputs: [], outputs: [{ cell: 0, side: 'front' }], time: 0, name: '传送带', desc: '拖动铺设，方向跟随拖动。侧面可以汇入。' },
-  extractor: { w: 1, inputs: [], outputs: [{ cell: 0, side: 'front' }], time: 0.8, name: '采集器', desc: '放在矿上，从箭头方向送出形状或颜料。' },
-  cutter: { w: 2, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [{ cell: 0, side: 'front', label: 'half:W' }, { cell: 1, side: 'front', label: 'half:E' }], time: 0.7, name: '切割机', desc: '把任何形状竖着切成左右两半。出口旁的小方块涂黑哪一半，这个口就送出哪一半。两个出口都要接上，任一个堵住就停工。' },
-  rotator: { w: 1, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [{ cell: 0, side: 'front' }], time: 0.4, name: '旋转器', desc: '把形状顺时针转 90°。' },
-  stacker: { w: 2, inputs: [{ cell: 0, side: 'back', kind: 'shape', label: '底' }, { cell: 1, side: 'back', kind: 'shape', label: '上' }], outputs: [{ cell: 0, side: 'front' }], time: 1.0, name: '堆叠机', desc: '标“底”的入口进底层，标“上”的入口进上层。两者不重叠时拼成同一层，否则叠成两层。' },
-  painter: { w: 2, inputs: [{ cell: 0, side: 'back', kind: 'shape', label: '形' }, { cell: 1, side: 'back', kind: 'color', label: '色' }], outputs: [{ cell: 0, side: 'front' }], time: 0.8, name: '上色机', desc: '标“形”的入口进形状，粉色标“色”的入口进颜料，整个形状染成该颜色。' },
+  extractor: { w: 1, inputs: [], outputs: [{ cell: 0, side: 'front' }], time: 0.8, speed: 'extract', name: '采集器', desc: '放在矿上，从箭头方向送出形状或颜料。' },
+  cutter: { w: 2, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [{ cell: 0, side: 'front', label: 'half:W' }, { cell: 1, side: 'front', label: 'half:E' }], time: 0.7, speed: 'process', name: '切割机', desc: '把任何形状竖着切成左右两半。出口旁的小方块涂黑哪一半，这个口就送出哪一半。两个出口都要接上，任一个堵住就停工。' },
+  cutterQuad: { w: 4, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [0, 1, 2, 3].map((k) => ({ cell: k, side: 'front' as Side, label: `quad:${[3, 0, 1, 2][k]}` })), time: 1.0, speed: 'process', name: '四分切割机', desc: '把形状切成四个角，每个出口旁的小方块涂黑哪一角，就送出哪一角。用不到的角接垃圾桶。' },
+  rotator: { w: 1, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [{ cell: 0, side: 'front' }], time: 0.4, speed: 'process', name: '旋转器', desc: '把形状顺时针转 90°。按 T 切换成逆时针或 180°。' },
+  rotatorCCW: { w: 1, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [{ cell: 0, side: 'front' }], time: 0.4, speed: 'process', name: '逆时针旋转器', desc: '把形状逆时针转 90°。' },
+  rotator180: { w: 1, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [{ cell: 0, side: 'front' }], time: 0.4, speed: 'process', name: '180° 旋转器', desc: '把形状转半圈。' },
+  stacker: { w: 2, inputs: [{ cell: 0, side: 'back', kind: 'shape', label: '底' }, { cell: 1, side: 'back', kind: 'shape', label: '上' }], outputs: [{ cell: 0, side: 'front' }], time: 1.0, speed: 'process', name: '堆叠机', desc: '标“底”的入口进底层，标“上”的入口进上层。两者不重叠时拼成同一层，否则叠成两层。' },
+  painter: { w: 2, inputs: [{ cell: 0, side: 'back', kind: 'shape', label: '形' }, { cell: 1, side: 'back', kind: 'color', label: '色' }], outputs: [{ cell: 0, side: 'front' }], time: 0.8, speed: 'paint', name: '上色机', desc: '标“形”的入口进形状，粉色标“色”的入口进颜料，整个形状染成该颜色。按 T 切换成双上色机。' },
+  painterDouble: { w: 3, inputs: [{ cell: 0, side: 'back', kind: 'shape', label: '形' }, { cell: 1, side: 'back', kind: 'shape', label: '形' }, { cell: 2, side: 'back', kind: 'color', label: '色' }], outputs: [{ cell: 0, side: 'front' }, { cell: 1, side: 'front' }], time: 1.0, speed: 'paint', name: '双上色机', desc: '一份颜料同时给两个形状上色，各自从正前方送出。' },
+  mixer: { w: 2, inputs: [{ cell: 0, side: 'back', kind: 'color', label: '色' }, { cell: 1, side: 'back', kind: 'color', label: '色' }], outputs: [{ cell: 0, side: 'front' }], time: 0.8, speed: 'paint', name: '混色机', desc: '两种颜料混成一种：红+绿=黄，红+蓝=紫，绿+蓝=青，三原色凑齐就是白。' },
+  balancer: { w: 2, inputs: [{ cell: 0, side: 'back' }, { cell: 1, side: 'back' }], outputs: [{ cell: 0, side: 'front' }, { cell: 1, side: 'front' }], time: 0, name: '分流器', desc: '进来的东西轮流分到两个出口。一条线进、两条线出就是分流；两条线进、只接一个出口就是合流。' },
+  tunnelIn: { w: 1, inputs: [{ cell: 0, side: 'back' }], outputs: [], time: 0, name: '隧道', desc: '先放入口，再沿同一方向往前最多 5 格放出口，东西从地下穿过去，可以从别的产线下面经过。' },
+  tunnelOut: { w: 1, inputs: [], outputs: [{ cell: 0, side: 'front' }], time: 0, name: '隧道出口', desc: '隧道的出口，东西从这里冒出来。' },
   trash: { w: 1, inputs: [], outputs: [], time: 0, name: '垃圾桶', desc: '四面都能接收，销毁一切物品。' },
 };
 
-export const BELT_SPEED = 2.2; // tiles per second
-export const SPACING = 0.5;    // min distance between items on a belt (tiles)
+export const BELT_SPEED = 2.2;   // tiles per second at upgrade tier 0
+export const SPACING = 0.5;      // min distance between items on a belt (tiles)
+export const TUNNEL_RANGE = 5;   // max cells from entrance to exit
 
 export interface BeltItem { item: Item; p: number; from: number }
 
@@ -44,22 +59,48 @@ export interface Entity {
   outBuf: (Item | null)[];
   pending: (Item | null)[] | null;
   progress: number;
-  items: BeltItem[];      // belts only
+  items: BeltItem[];      // belts; tunnel entrances use it as the underground queue (p = seconds travelled)
   resource: Item | null;  // extractors only
+  toggle: number;         // balancers: next output
 }
 
-export interface Level { goal: string; amount: number; unlock: BType[]; hint: string }
+export interface Level { goal: string; amount: number; unlock: Building[]; hint: string }
 
 export const LEVELS: Level[] = [
   { goal: 'CuCuCuCu', amount: 30, unlock: ['cutter', 'trash'], hint: '把采集器放在灰色圆形矿上，用传送带接到中间的枢纽。' },
   { goal: 'CuCu----', amount: 40, unlock: ['rotator'], hint: '用切割机把圆切开。小方块涂黑右半边的出口接枢纽，另一个出口接垃圾桶。' },
   { goal: 'Cu----Cu', amount: 60, unlock: ['painter'], hint: '上半圆：把左半边顺时针转一次就是上半边。' },
   { goal: 'CrCrCrCr', amount: 80, unlock: ['stacker'], hint: '上色机：“形”入口接圆，“色”入口接红色颜料（红色矿在枢纽下方）。' },
-  { goal: 'CuCuRuRu', amount: 100, unlock: [], hint: '右半边是圆、左半边是方：分别切出来，再用堆叠机拼起来。' },
-  { goal: 'RbRbRbRb:CrCrCrCr', amount: 120, unlock: [], hint: '底层蓝色方块，上层红色圆：先分别上色，再堆叠（蓝方块进“底”，红圆进“上”）。' },
+  { goal: 'CuCuRuRu', amount: 100, unlock: ['balancer'], hint: '右半边是圆、左半边是方：分别切出来，再用堆叠机拼起来。' },
+  { goal: 'RbRbRbRb:CrCrCrCr', amount: 120, unlock: ['tunnelIn', 'tunnelOut'], hint: '底层蓝色方块，上层红色圆：先分别上色，再堆叠（蓝方块进“底”，红圆进“上”）。' },
+  { goal: 'SgSgSgSg', amount: 150, unlock: ['mixer'], hint: '绿色的星。星形矿离枢纽远一些，绿色颜料在左下方。产线交叉时用隧道。' },
+  { goal: 'CyCyCyCy', amount: 180, unlock: ['rotatorCCW', 'rotator180'], hint: '黄色＝红＋绿。混色机两个入口各接一种颜料。' },
+  { goal: 'RpRp----:CcCcCcCc', amount: 200, unlock: ['cutterQuad'], hint: '底层：紫色右半方块（红＋蓝）；上层：青色圆（绿＋蓝）。' },
+  { goal: 'Cu--Cu--', amount: 220, unlock: ['painterDouble'], hint: '右上角和左下角各一个四分之一圆：用四分切割机切出这两角，再堆叠拼起来。' },
+  { goal: 'CwRwCwRw', amount: 250, unlock: [], hint: '白色＝三原色。圆和方各切出对角的两块，交替拼成一圈。' },
+  { goal: 'SrSgSbSy', amount: 300, unlock: [], hint: '四个角颜色各不相同的星：四分切割后分别上色，再一块块拼回去。' },
+  { goal: 'WbWbWbWb:CyCy----', amount: 320, unlock: [], hint: '风车矿在地图外围。底层蓝风车，上层黄色右半圆。' },
+  { goal: 'CuCuCuCu:RrRrRrRr:SbSbSbSb', amount: 350, unlock: [], hint: '三层：先叠出两层，再把第三层叠上去。' },
+  { goal: 'Rw--Rw--:CpCpCpCp', amount: 400, unlock: [], hint: '底层是两个对角的白方块，上层是紫色圆。' },
+  { goal: 'WyWyWyWy:SpSp----:CwCw----', amount: 500, unlock: [], hint: '最后一关：三层，各层颜色和形状都不同。完成后进入自由模式。' },
 ];
 
-export const START_UNLOCKED: BType[] = ['belt', 'extractor'];
+export const START_UNLOCKED: Building[] = ['belt', 'extractor'];
+
+// ---------- upgrades ----------
+export const UPGRADE_INFO: Record<SpeedClass, { name: string; desc: string; costs: string[] }> = {
+  belt: { name: '传送带', desc: '传送带、分流器和隧道更快', costs: ['CuCuCuCu', 'CuCu----', 'CrCrCrCr', 'RbRbRbRb:CrCrCrCr', 'CyCyCyCy', 'Cu--Cu--', 'SrSgSbSy', 'CuCuCuCu:RrRrRrRr:SbSbSbSb'] },
+  extract: { name: '采集', desc: '采集器出货更快', costs: ['RuRuRuRu', 'Cu----Cu', 'CuCuRuRu', 'SgSgSgSg', 'RpRp----:CcCcCcCc', 'CwRwCwRw', 'WbWbWbWb:CyCy----', 'Rw--Rw--:CpCpCpCp'] },
+  process: { name: '加工', desc: '切割、旋转、堆叠更快', costs: ['CuCu----', 'CrCrCrCr', 'CuCuRuRu', 'SgSgSgSg', 'CyCyCyCy', 'Cu--Cu--', 'SrSgSbSy', 'WyWyWyWy:SpSp----:CwCw----'] },
+  paint: { name: '上色', desc: '上色和混色更快', costs: ['CrCrCrCr', 'RbRbRbRb:CrCrCrCr', 'SgSgSgSg', 'CyCyCyCy', 'RpRp----:CcCcCcCc', 'CwRwCwRw', 'WbWbWbWb:CyCy----', 'Rw--Rw--:CpCpCpCp'] },
+};
+export const UPGRADE_CLASSES: SpeedClass[] = ['belt', 'extract', 'process', 'paint'];
+export const MAX_TIER = 8;
+export const speedMult = (tier: number) => 1 + 0.4 * tier;
+export function upgradeCost(cls: SpeedClass, tier: number): { shape: string; amount: number } | null {
+  if (tier >= MAX_TIER) return null;
+  return { shape: UPGRADE_INFO[cls].costs[tier], amount: Math.round((40 * Math.pow(1.6, tier)) / 10) * 10 };
+}
 
 export interface Factory {
   seed: number;
@@ -73,8 +114,11 @@ export interface Factory {
   goal: Level;
   delivered: number;      // toward current goal
   totalDelivered: number;
-  unlocked: Set<BType>;
-  freeplayRound: number;
+  unlocked: Set<Building>;
+  stock: Map<string, number>;          // everything delivered to the hub, spendable on upgrades
+  upg: Record<SpeedClass, number>;     // upgrade tiers
+  rate: number[];                      // items delivered to the hub per second, last 60 s
+  rateClock: number; rateSeen: number;
   events: { levelUp?: Level; delivered: number };
 }
 
@@ -114,9 +158,10 @@ function generateResources(seed: number): (Item | null)[] {
   blob(C - 1, C - 12, 2.2, '#b');
   blob(C - 11, C + 11, 2.0, '#g');
   blob(C + 11, C - 11, 2.2, 'CuCuCuCu');
+  blob(C + 18, C + 14, 2.0, 'SuSuSuSu');
   // Scattered patches further out
-  const pool: Item[] = ['CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu', 'WuWuWuWu', '#r', '#g', '#b', 'CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu'];
-  for (let k = 0; k < 34; k++) {
+  const pool: Item[] = ['CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu', 'WuWuWuWu', '#r', '#g', '#b', 'CuCuCuCu', 'RuRuRuRu', 'SuSuSuSu', 'WuWuWuWu', '#g'];
+  for (let k = 0; k < 40; k++) {
     const [x, y] = around(20 + rand() * 26);
     blob(x, y, 1.6 + rand() * 2.2, pool[k % pool.length]);
   }
@@ -129,8 +174,9 @@ export function newFactory(seed = Math.floor(Math.random() * 1e9)): Factory {
     grid: new Int32Array(MAP * MAP).fill(-1), gridCell: new Uint8Array(MAP * MAP),
     entities: new Map(), nextId: 1, hubId: 0,
     level: 0, goal: LEVELS[0], delivered: 0, totalDelivered: 0,
-    unlocked: new Set(START_UNLOCKED), freeplayRound: 0,
-    events: { delivered: 0 },
+    unlocked: new Set(START_UNLOCKED),
+    stock: new Map(), upg: { belt: 0, extract: 0, process: 0, paint: 0 },
+    rate: [], rateClock: 0, rateSeen: 0, events: { delivered: 0 },
   };
   const hub = makeEntity(f, 'hub', HUB_X, HUB_Y, 0);
   f.hubId = hub.id;
@@ -161,7 +207,7 @@ function makeEntity(f: Factory, type: BType, x: number, y: number, rot: number):
     cells: entityCells(type, x, y, rot),
     inBuf: def ? def.inputs.map(() => null) : [],
     outBuf: def ? def.outputs.map(() => null) : [],
-    pending: null, progress: 0, items: [],
+    pending: null, progress: 0, items: [], toggle: 0,
     resource: type === 'extractor' ? f.resources[cellIdx(x, y)] : null,
   };
   e.cells.forEach(([cx, cy], i) => { f.grid[cellIdx(cx, cy)] = e.id; f.gridCell[cellIdx(cx, cy)] = i; });
@@ -176,6 +222,29 @@ export function entityAt(f: Factory, x: number, y: number): Entity | null {
 }
 
 export type PlaceCheck = { ok: true } | { ok: false; reason: string };
+
+/** The tunnel tool places an entrance, or an exit when an unpaired entrance facing the same way is within range behind. */
+export function tunnelKind(f: Factory, x: number, y: number, rot: number): 'tunnelIn' | 'tunnelOut' {
+  const b = opp(rot);
+  for (let d = 1; d <= TUNNEL_RANGE; d++) {
+    const e = entityAt(f, x + DX[b] * d, y + DY[b] * d);
+    if (!e || e.rot !== rot) continue;
+    if (e.type === 'tunnelOut') return 'tunnelIn';
+    if (e.type === 'tunnelIn') return tunnelExit(f, e) ? 'tunnelIn' : 'tunnelOut';
+  }
+  return 'tunnelIn';
+}
+
+/** The exit paired with a tunnel entrance, or null. */
+export function tunnelExit(f: Factory, e: Entity): { exit: Entity; dist: number } | null {
+  for (let d = 1; d <= TUNNEL_RANGE; d++) {
+    const t = entityAt(f, e.x + DX[e.rot] * d, e.y + DY[e.rot] * d);
+    if (!t || t.rot !== e.rot) continue;
+    if (t.type === 'tunnelOut') return { exit: t, dist: d };
+    if (t.type === 'tunnelIn') return null;
+  }
+  return null;
+}
 
 export function canPlace(f: Factory, type: BType, x: number, y: number, rot: number): PlaceCheck {
   if (type === 'hub') return { ok: false, reason: '' };
@@ -229,7 +298,7 @@ function offer(f: Factory, x: number, y: number, fromDir: number, item: Item): b
       e.items.push({ item, p: 0, from: fromDir });
       return true;
     }
-    case 'extractor':
+    case 'extractor': case 'tunnelOut':
       return false;
     default: {
       const def = DEFS[e.type];
@@ -248,7 +317,7 @@ function offer(f: Factory, x: number, y: number, fromDir: number, item: Item): b
 }
 
 function pushOutputs(f: Factory, e: Entity) {
-  const def = DEFS[e.type as Exclude<BType, 'hub'>];
+  const def = DEFS[e.type as Building];
   for (let k = 0; k < e.outBuf.length; k++) {
     const it = e.outBuf[k];
     if (it === null) continue;
@@ -261,6 +330,7 @@ function pushOutputs(f: Factory, e: Entity) {
 
 function deliver(f: Factory, item: Item) {
   f.totalDelivered++;
+  f.stock.set(item, (f.stock.get(item) ?? 0) + 1);
   if (item !== f.goal.goal) return;
   f.delivered++;
   f.events.delivered++;
@@ -279,30 +349,34 @@ function levelUp(f: Factory) {
 export function goalFor(f: Factory): Level {
   if (f.level < LEVELS.length) return LEVELS[f.level];
   const round = f.level - LEVELS.length;
-  return { goal: freeplayShape(f.seed + round * 7919), amount: 150 + round * 25, unlock: [], hint: '自由模式：随机目标，产线越搭越大吧。' };
+  return { goal: freeplayShape(f.seed + round * 7919, round), amount: 300 + round * 50, unlock: [], hint: '自由模式：随机目标，产线越搭越大吧。' };
 }
 
-function freeplayShape(seed: number): string {
+export function freeplayShape(seed: number, round = 0): string {
   const rand = mulberry32(seed);
   const types = ['C', 'R', 'S', 'W'];
-  const colors = ['u', 'r', 'g', 'b'];
+  const colors = ['u', 'r', 'g', 'b', 'y', 'p', 'c', 'w'];
   const pick = <T>(a: T[]) => a[Math.floor(rand() * a.length)];
-  const layers = rand() < 0.45 ? 2 : 1;
+  const layers = 1 + Math.floor(rand() * Math.min(4, 2 + round / 4));
   const out: string[] = [];
   for (let l = 0; l < layers; l++) {
-    if (rand() < 0.5) {
-      const q = pick(types) + pick(colors);
-      out.push(q + q + q + q);
-    } else {
-      // two halves, split east/west or north/south
+    const style = rand();
+    let q: string[];
+    if (style < 0.3) { const a = pick(types) + pick(colors); q = [a, a, a, a]; }
+    else if (style < 0.65) {
       const a = pick(types) + pick(colors), b = pick(types) + pick(colors);
-      out.push(rand() < 0.5 ? a + a + b + b : a + b + b + a);
-    }
+      q = rand() < 0.5 ? [a, a, b, b] : [a, b, b, a];
+    } else q = [0, 1, 2, 3].map((): string => (rand() < 0.15 ? '--' : pick(types) + pick(colors)));
+    if (!q.some((s) => s !== '--')) q[0] = pick(types) + pick(colors);
+    out.push(q.join(''));
   }
   return out.join(':');
 }
 
 // ---------- simulation step ----------
+export const beltSpeed = (f: Factory) => BELT_SPEED * speedMult(f.upg.belt);
+const machineTime = (f: Factory, def: BDef) => def.time / speedMult(def.speed ? f.upg[def.speed] : 0);
+
 export function step(f: Factory, dt: number) {
   for (const e of f.entities.values()) {
     switch (e.type) {
@@ -310,20 +384,31 @@ export function step(f: Factory, dt: number) {
       case 'extractor':
         if (e.outBuf[0] === null) {
           e.progress += dt;
-          if (e.progress >= DEFS.extractor.time && e.resource) { e.outBuf[0] = e.resource; e.progress = 0; }
+          if (e.progress >= machineTime(f, DEFS.extractor) && e.resource) { e.outBuf[0] = e.resource; e.progress = 0; }
         }
         pushOutputs(f, e);
         break;
-      case 'cutter': case 'rotator': case 'stacker': case 'painter':
-        stepMachine(e, dt);
+      case 'balancer': stepBalancer(e); pushOutputs(f, e); break;
+      case 'tunnelIn': stepTunnel(f, e, dt); break;
+      case 'tunnelOut': pushOutputs(f, e); break;
+      case 'hub': case 'trash': break;
+      default:
+        stepMachine(f, e, dt);
         pushOutputs(f, e);
-        break;
     }
+  }
+  // goal delivery rate, sampled once per second
+  f.rateClock += dt;
+  if (f.rateClock >= 1) {
+    f.rateClock -= 1;
+    f.rate.push(f.totalDelivered - f.rateSeen);
+    f.rateSeen = f.totalDelivered;
+    if (f.rate.length > 60) f.rate.shift();
   }
 }
 
 function stepBelt(f: Factory, e: Entity, dt: number) {
-  const v = BELT_SPEED * dt;
+  const v = beltSpeed(f) * dt;
   const its = e.items;
   for (let k = 0; k < its.length; k++) {
     const it = its[k];
@@ -336,47 +421,126 @@ function stepBelt(f: Factory, e: Entity, dt: number) {
   }
 }
 
-function stepMachine(e: Entity, dt: number) {
-  const def = DEFS[e.type as Exclude<BType, 'hub'>];
+function stepBalancer(e: Entity) {
+  for (let k = 0; k < 2; k++) {
+    const it = e.inBuf[k];
+    if (it === null) continue;
+    const a = e.toggle, b = 1 - e.toggle;
+    if (e.outBuf[a] === null) { e.outBuf[a] = it; e.inBuf[k] = null; e.toggle = b; }
+    else if (e.outBuf[b] === null) { e.outBuf[b] = it; e.inBuf[k] = null; }
+  }
+}
+
+function stepTunnel(f: Factory, e: Entity, dt: number) {
+  const pair = tunnelExit(f, e);
+  const travel = pair ? pair.dist / beltSpeed(f) : Infinity;
+  const cap = TUNNEL_RANGE * 2;
+  if (e.inBuf[0] !== null && e.items.length < cap) { e.items.push({ item: e.inBuf[0], p: 0, from: opp(e.rot) }); e.inBuf[0] = null; }
+  for (const it of e.items) it.p += dt;
+  if (pair && e.items.length && e.items[0].p >= travel && pair.exit.outBuf[0] === null) {
+    pair.exit.outBuf[0] = e.items.shift()!.item;
+  }
+}
+
+function stepMachine(f: Factory, e: Entity, dt: number) {
+  const def = DEFS[e.type as Building];
   if (!e.pending) {
     if (e.inBuf.some((b) => b === null)) return;
     e.pending = process(e.type, e.inBuf as Item[]);
     e.inBuf.fill(null);
     e.progress = 0;
   }
-  e.progress = Math.min(def.time, e.progress + dt);
-  if (e.progress >= def.time && e.outBuf.every((b) => b === null)) {
+  const time = machineTime(f, def);
+  e.progress = Math.min(time, e.progress + dt);
+  if (e.progress >= time && e.outBuf.every((b) => b === null)) {
     e.pending.forEach((it, k) => { e.outBuf[k] = it; });
     e.pending = null;
   }
 }
 
+/** Fraction done for a busy machine, for drawing a progress bar. */
+export function machineProgress(f: Factory, e: Entity) {
+  if (!e.pending) return 0;
+  return Math.min(1, e.progress / machineTime(f, DEFS[e.type as Building]));
+}
+
+const key = (s: ReturnType<typeof parseShape> | null) => (s ? shapeKey(s) : null);
+
 function process(type: BType, inp: Item[]): (Item | null)[] {
   switch (type) {
-    case 'cutter': {
-      const [w, ea] = cutHalf(parseShape(inp[0]));
-      return [w ? shapeKey(w) : null, ea ? shapeKey(ea) : null];
-    }
+    case 'cutter': { const [w, ea] = cutHalf(parseShape(inp[0])); return [key(w), key(ea)]; }
+    case 'cutterQuad': { const q = cutQuad(parseShape(inp[0])); return [q[3], q[0], q[1], q[2]].map(key); }
     case 'rotator': return [shapeKey(rotateCW(parseShape(inp[0])))];
+    case 'rotatorCCW': return [shapeKey(rotateCCW(parseShape(inp[0])))];
+    case 'rotator180': return [shapeKey(rotate180(parseShape(inp[0])))];
     case 'stacker': return [shapeKey(stack(parseShape(inp[0]), parseShape(inp[1])))];
     case 'painter': return [shapeKey(paint(parseShape(inp[0]), inp[1].slice(1) as Color))];
+    case 'painterDouble': {
+      const c = inp[2].slice(1) as Color;
+      return [shapeKey(paint(parseShape(inp[0]), c)), shapeKey(paint(parseShape(inp[1]), c))];
+    }
+    case 'mixer': return ['#' + mixColors(inp[0].slice(1) as Color, inp[1].slice(1) as Color)];
   }
   return [];
 }
 
+// ---------- upgrades ----------
+export function canUpgrade(f: Factory, cls: SpeedClass) {
+  const c = upgradeCost(cls, f.upg[cls]);
+  return !!c && (f.stock.get(c.shape) ?? 0) >= c.amount;
+}
+
+export function buyUpgrade(f: Factory, cls: SpeedClass): boolean {
+  const c = upgradeCost(cls, f.upg[cls]);
+  if (!c || (f.stock.get(c.shape) ?? 0) < c.amount) return false;
+  f.stock.set(c.shape, (f.stock.get(c.shape) ?? 0) - c.amount);
+  f.upg[cls]++;
+  return true;
+}
+
+// ---------- blueprints (copy / paste) ----------
+export type BlueprintPart = [Building, number, number, number]; // type, dx, dy, rot (relative to the blueprint origin)
+
+/** Buildings whose anchor lies inside the rectangle, relative to its top-left corner. */
+export function copyArea(f: Factory, x0: number, y0: number, x1: number, y1: number): BlueprintPart[] {
+  const ax = Math.min(x0, x1), bx = Math.max(x0, x1), ay = Math.min(y0, y1), by = Math.max(y0, y1);
+  const out: BlueprintPart[] = [];
+  for (const e of f.entities.values()) {
+    if (e.type === 'hub') continue;
+    if (e.x >= ax && e.x <= bx && e.y >= ay && e.y <= by) out.push([e.type, e.x - ax, e.y - ay, e.rot]);
+  }
+  return out;
+}
+
+/** Rotates a blueprint 90° clockwise around its origin. */
+export function rotateBlueprint(bp: BlueprintPart[]): BlueprintPart[] {
+  return bp.map(([t, dx, dy, r]) => [t, -dy || 0, dx, (r + 1) & 3]);
+}
+
 // ---------- save ----------
-export interface SaveData { v: 1; seed: number; level: number; delivered: number; total: number; unlocked: BType[]; ents: [BType, number, number, number][] }
+export interface SaveData {
+  v: 1; seed: number; level: number; delivered: number; total: number; unlocked: Building[];
+  ents: [Building, number, number, number][];
+  stock?: [string, number][]; upg?: Record<SpeedClass, number>;
+}
 
 export function toSave(f: Factory): SaveData {
-  const ents: [BType, number, number, number][] = [];
+  const ents: [Building, number, number, number][] = [];
   for (const e of f.entities.values()) if (e.type !== 'hub') ents.push([e.type, e.x, e.y, e.rot]);
-  return { v: 1, seed: f.seed, level: f.level, delivered: f.delivered, total: f.totalDelivered, unlocked: [...f.unlocked], ents };
+  return {
+    v: 1, seed: f.seed, level: f.level, delivered: f.delivered, total: f.totalDelivered, unlocked: [...f.unlocked], ents,
+    stock: [...f.stock].filter(([, n]) => n > 0), upg: { ...f.upg },
+  };
 }
 
 export function fromSave(d: SaveData): Factory {
   const f = newFactory(d.seed);
-  f.level = d.level; f.goal = goalFor(f); f.delivered = d.delivered; f.totalDelivered = d.total;
+  f.level = d.level; f.goal = goalFor(f); f.delivered = d.delivered; f.totalDelivered = d.total; f.rateSeen = d.total;
   f.unlocked = new Set(d.unlocked);
+  // Saves from before a level gained new unlocks still get them.
+  for (let i = 0; i < Math.min(f.level, LEVELS.length); i++) LEVELS[i].unlock.forEach((u) => f.unlocked.add(u));
+  if (d.stock) f.stock = new Map(d.stock);
+  if (d.upg) f.upg = { ...f.upg, ...d.upg };
   for (const [t, x, y, r] of d.ents) place(f, t, x, y, r);
   return f;
 }

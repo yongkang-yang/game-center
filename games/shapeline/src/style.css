@@ -39,11 +39,11 @@ button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 
 /* ---------- goal card ---------- */
 .goal {
-  position: absolute; left: 50%; transform: translateX(-50%);
+  position: absolute; left: 16px;
   top: calc(12px + env(safe-area-inset-top, 0px));
   display: flex; gap: 12px; align-items: center;
   padding: 10px 16px 10px 10px;
-  width: min(460px, calc(100% - 32px));
+  width: min(420px, calc(100% - 32px));
 }
 .goal img {
   width: 56px; height: 56px; flex: none;
@@ -177,4 +177,42 @@ kbd {
 @media (max-width: 720px) {
   .top-right { left: 16px; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
   .top-right .chip { padding: 5px 8px; font-size: 12px; }
+}
+
+/* ---------- P1: variants, upgrades ---------- */
+.tool em {
+  position: absolute; top: 3px; right: 5px; font: 700 10px var(--font-display); font-style: normal;
+  color: var(--ink-soft); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; line-height: 1.3;
+}
+.tool.on em { color: var(--amber); border-color: var(--amber); }
+.tool.new.multi::after { right: 22px; }
+.chip.upg { position: relative; }
+.chip.upg.ready::after {
+  content: ""; position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--amber); border: 2px solid var(--panel);
+}
+.sheet.wide { width: min(620px, 100%); }
+.upg-list { display: grid; gap: 8px; margin: 12px 0 4px; }
+.upg-row {
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff;
+}
+.upg-name b { display: block; }
+.upg-name span { font-size: 12px; color: var(--ink-soft); }
+.upg-tier { font: 600 13px var(--font-display); font-variant-numeric: tabular-nums; }
+.upg-tier small { display: block; font-weight: 500; color: var(--ink-soft); font-size: 12px; }
+.upg-cost { display: flex; align-items: center; gap: 6px; font: 600 13px var(--font-display); font-variant-numeric: tabular-nums; }
+.upg-cost img { width: 32px; height: 32px; background: var(--board); border-radius: 6px; padding: 2px; flex: none; }
+.upg-cost .ok { color: var(--good); }
+.primary:disabled { opacity: .35; cursor: default; }
+.info-body kbd { font-size: 10.5px; }
+@media (max-width: 560px) {
+  .upg-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .upg-tier, .upg-cost { grid-column: 1; }
+  .upg-row .primary { grid-row: 1 / span 3; grid-column: 2; }
+}
+/* Goal card sits top-left; below ~980px the top-right buttons would collide with it, so it drops a row. */
+@media (max-width: 980px) {
+  .goal { top: calc(56px + env(safe-area-inset-top, 0px)); }
+  .toasts { top: calc(176px + env(safe-area-inset-top, 0px)); }
 }
