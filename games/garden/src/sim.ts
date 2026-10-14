@@ -215,7 +215,13 @@ export const DEFAULT_LOC: Loc = { lat: 51.92, lon: 4.48, name: 'Rotterdam' };
 export const WET_WEATHER: WeatherKind[] = ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail', 'snow'];
 
 // ---------- wishes (feature requests mirrored in Linear) ----------
-export interface Wish { id: string; title: string; body: string; by: string; at: number; issueId: string; identifier: string; url: string; state: string; stateType: string; checkedAt: number }
+export interface Wish {
+  id: string; title: string; body: string; by: string; at: number; issueId: string; identifier: string; url: string; state: string; stateType: string; checkedAt: number;
+  /** 'github': a GitHub issue (current); missing = an older wish filed straight into Linear */
+  source?: 'github';
+  /** what the sync has already told the GitHub issue (so it comments once): 'planned' | 'done' */
+  pushed?: string;
+}
 
 export interface Album { bloomed: Partial<Record<SpeciesId, number>>; harvested: number; fixed: number; claimed: number; notesFound: number; fishKinds: FishKind[] }
 

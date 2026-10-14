@@ -968,9 +968,9 @@ $('locMine').addEventListener('click', () => {
   }, () => toast('没拿到位置权限', 'bad'), { timeout: 10_000 });
 });
 
-// ---------- wishes (Linear) ----------
+// ---------- wishes (GitHub issues, scheduled via Linear) ----------
 const WISH_KEY = 'garden:wishSeen';
-const STATE_LABEL: Record<string, string> = { triage: '待处理', backlog: '待处理', unstarted: '排上了', started: '进行中', completed: '已完成', canceled: '没做' };
+const STATE_LABEL: Record<string, string> = { triage: '收到了', backlog: '收到了', unstarted: '计划中', started: '计划中', completed: '做好了', canceled: '没做' };
 let wishLinked = true;
 function renderWishes() {
   if (!garden) return;
@@ -979,7 +979,7 @@ function renderWishes() {
     <div class="wish"><div class="w-t"><b>${esc(w.title)}</b><small>${esc(nickOf(w.by))} · ${ago(w.at)} · ${esc(w.identifier)}</small>${w.body ? `<p>${esc(w.body)}</p>` : ''}</div>
     <span class="state ${esc(w.stateType)}">${STATE_LABEL[w.stateType] ?? esc(w.state)}</span></div>`).join('')
     : '<p class="muted">还没有许过愿。</p>';
-  $('wishNote').textContent = wishLinked ? '' : '许愿板还没连上 Linear';
+  $('wishNote').textContent = wishLinked ? '' : '许愿板暂时连不上，稍后再试';
   ($('wishOk') as HTMLButtonElement).disabled = !wishLinked;
 }
 function rememberWishStates(announce: boolean) {
@@ -989,7 +989,7 @@ function rememberWishStates(announce: boolean) {
   for (const w of garden.wishes) {
     const before = seen[w.id];
     if (announce && before && before !== w.stateType && (w.stateType === 'started' || w.stateType === 'completed')) {
-      toast(w.stateType === 'completed' ? `愿望「${w.title}」实现啦 ✨` : `愿望「${w.title}」开始做了`, 'love', 6000);
+      toast(w.stateType === 'completed' ? `愿望「${w.title}」实现啦 ✨` : `愿望「${w.title}」排进计划了 🌱`, 'love', 6000);
     }
     seen[w.id] = w.stateType;
   }
