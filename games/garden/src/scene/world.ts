@@ -19,6 +19,8 @@ import { Dog } from './dog';
 import { Post } from './post';
 import { Debris } from './debris';
 import { treeModel, treeTop } from './trees';
+import { grassField, gpuSea, gpu } from './grass';
+import { GRASS_BY_SEASON } from './scenery';
 import type { TreeKind } from '../sim';
 import { WeatherFx } from './weatherfx';
 import type { WeatherKind } from '../sim';
@@ -140,7 +142,6 @@ export class World {
   private skyMat: ShaderMaterial;
   private stars: Points;
   private sea: Mesh;
-  private seaBase: Float32Array;
   private clouds = new Group();
   private soil: Mesh[] = [];
   pond = new Pond();
@@ -237,7 +238,6 @@ export class World {
     this.scene.add(this.giftObj);
     this.scene.add(this.isletBadge);
     this.sea = this.makeSea();
-    this.seaBase = (this.sea.geometry.getAttribute('position').array as Float32Array).slice();
     this.buildDistant();
     this.scene.add(this.clouds, this.signs);
     this.buildClouds();
@@ -251,6 +251,8 @@ export class World {
     this.applyTime(true);
   }
   private post: Post;
+  private grass!: import('three').InstancedMesh;
+  private grassFull = 0;
   private debris!: Debris;
   /** One frame: through the warm post chain in high quality, straight to screen in low. */
   private draw() {
@@ -295,7 +297,9 @@ export class World {
     const g = new PlaneGeometry(900, 900, 70, 70);
     g.rotateX(-Math.PI / 2);
     const geo = g.toNonIndexed(); g.dispose();
-    const m = new Mesh(geo, new MeshStandardMaterial({ color: '#3f8ac2', emissive: '#3f8ac2', emissiveIntensity: 0.35, flatShading: true, roughness: 0.35, metalness: 0.1 }));
+    const sm = new MeshStandardMaterial({ color: '#3f8ac2', emissive: '#3f8ac2', emissiveIntensity: 0.35, flatShading: true, roughness: 0.35, metalness: 0.1 });
+    gpuSea(sm);
+    const m = new Mesh(geo, sm);
     m.position.y = -17;
     m.userData.noAO = true;
     this.scene.add(m);
@@ -371,6 +375,11 @@ export class World {
       || Math.hypot(x - 2.4, z + 5.4) < 1.1 || Math.hypot(x - bush.x, z - bush.z) < 0.9 || Math.hypot(x - BED.x, z - BED.z) < 0.8 || Math.hypot(x - BOWL.x, z - BOWL.z) < 0.6
       || Math.hypot(x - this.giftObj.position.x, z - this.giftObj.position.z) < 0.6 || Math.hypot(x - 6.9, z - 3.6) < 1.2 || Math.hypot(x + 6.9, z - 1.7) < 0.9;
     art.groundCover(g, ar, R, 190, blocked);
+    // swaying grass blades (GPU); fewer on slow devices
+    const [g1, g2, g3] = GRASS_BY_SEASON[SEASON];
+    this.grass = grassField(R, blocked, 5000, [g2, g3, '#a7bf66', g2, '#86a44f']);
+    this.grassFull = this.grass.count;
+    this.scene.add(this.grass);
 
     this.addGeo(g);
     void r;
@@ -488,6 +497,7 @@ export class World {
     }
     this.wind = wind;
     this.wfx.set(kind, wind, this.low);
+    this.pond.setRain(kind === 'heavy' || kind === 'thunder' ? 14 : kind === 'rain' || kind === 'sleet' || kind === 'hail' ? 8 : kind === 'drizzle' ? 3 : 0);
     this.applyTime(true);
   }
   get weather() { return this.weatherKind; }
@@ -974,6 +984,7 @@ export class World {
     this.sun.shadow.map?.dispose();
     (this.sun.shadow as { map: unknown }).map = null;
     this.wfx.set(this.weatherKind, this.wind, low);
+    if (this.grass) this.grass.count = low ? Math.floor(this.grassFull * 0.35) : this.grassFull;
     this.resize();
   }
   get lowQuality() { return this.low; }
@@ -1093,15 +1104,8 @@ export class World {
       if (k >= 1) this.tween = null;
     }
     this.controls.update();
-    // sea waves
-    const pos = this.sea.geometry.getAttribute('position');
-    const base = this.seaBase;
-    this.frameNo++;
-    if (!this.low || this.frameNo % 3 === 0) for (let i = 0; i < pos.count; i++) {
-      const x = base[i * 3], z = base[i * 3 + 2];
-      pos.setY(i, Math.sin(x * 0.045 + t * 0.6) * 0.9 + Math.cos(z * 0.05 + t * 0.45) * 0.8);
-    }
-    if (!this.low || this.frameNo % 3 === 0) { pos.needsUpdate = true; this.sea.geometry.computeVertexNormals(); }
+    gpu.time.value = t;
+    gpu.wind.value = 0.035 + Math.min(this.wind, 20) * 0.009;
     this.pond.update(dt);
     this.debris.update(t, dt);
     this.animateExtras(t, dt);

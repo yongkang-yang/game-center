@@ -1,8 +1,9 @@
 // The pond and its ornamental fish. A shallow raised basin: stone rim, dark bottom, fish just under a
 // see-through surface. Fish wander; hungry fish sink and barely move; feeding sends them to the food.
+import { gpuPond } from './grass';
 import {
   Group, Mesh, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute, CylinderGeometry, SphereGeometry, ConeGeometry,
-  DodecahedronGeometry, OctahedronGeometry, Color, Vector3, DoubleSide,
+  DodecahedronGeometry, OctahedronGeometry, Color, Vector3, DoubleSide, RingGeometry, MeshBasicMaterial,
 } from 'three';
 import { paint, jitter, place, merge, rng, Rng } from './lowpoly';
 import type { FishKind } from '../sim';
@@ -70,6 +71,13 @@ export class Pond {
   private fish: Swimmer[] = [];
   private food: { mesh: Mesh; x: number; z: number; t: number }[] = [];
   private hungry = false;
+  private foam!: Mesh;
+  private foamMat!: MeshBasicMaterial;
+  private ripples: { m: Mesh; t: number }[] = [];
+  private rainRate = 0;
+  private rippleMat = new MeshBasicMaterial({ color: '#eaf6ff', transparent: true, opacity: 0.6, depthWrite: false });
+  /** Raindrops on the water: drops per second (0 = dry). */
+  setRain(rate: number) { this.rainRate = rate; }
   private dirty = false;
   private t = 0;
   private fishMat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, side: DoubleSide });
@@ -111,10 +119,19 @@ export class Pond {
     const wg = new CylinderGeometry(1, 1, 0.02, 24, 1);
     wg.scale(POND_RX, 1, POND_RZ);
     this.waterMat = new MeshStandardMaterial({ color: '#5fb4d8', transparent: true, opacity: 0.45, roughness: 0.08, metalness: 0.2, depthWrite: false });
+    gpuPond(this.waterMat);
     this.water = new Mesh(wg, this.waterMat);
     this.water.position.y = SURFACE;
     this.water.renderOrder = 2;
-    this.group.add(this.water, this.algae);
+    // a soft white foam line along the rim, breathing slowly
+    const fg = new RingGeometry(0.9, 1.0, 40, 1);
+    fg.rotateX(-Math.PI / 2);
+    fg.scale(POND_RX, 1, POND_RZ);
+    this.foamMat = new MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.4, depthWrite: false });
+    this.foam = new Mesh(fg, this.foamMat);
+    this.foam.position.y = SURFACE + 0.006;
+    this.foam.renderOrder = 3;
+    this.group.add(this.water, this.algae, this.foam);
     this.group.position.copy(POND_C);
   }
 
@@ -169,6 +186,25 @@ export class Pond {
     this.t += dt;
     const lazy = this.hungry || this.dirty;
     this.water.position.y = SURFACE + Math.sin(this.t * 1.3) * 0.004;
+    this.foamMat.opacity = 0.32 + Math.sin(this.t * 0.9) * 0.1;
+    this.foam.scale.setScalar(1 + Math.sin(this.t * 0.9) * 0.012);
+    // rain: little rings that spread and fade
+    if (this.rainRate > 0 && Math.random() < this.rainRate * dt) {
+      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.85;
+      const g = new RingGeometry(0.03, 0.05, 16, 1); g.rotateX(-Math.PI / 2);
+      const m = new Mesh(g, this.rippleMat.clone());
+      m.position.set(Math.cos(a) * d * POND_RX, SURFACE + 0.008, Math.sin(a) * d * POND_RZ);
+      m.renderOrder = 3;
+      this.group.add(m);
+      this.ripples.push({ m, t: 0 });
+    }
+    for (const r of this.ripples) {
+      r.t += dt;
+      r.m.scale.setScalar(1 + r.t * 5);
+      (r.m.material as MeshBasicMaterial).opacity = Math.max(0, 0.6 * (1 - r.t / 0.9));
+    }
+    for (const r of this.ripples.filter((x) => x.t > 0.9)) { this.group.remove(r.m); r.m.geometry.dispose(); (r.m.material as MeshBasicMaterial).dispose(); }
+    this.ripples = this.ripples.filter((x) => x.t <= 0.9);
     // food sinks slowly and disappears after a while
     for (const fd of this.food) { fd.t += dt; fd.mesh.position.y = Math.max(SWIM, fd.mesh.position.y - dt * 0.25); }
     const eaten = this.food.filter((fd) => fd.t > 8);
