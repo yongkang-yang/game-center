@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Duet Garden · 室内模型</title>
+  <link rel="icon" href="data:,">
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#eee7dc;color:#373d3c;font:15px/1.5 system-ui,sans-serif}
+    header{position:absolute;z-index:1;top:20px;left:20px;max-width:380px;background:#fff8eefa;padding:18px 22px;border-radius:16px;box-shadow:0 8px 30px #373d3c12}
+    h1{font-size:21px;margin:0 0 4px}p{margin:5px 0 12px;color:#6b7164}label{display:block;margin:8px 0}select,button{font:inherit;color:inherit;background:#fffdf7;border:1px solid #cfc5b5;border-radius:8px;padding:6px 10px}select{margin-left:6px;max-width:220px}button{cursor:pointer}button:hover{background:#eee6d6}input{accent-color:#77805a}nav{display:flex;gap:8px;margin-top:12px}#status{font-size:13px;margin-top:12px}canvas{display:block;width:100vw;height:100dvh;touch-action:none}#error{color:#a34531}a{color:#626b49}
+    @media(max-width:600px){header{top:10px;left:10px;max-width:calc(100vw - 20px);padding:12px 16px}h1{font-size:18px}p{font-size:13px;margin-bottom:6px}label{display:inline-block;margin:4px 6px 4px 0}select{max-width:145px}#status{max-width:310px}nav{margin-top:6px}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Duet Garden · 室内模型</h1>
+    <p>拖动旋转 · 滚轮缩放 · 点击门窗开合</p>
+    <label>模型<select id="model"><option value="furnished">完整室内</option><option value="structure">户型结构</option></select></label>
+    <label>视角<select id="room"><option value="all">整套户型</option></select></label>
+    <label><input id="cutaway" type="checkbox" checked>剖开墙体</label>
+    <label><input id="doors" type="checkbox" checked>打开房门</label>
+    <nav><button id="overview" type="button">总览</button><button id="plan" type="button">俯视</button></nav>
+    <label>可用部件<select id="interaction" aria-label="可用部件"></select></label>
+    <button id="toggle" type="button" disabled>打开</button>
+    <div id="action-status" role="status"></div>
+    <div id="status" role="status">正在载入模型…</div>
+    <div id="error" role="alert"></div>
+  </header>
+  <canvas aria-label="可旋转的室内三维模型"></canvas>
+  <script type="module">
+    import * as THREE from 'three';
+    import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+    import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+    import {InteriorInteractions} from './src/scene/interior-interactions.ts';
+
+    const canvas = document.querySelector('canvas');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#eee7dc');
+    const camera = new THREE.PerspectiveCamera(42,1,.05,100);
+    const renderer = new THREE.WebGLRenderer({canvas,antialias:true});
+    renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    const controls = new OrbitControls(camera,canvas);
+    controls.enableDamping = true;
+    controls.maxDistance = 30;
+    controls.minDistance = .6;
+    controls.maxPolarAngle = Math.PI*.49;
+    scene.add(new THREE.HemisphereLight('#fff4df','#8b8779',2.5));
+    for (const [position,intensity] of [[[4,10,5],3],[[-5,6,-5],1.5]]) {
+      const light = new THREE.DirectionalLight('#fff5e2',intensity);
+      light.position.set(...position);
+      scene.add(light);
+    }
+    const loader = new GLTFLoader();
+    const modelSelect = document.querySelector('#model');
+    const roomSelect = document.querySelector('#room');
+    const cutaway = document.querySelector('#cutaway');
+    const doors = document.querySelector('#doors');
+    const status = document.querySelector('#status');
+    const error = document.querySelector('#error');
+    const interactionSelect = document.querySelector('#interaction');
+    const toggleButton = document.querySelector('#toggle');
+    const actionStatus = document.querySelector('#action-status');
+    const managers = new Map();
+    const clock = new THREE.Clock();
+    let interactions;
+    let manifest, models, active, topView = false;
+    const prefix = './models/interior/';
+
+    function applyVisibility() {
+      for (const name of manifest.cutaway_hide) {
+        const node = active.getObjectByName(name);
+        if (node) node.visible = !cutaway.checked;
+      }
+    }
+    function applyDoors() {
+      for (const name of manifest.doors) {
+        interactions.setOpen(name,doors.checked);
+      }
+    }
+    function updateActionStatus() {
+      const id = interactionSelect.value;
+      const definition = interactions.available.find(part=>part.id===id);
+      toggleButton.disabled = !definition;
+      const open = interactions.isOpen(id);
+      toggleButton.textContent = open ? '关闭' : '打开';
+      actionStatus.textContent = definition ? `${definition.label} · ${open ? '打开' : '关闭'}` : '此视角没有可用部件';
+    }
+    function updateActions() {
+      const selected = interactionSelect.value;
+      interactionSelect.replaceChildren();
+      for (const part of interactions.available) {
+        if (roomSelect.value!=='all' && part.room!==roomSelect.value) continue;
+        const option = document.createElement('option');
+        option.value=part.id;
+        option.textContent=part.label;
+        interactionSelect.append(option);
+      }
+      if ([...interactionSelect.options].some(option=>option.value===selected)) interactionSelect.value=selected;
+      updateActionStatus();
+    }
+    function toggleSelected() {
+      if (!interactions) return;
+      interactions.toggle(interactionSelect.value);
+      updateActionStatus();
+    }
+    function frame() {
+      if (!active) return;
+      const room = manifest.rooms[roomSelect.value];
+      const target = room ? active.getObjectByName(room.floor) : active;
+      const bounds = new THREE.Box3().setFromObject(target);
+      const centre = bounds.getCenter(new THREE.Vector3());
+      const size = bounds.getSize(new THREE.Vector3());
+      const span = Math.max(size.x,size.z,room ? 2 : 8);
+      const portraitScale = Math.max(1,1/camera.aspect);
+      controls.target.set(centre.x,room ? .45 : .55,centre.z);
+      if (topView) camera.position.set(centre.x,span*1.65*portraitScale,centre.z+.001);
+      else camera.position.copy(controls.target).add(new THREE.Vector3(.8,1.05,1.15).multiplyScalar(span*1.25*portraitScale));
+      controls.update();
+      const dimensions = room?.size ? ` · ${room.size[0].toFixed(2)} × ${room.size[1].toFixed(2)} 米` : '';
+      status.textContent = room ? `${room.label}${dimensions}` : '已载入 · 卧室 / 客厅 / 厨房 / 卫生间 / 阳台';
+    }
+    function switchModel() {
+      if (active) scene.remove(active);
+      active = models[modelSelect.value];
+      interactions = managers.get(modelSelect.value);
+      scene.add(active);
+      applyVisibility();
+      applyDoors();
+      updateActions();
+      frame();
+    }
+    function resize() {
+      camera.aspect = innerWidth/innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth,innerHeight,false);
+    }
+    resize();
+    addEventListener('resize',resize);
+    renderer.setAnimationLoop(()=>{interactions?.update(clock.getDelta());controls.update();renderer.render(scene,camera);});
+    const raycaster = new THREE.Raycaster();
+    let pointerStart;
+    canvas.addEventListener('pointerdown',event=>{pointerStart={x:event.clientX,y:event.clientY,button:event.button};});
+    canvas.addEventListener('pointerup',event=>{
+      if (!active || !pointerStart || pointerStart.button!==0 || Math.hypot(event.clientX-pointerStart.x,event.clientY-pointerStart.y)>5) return;
+      const rect = canvas.getBoundingClientRect();
+      raycaster.setFromCamera(new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),camera);
+      const hit = raycaster.intersectObject(active,true).find(hit=>{
+        for (let node=hit.object;node;node=node.parent) if (!node.visible) return false;
+        return true;
+      });
+      const id = hit && interactions.fromObject(hit.object);
+      if (!id) return;
+      const definition=interactions.available.find(part=>part.id===id);
+      if (roomSelect.value!=='all' && definition.room!==roomSelect.value) {roomSelect.value='all';updateActions();}
+      interactionSelect.value=id;
+      toggleSelected();
+    });
+    try {
+      const response = await fetch(prefix+'manifest.json');
+      if (!response.ok) throw new Error(`户型清单载入失败 (${response.status})`);
+      manifest = await response.json();
+      const [full,structure] = await Promise.all([
+        loader.loadAsync(prefix+manifest.model),loader.loadAsync(prefix+manifest.structure_model),
+      ]);
+      models = {furnished:full.scene,structure:structure.scene};
+      for (const [key,root] of Object.entries(models)) managers.set(key,new InteriorInteractions(root,manifest.interactions));
+      for (const [key,room] of Object.entries(manifest.rooms)) {
+        const option = document.createElement('option');
+        option.value = key;
+        option.textContent = room.label;
+        roomSelect.append(option);
+      }
+      modelSelect.addEventListener('change',switchModel);
+      roomSelect.addEventListener('change',()=>{frame();updateActions();});
+      cutaway.addEventListener('change',applyVisibility);
+      doors.addEventListener('change',()=>{applyDoors();updateActionStatus();});
+      interactionSelect.addEventListener('change',updateActionStatus);
+      toggleButton.addEventListener('click',toggleSelected);
+      document.querySelector('#overview').addEventListener('click',()=>{topView=false;roomSelect.value='all';frame();updateActions();});
+      document.querySelector('#plan').addEventListener('click',()=>{topView=true;cutaway.checked=true;applyVisibility();frame();});
+      switchModel();
+    } catch (cause) {
+      status.textContent = '模型载入失败';
+      error.textContent = cause instanceof Error ? cause.message : String(cause);
+      console.error(cause);
+    }
+  </script>
+</body>
+</html>
