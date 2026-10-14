@@ -1,0 +1,21 @@
+<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+  <rect width="320" height="180" fill="#1d2430"/>
+  <g stroke="#262f3d" stroke-width="1">
+    <path d="M0 30H320M0 60H320M0 90H320M0 120H320M0 150H320M30 0V180M60 0V180M90 0V180M120 0V180M150 0V180M180 0V180M210 0V180M240 0V180M270 0V180M300 0V180"/>
+  </g>
+  <rect x="30" y="66" width="200" height="28" fill="#2b3545"/>
+  <path d="M60 74l6 6-6 6M120 74l6 6-6 6M180 74l6 6-6 6" stroke="#6c7f9b" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <rect x="6" y="64" width="30" height="32" rx="6" fill="#d5dbe3" stroke="#8794a6" stroke-width="2"/>
+  <circle cx="21" cy="80" r="7" fill="#4a5870"/><circle cx="21" cy="80" r="3" fill="#f2b134"/>
+  <g stroke="#1c222b" stroke-width="1.6">
+    <path d="M90 80 L90 70 A10 10 0 0 1 100 80Z M90 80 L100 80 A10 10 0 0 1 90 90Z M90 80 L90 90 A10 10 0 0 1 80 80Z M90 80 L80 80 A10 10 0 0 1 90 70Z" fill="#b3bac4"/>
+    <path d="M150 80 L150 70 A10 10 0 0 1 160 80Z M150 80 L160 80 A10 10 0 0 1 150 90Z" fill="#ff6b6b"/>
+    <path d="M150 80 L150 90 L141 90 L141 80Z M150 80 L141 80 L141 71 L150 71Z" fill="#5da8ff"/>
+  </g>
+  <rect x="238" y="40" width="72" height="80" rx="10" fill="#e9edf2" stroke="#9aa7b8" stroke-width="3"/>
+  <g stroke="#1c222b" stroke-width="1.8">
+    <path d="M274 72 L274 58 L288 58 L288 72Z M274 72 L288 72 L288 86 L274 86Z" fill="#5da8ff"/>
+    <path d="M274 72 L274 86 A14 14 0 0 1 260 72Z M274 72 L260 72 A14 14 0 0 1 274 58Z" fill="#ff6b6b"/>
+  </g>
+  <text x="274" y="108" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="12" fill="#1d2430">42 / 120</text>
+</svg>

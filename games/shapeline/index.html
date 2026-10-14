@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shapeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap">
+</head>
+<body>
+<div id="app">
+  <div id="stage" aria-label="工厂地图"></div>
+
+  <section class="goal panel" aria-label="当前目标">
+    <img id="goalImg" alt="" width="56" height="56">
+    <div class="goal-text">
+      <div class="goal-head"><span id="goalLevel" class="level">第 1 关</span><span id="goalCount" class="count">0 / 30</span></div>
+      <div id="goalDesc" class="desc"></div>
+      <div class="bar"><div id="goalBar"></div></div>
+      <div id="goalHint" class="hint"></div>
+    </div>
+  </section>
+
+  <div class="top-right">
+    <a id="btnHome" class="chip" href="/" hidden>← 游戏中心</a>
+    <button id="btnCloud" class="chip cloud" data-state="checking" title="云存档与同步码"><i></i><span id="cloudLabel">云存档…</span></button>
+    <button id="btnHelp" class="chip" title="玩法说明">帮助</button>
+    <button id="btnSave" class="chip">保存</button>
+    <button id="btnReset" class="chip">重新开始</button>
+  </div>
+
+  <nav id="toolbar" class="toolbar panel" aria-label="建造"></nav>
+
+  <aside id="info" class="info panel" hidden>
+    <div id="infoTitle" class="info-title"></div>
+    <div id="infoBody" class="info-body"></div>
+  </aside>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <div class="modal" id="levelModal" hidden>
+    <div class="sheet panel">
+      <div class="eyebrow" id="lvEyebrow">第 1 关完成</div>
+      <h2 id="lvTitle">解锁：切割机</h2>
+      <div id="lvBody" class="lv-body"></div>
+      <button id="lvOk" class="primary">继续</button>
+    </div>
+  </div>
+
+  <div class="modal" id="help" hidden>
+    <div class="sheet panel">
+      <h1>Shapeline</h1>
+      <p class="lede">采集形状，切开、旋转、上色、叠起来，用传送带把枢纽要的东西送过去。</p>
+      <ul class="keys">
+        <li><kbd>1</kbd>–<kbd>7</kbd> 选择建筑，<kbd>R</kbd> 旋转方向</li>
+        <li>左键放置；选中传送带时按住拖动，会沿路径自动铺设并转弯</li>
+        <li>右键删除（拖动可框选删除），或用 <kbd>X</kbd> 拆除工具</li>
+        <li><kbd>Esc</kbd> 取消选择；空手拖动或 <kbd>WASD</kbd> 移动地图，滚轮缩放</li>
+        <li>机器上的<b class="amber">黄色三角</b>是出口，灰色凹口是入口，<b class="pink">粉色</b>入口只收颜料。口旁边的小图标或字（涂黑一半的小方块、底/上、形/色）说明这个口是干什么的，机器怎么转都一样</li>
+      </ul>
+      <button id="helpClose" class="primary">开始</button>
+    </div>
+  </div>
+
+  <div class="modal" id="cloudModal" hidden>
+    <div class="sheet panel">
+      <h2>云存档</h2>
+      <p id="cloudStatus">正在连接云存档…</p>
+      <label class="field-label" for="syncCode">本机的同步码</label>
+      <div class="code-row">
+        <input id="syncCode" class="code" readonly spellcheck="false">
+        <button id="copyCode" class="chip">复制</button>
+      </div>
+      <p class="small">同步码就是你的存档钥匙，谁拿到它都能读写这份进度，别公开分享。</p>
+      <label class="field-label" for="syncInput">在另一台设备上接着玩：粘贴那边的同步码</label>
+      <div class="code-row">
+        <input id="syncInput" class="code" placeholder="XXXX-XXXX-…" spellcheck="false" autocomplete="off">
+        <button id="useCode" class="primary">使用</button>
+      </div>
+      <p id="syncError" class="error" hidden></p>
+      <p class="small">使用别的同步码后，这台设备会换成那份云端进度。</p>
+      <div class="row"><button id="cloudClose" class="chip">关闭</button></div>
+    </div>
+  </div>
+
+  <div class="modal" id="resetModal" hidden>
+    <div class="sheet panel small">
+      <h2>重新开始？</h2>
+      <p>会清空所有建筑和关卡进度，换一张新地图。</p>
+      <div class="row">
+        <button id="resetCancel" class="chip">取消</button>
+        <button id="resetOk" class="primary warn">重新开始</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

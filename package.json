@@ -1,0 +1,24 @@
+{
+  "name": "game-center",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev:shapeline": "vite games/shapeline",
+    "test": "tsx games/shapeline/tests/shape.test.ts && tsx games/shapeline/tests/factory.test.ts",
+    "typecheck": "tsc -p games/shapeline && tsc -p api"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.0",
+    "pixi.js": "^8.22.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vite": "^8.3.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
