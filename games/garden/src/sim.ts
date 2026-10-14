@@ -654,7 +654,7 @@ const spend = (g: Garden, n: number) => {
 };
 
 /** The cottage: centre, turn, and its footprint (incl. porch and steps) in its own frame, front toward +z. */
-export const COTTAGE_AT = { x: -5.6, z: -3.3, rot: 0.1, halfW: 1.72, back: -1.3, front: 3.05 };
+export const COTTAGE_AT = { x: -5.6, z: -3.3, rot: 0.1, halfW: 1.92, back: -1.55, front: 3.05 };
 /** Cottage-frame coordinates → world. */
 export function cottagePoint(lx: number, lz: number): [number, number] {
   const c = Math.cos(COTTAGE_AT.rot), s = Math.sin(COTTAGE_AT.rot);

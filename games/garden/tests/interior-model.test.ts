@@ -10,7 +10,11 @@ const dimensions:Record<string,[number,number]>={bedroom:[3.70,3.34],living:[4.1
 const definitions=manifest.interactions as InteriorInteraction[];
 assert.equal(new Set(definitions.map(part=>part.id)).size,definitions.length,'interaction IDs must be unique');
 assert.equal(definitions.filter(part=>part.kind==='window').length,6,'three windows need two independent sashes each');
-for(const filename of ['apartment-interior.glb','apartment-structure.glb']) {
+for(const filename of ['apartment-interior.glb','apartment-structure.glb','cottage-home.glb']) {
+  const combined=filename==='cottage-home.glb';
+  const data=combined?JSON.parse(await readFile(new URL('home-manifest.json',dir),'utf8')):manifest;
+  const definitions=data.interactions as InteriorInteraction[];
+  const nodeName=(name:string)=>combined?'home_'+name:name;
   const bytes=await readFile(new URL(filename,dir));
   let embeddedPhotos=0;
   const photoBytes=await readFile(new URL('../../../assets/garden/blender/textures/bedroom-couple-photo.jpg',import.meta.url));
@@ -27,26 +31,28 @@ for(const filename of ['apartment-interior.glb','apartment-structure.glb']) {
     return new Texture();
   }}));
   const gltf=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
-  const root=gltf.scene.getObjectByName('apartment_interior')!;
+  const root=gltf.scene.getObjectByName(data.root)!;
   assert(root);assert.deepEqual(root.position.toArray(),[0,0,0]);assert.deepEqual(root.scale.toArray(),[1,1,1]);
-  assert.equal(root.userData.exterior_included,false);
+  if(!combined)assert.equal(root.userData.exterior_included,false);
+  else {assert(gltf.scene.getObjectByName('cottage_roof'));assert(gltf.scene.getObjectByName('cottage_porch'));}
   assert.equal(gltf.animations.length,0);
   gltf.scene.updateMatrixWorld(true);
   for(const [room,[w,d]] of Object.entries(dimensions)) {
-    const floor=gltf.scene.getObjectByName(`floor_${room}`)!;
+    const floor=gltf.scene.getObjectByName(nodeName(`floor_${room}`))!;
     assert(floor,room);
     const box=new Box3().setFromObject(floor),size=box.getSize(new Vector3());
-    assert(Math.abs(size.x-w)<1e-4,`${filename}/${room}: width ${size.x}`);
-    assert(Math.abs(size.z-d)<1e-4,`${filename}/${room}: depth ${size.z}`);
-    assert(Math.abs(box.max.y)<1e-5,'structural floor top must be at zero');
+    const scale=combined?data.interior_scale:1;
+    assert(Math.abs(size.x-w*scale)<1e-4,`${filename}/${room}: width ${size.x}`);
+    assert(Math.abs(size.z-d*scale)<1e-4,`${filename}/${room}: depth ${size.z}`);
+    assert(Math.abs(box.max.y-(combined?data.interior_position[1]:0))<1e-5,'structural floor top must match its mount');
   }
-  for(const name of manifest.doors) {
+  for(const name of data.doors) {
     const hinge=gltf.scene.getObjectByName(name)!;
     assert(hinge,`missing hinge ${name}`);
     assert.equal(hinge.userData.hinge_axis,'+Y');
     assert(Math.abs(hinge.rotation.y-hinge.userData.default_open_degrees*Math.PI/180)<1e-5,`${name}: opening angle differs from metadata`);
   }
-  const included=definitions.filter(part=>filename==='apartment-interior.glb'||part.structure);
+  const included=definitions.filter(part=>filename!=='apartment-structure.glb'||part.structure);
   const manager=new InteriorInteractions(root,definitions);
   assert.equal(manager.available.length,included.length,'every declared interaction needs a node');
   for(const part of included) {
@@ -92,13 +98,21 @@ for(const filename of ['apartment-interior.glb','apartment-structure.glb']) {
     }
   });
   assert(glass,'window and shower glazing must export transparently');
-  assert(triangles<50000,'interior geometry budget exceeded');
-  if(filename==='apartment-interior.glb') {
+  assert(triangles<(combined?80000:50000),'home geometry budget exceeded');
+  if(filename!=='apartment-structure.glb') {
     assert.equal(embeddedPhotos,1);
-    assert(gltf.scene.getObjectByName('bedroom_photo_frame'));
-    for(const room of [...Object.keys(manifest.rooms),'equipment'])assert(gltf.scene.getObjectByName(`room_${room}`));
-    for(const name of ['furniture_bedroom_bed','furniture_living_sectional_sofa','furniture_living_tv_console','furniture_kitchen_sink_counter','furniture_kitchen_stove_counter','furniture_kitchen_refrigerator','furniture_bathroom_glass_shower','furniture_bathroom_oak_vanity'])assert(gltf.scene.getObjectByName(name),name);
-    assert(Math.abs(triangles-manifest.triangles)<1,'manifest must describe actual export');
+    assert(gltf.scene.getObjectByName(nodeName('bedroom_photo_frame')));
+    for(const room of [...Object.keys(manifest.rooms),'equipment'])assert(gltf.scene.getObjectByName(nodeName(`room_${room}`)));
+    for(const name of ['furniture_bedroom_bed','furniture_living_sectional_sofa','furniture_living_tv_console','furniture_kitchen_sink_counter','furniture_kitchen_stove_counter','furniture_kitchen_refrigerator','furniture_bathroom_glass_shower','furniture_bathroom_oak_vanity'])assert(gltf.scene.getObjectByName(nodeName(name)),name);
+    assert(Math.abs(triangles-data.triangles)<1,'manifest must describe actual export');
   } else {assert.equal(embeddedPhotos,0);assert(!gltf.scene.getObjectByName('room_bedroom'),'structure export must have no furniture');}
+  if(combined) for(const window of data.windows) {
+    const frame=gltf.scene.getObjectByName(window.frame)!;
+    const position=frame.getWorldPosition(new Vector3());
+    assert(Math.abs(position.x-((window.position[0]-3.98)*data.interior_scale+data.interior_position[0]))<1e-5);
+    assert(Math.abs(position.z-((window.position[1]-3.10)*data.interior_scale+data.interior_position[2]))<1e-5);
+    assert.equal(frame.children.filter(child=>child.userData.interactive).length,2,'both views must use the same two window sashes');
+    assert(frame.children.some(child=>child.userData.exterior_only),'exterior trim must belong to the same window frame');
+  }
 }
 console.log('BD178 interior: dimensions, glazing, furniture, geometry budget and every movable part passed (open, close, reverse, no drift or movement of fixed parts)');

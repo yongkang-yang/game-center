@@ -21,6 +21,7 @@ import { Debris } from './debris';
 import { treeModel, treeTop } from './trees';
 import { Blackboard, Fireworks } from './blackboard';
 import { BOARD_AT } from '../sim';
+import { CottageHome, HOME_LAYER } from './home';
 import { grassField, gpuSea, gpu } from './grass';
 import { seasonAt, blendPalette, SeasonFx } from './seasons';
 import { BASE_MAT } from './artisan';
@@ -103,7 +104,7 @@ function islandOutline(r: Rng, rx: number, rz: number) {
 
 // ---------- the world ----------
 export type CamView = 'overview' | 'garden' | 'cottage';
-export interface Pick { kind: 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'home' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
@@ -135,6 +136,11 @@ function giftBox(): Group {
 }
 
 export class World {
+  home!: CottageHome;
+  insideHome = false;
+  private homeRoom = 'all';
+  onHomeChange: ((inside: boolean) => void) | null = null;
+  private outdoorCamera: { position: Vector3; target: Vector3; cursor: Vector3; near: number; fov: number; min: number; max: number; radius: number; background: Scene['background']; view: CamView } | null = null;
   renderer: WebGLRenderer;
   scene = new Scene();
   camera: PerspectiveCamera;
@@ -373,12 +379,12 @@ export class World {
     for (const [lx, lz] of [[0.2, 3.5], [0.5, 4.2], [1.2, 4.7]]) { const [x, z] = cottagePoint(lx, lz); g.ell(x, 0.03, z, ar.uniform(0.24, 0.32), 0.06, ar.uniform(0.2, 0.28), ar.choice([P.stone2, P.stone]), 8, 3); }
 
     // the cottage, turned to face the garden
-    const house = new Geo();
-    art.cottage(house);
-    const hg = house.toGroup({ glow: this.windowMat });
+    this.home = new CottageHome(this.windowMat);
+    const hg = this.home.group;
     hg.position.set(COTTAGE_AT.x, 0, COTTAGE_AT.z);
     hg.rotation.y = COTTAGE_AT.rot;
     this.scene.add(hg);
+    void this.home.ensureLoaded().catch(()=>{ /* The visible cottage remains usable; entering retries. */ });
     const [px, pz] = cottagePoint(0, 2.3);
     const porchLight = new PointLight('#ffcb89', 0, 6, 2);
     porchLight.position.set(px, 1.6, pz);
@@ -934,6 +940,66 @@ export class World {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const v = new Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.ray.setFromCamera(v, this.camera);
+    this.ray.layers.mask = this.camera.layers.mask;
+  }
+
+  async enterHome(): Promise<boolean> {
+    await this.home.ensureLoaded();
+    if (this.insideHome) return true;
+    this.outdoorCamera = { position:this.camera.position.clone(),target:this.controls.target.clone(),cursor:this.controls.cursor.clone(),
+      near:this.camera.near,fov:this.camera.fov,min:this.controls.minDistance,max:this.controls.maxDistance,
+      radius:this.controls.maxTargetRadius,background:this.scene.background,view:this.view };
+    this.insideHome = true;
+    this.spin = false;
+    this.home.interactions!.setOpen(this.home.manifest!.entry,true);
+    this.home.setIndoor(true);
+    this.camera.layers.set(HOME_LAYER);
+    for (const light of [this.sun,this.hemi,this.back]) light.layers.enable(HOME_LAYER);
+    this.scene.background = new Color('#eee7dc');
+    this.camera.near = .03;
+    this.camera.fov = 42;
+    this.camera.updateProjectionMatrix();
+    this.controls.minDistance = .35;
+    this.controls.maxDistance = 12;
+    this.controls.maxTargetRadius = 4;
+    this.focusHome('all');
+    this.onHomeChange?.(true);
+    return true;
+  }
+
+  focusHome(room: string, instant = false): void {
+    if (!this.insideHome) return;
+    const focus = this.home.focus(room);
+    if (!focus) return;
+    this.homeRoom = room;
+    const aspect = this.camera.aspect;
+    const offset = new Vector3(1.1,1.05,1.4).multiplyScalar(focus.span*Math.max(1,1/Math.pow(aspect,.65)));
+    offset.applyAxisAngle(new Vector3(0,1,0),COTTAGE_AT.rot);
+    this.controls.cursor.copy(focus.target);
+    const to = focus.target.clone().add(offset);
+    if (instant) { this.camera.position.copy(to);this.controls.target.copy(focus.target);this.tween=null;this.controls.update();return; }
+    this.tween = {t:0,dur:.8,from:this.camera.position.clone(),to,fromT:this.controls.target.clone(),toT:focus.target};
+  }
+
+  exitHome(): void {
+    if (!this.insideHome || !this.outdoorCamera) return;
+    const saved = this.outdoorCamera;
+    this.insideHome = false;
+    this.home.setIndoor(false);
+    this.home.interactions!.setOpen(this.home.manifest!.entry,false);
+    this.camera.layers.set(0);
+    this.scene.background = saved.background;
+    this.camera.near = saved.near;
+    this.camera.fov = saved.fov;
+    this.camera.updateProjectionMatrix();
+    this.controls.minDistance = saved.min;
+    this.controls.maxDistance = saved.max;
+    this.controls.maxTargetRadius = saved.radius;
+    this.controls.cursor.copy(saved.cursor);
+    this.view = saved.view;
+    this.tween = {t:0,dur:.8,from:this.camera.position.clone(),to:saved.position,fromT:this.controls.target.clone(),toT:saved.target};
+    this.outdoorCamera = null;
+    this.onHomeChange?.(false);
   }
 
   /** First solid surface under the pointer. */
@@ -961,6 +1027,7 @@ export class World {
   view: CamView = 'overview';
   /** Glide the camera to one of the preset views. */
   flyTo(view: CamView, instant = false) {
+    if (this.insideHome) this.exitHome();
     this.view = view;
     const aspect = this.camera.aspect;
     let target: Vector3, offset: Vector3;
@@ -1029,11 +1096,14 @@ export class World {
 
   pick(clientX: number, clientY: number): Pick | null {
     this.setRay(clientX, clientY);
+    const home = this.home.pick(this.ray,this.insideHome);
+    if (this.insideHome) return home ? {kind:'home',plot:-1,id:home.id} : null;
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
       this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
+    if (home && (!hits.length || home.distance < hits[0].distance)) return {kind:'home',plot:-1,id:home.id};
     for (const h of hits) {
       let o: Object3D | null = h.object;
       while (o) {
@@ -1063,6 +1133,7 @@ export class World {
     this.renderer.setSize(w, h);
     this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
+    if (this.insideHome) { this.camera.fov=42;this.camera.updateProjectionMatrix();this.focusHome(this.homeRoom,true);return; }
     // keep roughly the same slice of island in view on any screen shape: portrait screens move the camera back
     this.camera.fov = w < h ? 40 : 32;
     this.camera.updateProjectionMatrix();
@@ -1136,6 +1207,7 @@ export class World {
   update(dt: number) {
     this.t += dt;
     const t = this.t;
+    this.home.update(dt,this.night);
     if (this.tween) {
       const tw = this.tween;
       tw.t += dt;
