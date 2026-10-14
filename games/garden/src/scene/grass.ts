@@ -6,7 +6,7 @@ import {
 import { Rand } from './artisan';
 
 /** Shared clock + wind for every animated material. */
-export const gpu = { time: { value: 0 }, wind: { value: 0.05 } };
+export const gpu = { time: { value: 0 }, wind: { value: 0.05 }, day: { value: 1 } };
 
 function bladeGeometry() {
   // a tapered blade: two quads and a tip, slightly curved forward; y from 0 to 1 (scaled per instance)
@@ -95,10 +95,14 @@ export function gpuPond(mat: MeshStandardMaterial) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = gpu.time;
     sh.vertexShader = 'varying vec3 vPondW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vPondW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform float uTime; varying vec3 vPondW;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      float gl1 = sin(vPondW.x * 7.0 + uTime * 1.2) * sin(vPondW.z * 9.0 - uTime * 0.9);
-      float gl2 = sin(vPondW.x * 11.0 - uTime * 0.7 + 1.3) * sin(vPondW.z * 6.0 + uTime * 1.4);
-      totalEmissiveRadiance += vec3(0.85, 0.95, 1.0) * (pow(max(gl1, 0.0), 8.0) + pow(max(gl2, 0.0), 10.0)) * 0.55;`);
+    sh.uniforms.uDay = gpu.day;
+    sh.fragmentShader = 'uniform float uTime; uniform float uDay; varying vec3 vPondW;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      // thin, slowly wandering light lines (like sun through ripples) and a rare sparkle; daylight only
+      vec2 q = vPondW.xz * 3.2;
+      float n = sin(q.x * 1.7 + uTime * 0.5) + sin(q.y * 2.1 - uTime * 0.4) + sin((q.x + q.y) * 1.3 + uTime * 0.35);
+      float lines = smoothstep(0.12, 0.0, abs(n)) * 0.10;
+      float sp = pow(max(0.0, sin(q.x * 5.3 + uTime * 1.9) * sin(q.y * 6.1 - uTime * 1.6)), 60.0) * 0.6;
+      totalEmissiveRadiance += vec3(0.85, 0.93, 1.0) * (lines + sp) * uDay;`);
   };
 }
 
