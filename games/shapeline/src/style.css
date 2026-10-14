@@ -216,3 +216,12 @@ kbd {
   .goal { top: calc(56px + env(safe-area-inset-top, 0px)); }
   .toasts { top: calc(176px + env(safe-area-inset-top, 0px)); }
 }
+.sel-actions { display: flex; gap: 6px; margin-top: 8px; }
+.chip.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.short { display: none; }
+@media (max-width: 560px) {
+  .long { display: none; }
+  .short { display: inline; }
+  #btnSave { display: none; } /* progress saves automatically every few seconds */
+  .top-right { flex-wrap: nowrap; }
+}

@@ -3,7 +3,10 @@ import {
   parseShape, shapeKey, cutHalf, cutQuad, rotateCW, rotateCCW, rotate180, stack, paint, mixColors, Color,
 } from './shape';
 
-export const MAP = 96;
+export const MAP = 160;
+/** Map size before the P2 enlargement. Old saves are shifted by (MAP - LEGACY_MAP) / 2 so they keep their place relative to the hub. */
+export const LEGACY_MAP = 96;
+const LEGACY_SHIFT = (MAP - LEGACY_MAP) / 2;
 export const HUB_SIZE = 4;
 export const HUB_X = MAP / 2 - 2, HUB_Y = MAP / 2 - 2;
 
@@ -137,18 +140,28 @@ export const cellIdx = (x: number, y: number) => y * MAP + x;
 // ---------- world generation ----------
 function generateResources(seed: number): (Item | null)[] {
   const res: (Item | null)[] = new Array(MAP * MAP).fill(null);
+  // `rand` reproduces the original 96x96 map exactly: it is only consumed for cells inside the old bounds,
+  // in the same order as before. Everything outside the old area uses `rand2`, so enlarging the map
+  // never moves an existing ore patch.
   const rand = mulberry32(seed);
-  const blob = (cx: number, cy: number, r: number, item: Item) => {
+  const rand2 = mulberry32(seed ^ 0x9e3779b9);
+  const inLegacy = (x: number, y: number) => {
+    const lx = x - LEGACY_SHIFT, ly = y - LEGACY_SHIFT;
+    return lx >= 0 && ly >= 0 && lx < LEGACY_MAP && ly < LEGACY_MAP;
+  };
+  const blob = (cx: number, cy: number, r: number, item: Item, rng = rand) => {
+    const outerOnly = rng === rand2; // the outer ring never touches the legacy area
     for (let y = Math.floor(cy - r - 1); y <= cy + r + 1; y++)
       for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) {
-        if (!inMap(x, y)) continue;
+        if (!inMap(x, y) || (outerOnly && inLegacy(x, y))) continue;
         if (x >= HUB_X - 2 && x < HUB_X + HUB_SIZE + 2 && y >= HUB_Y - 2 && y < HUB_Y + HUB_SIZE + 2) continue;
-        if (Math.hypot(x - cx, y - cy) + (rand() - 0.5) * 1.3 < r) res[cellIdx(x, y)] = item;
+        const noise = rng === rand && !inLegacy(x, y) ? rand2() : rng();
+        if (Math.hypot(x - cx, y - cy) + (noise - 0.5) * 1.3 < r) res[cellIdx(x, y)] = item;
       }
   };
   const C = MAP / 2;
-  const around = (dist: number) => {
-    const a = rand() * Math.PI * 2;
+  const around = (dist: number, rng = rand) => {
+    const a = rng() * Math.PI * 2;
     return [C + Math.cos(a) * dist, C + Math.sin(a) * dist];
   };
   // Guaranteed starter patches in fixed directions so the first levels are easy to read.
@@ -164,6 +177,11 @@ function generateResources(seed: number): (Item | null)[] {
   for (let k = 0; k < 40; k++) {
     const [x, y] = around(20 + rand() * 26);
     blob(x, y, 1.6 + rand() * 2.2, pool[k % pool.length]);
+  }
+  // Outer ring added with the larger map: bigger, richer patches that reward long belts.
+  for (let k = 0; k < 44; k++) {
+    const [x, y] = around(50 + rand2() * 26, rand2);
+    blob(x, y, 2.4 + rand2() * 2.4, pool[(k * 5) % pool.length], rand2);
   }
   return res;
 }
@@ -522,6 +540,7 @@ export interface SaveData {
   v: 1; seed: number; level: number; delivered: number; total: number; unlocked: Building[];
   ents: [Building, number, number, number][];
   stock?: [string, number][]; upg?: Record<SpeedClass, number>;
+  map?: number; // map size the save was made on (missing = 96)
 }
 
 export function toSave(f: Factory): SaveData {
@@ -529,7 +548,7 @@ export function toSave(f: Factory): SaveData {
   for (const e of f.entities.values()) if (e.type !== 'hub') ents.push([e.type, e.x, e.y, e.rot]);
   return {
     v: 1, seed: f.seed, level: f.level, delivered: f.delivered, total: f.totalDelivered, unlocked: [...f.unlocked], ents,
-    stock: [...f.stock].filter(([, n]) => n > 0), upg: { ...f.upg },
+    stock: [...f.stock].filter(([, n]) => n > 0), upg: { ...f.upg }, map: MAP,
   };
 }
 
@@ -541,6 +560,7 @@ export function fromSave(d: SaveData): Factory {
   for (let i = 0; i < Math.min(f.level, LEVELS.length); i++) LEVELS[i].unlock.forEach((u) => f.unlocked.add(u));
   if (d.stock) f.stock = new Map(d.stock);
   if (d.upg) f.upg = { ...f.upg, ...d.upg };
-  for (const [t, x, y, r] of d.ents) place(f, t, x, y, r);
+  const shift = (MAP - (d.map ?? LEGACY_MAP)) / 2;
+  for (const [t, x, y, r] of d.ents) place(f, t, x + shift, y + shift, r);
   return f;
 }
