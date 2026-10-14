@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   newGarden, join, apply, applyAll, progress, HOUR, isThirsty, isWet, partnerSummary, GardenError, speciesOf, tick, normalize,
-  signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, giftReady, dailyGift, dayOf, boardToday, upcomingMemos,
+  signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
 } from '../src/sim';
 
 const t0 = Date.UTC(2026, 9, 14, 8);
@@ -196,13 +196,19 @@ console.log('settings tests passed');
   const at = (iso: string) => Date.parse(iso);
   // 2026-10-14 10:00 local -> day 430 together (Aug 11 2025 is day 1)
   let b = boardToday(d, at('2026-10-14T08:00:00Z'));
-  assert.equal(b.together, 430); assert.equal(b.headline, '在一起第 430 天'); assert(!b.fireworks);
+  assert.equal(b.together, 430); assert.equal(b.big, '第 430 天'); assert.equal(b.small, '在一起'); assert(!b.fireworks); assert.equal(b.theme, 'plain');
   b = boardToday(d, at('2025-08-11T10:00:00Z'));
-  assert.equal(b.together, 1); assert(b.fireworks); assert.equal(b.events[0].line, '在一起的第一天 ♥');
-  b = boardToday(d, at('2026-08-11T10:00:00Z')); assert.equal(b.events[0].line, '在一起 1 周年 ♥');
-  b = boardToday(d, at('2026-11-16T10:00:00Z')); assert.equal(b.headline, '初见'); assert.equal(b.events[0].line, '2 周年纪念');
-  b = boardToday(d, at('2026-08-23T10:00:00Z')); assert.equal(b.events[0].line, '30 岁生日快乐！'); assert(b.fireworks);
-  b = boardToday(d, at('2026-12-07T10:00:00Z')); assert.equal(b.events[0].line, '37 岁生日快乐！');
+  assert.equal(b.together, 1); assert(b.fireworks); assert.equal(b.big, '在一起的第一天');
+  b = boardToday(d, at('2026-08-11T10:00:00Z')); assert.equal(b.big, '在一起 1 周年'); assert.equal(b.theme, 'anniversary');
+  b = boardToday(d, at('2026-11-16T10:00:00Z')); assert.equal(b.big, '初见 2 周年');
+  b = boardToday(d, at('2026-08-23T10:00:00Z')); assert.equal(b.big, '康宝生日快乐'); assert(!/岁/.test(b.big + b.sub + b.small), 'no ages'); assert(b.fireworks); assert.equal(b.theme, 'birthday');
+  b = boardToday(d, at('2026-12-07T10:00:00Z')); assert.equal(b.big, '鱼宝生日快乐'); assert.equal(b.sub, '在一起第 484 天');
+  // round and sweet day counts: day 100 = 2025-11-18, day 520 = 2027-01-12, 521, 1314 = 2029-03-16
+  b = boardToday(d, at('2025-11-18T10:00:00Z')); assert.equal(b.big, '第 100 天'); assert.equal(b.theme, 'hundred'); assert(b.fireworks);
+  b = boardToday(d, at('2027-01-12T10:00:00Z')); assert.equal(b.big, '第 520 天'); assert.equal(b.small, '我爱你'); assert.equal(b.theme, 'romance');
+  assert.equal(boardToday(d, at('2027-01-13T10:00:00Z')).small, '我愿意');
+  assert.equal(boardToday(d, at('2029-03-16T10:00:00Z')).small, '一生一世');
+  assert.deepEqual(nextMilestone(430), { day: 500, label: '满 500 天啦', inDays: 70 });
   // local midnight: 23:30 UTC on Dec 6 is already Dec 7 in UTC+2
   assert(boardToday(d, at('2026-12-06T23:30:00Z')).fireworks);
   assert(!boardToday(d, at('2026-12-06T21:30:00Z')).fireworks);

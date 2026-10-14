@@ -234,26 +234,52 @@ function onDay(m: { mo: number; da: number }, y: number, mo: number, da: number)
   if (m.mo === 2 && m.da === 29 && !isLeap(y)) return mo === 2 && da === 28;
   return m.mo === mo && m.da === da;
 }
-export interface BoardToday { headline: string; sub: string; events: { title: string; line: string; kind: MemoKind }[]; fireworks: boolean; together: number | null }
-/** What the blackboard says today. */
+export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary';
+export interface BoardToday {
+  small: string; big: string; sub: string; theme: BoardTheme; fireworks: boolean; together: number | null;
+  events: { title: string; line: string; kind: MemoKind }[];
+}
+/** Romantic day counts get their own little message (and fireworks). */
+export const SWEET_DAYS: Record<number, string> = { 520: '我爱你', 521: '我愿意', 999: '长长久久', 1111: '一心一意', 1314: '一生一世', 5200: '我爱你', 1314520: '一生一世我爱你' };
+/** The day count's own milestone, if any: round hundreds, or a sweet number. */
+export function dayMilestone(n: number | null): { label: string; theme: BoardTheme } | null {
+  if (!n) return null;
+  if (SWEET_DAYS[n]) return { label: SWEET_DAYS[n], theme: 'romance' };
+  if (n % 100 === 0) return { label: `满 ${n} 天啦`, theme: 'hundred' };
+  return null;
+}
+/** What the blackboard says today (birthdays never show an age). */
 export function boardToday(g: Garden, now: number): BoardToday {
   const today = localDate(g, now);
   const tog = g.memos.find((m) => m.kind === 'together');
   const tp = tog ? parseDate(tog.date) : null;
   const together = tp && today.day >= tp.day ? today.day - tp.day + 1 : null;
+  const countLine = together ? `在一起第 ${together} 天` : '';
   const events: BoardToday['events'] = [];
   for (const m of g.memos) {
     const p = parseDate(m.date);
     if (!p || !onDay(p, today.y, today.mo, today.da) || today.y < p.y) continue;
     const n = today.y - p.y;
-    const line = m.kind === 'birthday' ? (n > 0 ? `${n} 岁生日快乐！` : '生日快乐！')
-      : m.kind === 'together' ? (n > 0 ? `在一起 ${n} 周年 ♥` : '在一起的第一天 ♥')
-      : n > 0 ? `${n} 周年纪念` : '就是今天';
+    const line = m.kind === 'birthday' ? (/生日$/.test(m.title) ? `${m.title}快乐` : `${m.title} 生日快乐`)
+      : m.kind === 'together' ? (n > 0 ? `在一起 ${n} 周年` : '在一起的第一天')
+      : n > 0 ? `${m.title} ${n} 周年` : m.title;
     events.push({ title: m.title, line, kind: m.kind });
   }
-  if (events.length) return { headline: events[0].title, sub: events.map((e) => e.line).join(' · '), events, fireworks: true, together };
-  if (together) return { headline: `在一起第 ${together} 天`, sub: `${today.y} 年 ${today.mo} 月 ${today.da} 日`, events, fireworks: false, together };
-  return { headline: '今天也要开心', sub: `${today.y} 年 ${today.mo} 月 ${today.da} 日`, events, fireworks: false, together };
+  const ms = dayMilestone(together);
+  if (events.length) {
+    const e = events[0];
+    return { small: events.length > 1 ? events.slice(1).map((x) => x.line).join(' · ') : '今天是', big: e.line, sub: ms ? `${countLine} · ${ms.label}` : countLine,
+      theme: e.kind === 'birthday' ? 'birthday' : 'anniversary', fireworks: true, together, events };
+  }
+  if (ms && together) return { small: ms.label, big: `第 ${together} 天`, sub: '在一起', theme: ms.theme, fireworks: true, together, events };
+  if (together) return { small: '在一起', big: `第 ${together} 天`, sub: '', theme: 'plain', fireworks: false, together, events };
+  return { small: '', big: '今天也要开心', sub: '', theme: 'plain', fireworks: false, together, events };
+}
+/** The next round / sweet day count still to come. */
+export function nextMilestone(together: number | null) {
+  if (!together) return null;
+  for (let n = together + 1; n < together + 2000; n++) { const m = dayMilestone(n); if (m) return { day: n, label: m.label, inDays: n - together }; }
+  return null;
 }
 /** Coming dates, soonest first (for the info card). */
 export function upcomingMemos(g: Garden, now: number, count = 4) {
@@ -629,8 +655,8 @@ export function inCottage(x: number, z: number, margin = 0) {
 }
 
 /** Where decorations may stand: on the grass, clear of the garden, house, tree and pond. */
-/** The chalkboard stands on the grass between the cottage path and the pond. */
-export const BOARD_AT: [number, number] = [-5.6, 1.55];
+/** The chalkboard stands on the porch, left of the door (same deck as the coffee table). */
+export const BOARD_AT: [number, number] = cottagePoint(-0.72, 1.98);
 export function decorSpotOk(x: number, z: number) {
   if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 1) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;

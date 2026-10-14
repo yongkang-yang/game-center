@@ -55,6 +55,8 @@ export const SPOT_POS: Record<string, { p: Vector3; r: number }> = {
 };
 
 /** Season from the viewer's month: tree colours, grass tint, snow. */
+/** Top of the cottage's stone porch deck (where the coffee table stands). */
+const PORCH_Y = 0.37 * 0.8;
 export const SEASON: 'spring' | 'summer' | 'autumn' | 'winter' = seasonAt().season;
 /** Leaves turn gradually: over a season's last weeks part of the canopy takes the next season's colours. */
 const LEAVES_NOW = (() => { const s = seasonAt(); return blendPalette(TREE_BY_SEASON[s.season], TREE_BY_SEASON[s.next], s.w); })();
@@ -251,7 +253,7 @@ export class World {
 
     { const [gx, gz] = cottagePoint(1.25, 3.4); this.giftObj.position.set(gx, 0, gz); }
     // the chalkboard by the door, angled toward the garden path
-    { const [bx, bz] = BOARD_AT; this.board.group.position.set(bx, 0, bz); this.board.group.rotation.y = Math.atan2(12 - bx, 17 - bz); this.board.group.scale.setScalar(1.3); }
+    { const [bx, bz] = BOARD_AT; this.board.group.position.set(bx, PORCH_Y, bz); this.board.group.rotation.y = COTTAGE_AT.rot + 0.15; this.board.group.scale.setScalar(0.72); } // on the porch, lower than the door
     this.scene.add(this.board.group, this.fireworks.group);
     this.buildIsland();
     this.scene.add(this.pond.group, this.problems, this.visitors, this.decor, this.spots, this.trees);

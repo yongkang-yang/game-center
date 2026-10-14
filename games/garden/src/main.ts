@@ -9,7 +9,7 @@ import {
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, WeatherKind, CRITTERS,
-  boardToday, upcomingMemos, Memo, MemoKind, MAX_MEMOS,
+  boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
@@ -126,7 +126,7 @@ function render() {
   world.setDecor(garden.decor);
   { // the chalkboard by the door, and fireworks on birthdays / anniversaries
     const bt = boardToday(garden, t);
-    world.board.set(bt.headline, bt.sub, bt.fireworks);
+    world.board.set(bt);
     world.fireworks.active = bt.fireworks;
     if (bt.fireworks) {
       const key = `garden:festive:${code}`, today = String(dayOf(garden, t));
@@ -134,7 +134,7 @@ function render() {
       try { shown = localStorage.getItem(key) ?? ''; } catch { /* ignore */ }
       if (shown !== today) {
         try { localStorage.setItem(key, today); } catch { /* ignore */ }
-        setTimeout(() => toast(`🎆 今天是${bt.events.map((e) => `「${e.title}」`).join('、')}！${bt.events[0].line}`, 'love', 7000), 1200);
+        setTimeout(() => toast(`🎆 ${bt.events.length ? bt.events.map((e) => e.line).join('、') : `${bt.big} · ${bt.small}`}！`, 'love', 7000), 1200);
       }
     }
   }
@@ -466,11 +466,11 @@ const KIND_NAME: Record<MemoKind, string> = { together: '在一起', birthday: '
 function showBoardCard() {
   openInfo(() => {
     if (!garden) return '';
-    const t = now(), bt = boardToday(garden, t), up = upcomingMemos(garden, t, 5);
-    const list = up.map((u) => `<div class="memo-row"><b>${esc(u.title)}</b><small>${u.mo} 月 ${u.da} 日 · ${u.inDays === 0 ? '<span class="warn">就是今天</span>' : `还有 ${u.inDays} 天`}${u.kind === 'birthday' && u.years > 0 ? ` · ${u.years} 岁` : u.kind !== 'birthday' && u.years > 0 ? ` · ${u.years} 周年` : ''}</small></div>`).join('');
-    return `<h3>小黑板<small>${esc(bt.sub)}</small></h3>
-      <p><b>${esc(bt.headline)}</b>${bt.events.length ? `<br>${bt.events.map((e) => esc(e.line)).join('<br>')}` : ''}</p>
-      ${bt.together ? `<p class="muted">从在一起那天算起，今天是第 <b>${bt.together}</b> 天。</p>` : ''}
+    const t = now(), bt = boardToday(garden, t), up = upcomingMemos(garden, t, 5), nm = nextMilestone(bt.together);
+    const list = up.map((u) => `<div class="memo-row"><b>${esc(u.title)}</b><small>${u.mo} 月 ${u.da} 日 · ${u.inDays === 0 ? '<span class="warn">就是今天</span>' : `还有 ${u.inDays} 天`}${u.kind !== 'birthday' && u.years > 0 ? ` · ${u.years} 周年` : ''}</small></div>`).join('');
+    return `<h3>小黑板</h3>
+      <p><b>${esc(bt.big)}</b>${bt.small && bt.small !== '在一起' && bt.small !== '今天是' ? ` · ${esc(bt.small)}` : ''}${bt.sub && bt.sub !== '在一起' ? `<br><span class="muted">${esc(bt.sub)}</span>` : ''}</p>
+      ${nm ? `<p class="muted">再过 ${nm.inDays} 天是在一起第 ${nm.day} 天（${esc(nm.label)}）。</p>` : ''}
       ${list ? `<div class="memo-list">${list}</div>` : '<p class="muted">还没有记下日子。</p>'}
       <div class="btns"><button class="pill small" data-memos="1">编辑日子</button></div>`;
   });

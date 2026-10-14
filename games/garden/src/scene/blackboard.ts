@@ -7,7 +7,53 @@ import { Geo, P } from './artisan';
 
 const W = 512, H = 384;
 
-function chalkTexture(headline: string, sub: string, festive: boolean) {
+type Theme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary';
+
+/** Little coloured-chalk drawings for special days. */
+function doodles(g: CanvasRenderingContext2D, theme: Theme) {
+  const heart = (x: number, y: number, s: number, c: string, fill = false) => {
+    g.beginPath(); g.moveTo(x, y + s * 0.35);
+    g.bezierCurveTo(x - s, y - s * 0.4, x - s * 0.3, y - s, x, y - s * 0.35);
+    g.bezierCurveTo(x + s * 0.3, y - s, x + s, y - s * 0.4, x, y + s * 0.35);
+    if (fill) { g.fillStyle = c; g.globalAlpha = 0.55; g.fill(); g.globalAlpha = 1; }
+    g.strokeStyle = c; g.lineWidth = 4; g.stroke();
+  };
+  const flower = (x: number, y: number, r: number, petal: string, mid = '#ffe08a') => {
+    g.globalAlpha = 0.75; g.fillStyle = petal;
+    for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5; g.beginPath(); g.ellipse(x + Math.cos(a) * r, y + Math.sin(a) * r, r * 0.75, r * 0.5, a, 0, Math.PI * 2); g.fill(); }
+    g.globalAlpha = 0.95; g.fillStyle = mid; g.beginPath(); g.arc(x, y, r * 0.45, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+  };
+  const leaf = (x: number, y: number, a: number) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = '#9ed58a'; g.globalAlpha = 0.7; g.beginPath(); g.ellipse(0, 0, 13, 5, 0, 0, Math.PI * 2); g.fill(); g.restore(); g.globalAlpha = 1; };
+  const star = (x: number, y: number, s: number, c: string) => { g.strokeStyle = c; g.lineWidth = 3.5; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4; g.beginPath(); g.moveTo(x - Math.cos(a) * s, y - Math.sin(a) * s); g.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s); g.stroke(); } };
+  const bunting = (cols: string[]) => {
+    g.strokeStyle = '#f4f1e6'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(60, 22); g.quadraticCurveTo(W / 2, 64, W - 60, 22); g.stroke();
+    for (let k = 0; k < 8; k++) {
+      const t = (k + 0.5) / 8, x = 60 + (W - 120) * t, y = 22 + 4 * 21 * t * (1 - t);
+      g.fillStyle = cols[k % cols.length]; g.globalAlpha = 0.8; g.beginPath(); g.moveTo(x - 13, y); g.lineTo(x + 13, y); g.lineTo(x, y + 24); g.closePath(); g.fill(); g.globalAlpha = 1;
+    }
+  };
+  switch (theme) {
+    case 'plain': heart(W - 78, 62, 24, '#f2b8c6'); break;
+    case 'hundred': // a garland of flowers along the bottom and stars up top
+      for (let k = 0; k < 6; k++) { const x = 80 + k * 70, y = H - 44 + (k % 2) * 8; leaf(x - 24, y + 4, -0.4); leaf(x + 24, y + 2, 0.4); flower(x, y, 14, ['#f7a8c0', '#ffd27a', '#b9a2f0', '#8fd0f0'][k % 4]); }
+      star(84, 58, 18, '#ffe08a'); star(W - 84, 62, 16, '#ffe08a'); star(W - 128, 40, 9, '#fff3c4'); break;
+    case 'romance': // hearts all around
+      for (const [x, y, s2, c] of [[86, 66, 30, '#ff8fab'], [W - 86, 64, 34, '#ff6f91'], [90, H - 56, 26, '#ffb3c6'], [W - 92, H - 60, 30, '#ff8fab'], [W / 2 - 160, 150, 14, '#ffd1dc'], [W / 2 + 162, 156, 14, '#ffd1dc']] as const) heart(x, y, s2, c, true);
+      flower(W / 2, H - 40, 12, '#ffb3c6'); break;
+    case 'birthday': { // bunting, a little cake with candles
+      bunting(['#ff8fab', '#ffd27a', '#8fd0f0', '#b9e48a']);
+      const cx = W - 100, cy = H - 44;
+      g.fillStyle = '#f7d9e3'; g.globalAlpha = 0.85; g.fillRect(cx - 34, cy - 26, 68, 30); g.fillStyle = '#ff8fab'; g.fillRect(cx - 34, cy - 30, 68, 8); g.globalAlpha = 1;
+      for (const dx of [-16, 0, 16]) { g.fillStyle = '#fff3c4'; g.fillRect(cx + dx - 2, cy - 46, 4, 16); g.fillStyle = '#ffb347'; g.beginPath(); g.ellipse(cx + dx, cy - 50, 3.5, 6, 0, 0, Math.PI * 2); g.fill(); }
+      flower(90, H - 50, 15, '#b9a2f0'); star(130, H - 84, 11, '#ffe08a'); break;
+    }
+    case 'anniversary':
+      for (const [x, y, c] of [[84, 66, '#f7a8c0'], [W - 84, 68, '#ffd27a'], [88, H - 54, '#b9a2f0'], [W - 90, H - 54, '#8fd0f0']] as const) { leaf(x - 20, y + 10, -0.5); flower(x, y, 16, c); }
+      heart(W / 2, H - 40, 16, '#ff8fab', true); break;
+  }
+}
+
+function chalkTexture(small: string, big: string, sub: string, theme: Theme) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!;
   // slate with a little smudged chalk dust
@@ -16,29 +62,23 @@ function chalkTexture(headline: string, sub: string, festive: boolean) {
     g.fillStyle = `rgba(230,236,226,${(Math.random() * 0.05).toFixed(3)})`;
     g.beginPath(); g.ellipse(Math.random() * W, Math.random() * H, 10 + Math.random() * 40, 4 + Math.random() * 10, Math.random() * 3, 0, Math.PI * 2); g.fill();
   }
+  doodles(g, theme);
   const font = '"Hannotate SC", "Kaiti SC", "STKaiti", "KaiTi", "PingFang SC", "Microsoft YaHei", sans-serif';
-  const fit = (text: string, max: number, size: number) => {
-    let s = size;
-    do { g.font = `700 ${s}px ${font}`; s -= 2; } while (g.measureText(text).width > max && s > 18);
+  const fit = (text: string, max: number, size: number) => { let s = size; do { g.font = `700 ${s}px ${font}`; s -= 2; } while (g.measureText(text).width > max && s > 18); };
+  const chalk = (text: string, y: number, size: number, color: string) => {
+    if (!text) return;
+    fit(text, W - 170, size);
+    g.fillStyle = color;
+    g.globalAlpha = 0.35; g.fillText(text, W / 2 + 1.5, y + 1.5);
+    g.globalAlpha = 0.95; g.fillText(text, W / 2, y);
+    g.globalAlpha = 1;
   };
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  // headline in chalk (a soft second pass makes the strokes look dusty)
-  fit(headline, W - 70, 84);
-  g.fillStyle = festive ? '#ffe2a8' : '#f4f1e6';
-  g.globalAlpha = 0.35; g.fillText(headline, W / 2 + 1.5, H * 0.42 + 1.5);
-  g.globalAlpha = 0.95; g.fillText(headline, W / 2, H * 0.42);
-  fit(sub, W - 60, 40);
-  g.fillStyle = festive ? '#f9c5d5' : '#cfe3d2';
-  g.globalAlpha = 0.9; g.fillText(sub, W / 2, H * 0.72);
-  g.globalAlpha = 1;
-  // doodles: a heart (and little stars on special days)
-  g.strokeStyle = festive ? '#ffb3c6' : '#f2b8c6'; g.lineWidth = 5;
-  const heart = (x: number, y: number, s: number) => { g.beginPath(); g.moveTo(x, y + s * 0.35); g.bezierCurveTo(x - s, y - s * 0.4, x - s * 0.3, y - s, x, y - s * 0.35); g.bezierCurveTo(x + s * 0.3, y - s, x + s, y - s * 0.4, x, y + s * 0.35); g.stroke(); };
-  heart(W - 52, 52, 26);
-  if (festive) {
-    g.strokeStyle = '#ffe08a'; g.lineWidth = 4;
-    for (const [x, y] of [[48, 56], [86, 300], [W - 70, 310]]) { for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4; g.beginPath(); g.moveTo(x - Math.cos(a) * 14, y - Math.sin(a) * 14); g.lineTo(x + Math.cos(a) * 14, y + Math.sin(a) * 14); g.stroke(); } }
-  }
+  const special = theme !== 'plain';
+  const bigY = theme === 'birthday' ? H * 0.5 : H * 0.48;
+  chalk(small, H * 0.2 + (theme === 'birthday' ? 26 : 0), 40, special ? '#ffd1dc' : '#cfe3d2');
+  chalk(big, bigY, 92, special ? '#ffe2a8' : '#f4f1e6');
+  chalk(sub, H * 0.74, 38, special ? '#cfe3d2' : '#cfe3d2');
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
@@ -65,13 +105,13 @@ export class Blackboard {
     this.group.add(this.face);
     this.group.traverse((o) => { o.userData.board = true; });
   }
-  set(headline: string, sub: string, festive: boolean) {
-    const key = headline + '|' + sub + '|' + festive;
+  set(b: { small: string; big: string; sub: string; theme: Theme }) {
+    const key = [b.small, b.big, b.sub, b.theme].join('|');
     if (key === this.key) return;
     this.key = key;
     const m = this.face.material as MeshStandardMaterial;
     m.map?.dispose();
-    m.map = chalkTexture(headline, sub, festive);
+    m.map = chalkTexture(b.small, b.big, b.sub, b.theme);
     m.emissiveMap = m.map; // chalk stays readable at dusk and at night
     m.needsUpdate = true;
   }
