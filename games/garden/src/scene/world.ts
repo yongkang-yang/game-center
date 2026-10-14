@@ -5,12 +5,16 @@ import {
   BoxGeometry, CylinderGeometry, Shape, ExtrudeGeometry, ConeGeometry, IcosahedronGeometry, DodecahedronGeometry, PlaneGeometry, SphereGeometry,
   OctahedronGeometry, BufferGeometry, Color, Vector3, DirectionalLight, HemisphereLight, PointLight, Fog,
   ShaderMaterial, BackSide, Points, PointsMaterial, Float32BufferAttribute, Raycaster, Vector2, DoubleSide,
-  ACESFilmicToneMapping, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils,
+  ACESFilmicToneMapping, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { paint, jitter, place, merge, rng, Rng } from './lowpoly';
-import { ROWS, COLS, PLOTS, MAIN_PLOTS, DecorKind, ProblemKind, HappeningKind, FishKind, POND, ALL } from '../sim';
+import { ROWS, COLS, PLOTS, MAIN_PLOTS, DecorKind, ProblemKind, HappeningKind, FishKind, POND, ALL, COTTAGE_AT, cottagePoint, inCottage } from '../sim';
 import { Pond, POND_C } from './pond';
+import { Geo, Rand, P } from './artisan';
+import * as art from './scenery';
+import { TREE_BY_SEASON } from './scenery';
+import { BED, BOWL } from './dog';
 import { Dog } from './dog';
 import { WeatherFx } from './weatherfx';
 import type { WeatherKind } from '../sim';
@@ -29,10 +33,10 @@ export const plotSize = (i: number) => (i < MAIN_PLOTS ? PLOT : 0.8);
 export const SPOT_POS: Record<string, { p: Vector3; r: number }> = {
   rock: { p: new Vector3(2.4, 0.3, -5.4), r: 1.0 },
   tree: { p: new Vector3(5.2, 2.7, -3.5), r: 1.7 },
-  pot: { p: new Vector3(-5.25, 0.45, -0.75), r: 0.7 },
-  chimney: { p: new Vector3(-4.95, 3.9, -4.1), r: 0.8 },
+  pot: { p: new Vector3(cottagePoint(-1.22, 2.53)[0], 0.5, cottagePoint(-1.22, 2.53)[1]), r: 0.7 },
+  chimney: { p: new Vector3(cottagePoint(-1.06, -0.69)[0], 3.95, cottagePoint(-1.06, -0.69)[1]), r: 0.8 },
   lantern: { p: new Vector3(-3.31, 1.6, -2.61), r: 0.7 },
-  bush: { p: new Vector3(-6.9, 0.35, 0.8), r: 0.9 },
+  bush: { p: new Vector3(-7.6, 0.35, 3.5), r: 0.9 },
   bridge: { p: new Vector3(8.65, -0.85, 4.85), r: 1.0 },
   islet: { p: new Vector3(12.5, -0.3, 6.3), r: 1.2 },
   pondstone: { p: new Vector3(-4.7 + Math.cos(2.0) * 1.67, 0.15, 3.7 + Math.sin(2.0) * 1.32), r: 0.6 },
@@ -43,13 +47,6 @@ export const SPOT_POS: Record<string, { p: Vector3; r: number }> = {
 /** Season from the viewer's month: tree colours, grass tint, snow. */
 const MONTH = new Date().getMonth() + 1;
 export const SEASON: 'spring' | 'summer' | 'autumn' | 'winter' = MONTH <= 2 || MONTH === 12 ? 'winter' : MONTH <= 5 ? 'spring' : MONTH <= 8 ? 'summer' : 'autumn';
-const LEAVES: Record<typeof SEASON, string[]> = {
-  spring: ['#5aa846', '#f4b6c8', '#64b04c', '#f7c6d4'],
-  summer: ['#4f9a3f', '#5aa846', '#468a38', '#64b04c'],
-  autumn: ['#d9822b', '#e8a33a', '#c4542a', '#7f9a38', '#e0b040'],
-  winter: ['#4c7a52', '#5a8a5e', '#466e4a'],
-};
-const GRASS = { spring: '#80c454', summer: '#7fbf54', autumn: '#97b84e', winter: '#a9c49a' }[SEASON];
 
 const flat = (opts: Record<string, unknown> = {}) => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0, ...opts });
 
@@ -58,11 +55,11 @@ interface Pal { skyTop: string; skyHorizon: string; sun: string; sunI: number; h
 const KEYS: [number, Pal][] = [
   [0, { skyTop: '#0b1430', skyHorizon: '#24345e', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
   [5, { skyTop: '#121c3e', skyHorizon: '#3a3f6e', sun: '#a9b8ff', sunI: 0.75, hemiSky: '#7383b8', hemiGround: '#2a2c44', hemiI: 0.95, sea: '#1b2c50', glow: 1, stars: 0.7, exposure: 1.05 }],
-  [6.5, { skyTop: '#5a79b8', skyHorizon: '#f2a98a', sun: '#ffb38a', sunI: 1.6, hemiSky: '#c9b6d6', hemiGround: '#5a4a48', hemiI: 0.9, sea: '#4f6fa0', glow: 0.4, stars: 0, exposure: 1 }],
-  [9, { skyTop: '#5ea2e6', skyHorizon: '#cfe6f5', sun: '#fff4dc', sunI: 2.6, hemiSky: '#cfe6ff', hemiGround: '#6b7a4f', hemiI: 1.1, sea: '#3f8ac2', glow: 0, stars: 0, exposure: 1 }],
-  [15.5, { skyTop: '#5d9ee2', skyHorizon: '#d6e9f2', sun: '#fff0d0', sunI: 2.5, hemiSky: '#cfe3ff', hemiGround: '#6f7a50', hemiI: 1.05, sea: '#3d86bf', glow: 0, stars: 0, exposure: 1 }],
-  [18, { skyTop: '#6f86c4', skyHorizon: '#ffb070', sun: '#ffb062', sunI: 2.4, hemiSky: '#f0c9a8', hemiGround: '#6a5040', hemiI: 0.95, sea: '#5577a8', glow: 0.25, stars: 0, exposure: 1.02 }],
-  [19.5, { skyTop: '#3d3f78', skyHorizon: '#e07a6a', sun: '#ff8a5c', sunI: 1.1, hemiSky: '#a88aa8', hemiGround: '#3a3040', hemiI: 0.8, sea: '#34436e', glow: 0.8, stars: 0.2, exposure: 1.05 }],
+  [6.5, { skyTop: '#6a7fb8', skyHorizon: '#f5b196', sun: '#ffbf95', sunI: 1.7, hemiSky: '#d6c4de', hemiGround: '#6a5648', hemiI: 1.25, sea: '#6c84ae', glow: 0.4, stars: 0, exposure: 1.05 }],
+  [9, { skyTop: '#6b9bd6', skyHorizon: '#e6e6e0', sun: '#ffe6c4', sunI: 2.3, hemiSky: '#d9e8ff', hemiGround: '#756249', hemiI: 1.55, sea: '#5f8fbc', glow: 0, stars: 0, exposure: 1.02 }],
+  [15.5, { skyTop: '#6a98d3', skyHorizon: '#ebe4da', sun: '#ffe0b8', sunI: 2.3, hemiSky: '#d9e6fb', hemiGround: '#756249', hemiI: 1.5, sea: '#5e8bb8', glow: 0, stars: 0, exposure: 1.04 }],
+  [18, { skyTop: '#7f86bd', skyHorizon: '#fdc9a0', sun: '#ffcc96', sunI: 2.5, hemiSky: '#f2d2bc', hemiGround: '#6f5546', hemiI: 1.35, sea: '#7f8fb2', glow: 0.25, stars: 0, exposure: 1.12 }],
+  [19.5, { skyTop: '#4b4f86', skyHorizon: '#eb8e7c', sun: '#ff9a6a', sunI: 1.3, hemiSky: '#b39ab8', hemiGround: '#433648', hemiI: 1.0, sea: '#46557e', glow: 0.8, stars: 0.2, exposure: 1.08 }],
   [21, { skyTop: '#0e1838', skyHorizon: '#2c3766', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
   [24, { skyTop: '#0b1430', skyHorizon: '#24345e', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
 ];
@@ -82,18 +79,6 @@ function palette(hour: number): Pal {
 }
 
 // ---------- terrain helpers ----------
-/** A cylinder whose outline follows radius(angle); top at y0+h. */
-function blobRing(R: (a: number) => number, rTop: number, rBot: number, y0: number, h: number, segs: number, hSegs = 1): BufferGeometry {
-  const g = new CylinderGeometry(rTop, rBot, h, segs, hSegs);
-  const pos = g.getAttribute('position');
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i), d = Math.hypot(x, z);
-    if (d > 1e-4) { const k = R(Math.atan2(z, x)); pos.setX(i, x * k); pos.setZ(i, z * k); }
-    pos.setY(i, pos.getY(i) + y0 + h / 2);
-  }
-  return g;
-}
-
 function islandOutline(r: Rng, rx: number, rz: number) {
   const bumps = Array.from({ length: 5 }, () => [r() * Math.PI * 2, 0.04 + r() * 0.06, 2 + Math.floor(r() * 4)]);
   return (a: number) => {
@@ -103,57 +88,8 @@ function islandOutline(r: Rng, rx: number, rz: number) {
   };
 }
 
-/** A whole floating island chunk, merged; `size` scales everything. */
-function islandGeometry(r: Rng, rx: number, rz: number, depth: number): BufferGeometry {
-  const R = islandOutline(r, rx, rz);
-  const parts: BufferGeometry[] = [];
-  parts.push(paint(blobRing(R, 1, 1, -0.32, 0.32, 22), GRASS, 0.05, r));                    // grass cap
-  parts.push(paint(blobRing((a) => R(a) * 1.0, 1.0, 0.985, -0.42, 0.1, 22), '#6aa646', 0.05, r)); // grass lip
-  parts.push(paint(jitter(blobRing(R, 0.985, 0.95, -1.0, 0.58, 20), 0.08, r, true), '#8b6a46', 0.08, r)); // soil band
-  parts.push(paint(jitter(blobRing(R, 0.95, 0.8, -1.0 - depth * 0.45, depth * 0.45, 16, 2), 0.25, r), '#b3a892', 0.1, r)); // cliff
-  // Underside: a few hanging cones of rock
-  const under = (ox: number, oz: number, rad: number, len: number, col: string) => {
-    const c = jitter(new ConeGeometry(rad, len, 7, 2), rad * 0.18, r);
-    place(c, [ox, -1.0 - depth * 0.45 - len / 2 + 0.2, oz], [Math.PI, r() * 3, 0]);
-    parts.push(paint(c, col, 0.1, r));
-  };
-  const big = Math.min(rx, rz);
-  under(0, 0, big * 0.82, depth * 1.1, '#9d9384');
-  for (let k = 0; k < 4; k++) {
-    const a = r() * Math.PI * 2, d = big * (0.35 + r() * 0.3);
-    under(Math.cos(a) * d, Math.sin(a) * d, big * (0.2 + r() * 0.15), depth * (0.5 + r() * 0.5), '#8f8678');
-  }
-  return merge(parts);
-}
-
-function tree(r: Rng, scale = 1): BufferGeometry {
-  const parts: BufferGeometry[] = [];
-  const trunk = place(jitter(new CylinderGeometry(0.16, 0.26, 2.0, 6, 2), 0.04, r), [0, 1.0, 0]);
-  parts.push(paint(trunk, '#7a5434', 0.08, r));
-  const greens = LEAVES[SEASON];
-  for (let k = 0; k < 6; k++) {
-    const a = r() * Math.PI * 2, d = k === 0 ? 0 : 0.5 + r() * 0.45;
-    const blob = jitter(new IcosahedronGeometry(0.75 + r() * 0.35, 0), 0.08, r);
-    place(blob, [Math.cos(a) * d, 2.2 + r() * 0.7 + (k === 0 ? 0.45 : 0), Math.sin(a) * d], [r(), r(), r()]);
-    parts.push(paint(blob, greens[k % greens.length], 0.08, r));
-    if (SEASON === 'winter' && k < 3) parts.push(paint(place(new IcosahedronGeometry(0.5, 0), [Math.cos(a) * d, 2.75 + r() * 0.5 + (k === 0 ? 0.45 : 0), Math.sin(a) * d], [r(), r(), r()], [1, 0.45, 1]), '#f4f7fb', 0.03, r));
-  }
-  const g = merge(parts);
-  g.scale(scale, scale, scale);
-  return g;
-}
-
-function bush(r: Rng, s = 1, col = '#5aa846'): BufferGeometry {
-  const parts: BufferGeometry[] = [];
-  for (let k = 0; k < 3; k++) {
-    const b = jitter(new IcosahedronGeometry(0.28 + r() * 0.12, 0), 0.04, r);
-    place(b, [(r() - 0.5) * 0.4, 0.2 + r() * 0.1, (r() - 0.5) * 0.4], [r(), r(), r()]);
-    parts.push(paint(b, col, 0.1, r));
-  }
-  const g = merge(parts); g.scale(s, s, s); return g;
-}
-
 // ---------- the world ----------
+export type CamView = 'overview' | 'garden' | 'cottage';
 export interface Pick { kind: 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
@@ -191,9 +127,11 @@ export class World {
   controls: OrbitControls;
   private sun = new DirectionalLight('#ffffff', 2);
   private hemi = new HemisphereLight('#cfe6ff', '#6b7a4f', 1);
+  private back = new DirectionalLight('#a6beef', 0.6);
   private lampLights: PointLight[] = [];
   private glowMat = new MeshStandardMaterial({ color: '#2a2418', emissive: '#ffcf7a', emissiveIntensity: 0, flatShading: true });
-  private windowMat = new MeshStandardMaterial({ color: '#3a3226', emissive: '#ffc66e', emissiveIntensity: 0, flatShading: true });
+  private windowMat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.9, emissive: '#ffc477', emissiveIntensity: 0.35 });
+  private lanternMat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.9, emissive: '#ffcf7a', emissiveIntensity: 0.3 });
   private skyMat: ShaderMaterial;
   private stars: Points;
   private sea: Mesh;
@@ -219,6 +157,8 @@ export class World {
   private lighthouseLamp!: Mesh;
   private fx: { obj: Object3D; t: number; life: number; vy: number[] }[] = [];
   hourOverride: number | null = null;
+  /** Called when the player drags the view (to stop a slow spin etc.). */
+  onUserMove: (() => void) | null = null;
   private giftObj = giftBox();
   dog = new Dog();
   wfx = new WeatherFx();
@@ -247,7 +187,8 @@ export class World {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.enablePan = false;
-    this.controls.minDistance = 11;
+    this.controls.minDistance = 7;
+    this.controls.addEventListener('start', () => { this.tween = null; this.onUserMove?.(); });
     this.controls.maxDistance = 46;
     this.controls.minPolarAngle = 0.35;
     this.controls.maxPolarAngle = 1.32;
@@ -257,7 +198,8 @@ export class World {
     this.scene.fog = new Fog('#cfe6f5', 110, 480);
     this.skyMat = this.makeSky();
     this.stars = this.makeStars();
-    this.scene.add(this.hemi, this.sun, this.sun.target);
+    this.scene.add(this.hemi, this.sun, this.sun.target, this.back);
+    this.back.position.set(9, 12, -15);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
@@ -265,12 +207,12 @@ export class World {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
 
+    { const [gx, gz] = cottagePoint(1.25, 3.4); this.giftObj.position.set(gx, 0, gz); }
     this.buildIsland();
     this.scene.add(this.pond.group, this.problems, this.visitors, this.decor, this.spots);
     this.pond.group.traverse((o) => { o.userData.pond = true; });
     this.isletBadge.position.set(ISLET_C.x, ISLET_C.y + 1.6, ISLET_C.z);
     this.isletBadge.userData.islet = true;
-    this.giftObj.position.set(-4.0, 0, 0.6);
     this.giftObj.visible = false;
     this.scene.add(this.giftObj);
     this.scene.add(this.isletBadge);
@@ -339,211 +281,147 @@ export class World {
 
   private buildIsland() {
     const r = rng(2026);
-    const ground = islandGeometry(r, 9.2, 8.0, 5.5);
-    this.add(ground, this.groundMat, false, true);
-
-    const parts: BufferGeometry[] = [];
-    // Garden bed: a tan dirt yard under the plots
-    const yard = place(new BoxGeometry(COLS * PITCH + 0.5, 0.06, ROWS * PITCH + 0.5), [0, 0.03, GARDEN_Z]);
-    parts.push(paint(yard, '#b89a6e', 0.04, r));
-    // Fence around the garden with a gap at the front for the path
-    const hx = (COLS * PITCH) / 2 + 0.55, hz = (ROWS * PITCH) / 2 + 0.55, wood = '#a0703f';
-    const post = (x: number, z: number) => parts.push(paint(place(new BoxGeometry(0.16, 0.8, 0.16), [x, 0.4, z]), wood, 0.1, r)),
-      rail = (x0: number, z0: number, x1: number, z1: number) => {
-        const len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(z1 - z0, x1 - x0);
-        for (const y of [0.32, 0.62]) parts.push(paint(place(new BoxGeometry(len, 0.08, 0.06), [(x0 + x1) / 2, y, (z0 + z1) / 2], [0, -ang, 0]), '#b5824b', 0.08, r));
-      };
-    const corners: [number, number][] = [[-hx, GARDEN_Z - hz], [hx, GARDEN_Z - hz], [hx, GARDEN_Z + hz], [-hx, GARDEN_Z + hz]];
-    const edge = (a: [number, number], b: [number, number], gap = false) => {
-      const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.15);
-      const at = (k: number): [number, number] => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
-      for (let k = 0; k <= n; k++) {
-        const [x, z] = at(k);
-        if (!(gap && Math.abs(x) < 0.5)) post(x, z);
-        if (k === n) continue;
-        const [x2, z2] = at(k + 1);
-        if (gap && Math.min(Math.abs(x), Math.abs(x2)) < 0.62) continue; // leave the gate open
-        rail(x, z, x2, z2);
-      }
-    };
-    edge(corners[0], corners[1]); edge(corners[1], corners[2]); edge(corners[2], corners[3], true); edge(corners[3], corners[0]);
-    // Stepping stones from the gate toward the front edge
-    for (let k = 0; k < 4; k++) {
-      const st = jitter(new CylinderGeometry(0.34, 0.38, 0.12, 7), 0.03, r);
-      place(st, [(r() - 0.5) * 0.3, 0.06, GARDEN_Z + hz + 0.7 + k * 0.85], [0, r() * 3, 0]);
-      parts.push(paint(st, '#c9c4b8', 0.06, r));
-    }
-    // Stones along the path to the cottage
-    for (let k = 0; k < 5; k++) {
-      const st = jitter(new CylinderGeometry(0.3, 0.34, 0.1, 6), 0.03, r);
-      place(st, [-hx - 0.6 - k * 0.5, 0.05, GARDEN_Z - hz + 0.4 - k * 0.55], [0, r() * 3, 0]);
-      parts.push(paint(st, '#c9c4b8', 0.06, r));
-    }
-    // Rocks, bushes and grass tufts around the island
-    const scatter = (n: number, minR: number, maxR: number, fn: (x: number, z: number) => void) => {
-      for (let k = 0; k < n; k++) {
-        const a = r() * Math.PI * 2, d = minR + r() * (maxR - minR), x = Math.cos(a) * d * 1.1, z = Math.sin(a) * d * 0.95;
-        if (Math.abs(x) < hx + 0.6 && Math.abs(z - GARDEN_Z) < hz + 0.6) continue;
-        if (Math.hypot(x + 5.4, z + 3.3) < 2.6 || Math.hypot(x - 5.0, z + 3.6) < 1.2 || Math.hypot(x - POND_C.x, z - POND_C.z) < 2.3) continue;
-        fn(x, z);
-      }
-    };
-    scatter(16, 5.0, 7.8, (x, z) => parts.push(place(bush(r, 0.8 + r() * 0.6, ['#5aa846', '#4f9a3f', '#6db552'][Math.floor(r() * 3)]), [x, 0, z])));
-    scatter(14, 6.5, 8.2, (x, z) => {
-      const rock = jitter(new DodecahedronGeometry(0.3 + r() * 0.35, 0), 0.06, r);
-      parts.push(paint(place(rock, [x, 0.1, z], [r(), r(), r()], [1, 0.6, 1]), '#b3ab9c', 0.08, r));
-    });
-    scatter(40, 4.6, 8.0, (x, z) => {
-      for (let b = 0; b < 3; b++) {
-        const blade = new ConeGeometry(0.05, 0.3 + r() * 0.2, 3);
-        parts.push(paint(place(blade, [x + (r() - 0.5) * 0.2, 0.15, z + (r() - 0.5) * 0.2], [(r() - 0.5) * 0.5, 0, (r() - 0.5) * 0.5]), '#69ad48', 0.12, r));
-      }
-    });
-    // little wild flowers in the grass
-    scatter(30, 4.8, 8.2, (x, z) => {
-      const f = new OctahedronGeometry(0.07, 0);
-      parts.push(paint(place(f, [x, 0.16, z]), ['#fff5d6', '#ffd1e0', '#ffe066', '#c9b8ff'][Math.floor(r() * 4)], 0.05, r));
-      parts.push(paint(place(new CylinderGeometry(0.012, 0.012, 0.16, 3), [x, 0.08, z]), '#5c9a3c', 0, r));
-    });
-    // Stone blocks along the rim
+    const ar = new Rand(2026);
     const R = islandOutline(rng(2026), 9.2, 8.0);
-    for (let k = 0; k < 26; k++) {
-      const a = (k / 26) * Math.PI * 2 + r() * 0.1;
-      if (r() < 0.3) continue;
-      const d = R(a) * 0.97;
-      const st = jitter(new BoxGeometry(0.7 + r() * 0.5, 0.45 + r() * 0.3, 0.6 + r() * 0.3), 0.06, r);
-      parts.push(paint(place(st, [Math.cos(a) * d, -0.05, Math.sin(a) * d], [r() * 0.2, -a, r() * 0.2]), ['#b8b0a0', '#a8a090', '#c4bcab'][k % 3], 0.07, r));
-    }
-    // Tree, back right
-    // a big rock and a bush that hide notes
-    parts.push(paint(place(jitter(new DodecahedronGeometry(0.7, 0), 0.08, r), [2.4, 0.25, -5.4], [0.3, 0.6, 0], [1.2, 0.7, 1]), '#b8b0a0', 0.07, r));
-    parts.push(place(bush(r, 1.4, '#4f9a3f'), [-6.9, 0, 0.8]));
-    parts.push(place(tree(r, 1.15), [5.2, 0, -3.5]));
-    parts.push(place(tree(r, 0.8), [6.6, 0, -1.4]));
-    this.add(merge(parts));
+    const leaves = TREE_BY_SEASON[SEASON];
 
-    this.buildCottage(r);
-    this.buildLanterns(r);
-    this.buildBridge(r);
+    // the island itself (its own material so snow can settle on it)
+    const ground = new Geo();
+    art.island(ground, R, 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 95 });
+    const gm = new Mesh(ground.geometry('all')!, this.groundMat);
+    gm.receiveShadow = true;
+    this.scene.add(gm);
+
+    const g = new Geo();
+    // fence around the garden with a gate at the front, raised beds, leafy tufts between them
+    const hx = (COLS * PITCH) / 2 + 0.55, hz = (ROWS * PITCH) / 2 + 0.55;
+    art.fence(g, [[-hx, GARDEN_Z - hz], [hx, GARDEN_Z - hz], [hx, GARDEN_Z + hz], [-hx, GARDEN_Z + hz]], 0);
+    for (let i = 0; i < MAIN_PLOTS; i++) { const c = plotCenter(i); art.bed(g, ar, c.x, c.z, PLOT); }
+    const nearBed = (x: number, z: number) => { for (let i = 0; i < MAIN_PLOTS; i++) { const c = plotCenter(i); if (Math.abs(x - c.x) < 0.66 && Math.abs(z - c.z) < 0.66) return true; } return false; };
+    art.tufts(g, ar, 120, (x, z) => !nearBed(x, z), [-hx + 0.2, hx - 0.2, GARDEN_Z - hz + 0.2, GARDEN_Z + hz - 0.2]);
+    // stepping stones out of the gate, and in front of the cottage steps
+    for (let k = 0; k < 4; k++) g.ell((ar.random() - 0.5) * 0.3, 0.03, GARDEN_Z + hz + 0.7 + k * 0.8, ar.uniform(0.26, 0.34), 0.06, ar.uniform(0.22, 0.3), ar.choice([P.stone2, P.stone, P.rock2]), 8, 3);
+    for (const [lx, lz] of [[0.2, 3.5], [0.5, 4.2], [1.2, 4.7]]) { const [x, z] = cottagePoint(lx, lz); g.ell(x, 0.03, z, ar.uniform(0.24, 0.32), 0.06, ar.uniform(0.2, 0.28), ar.choice([P.stone2, P.stone]), 8, 3); }
+
+    // the cottage, turned to face the garden
+    const house = new Geo();
+    art.cottage(house);
+    const hg = house.toGroup({ glow: this.windowMat });
+    hg.position.set(COTTAGE_AT.x, 0, COTTAGE_AT.z);
+    hg.rotation.y = COTTAGE_AT.rot;
+    this.scene.add(hg);
+    const [px, pz] = cottagePoint(0, 2.3);
+    const porchLight = new PointLight('#ffcb89', 0, 6, 2);
+    porchLight.position.set(px, 1.6, pz);
+    this.scene.add(porchLight);
+    this.lampLights.push(porchLight);
+
+    // trees, the big rock and bush that hide notes, props
+    art.tree(g, ar, 5.2, -3.5, 1.1, leaves, SEASON === 'winter');
+    art.tree(g, ar, 6.6, -1.2, 0.72, leaves, SEASON === 'winter');
+    g.ell(2.4, 0.15, -5.4, 0.95, 0.55, 0.75, P.rock1, 7, 4);
+    g.ell(2.0, 0.08, -5.0, 0.42, 0.25, 0.36, P.rock2, 7, 3);
+    for (let k = 0; k < 3; k++) art.shrub(g, ar, SPOT_POS.bush.p.x + ar.uniform(-0.35, 0.35), SPOT_POS.bush.p.z + ar.uniform(-0.3, 0.3), 1.5);
+    { const [x, z] = cottagePoint(-2.35, 0.8); art.plantedBarrel(g, ar, x, z); }
+    { const [x, z] = cottagePoint(2.25, -0.4); art.plantedBarrel(g, ar, x, z); }
+    art.plantedBarrel(g, ar, 4.4, 2.9);
+    art.wheelbarrow(g, -6.9, 0, 1.7);
+    art.pottery(g, -6.9, 0.42, 1.75, 0.62);
+    art.wateringCan(g, 1.15, 0, 4.55);
+    for (const [x, z, s] of [[5.95, -2.75, 0.14], [6.15, -2.9, 0.1], [4.55, -4.2, 0.12], [-3.4, 5.3, 0.11], [-7.2, -1.3, 0.12]] as const) art.mushroom(g, x, 0, z, s);
+
+    // wild flowers and shrubs on the open grass
+    const bush = SPOT_POS.bush.p;
+    const blocked = (x: number, z: number) => (Math.abs(x) < hx + 0.5 && Math.abs(z - GARDEN_Z) < hz + 0.5) || inCottage(x, z, 0.4)
+      || ((x - POND_C.x) / 2.3) ** 2 + ((z - POND_C.z) / 1.9) ** 2 < 1 || Math.hypot(x - 5.2, z + 3.5) < 1.2 || Math.hypot(x - 6.6, z + 1.2) < 0.9
+      || Math.hypot(x - 2.4, z + 5.4) < 1.1 || Math.hypot(x - bush.x, z - bush.z) < 0.9 || Math.hypot(x - BED.x, z - BED.z) < 0.8 || Math.hypot(x - BOWL.x, z - BOWL.z) < 0.6
+      || Math.hypot(x - this.giftObj.position.x, z - this.giftObj.position.z) < 0.6 || Math.hypot(x - 6.9, z - 3.6) < 1.2 || Math.hypot(x + 6.9, z - 1.7) < 0.9;
+    art.groundCover(g, ar, R, 190, blocked);
+
+    this.addGeo(g);
+    void r;
+    this.buildLanterns();
+    this.buildBridge();
     this.buildPlots();
   }
 
-  private buildCottage(r: Rng) {
-    const parts: BufferGeometry[] = [];
-    const w = 3.2, d = 2.6, h = 2.0;
-    parts.push(paint(place(new BoxGeometry(w, h, d), [0, h / 2 + 0.2, 0]), '#efe2c8', 0.04, r));        // walls
-    parts.push(paint(place(new BoxGeometry(w + 0.2, 0.22, d + 0.2), [0, 0.11, 0]), '#b9b2a2', 0.05, r)); // stone base
-    // gable roof: a triangular prism with overhang, and cream gable ends under it
-    const gable = (half: number, rise: number, len: number) => {
-      const sh = new Shape();
-      sh.moveTo(-half, 0); sh.lineTo(half, 0); sh.lineTo(0, rise); sh.lineTo(-half, 0);
-      const g = new ExtrudeGeometry(sh, { depth: len, bevelEnabled: false });
-      g.translate(0, 0, -len / 2);
-      g.rotateY(Math.PI / 2);
-      return g;
-    };
-    parts.push(paint(place(gable(d / 2, 1.0, w), [0, h + 0.2, 0]), '#efe2c8', 0.03, r));
-    const roofL = new BoxGeometry(w + 0.5, 0.14, Math.hypot(d / 2 + 0.35, 1.25));
-    const pitch = Math.atan2(1.25, d / 2 + 0.35);
-    parts.push(paint(place(roofL.clone(), [0, h + 0.2 + 0.62, (d / 2 + 0.35) / 2 - 0.02], [pitch, 0, 0]), '#c85a3a', 0.08, r));
-    parts.push(paint(place(roofL, [0, h + 0.2 + 0.62, -(d / 2 + 0.35) / 2 + 0.02], [-pitch, 0, 0]), '#b94f32', 0.08, r));
-    parts.push(paint(place(new BoxGeometry(0.4, 1.1, 0.4), [0.8, h + 1.35, -0.45]), '#b9b2a2', 0.06, r)); // chimney
-    parts.push(paint(place(new BoxGeometry(0.62, 1.15, 0.08), [0.5, 0.78, d / 2 + 0.02]), '#8a5a34', 0.05, r)); // door
-    // porch deck and two little steps
-    parts.push(paint(place(new BoxGeometry(w + 0.2, 0.12, 1.2), [0, 0.18, d / 2 + 0.65]), '#b07c48', 0.08, r));
-    for (const x of [-1.5, 1.5]) parts.push(paint(place(new BoxGeometry(0.12, 1.9, 0.12), [x, 1.1, d / 2 + 1.15]), '#9a6a3c', 0.06, r));
-    parts.push(paint(place(new BoxGeometry(w + 0.3, 0.08, 1.3), [0, 2.0, d / 2 + 0.75], [0.25, 0, 0]), '#d9b98a', 0.05, r)); // awning
-    // flower pots on the porch
-    for (const x of [-1.2, -0.4]) {
-      parts.push(paint(place(new CylinderGeometry(0.16, 0.12, 0.24, 6), [x, 0.36, d / 2 + 0.95]), '#c0703e', 0.05, r));
-      parts.push(place(bush(r, 0.5, '#5aa846'), [x, 0.4, d / 2 + 0.95]));
-    }
-    const g = merge(parts);
-    const house = new Mesh(g, flat());
-    house.castShadow = true; house.receiveShadow = true;
-    const grp = new Group();
-    grp.add(house);
-    // windows glow at night
-    for (const [x, z, ry] of [[-0.8, d / 2 + 0.03, 0], [w / 2 + 0.03, 0, Math.PI / 2], [-w / 2 - 0.03, -0.3, Math.PI / 2]] as const) {
-      const win = new Mesh(new BoxGeometry(0.62, 0.62, 0.06), this.windowMat);
-      win.position.set(x, 1.35, z); win.rotation.y = ry;
-      const frame = new Mesh(paint(new BoxGeometry(0.76, 0.76, 0.04), '#8a5a34', 0.03, r), flat());
-      frame.position.copy(win.position); frame.rotation.y = ry; frame.position.add(new Vector3(0, 0, 0).set(ry ? -Math.sign(x) * 0.01 : 0, 0, ry ? 0 : -0.01));
-      grp.add(frame, win);
-    }
-    grp.position.set(-5.4, 0, -3.3);
-    grp.rotation.y = 0.55;
+  /** Base / metal / glow parts of a Geo as shadowed meshes. */
+  private addGeo(g: Geo, glow: MeshStandardMaterial = this.lanternMat) {
+    const grp = g.toGroup({ glow });
     this.scene.add(grp);
-    const lamp = new PointLight('#ffb760', 0, 7, 1.6);
-    lamp.position.set(-4.6, 1.6, -1.9);
-    this.scene.add(lamp);
-    this.lampLights.push(lamp);
+    return grp;
   }
 
-  private buildLanterns(r: Rng) {
+  private glowSprites: Sprite[] = [];
+  private buildLanterns() {
     const hx = (COLS * PITCH) / 2 + 0.85, hz = (ROWS * PITCH) / 2 + 0.85;
     const spots: [number, number][] = [[-hx, GARDEN_Z - hz], [hx, GARDEN_Z - hz], [hx, GARDEN_Z + hz], [-hx, GARDEN_Z + hz]];
-    const parts: BufferGeometry[] = [];
+    const g = new Geo();
+    for (const [x, z] of spots) art.lantern(g, x, z);
+    this.addGeo(g);
+    const tex = glowTexture();
     for (const [x, z] of spots) {
-      parts.push(paint(place(new BoxGeometry(0.14, 1.3, 0.14), [x, 0.65, z]), '#6b4a2c', 0.06, r));
-      parts.push(paint(place(new BoxGeometry(0.42, 0.08, 0.42), [x, 1.36, z]), '#3a3530', 0.05, r));
-      parts.push(paint(place(new ConeGeometry(0.3, 0.22, 4), [x, 1.84, z], [0, Math.PI / 4, 0]), '#3a3530', 0.05, r));
-      const glass = new Mesh(new BoxGeometry(0.3, 0.38, 0.3), this.glowMat);
-      glass.position.set(x, 1.6, z);
-      this.scene.add(glass);
+      const sp = new Sprite(new SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0 }));
+      sp.position.set(x, 1.5, z);
+      sp.scale.set(1.3, 1.3, 1);
+      this.scene.add(sp);
+      this.glowSprites.push(sp);
     }
-    const posts = new Mesh(merge(parts), flat());
-    posts.castShadow = true;
-    this.scene.add(posts);
     for (const [x, z] of [spots[2], spots[0]]) {
       const l = new PointLight('#ffc070', 0, 8, 1.5);
-      l.position.set(x, 1.6, z);
+      l.position.set(x, 1.5, z);
       this.scene.add(l);
       this.lampLights.push(l);
     }
   }
 
-  private buildBridge(r: Rng) {
-    // a little rope bridge off the front-right edge to a tiny islet
-    const parts: BufferGeometry[] = [];
-    const a = new Vector3(6.9, 0.0, 3.6), b = new Vector3(10.4, -0.7, 6.1);
-    const n = 9, dir = b.clone().sub(a), ang = Math.atan2(dir.z, dir.x);
-    for (let k = 0; k <= n; k++) {
-      const t = k / n, p = a.clone().lerp(b, t);
-      p.y -= Math.sin(t * Math.PI) * 0.55;
-      parts.push(paint(place(new BoxGeometry(0.22, 0.06, 0.9), [p.x, p.y, p.z], [0, -ang, (r() - 0.5) * 0.08]), '#b07c48', 0.12, r));
-    }
-    const islet = islandGeometry(r, 1.9, 1.6, 2.0);
-    islet.translate(11.7, -0.75, 7.2);
-    parts.push(islet);
-    parts.push(place(tree(r, 0.55), [12.6, -0.75, 6.1]));
-    parts.push(place(bush(r, 0.7), [10.4, -0.75, 6.6]));
-    const m = new Mesh(merge(parts), flat());
+  private buildBridge() {
+    // a rope bridge off the front-right edge to the little islet
+    const g = new Geo();
+    art.ropeBridge(g, [6.85, -0.05, 3.55], [10.35, -0.72, 6.05], 8, 0.45);
+    this.addGeo(g);
+    const islet = new Geo();
+    const ir = new Rand(5);
+    art.island(islet, (a) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0.25 * Math.abs(Math.cos(a)), ISLET_C.x, ISLET_C.z, ISLET_C.y, 2.6, 990, SEASON, { vines: 10, pillars: 9, stones: 28 });
+    art.tree(islet, ir, 12.6, 6.1, 0.55, TREE_BY_SEASON[SEASON], SEASON === 'winter', ISLET_C.y);
+    art.shrub(islet, ir, 10.5, 6.5, 1.0, ISLET_C.y);
+    const m = new Mesh(islet.geometry('all')!, this.groundMat);
     m.castShadow = true; m.receiveShadow = true;
     this.scene.add(m);
+    // islet beds: only shown once the islet is opened
+    const beds = new Geo();
+    for (let i = MAIN_PLOTS; i < PLOTS; i++) { const c = plotCenter(i); art.bed(beds, ir, c.x, c.z, plotSize(i), ISLET_C.y); }
+    this.isletBeds = this.addGeo(beds);
+    this.isletBeds.visible = false;
   }
+  private isletBeds!: Group;
+
 
   private buildDistant() {
-    const r = rng(77);
-    const parts: BufferGeometry[] = [];
-    const isl = (x: number, y: number, z: number, s: number, deco: (p: BufferGeometry[]) => void) => {
-      const g = islandGeometry(r, 4 * s, 3.4 * s, 3 * s);
-      g.translate(x, y, z);
-      parts.push(g);
-      deco(parts);
+    const g = new Geo(), r = new Rand(77);
+    const leaves = TREE_BY_SEASON[SEASON];
+    const isl = (x: number, y: number, z: number, s: number, seed: number) => {
+      const R = (a: number) => (4 * s) * (1 + 0.08 * Math.sin(a * 3 + seed)) * Math.hypot(Math.cos(a), 0.85 * Math.sin(a));
+      art.island(g, R, x, z, y, 3.6 * s, seed, SEASON, { vines: 8, pillars: 10, stones: 22 });
     };
-    isl(-34, -3, -30, 1.1, (p) => {
-      // lighthouse
-      p.push(paint(place(new CylinderGeometry(0.55, 0.85, 4.2, 8), [-33, -0.9, -30.5]), '#f2efe8', 0.04, r));
-      for (const y of [-1.8, 0.0]) p.push(paint(place(new CylinderGeometry(0.66, 0.72, 0.45, 8), [-33, y, -30.5]), '#c6463a', 0.04, r));
-      p.push(paint(place(new ConeGeometry(0.8, 0.9, 8), [-33, 2.25, -30.5]), '#c6463a', 0.04, r));
-      p.push(paint(place(new BoxGeometry(2.4, 1.4, 1.8), [-35.2, -2.3, -29.4]), '#e8dcc4', 0.04, r));
-      p.push(paint(place(new ConeGeometry(1.7, 1.0, 4), [-35.2, -1.1, -29.4], [0, Math.PI / 4, 0]), '#c85a3a', 0.05, r));
-    });
-    isl(31, -6, -33, 0.9, (p) => { p.push(place(tree(r, 1.0), [31, -6, -33])); p.push(place(tree(r, 0.7), [33, -6, -32])); });
-    isl(38, -4, 8, 0.7, (p) => p.push(place(tree(r, 0.8), [38, -4, 8])));
-    isl(-38, -8, 16, 0.8, (p) => p.push(place(bush(r, 2), [-38, -8, 16])));
-    this.add(merge(parts), flat(), false, false);
+    // the lighthouse island
+    isl(-34, -3, -30, 1.1, 11);
+    g.cyl([-33, -3, -30.5], [-33, 1.3, -30.5], 0.85, P.walls2, 8, 0.55);
+    for (const y of [-1.8, 0.0]) g.cyl([-33, y, -30.5], [-33, y + 0.45, -30.5], 0.72, P.roof3, 8, 0.66);
+    g.cone(-33, 1.8, -30.5, 0.8, 0.9, P.roof2, 8);
+    g.box(-35.2, -3, -29.4, 2.4, 1.4, 1.8, P.walls);
+    g.cone(-35.2, -1.6, -29.4, 1.7, 1.0, P.roof3, 4);
+    g.box(-34.2, -2.6, -28.48, 0.4, 0.5, 0.05, P.window);
+    art.tree(g, r, -36.4, -31.2, 0.6, leaves, SEASON === 'winter', -3);
+    isl(31, -6, -33, 0.9, 23);
+    art.tree(g, r, 31, -33, 0.9, leaves, SEASON === 'winter', -6);
+    art.tree(g, r, 33, -32, 0.6, leaves, SEASON === 'winter', -6);
+    isl(38, -4, 8, 0.7, 31);
+    art.tree(g, r, 38, 8, 0.7, leaves, SEASON === 'winter', -4);
+    isl(-38, -8, 16, 0.8, 47);
+    for (let k = 0; k < 3; k++) art.shrub(g, r, -38 + r.uniform(-1, 1), 16 + r.uniform(-1, 1), 2, -8);
+    const grp = g.toGroup({ glow: this.windowMat, cast: false, receive: false });
+    this.scene.add(grp);
     this.lighthouseLamp = new Mesh(new SphereGeometry(0.42, 8, 6), new MeshBasicMaterial({ color: '#fff3c0', fog: false }));
     this.lighthouseLamp.position.set(-33, 1.55, -30.5);
     this.scene.add(this.lighthouseLamp);
@@ -614,7 +492,7 @@ export class World {
 
   // ---------- plots, plants, signs ----------
   setSoil(i: number, state: 'dry' | 'wet' | 'empty') {
-    let c = state === 'wet' ? '#4f3726' : state === 'dry' ? '#87664a' : '#7a5a40';
+    let c = state === 'wet' ? '#553823' : state === 'dry' ? '#8c6645' : '#785338';
     if (this.frost && state !== 'empty') c = '#c9d7e4';
     this.soilMats[i].color.set(c);
     this.soilMats[i].emissive.set(i === this.hover ? '#3a2a10' : '#000000');
@@ -630,6 +508,7 @@ export class World {
 
   setIsletOpen(open: boolean) {
     for (let i = MAIN_PLOTS; i < PLOTS; i++) this.soil[i].visible = open;
+    if (this.isletBeds) this.isletBeds.visible = open;
     this.isletBadge.visible = !open;
   }
 
@@ -779,7 +658,7 @@ export class World {
     this.decor.userData.key = key;
     this.clearGroup(this.decor);
     for (const d of list) {
-      const m = decorModel(d.kind, d.id.length * 13 + 1, this.glowMat);
+      const m = decorModel(d.kind, d.id.length * 13 + 1, this.lanternMat);
       m.position.set(d.x, 0, d.z);
       m.rotation.y = d.rot;
       m.traverse((o) => { o.userData.decor = d.id; });
@@ -792,7 +671,7 @@ export class World {
     if (this.ghost && (!kind || this.ghost.userData.kind !== kind)) { this.scene.remove(this.ghost); this.ghost = null; }
     if (!kind) return;
     if (!this.ghost) {
-      this.ghost = decorModel(kind, 1, this.glowMat);
+      this.ghost = decorModel(kind, 1, this.lanternMat);
       this.ghost.userData.kind = kind;
       this.ghost.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.material = (m.material as MeshStandardMaterial).clone(); (m.material as MeshStandardMaterial).transparent = true; (m.material as MeshStandardMaterial).opacity = 0.6; m.castShadow = false; } });
       this.scene.add(this.ghost);
@@ -861,6 +740,54 @@ export class World {
 
   setGift(on: boolean) { this.giftObj.visible = on; }
 
+  // ---------- camera presets ----------
+  private tween: { t: number; dur: number; from: Vector3; to: Vector3; fromT: Vector3; toT: Vector3 } | null = null;
+  view: CamView = 'overview';
+  /** Glide the camera to one of the preset views. */
+  flyTo(view: CamView, instant = false) {
+    this.view = view;
+    const aspect = this.camera.aspect;
+    let target: Vector3, offset: Vector3;
+    if (view === 'garden') { target = new Vector3(0.1, 0.5, 1.0); offset = new Vector3(5.2, 7.2, 10.2); }
+    else if (view === 'cottage') {
+      const [x, z] = cottagePoint(0, 1.2);
+      target = new Vector3(x, 1.7, z); offset = new Vector3(4.6, 3.8, 9.4);
+    } else { target = new Vector3(0.6, 0.4, 0.8); offset = new Vector3(12, 8.8, 17).normalize().multiplyScalar(this.overviewDist()); }
+    if (view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
+    const to = target.clone().add(offset);
+    if (instant) { this.camera.position.copy(to); this.controls.target.copy(target); this.controls.update(); this.tween = null; return; }
+    this.tween = { t: 0, dur: 1.1, from: this.camera.position.clone(), to, fromT: this.controls.target.clone(), toT: target };
+  }
+  private overviewDist() {
+    const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * this.camera.aspect);
+    const portrait = this.camera.aspect < 1;
+    return MathUtils.clamp((portrait ? 6.8 : 10) / Math.tan(hfov / 2), 18, 52);
+  }
+  /** Slow turn around the island. */
+  set spin(on: boolean) { this.controls.autoRotate = on; this.controls.autoRotateSpeed = 0.35; }
+  get spin() { return this.controls.autoRotate; }
+
+  /** The current view as a PNG-ready canvas (3D only, so no UI), with a small caption in the corner. */
+  snapshot(caption: string, sub: string): HTMLCanvasElement {
+    this.renderer.render(this.scene, this.camera);
+    const src = this.renderer.domElement, w = src.width, h = src.height;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d')!;
+    x.drawImage(src, 0, 0);
+    const k = Math.max(1, w / 1400);
+    const grad = x.createLinearGradient(0, h - 150 * k, 0, h);
+    grad.addColorStop(0, 'rgba(20,24,40,0)'); grad.addColorStop(1, 'rgba(20,24,40,.38)');
+    x.fillStyle = grad; x.fillRect(0, h - 150 * k, w, 150 * k);
+    x.fillStyle = '#fff5df';
+    x.font = `600 ${Math.round(34 * k)}px Georgia, "Songti SC", serif`;
+    x.fillText(caption, 36 * k, h - 58 * k);
+    x.globalAlpha = 0.85;
+    x.font = `${Math.round(15 * k)}px system-ui, "PingFang SC", sans-serif`;
+    x.fillText(sub, 38 * k, h - 30 * k);
+    x.globalAlpha = 1;
+    return c;
+  }
+
   /** Local hour of day as shown (respects ?h= override). */
   get hour() { const d = new Date(); return this.hourOverride ?? d.getHours() + d.getMinutes() / 60; }
   get night() { const h = this.hour; return h >= 20 || h < 6; }
@@ -924,6 +851,7 @@ export class World {
     const dir = this.camera.position.clone().sub(this.controls.target).normalize();
     this.camera.position.copy(this.controls.target).addScaledVector(dir, dist);
     this.controls.maxDistance = Math.max(46, dist + 8);
+    if (this.view !== 'overview') this.flyTo(this.view, true);
   }
 
   private lastPal = -1;
@@ -962,11 +890,14 @@ export class World {
     this.hemi.groundColor.set(p.hemiGround);
     this.hemi.intensity = p.hemiI;
     this.hemiBase = p.hemiI;
+    this.back.intensity = 0.65 - 0.2 * p.glow;
     (this.sea.material as MeshStandardMaterial).color.set(p.sea);
     (this.sea.material as MeshStandardMaterial).emissive.set(p.sea);
     (this.stars.material as PointsMaterial).opacity = p.stars;
     this.glowMat.emissiveIntensity = 0.3 + p.glow * 2.2;
-    this.windowMat.emissiveIntensity = p.glow * 1.6;
+    this.windowMat.emissiveIntensity = 0.3 + p.glow * 1.4;
+    this.lanternMat.emissiveIntensity = 0.25 + p.glow * 1.8;
+    for (const sp of this.glowSprites) (sp.material as SpriteMaterial).opacity = p.glow * 0.55;
     for (const l of this.lampLights) l.intensity = p.glow * 6;
     this.renderer.toneMappingExposure = p.exposure;
     this.lighthouseLamp.visible = p.glow > 0.3;
@@ -977,6 +908,14 @@ export class World {
   update(dt: number) {
     this.t += dt;
     const t = this.t;
+    if (this.tween) {
+      const tw = this.tween;
+      tw.t += dt;
+      let k = Math.min(1, tw.t / tw.dur); k = k * k * (3 - 2 * k);
+      this.camera.position.lerpVectors(tw.from, tw.to, k);
+      this.controls.target.lerpVectors(tw.fromT, tw.toT, k);
+      if (k >= 1) this.tween = null;
+    }
     this.controls.update();
     // sea waves
     const pos = this.sea.geometry.getAttribute('position');
@@ -1052,6 +991,15 @@ export class World {
     if (this.giftObj.visible) { this.giftObj.position.y = Math.abs(Math.sin(t * 2.2)) * 0.12; this.giftObj.rotation.y = Math.sin(t * 0.8) * 0.4; }
     void dt; void this.spotsShown; void this.flies;
   }
+}
+
+function glowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d')!, gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,228,154,1)'); gr.addColorStop(0.15, 'rgba(255,199,109,.65)'); gr.addColorStop(0.5, 'rgba(255,177,80,.12)'); gr.addColorStop(1, 'rgba(255,164,75,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
+  return t;
 }
 
 function signTexture(text: string) {

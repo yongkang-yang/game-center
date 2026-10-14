@@ -51,9 +51,19 @@
   </nav>
   <div id="seedBar" class="card seeds" hidden></div>
   <div id="subBar" class="card seeds sub" hidden></div>
+  <div id="camBar" class="cambar">
+    <div class="seg" id="camSeg" role="group" aria-label="镜头">
+      <button data-view="overview" class="on">浮岛全景</button><button data-view="garden">花圃近景</button><button data-view="cottage">温暖小屋</button>
+    </div>
+    <button id="btnSpin" class="round" title="慢旋" aria-label="慢旋"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg></button>
+    <button id="btnShot" class="round" title="留影" aria-label="留影"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/></svg></button>
+    <button id="btnClean" class="round" title="沉浸" aria-label="沉浸"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+  </div>
   <div id="hint" class="hint"></div>
 </div>
 
+<button id="btnUnclean" class="unclean" aria-label="退出沉浸">退出沉浸</button>
+<div id="flash" class="flash"></div>
 <div id="toasts" class="toasts" aria-live="polite"></div>
 
 <!-- First run: create or join a garden -->

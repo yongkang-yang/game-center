@@ -1,0 +1,387 @@
+// Island scenery in the "artisan" style, laid out on the game's own coordinates (plots, pond, islet, paths).
+// Everything here is static and returns geometry into a Geo; World turns it into a few merged meshes.
+import { Geo, Rand, P, V3, foliage, barrel, pottery, wheelbarrow, wateringCan, mushroom, lantern, linspace } from './artisan';
+
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+
+/** Grass shades per season (the pack's palette is summer). */
+export const GRASS_BY_SEASON: Record<Season, [string, string, string, string]> = {
+  spring: ['#8db35c', '#a8c271', '#76a050', '#83a656'],
+  summer: [P.grass, P.grass2, P.grass3, P.lip],
+  autumn: ['#93a457', '#b0b46b', '#7f924e', '#8a9a53'],
+  winter: ['#a2b392', '#b9c6aa', '#8fa182', '#98a98a'],
+};
+export const TREE_BY_SEASON: Record<Season, string[]> = {
+  spring: [P.leaf2, P.leaf3, '#f4b6c8', '#a3b953'],
+  summer: [P.leaf2, P.leaf3, P.grass3, '#a3b953'],
+  autumn: ['#d9822b', '#e8a33a', '#c4542a', '#a3b953', '#e0b040'],
+  winter: ['#4c7a52', '#5a8a5e', '#466e4a'],
+};
+
+/** Island outline: radius at angle a (same function the old terrain used, so the shape stays). */
+export type Outline = (a: number) => number;
+
+/**
+ * A floating island: grass cap with a lip, layered rock walls narrowing to a point, rim stones,
+ * rock pillars hanging under the rim and vines trailing down. Top surface at y = top.
+ */
+export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, height: number, seed: number, season: Season, opts: { vines?: number; pillars?: number; stones?: number } = {}) {
+  const r = new Rand(seed);
+  const [G1, G2, G3, LIP] = GRASS_BY_SEASON[season];
+  const n = 40;
+  const ang = Array.from({ length: n }, (_, i) => (2 * Math.PI * i) / n);
+  const bumps = ang.map(() => 0.96 + r.random() * 0.07);
+  const ring = (mul: number, y: number, bump = 0): V3[] => ang.map((a, i) => {
+    const rad = R(a) * mul * bumps[i];
+    return [cx + rad * Math.cos(a), y + (r.random() - 0.5) * bump, cz + rad * Math.sin(a)];
+  });
+  const rings = [ring(1, top, 0.04), ring(1.02, top - 0.17, 0.1), ring(0.99, top - 0.47, 0.1), ring(0.86, top - height * 0.27, 0.24), ring(0.67, top - height * 0.5, 0.31), ring(0.33, top - height, 0.22)];
+  // the grass cap: concentric bands cut into cells, so colour varies in patches instead of pie wedges
+  const bands = [0, 0.22, 0.42, 0.6, 0.76, 0.9].map((f) => (f ? ring(f, top + 0.012 - f * 0.012) : null));
+  for (let b = 1; b <= bands.length; b++) {
+    const outer = b === bands.length ? rings[0] : bands[b]!;
+    const innerR = bands[b - 1];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const col = r.choice([G1, G1, G1, G1, G2, G3]);
+      if (!innerR) g.tri([cx, top + 0.012, cz], outer[j], outer[i], col);
+      else g.quad(innerR[i], innerR[j], outer[j], outer[i], col);
+    }
+  }
+  for (let k = 0; k < rings.length - 1; k++) {
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      let c1: string, c2: string;
+      if (k === 0) { c1 = c2 = r.choice([G3, LIP, G1]); }
+      else { c1 = r.choice([P.rock, P.rock1, P.rock2, P.rock3, P.rock4]); c2 = r.choice([P.rock, P.rock1, P.rock2, P.rock3]); }
+      g.tri(rings[k][i], rings[k + 1][i], rings[k][j], c1);
+      g.tri(rings[k + 1][i], rings[k + 1][j], rings[k][j], c2);
+    }
+  }
+  g.poly(rings[rings.length - 1], P.rock3);
+  // rim stones
+  const stones = opts.stones ?? 120;
+  for (let k = 0; k < stones; k++) {
+    const a = r.random() * Math.PI * 2, f = r.uniform(0.92, 0.99), rad = R(a) * f;
+    const sz = r.uniform(0.12, 0.35);
+    g.ell(cx + rad * Math.cos(a), top + 0.04, cz + rad * Math.sin(a), sz, sz * 0.43, sz * 0.8, r.choice([P.stone, P.stone2, P.rock1, P.rock2]), 7, 3);
+  }
+  // rock pillars hanging under the rim, some with a grass cap
+  const pillars = opts.pillars ?? 30;
+  for (let k = 0; k < pillars; k++) {
+    const a = (2 * Math.PI * k) / pillars + r.uniform(-0.06, 0.06), rad = R(a) * 0.89;
+    const y = top - r.uniform(0.9, 1.55) * (height / 4.7);
+    const s = height / 4.7;
+    g.ell(cx + rad * Math.cos(a), y, cz + rad * Math.sin(a), r.uniform(0.42, 0.75) * s, r.uniform(0.65, 1.18) * s, r.uniform(0.42, 0.66) * s, r.choice([P.rock, P.rock1, P.rock2, P.rock3]), 7, 4);
+    if (k % 3 === 0) g.ell(cx + rad * Math.cos(a), top - 0.45 * s, cz + rad * Math.sin(a), 0.48 * s, 0.11 * s, 0.45 * s, G3, 7, 3);
+  }
+  // vines trailing down the cliff
+  const vines = opts.vines ?? 30;
+  for (let k = 0; k < vines; k++) {
+    const a = (k * Math.PI * 2) / vines + 0.03, rad = R(a) * 0.985;
+    const x0 = cx + rad * Math.cos(a), z0 = cz + rad * Math.sin(a);
+    const len = r.uniform(1.3, 3.55) * (height / 4.7), steps = Math.max(3, Math.trunc(len / 0.2));
+    let old: V3 = [x0, top + 0.02, z0];
+    for (let j = 0; j < steps; j++) {
+      const t = j / Math.max(1, steps - 1);
+      const px = cx + (x0 - cx) * (1 - 0.11 * t) + 0.1 * Math.sin(j * 0.61 + k);
+      const pz = cz + (z0 - cz) * (1 - 0.1 * t) + 0.07 * Math.cos(j * 0.77 + k);
+      const yy = top + 0.02 - t * len;
+      g.cyl(old, [px, yy, pz], 0.016, P.leaf, 4);
+      old = [px, yy, pz];
+      if (j % 2 === 0) for (const side of [-1, 1]) g.leaf([px, yy, pz], [px + side * 0.14 * Math.sin(a), yy - 0.08, pz - side * 0.14 * Math.cos(a)], 0.085, r.choice([P.leaf, P.leaf2, P.leaf3]));
+    }
+  }
+}
+
+// ---------- the cottage (built at the origin facing +z; the World places and rotates it) ----------
+/** Footprint for walking/placing checks, in the cottage's own frame: |x| < HALF_W, Z0 < z < Z1. */
+export const COTTAGE = { scale: 0.8, halfW: 1.7, z0: -1.3, z1: 3.05 };
+
+export function cottage(g: Geo, seed = 7) {
+  const R = new Rand(seed);
+  const S = COTTAGE.scale;
+  g.xf = (p) => [p[0] * S, p[1] * S, p[2] * S];
+  const HX = 0, HZ = 0;
+  // stone plinth, walls with a timber frame
+  g.box(HX, 0, HZ, 4.1, 0.31, 2.8, P.stone);
+  for (const zz of [-1.27, 1.27]) g.box(HX, 0.06, zz, 4.16, 0.16, 0.25, P.stone2);
+  g.box(HX, 0.29, HZ, 3.85, 2.45, 2.66, P.walls);
+  g.box(HX, 0.29, HZ, 3.74, 0.11, 2.84, P.walls2);
+  for (const xx of [HX - 1.92, HX + 1.92]) for (const zz of [HZ - 1.3, HZ + 1.3]) g.box(xx, 0.27, zz, 0.16, 2.55, 0.16, P.woodlight);
+  for (const yy of [0.39, 2.57]) g.box(HX, yy, HZ, 4.08, 0.15, 2.85, P.woodlight);
+  // gable ends
+  for (const z of [-1.39, 1.39]) g.tri([HX - 2.07, 2.69, z], [HX + 2.07, 2.69, z], [HX, 4.2, z], P.walls2);
+  // tiled roof: rows of slightly overlapping tiles in four reds
+  const ridgeY = 4.39, edgeY = 2.77;
+  for (const sign of [-1, 1]) {
+    const edgeX = HX + sign * 2.35;
+    g.quad([HX, ridgeY, HZ - 1.69], [edgeX, edgeY, HZ - 1.69], [edgeX, edgeY, HZ + 1.64], [HX, ridgeY, HZ + 1.64], P.roof3);
+    for (let i = 0; i < 8; i++) {
+      const t0 = i / 8, t1 = (i + 1) / 8;
+      const xa = HX + sign * 2.37 * t0, xb = HX + sign * 2.37 * t1;
+      const ya = ridgeY + (edgeY - ridgeY) * t0 + 0.035, yb = ridgeY + (edgeY - ridgeY) * t1 + 0.035;
+      for (let j = 0; j < 8; j++) {
+        const z0 = HZ - 1.7 + j * (3.38 / 8), z1 = z0 + 0.46;
+        g.quad([xa, ya, z0], [xb, yb, z0], [xb, yb, z1], [xa, ya, z1], R.choice([P.roof, P.roof2, P.roof3, P.roof4, P.roof]));
+        g.quad([xb, yb + 0.012, z0], [xb, yb - 0.05, z0], [xb, yb - 0.05, z1], [xb, yb + 0.012, z1], P.roof3);
+      }
+    }
+  }
+  g.cyl([HX - 0.01, 4.41, HZ - 1.72], [HX - 0.01, 4.41, HZ + 1.7], 0.15, P.roof4, 7);
+  for (let j = 0; j < 13; j++) g.lathe(HX, 4.43, HZ - 1.68 + j * 0.264, [[0, 0], [0.115, 0], [0.145, 0.022], [0.145, 0.09], [0.095, 0.13], [0, 0.13]], P.roof4, 8);
+  for (const z of [HZ - 1.73, HZ + 1.7]) for (const sign of [-1, 1]) {
+    g.cyl([HX, 4.35, z], [HX + sign * 2.36, 2.74, z], 0.065, P.wooddark, 6);
+    g.cyl([HX, 4.39, z + 0.022], [HX + sign * 2.36, 2.78, z + 0.022], 0.031, P.woodlight, 5);
+  }
+  // chimney with brick joints
+  g.box(HX - 1.32, 3.09, HZ - 0.86, 0.63, 1.65, 0.54, P.roof3);
+  g.box(HX - 1.32, 4.68, HZ - 0.86, 0.86, 0.18, 0.77, P.roof2);
+  g.box(HX - 1.32, 4.85, HZ - 0.86, 0.4, 0.09, 0.37, P.wooddark);
+  for (let j = 0; j < 6; j++) {
+    const yy = 3.27 + j * 0.235;
+    g.box(HX - 1.32, yy, HZ - 0.581, 0.635, 0.017, 0.018, P.stone);
+    g.box(HX - 0.998, yy, HZ - 0.86, 0.018, 0.017, 0.55, P.stone);
+    for (let k = 0; k < 2; k++) g.box(HX - 1.57 + k * 0.31 + (j % 2 ? 0.14 : 0), yy + 0.016, HZ - 0.579, 0.014, 0.21, 0.018, P.stone);
+  }
+  // front: door with a glass panel, two shuttered windows with flower boxes
+  const FR = HZ + 1.36;
+  g.box(HX, 0.32, FR + 0.06, 1.02, 2.0, 0.18, P.wooddark);
+  g.box(HX, 0.34, FR + 0.16, 0.75, 1.8, 0.09, P.wood);
+  g.box(HX, 2.27, FR + 0.15, 1.17, 0.15, 0.18, P.woodlight);
+  g.ell(HX + 0.27, 1.24, FR + 0.26, 0.05, 0.05, 0.04, P.gold);
+  for (let j = 0; j < 5; j++) g.box(HX - 0.3 + j * 0.15, 0.4, FR + 0.215, 0.012, 1.08, 0.012, P.wooddark);
+  g.box(HX, 1.5, FR + 0.218, 0.51, 0.48, 0.024, P.window);
+  g.box(HX, 1.5, FR + 0.237, 0.045, 0.5, 0.015, P.woodlight);
+  g.box(HX, 1.73, FR + 0.24, 0.53, 0.045, 0.015, P.woodlight);
+  const frontWindow = (x: number, y: number, z: number, w = 0.66, h = 0.84) => {
+    g.box(x, y, z, w + 0.2, h + 0.21, 0.17, P.wooddark);
+    g.box(x, y + 0.07, z + 0.1, w, h, 0.12, P.window);
+    g.box(x, y + 0.07, z + 0.17, 0.08, h, 0.14, P.woodlight);
+    g.box(x, y + 0.06, z + 0.18, w, 0.07, 0.14, P.woodlight);
+    for (const dx of [-0.26, 0.25]) g.box(x + dx, y + 0.23, z + 0.18, 0.11, 0.07, 0.06, P.window2);
+    g.box(x, y - h * 0.5 - 0.05, z + 0.17, w + 0.36, 0.15, 0.3, P.stone2);
+    // louvred shutters with iron hinges
+    for (const sign of [-1, 1]) {
+      const xx = x + sign * 0.49;
+      g.box(xx, y + 0.01, z + 0.11, 0.21, 0.83, 0.06, P.shutter);
+      for (let j = 0; j < 7; j++) g.box(xx, y + 0.06 + j * 0.095, z + 0.151, 0.19, 0.018, 0.016, P.shutter2);
+      for (const yy of [0.14, 0.61]) g.box(xx, y + yy, z + 0.166, 0.15, 0.034, 0.017, P.metal);
+    }
+  };
+  frontWindow(HX - 1.43, 1.5, FR + 0.06);
+  frontWindow(HX + 1.43, 1.5, FR + 0.06);
+  for (const x of [HX - 1.46, HX + 1.47]) {
+    g.box(x, 0.91, FR + 0.38, 0.82, 0.25, 0.38, P.woodlight);
+    for (let k = 0; k < 5; k++) {
+      const xx = x + (k - 2) * 0.14;
+      g.cyl([xx, 1.04, FR + 0.44], [xx, 1.34 + R.random() * 0.22, FR + 0.44], 0.021, P.leaf, 5);
+      g.ell(xx, 1.4, FR + 0.44, 0.07, 0.06, 0.07, R.choice([P.pink, P.white, P.gold]), 6, 3);
+    }
+  }
+  // side window
+  const sx = HX + 1.97;
+  g.box(sx + 0.03, 1.52, HZ - 0.35, 0.1, 1.07, 0.89, P.wooddark);
+  g.box(sx + 0.12, 1.55, HZ - 0.35, 0.09, 0.91, 0.75, P.window);
+  g.box(sx + 0.18, 1.56, HZ - 0.35, 0.08, 0.94, 0.065, P.woodlight);
+  g.box(sx + 0.18, 1.56, HZ - 0.35, 0.08, 0.07, 0.79, P.woodlight);
+  // attic arched window with a flower box
+  g.box(HX, 2.86, FR + 0.015, 0.75, 0.65, 0.085, P.wooddark);
+  g.ell(HX, 3.5, FR + 0.016, 0.375, 0.36, 0.042, P.wooddark, 12, 6);
+  g.box(HX, 2.9, FR + 0.07, 0.57, 0.59, 0.035, P.window);
+  g.ell(HX, 3.48, FR + 0.07, 0.285, 0.27, 0.025, P.window, 12, 6);
+  g.box(HX, 2.9, FR + 0.1, 0.055, 0.83, 0.025, P.woodlight);
+  g.box(HX, 3.38, FR + 0.11, 0.59, 0.055, 0.028, P.woodlight);
+  g.box(HX, 2.84, FR + 0.11, 0.9, 0.1, 0.2, P.stone2);
+  for (let j = 0; j < 6; j++) {
+    const xx = HX + (j - 2.5) * 0.13;
+    g.cyl([xx, 2.86, FR + 0.23], [xx, 3.02, FR + 0.23], 0.012, P.leaf, 4);
+    g.ell(xx, 3.03, FR + 0.23, 0.06, 0.04, 0.055, R.choice([P.white, P.gold, P.pink]), 6, 3);
+  }
+  // porch: stone deck, posts, striped awning with a scalloped edge, steps, a little table
+  g.box(HX, 0.18, FR + 0.85, 3.8, 0.19, 1.45, P.stone2);
+  for (const z of [FR + 0.36, FR + 1.18]) g.box(HX, 0.22, z, 3.9, 0.06, 0.16, P.stone);
+  for (let j = 0; j < 11; j++) g.box(HX - 1.9 + j * 0.38, 0.21, FR + 1.58, 0.012, 0.14, 0.016, P.stone);
+  for (const xx of [HX - 1.82, HX + 1.82]) g.cyl([xx, 0.32, FR + 1.49], [xx, 2.48, FR + 1.49], 0.1, P.woodlight, 8);
+  g.box(HX, 2.18, FR + 1.87, 4.12, 0.08, 0.1, P.woodlight);
+  for (let stripe = 0; stripe < 12; stripe++) {
+    const ax = HX - 2.19 + (stripe * 4.38) / 12, bx = ax + 4.38 / 12;
+    const col = stripe % 2 ? P.white : P.walls;
+    g.quad([ax, 2.66, FR + 0.74], [ax, 2.35, FR + 1.91], [bx, 2.35, FR + 1.91], [bx, 2.66, FR + 0.74], col);
+    g.ell((ax + bx) / 2, 2.34, FR + 1.9, 0.19, 0.1, 0.04, col, 7, 3);
+  }
+  for (let i = 0; i < 7; i++) g.box(HX - 2.08 + i * 0.69, 2.38, FR + 1.81, 0.055, 0.06, 0.14, P.roof3);
+  for (let i = 0; i < 3; i++) g.box(HX + 0.05, 0.1 - i * 0.065, FR + 1.73 + i * 0.32, 1.6, 0.11, 0.38, P.stone2);
+  g.cyl([HX + 1.2, 0.34, FR + 1.24], [HX + 1.2, 1.07, FR + 1.24], 0.065, P.wooddark, 6);
+  g.cyl([HX + 1.2, 1.06, FR + 1.24], [HX + 1.2, 1.11, FR + 1.24], 0.47, P.woodlight, 10);
+  g.ell(HX + 1.19, 1.15, FR + 1.2, 0.11, 0.07, 0.1, P.white);
+  g.ell(HX + 1.4, 1.15, FR + 1.12, 0.09, 0.07, 0.1, P.white);
+  for (const dx of [-0.29, 0.29]) g.box(HX + 0.57 + dx, 0.35, FR + 1.19, 0.08, 0.7, 0.08, P.wooddark);
+  g.box(HX + 0.57, 0.7, FR + 1.19, 0.72, 0.12, 0.45, P.woodlight);
+  g.box(HX + 0.57, 0.89, FR + 0.95, 0.74, 0.55, 0.1, P.wood);
+  // vines climbing the porch posts
+  for (const [x, z] of [[HX - 1.82, FR + 1.5], [HX + 1.82, FR + 1.5], [HX + 1.9, FR + 0.13]]) {
+    for (let j = 0; j < 16; j++) {
+      const yy = 0.34 + j * 0.125, xx = x + 0.07 * Math.sin(j * 0.95);
+      g.cyl([xx, yy, z], [x + 0.07 * Math.sin((j + 1) * 0.95), yy + 0.125, z], 0.017, P.leaf, 4);
+      g.leaf([xx, yy, z], [xx + (j % 2 ? -1 : 1) * 0.2, yy + 0.07, z + 0.07], 0.09, R.choice([P.leaf2, P.leaf3]));
+      if (j % 4 === 0) g.ell(xx + 0.13, yy + 0.1, z + 0.08, 0.048, 0.045, 0.05, P.white, 6, 3);
+    }
+  }
+  // pots of flowers on the porch
+  for (const [x, z] of [[HX - 1.52, FR + 1.8], [HX + 1.4, FR + 1.84]]) {
+    pottery(g, x, 0.24, z);
+    for (let j = 0; j < 7; j++) {
+      const xx = x + R.uniform(-0.19, 0.19), zz = z + R.uniform(-0.16, 0.16), yy = R.uniform(0.82, 0.99);
+      g.cyl([xx, 0.6, zz], [xx, yy, zz], 0.014, P.leaf, 4);
+      g.ell(xx, yy, zz, 0.065, 0.05, 0.065, R.choice([P.white, P.gold, P.pink]), 7, 3);
+    }
+  }
+  g.xf = null;
+}
+
+/** Cottage-frame point → world, for a cottage at (cx, cz) turned by rot. */
+export function cottageToWorld(cx: number, cz: number, rot: number, lx: number, lz: number): [number, number] {
+  const c = Math.cos(rot), s = Math.sin(rot);
+  return [cx + lx * c + lz * s, cz - lx * s + lz * c];
+}
+
+// ---------- fence, beds, lanterns ----------
+export function fence(g: Geo, corners: [number, number][], gateX: number | null) {
+  const post = (x: number, z: number) => {
+    g.box(x, 0, z, 0.16, 0.68, 0.16, P.wood);
+    g.cone(x, 0.68, z, 0.13, 0.22, P.woodlight, 4);
+  };
+  const rails = (x1: number, z1: number, x2: number, z2: number) => {
+    for (const h of [0.4, 0.64]) g.cyl([x1, h, z1], [x2, h, z2], 0.064, P.woodlight, 6);
+  };
+  for (let e = 0; e < corners.length; e++) {
+    const a = corners[e], b = corners[(e + 1) % corners.length];
+    const isGate = gateX !== null && e === 2; // the front edge has the gate
+    const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.04));
+    const at = (k: number): [number, number] => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
+    for (let k = 0; k <= n; k++) {
+      const [x, z] = at(k);
+      if (!(isGate && Math.abs(x - gateX!) < 0.45)) post(x, z);
+      if (k === n) continue;
+      const [x2, z2] = at(k + 1);
+      if (isGate && Math.min(Math.abs(x - gateX!), Math.abs(x2 - gateX!)) < 0.6) continue;
+      rails(x, z, x2, z2);
+    }
+  }
+}
+
+/** A raised bed frame around a plot: low boards with nail heads, a soil rim and a few pebbles. */
+export function bed(g: Geo, r: Rand, x: number, z: number, size: number, y0 = 0) {
+  const h = size / 2 + 0.035;
+  for (const sign of [-1, 1]) {
+    g.box(x + sign * h, y0, z, 0.06, 0.24, size + 0.13, P.soilrim);
+    g.box(x, y0, z + sign * h, size + 0.07, 0.24, 0.06, P.woodlight);
+    for (const d of [-0.38, 0.38]) {
+      g.cyl([x + d * size, y0 + 0.24, z + sign * h], [x + d * size, y0 + 0.246, z + sign * h], 0.011, P.metal, 5);
+      g.cyl([x + sign * h, y0 + 0.24, z + d * size], [x + sign * h, y0 + 0.246, z + d * size], 0.011, P.metal, 5);
+    }
+  }
+  for (let k = 0; k < 6; k++) {
+    g.ell(x + r.uniform(-0.42, 0.42) * size, y0 + 0.21, z + r.uniform(-0.4, 0.4) * size, r.uniform(0.018, 0.04), 0.015, 0.022, r.choice([P.soilrim, P.soil3, P.stone]), 5, 3);
+  }
+}
+
+export { lantern };
+
+// ---------- trees, ground cover ----------
+export function tree(g: Geo, r: Rand, x: number, z: number, s: number, leaves: string[], snow = false, y = 0) {
+  g.cyl([x, y, z], [x + 0.04 * s, y + 3.0 * s, z], 0.18 * s, P.wood, 9, 0.1 * s);
+  for (let k = 0; k < 9; k++) {
+    const a = k * 2.3999;
+    const bx = x + Math.cos(a) * r.uniform(0.55, 1.0) * s, bz = z + Math.sin(a) * r.uniform(0.45, 0.85) * s, by = y + r.uniform(2.4, 3.6) * s;
+    g.cyl([x, y + 1.6 * s, z], [bx, by, bz], 0.082 * s, P.wood, 6, 0.035 * s);
+    for (let j = 0; j < 3; j++) {
+      const ex = bx + r.uniform(-0.34, 0.34) * s, ey = by + r.uniform(-0.18, 0.25) * s, ez = bz + r.uniform(-0.3, 0.3) * s;
+      const sx = r.uniform(0.4, 0.66) * s, sy = r.uniform(0.32, 0.52) * s, sz = r.uniform(0.4, 0.62) * s;
+      g.ell(ex, ey, ez, sx, sy, sz, r.choice(leaves), 8, 4);
+      if (snow && j === 0) g.ell(ex, ey + sy * 0.6, ez, sx * 0.8, sy * 0.35, sz * 0.8, '#f4f7fb', 7, 3);
+    }
+  }
+  // roots
+  for (let k = 0; k < 7; k++) {
+    const a = (k * Math.PI * 2) / 7;
+    g.cyl([x, y + 0.45 * s, z], [x + 0.44 * s * Math.cos(a), y + 0.02, z + 0.37 * s * Math.sin(a)], 0.052 * s, P.wooddark, 5, 0.024 * s);
+  }
+}
+
+/** A round leafy shrub (a few overlapping blobs). */
+export function shrub(g: Geo, r: Rand, x: number, z: number, s = 1, y = 0) {
+  for (let k = 0; k < 3; k++) {
+    g.ell(x + r.uniform(-0.2, 0.2) * s, y + (0.18 + r.random() * 0.1) * s, z + r.uniform(-0.2, 0.2) * s, (0.28 + r.random() * 0.12) * s, (0.24 + r.random() * 0.1) * s, (0.26 + r.random() * 0.1) * s, r.choice([P.grass3, P.leaf2, P.leaf3]), 7, 4);
+  }
+}
+
+/** Wild flowers and little shrubs scattered on the grass, skipping places `blocked` says are taken. */
+export function groundCover(g: Geo, r: Rand, R: Outline, count: number, blocked: (x: number, z: number) => boolean, y = 0) {
+  for (let k = 0; k < count; k++) {
+    const a = r.random() * Math.PI * 2, f = r.uniform(0.35, 0.9), rad = R(a) * f;
+    const x = rad * Math.cos(a), z = rad * Math.sin(a);
+    if (blocked(x, z)) continue;
+    if (r.random() < 0.38) g.ell(x, y + 0.09, z, r.uniform(0.12, 0.26), r.uniform(0.13, 0.31), r.uniform(0.12, 0.27), r.choice([P.grass3, P.leaf2, P.leaf3]), 6, 4);
+    else {
+      g.cyl([x, y, z], [x, y + 0.24, z], 0.014, P.leaf, 4);
+      g.ell(x, y + 0.27, z, 0.075, 0.056, 0.075, r.choice([P.white, P.pink, P.purple, P.yellow]), 6, 3);
+    }
+  }
+}
+
+/** Little leaf clusters between the beds. */
+export function tufts(g: Geo, r: Rand, n: number, inArea: (x: number, z: number) => boolean, area: [number, number, number, number]) {
+  for (let k = 0; k < n; k++) {
+    const x = r.uniform(area[0], area[1]), z = r.uniform(area[2], area[3]);
+    if (!inArea(x, z)) continue;
+    foliage(g, r, x, 0.16, z, 0.13);
+  }
+}
+
+// ---------- props and the rope bridge ----------
+export { barrel, pottery, wheelbarrow, wateringCan, mushroom };
+
+export function plantedBarrel(g: Geo, r: Rand, x: number, z: number, y = 0) {
+  barrel(g, x, y, z);
+  for (let i = 0; i < 4; i++) g.ell(x + r.uniform(-0.12, 0.12), y + 0.68, z + r.uniform(-0.12, 0.12), 0.1, 0.14, 0.1, r.choice([P.leaf, P.leaf2, P.pink, P.white]), 7, 3);
+}
+
+/** A sagging rope bridge from a to b: plank rows with nails, posts with rope knots, two hand ropes. */
+export function ropeBridge(g: Geo, a: V3, b: V3, rows = 8, sag = 0.5) {
+  const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
+  const ux = dx / len, uz = dz / len, nx = -uz, nz = ux; // along and across
+  const ang = Math.atan2(-uz, ux);
+  const at = (t: number): V3 => [a[0] + dx * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag, a[2] + dz * t];
+  const width = 0.47;
+  for (let i = 0; i < rows; i++) {
+    const t = (i + 0.5) / rows, [x, y, z] = at(t);
+    for (let j = -1; j <= 1; j++) {
+      const px = x + nx * j * 0.243, pz = z + nz * j * 0.243;
+      g.box(px, y, pz, (len / rows) * 0.92, 0.1, 0.224, [P.wood, P.woodlight, P.woodmid][(i + j + 3) % 3], ang);
+      for (const d of [-0.36, 0.36]) {
+        const qx = px + ux * d * (len / rows), qz = pz + uz * d * (len / rows);
+        g.cyl([qx, y + 0.1, qz], [qx, y + 0.107, qz], 0.014, P.metal, 5);
+      }
+    }
+    for (const side of [-1, 1]) {
+      const px = x + nx * side * width, pz = z + nz * side * width;
+      if (i === 0 || i === rows - 1 || i === Math.floor(rows / 2)) {
+        g.cyl([px, y, pz], [px, y + 1.12, pz], 0.074, P.wooddark, 7);
+        g.ell(px, y + 1.14, pz, 0.085, 0.04, 0.085, P.woodlight, 7, 3);
+        for (const h of [0.88, 0.94, 1.0]) g.lathe(px, y, pz, [[0.075, h], [0.083, h + 0.005], [0.083, h + 0.025], [0.075, h + 0.03]], P.rope, 8);
+      } else {
+        const rt = at(t);
+        g.cyl([px, y + 0.12, pz], [px, rt[1] + 0.98 - 0.16 * Math.sin(t * Math.PI * 2) ** 2 + Math.sin(t * Math.PI) * sag * 0.6, pz], 0.013, P.rope, 4);
+      }
+    }
+  }
+  for (const side of [-1, 1]) {
+    g.tube(linspace(0, 1, 33).map((t) => {
+      const [x, y, z] = at(t);
+      return [x + nx * side * width, y + 0.98 + Math.sin(t * Math.PI) * sag * 0.6 - 0.16 * Math.sin(t * Math.PI * 2) ** 2, z + nz * side * width] as V3;
+    }), 0.028, P.rope, 5);
+  }
+}
+
