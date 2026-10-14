@@ -7,7 +7,8 @@
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
 import { load, update, normCode } from '../../lib/garden-store.js';
 import { createIssue, issuesByIds, linearReady, linearStatesFor } from '../../lib/linear.js';
-import { githubReady, createGhIssue, getGhIssue, commentGh, labelGh, closeGh, wishStateOf, GhIssue } from '../../lib/github.js';
+import { githubReady, createGhIssue, wishStateOf } from '../../lib/github.js';
+import { pushProgress } from '../../lib/wish-sync.js';
 import { normalize, Wish, Garden } from '../../games/garden/src/sim.js';
 
 const CHECK_EVERY = 3 * 60_000;
@@ -24,26 +25,10 @@ async function member(req: Request, code: string) {
 const reply = (g: Garden) => json({ wishes: g.wishes, linked: githubReady() || linearReady() });
 const final = (w: Wish) => w.stateType === 'completed' || w.stateType === 'canceled';
 
-/** Push Linear progress onto one GitHub issue (once per step) and read back its state. */
+/** Push Linear progress onto one GitHub issue and read back its state. */
 async function syncGithub(w: Wish, linked: string[] | undefined): Promise<Partial<Wish>> {
-  const n = Number(w.issueId);
-  let issue: GhIssue = await getGhIssue(n);
-  let pushed = w.pushed;
-  if (linked?.length && issue.state === 'open') {
-    const done = linked.every((t) => t === 'completed' || t === 'canceled') && linked.some((t) => t === 'completed');
-    const planned = linked.some((t) => t === 'started' || t === 'unstarted' || t === 'completed');
-    if (done && pushed !== 'done') {
-      await commentGh(n, '这个愿望已经实现，上线啦 ✨ 去花园里看看吧。');
-      issue = await closeGh(n, 'completed');
-      pushed = 'done';
-    } else if (planned && !pushed) {
-      await labelGh(n, ['planned']);
-      await commentGh(n, '这个愿望已经排进开发计划了 🌱');
-      issue = await getGhIssue(n);
-      pushed = 'planned';
-    }
-  }
-  return { ...wishStateOf(issue), pushed, url: issue.html_url };
+  const issue = await pushProgress(Number(w.issueId), linked);
+  return { ...wishStateOf(issue), url: issue.html_url };
 }
 
 export async function GET(req: Request) {

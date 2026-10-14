@@ -74,3 +74,10 @@ export async function linearStatesFor(urls: string[]): Promise<Map<string, strin
   } catch { /* ignore */ }
   return out;
 }
+
+/** URLs attached to a Linear issue, plus its description (to find GitHub wish links in either). */
+export async function issueLinks(id: string): Promise<{ description: string; urls: string[] }> {
+  const r = await gql<{ issue: { description: string | null; attachments: { nodes: { url: string }[] } } | null }>(
+    `query($id: String!) { issue(id: $id) { description attachments { nodes { url } } } }`, { id });
+  return { description: r.issue?.description ?? '', urls: r.issue?.attachments.nodes.map((a) => a.url) ?? [] };
+}
