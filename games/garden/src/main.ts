@@ -14,7 +14,10 @@ import { api, getPlayer, ApiError } from './net';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const me = getPlayer().id;
+/** This browser's player id. Re-read before acting: another tab may have set it after this one loaded. */
+let me = getPlayer().id;
+const syncMe = () => { me = getPlayer().id; };
+addEventListener('storage', syncMe);
 const CODE_KEY = 'garden:code';
 
 // ---------- 3D ----------
@@ -205,6 +208,7 @@ $('chips').addEventListener('click', (e) => {
 let busy = false;
 let firstAdopt = true;
 function adopt(reply: { garden: Garden; now: number }) {
+  syncMe();
   if (firstAdopt) { firstAdopt = false; for (const h of reply.garden.happenings ?? []) if (h.kind === 'chase' && reply.now - h.at > 30 * 60_000) seenChase.add(h.id); }
   garden = reply.garden;
   offset = reply.now - Date.now();
@@ -223,6 +227,7 @@ async function refresh(quiet = true) {
 /** Apply locally right away, then on the server (whose answer wins). Returns false if the action was refused. */
 async function act(actions: Action[], ok?: string, sound?: () => void): Promise<boolean> {
   if (!garden) return false;
+  syncMe();
   const copy = structuredClone(garden);
   try { for (const a of actions) apply(copy, a, me, now()); }
   catch (e) { if (e instanceof GardenError) { toast(e.message, 'bad'); sfx.bad(); return false; } throw e; }

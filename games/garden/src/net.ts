@@ -12,7 +12,13 @@ export function getPlayer(): Player {
     if (s) { const p = JSON.parse(s); if (p.id && p.secret) return p; }
   } catch { /* storage blocked */ }
   const p = { id: crypto.randomUUID(), secret: hex(crypto.getRandomValues(new Uint8Array(24))) };
-  try { localStorage.setItem(PLAYER_KEY, JSON.stringify(p)); } catch { /* ignore */ }
+  try {
+    localStorage.setItem(PLAYER_KEY, JSON.stringify(p));
+    // two tabs opened at once (e.g. a join link tapped twice) can race here: whoever wrote last wins,
+    // and every tab must use that same identity
+    const back = JSON.parse(localStorage.getItem(PLAYER_KEY) ?? 'null');
+    if (back?.id && back?.secret) return back;
+  } catch { /* storage blocked */ }
   return p;
 }
 
