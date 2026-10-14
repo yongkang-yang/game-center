@@ -502,9 +502,6 @@ export function decorSpotOk(x: number, z: number) {
   if (inCottage(x, z, 0.3)) return false;
   if (Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
   if (Math.hypot(x + 4.7, z - 3.7) < 1.9) return false;
-  // the stream from the pond to the waterfall at the edge
-  { const ux = -4.7 / Math.hypot(4.7, 3.7), uz = 3.7 / Math.hypot(4.7, 3.7), along = x * ux + z * uz;
-    if (along > 5.5 && Math.abs(-x * uz + z * ux) < 0.55) return false; }
   return true;
 }
 
