@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2b3a5c">
+<title>Duet Garden</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap">
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="hud" hidden>
+  <header class="top">
+    <div class="card title-card">
+      <div id="gName" class="g-name">我们的花园</div>
+      <div id="gSub" class="g-sub"></div>
+    </div>
+    <div class="spacer"></div>
+    <a id="btnHome" class="pill" href="/" hidden>←<span class="long">&nbsp;游戏中心</span></a>
+    <button id="btnBoard" class="pill">留言板<b id="unread" class="badge" hidden>0</b></button>
+    <button id="btnCode" class="pill" title="配对码">配对码</button>
+  </header>
+
+  <aside id="info" class="card info" hidden>
+    <button class="x" id="infoClose" aria-label="关闭">×</button>
+    <div id="infoBody"></div>
+  </aside>
+
+  <nav class="tools card" aria-label="工具">
+    <button data-tool="look" class="on"><svg viewBox="0 0 24 24"><path d="M12 5c-5 0-9 5-9 7s4 7 9 7 9-5 9-7-4-7-9-7zm0 11a4 4 0 110-8 4 4 0 010 8z"/></svg><span>查看</span></button>
+    <button data-tool="plant"><svg viewBox="0 0 24 24"><path d="M12 21v-7m0 0c0-4 3-6 7-6 0 4-3 6-7 6zm0-2C12 8 9 6 5 6c0 4 3 6 7 6z"/></svg><span>种花</span></button>
+    <button data-tool="water"><svg viewBox="0 0 24 24"><path d="M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z"/></svg><span>浇水</span></button>
+    <button data-tool="sign"><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/></svg><span>留言</span></button>
+    <button data-tool="dig"><svg viewBox="0 0 24 24"><path d="M14 3l7 7-3 3-2-2-6 6 1 1-3 3-4-4 3-3 1 1 6-6-2-2z"/></svg><span>铲除</span></button>
+  </nav>
+  <div id="seedBar" class="card seeds" hidden></div>
+  <div id="hint" class="hint"></div>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<!-- First run: create or join a garden -->
+<div class="modal" id="welcome" hidden>
+  <div class="sheet">
+    <div class="brand">Duet Garden</div>
+    <p class="lede">一座只属于你们两个人的浮空小花园。各自来浇水、种花、留言，下次打开就能看到 TA 做了什么。</p>
+    <div class="tabs"><button class="on" data-tab="create">创建花园</button><button data-tab="join">加入 TA 的花园</button></div>
+    <form id="createForm" class="form">
+      <label>花园的名字<input id="cName" maxlength="20" placeholder="我们的花园"></label>
+      <label>你的昵称<input id="cNick" maxlength="12" placeholder="比如：阿杨" required></label>
+      <button class="primary">创建花园</button>
+    </form>
+    <form id="joinForm" class="form" hidden>
+      <label>配对码<input id="jCode" maxlength="8" placeholder="TA 发给你的 6 位码" autocomplete="off" spellcheck="false" required></label>
+      <label>你的昵称<input id="jNick" maxlength="12" placeholder="比如：小鱼" required></label>
+      <button class="primary">加入花园</button>
+    </form>
+    <p id="welcomeErr" class="err" hidden></p>
+  </div>
+</div>
+
+<div class="modal" id="codeModal" hidden>
+  <div class="sheet small">
+    <h2>邀请 TA 一起照顾花园</h2>
+    <p>把配对码或链接发给 TA，TA 打开后输入自己的昵称就能加入。</p>
+    <div class="code" id="codeBig"></div>
+    <div class="row"><input id="joinLink" readonly><button id="copyLink" class="pill">复制链接</button></div>
+    <div class="row end"><button class="pill" data-close>好的</button></div>
+  </div>
+</div>
+
+<div class="modal" id="signModal" hidden>
+  <div class="sheet small">
+    <h2>留一块小木牌</h2>
+    <p id="signWhere" class="muted"></p>
+    <textarea id="signText" maxlength="80" rows="3" placeholder="写点什么给 TA……"></textarea>
+    <div class="row end"><span id="signCount" class="muted">0 / 80</span><button class="pill" data-close>取消</button><button id="signOk" class="primary">插上木牌</button></div>
+  </div>
+</div>
+
+<div class="modal" id="boardModal" hidden>
+  <div class="sheet">
+    <h2>留言板</h2>
+    <div id="boardList" class="board"></div>
+    <div class="row end"><button class="pill" data-close>关闭</button></div>
+  </div>
+</div>
+
+<div class="modal" id="digModal" hidden>
+  <div class="sheet small">
+    <h2>铲掉这株植物？</h2>
+    <p id="digText" class="muted"></p>
+    <div class="row end"><button class="pill" data-close>算了</button><button id="digOk" class="primary warn">铲掉</button></div>
+  </div>
+</div>
+
+<div id="loading" class="loading">正在打开花园……</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

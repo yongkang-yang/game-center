@@ -1,0 +1,41 @@
+// Talks to /api/garden as the game center's anonymous player (shared id + secret in localStorage).
+import type { Garden, Action } from './sim';
+
+const PLAYER_KEY = 'gamecenter:player';
+export interface Player { id: string; secret: string }
+
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+export function getPlayer(): Player {
+  try {
+    const s = localStorage.getItem(PLAYER_KEY);
+    if (s) { const p = JSON.parse(s); if (p.id && p.secret) return p; }
+  } catch { /* storage blocked */ }
+  const p = { id: crypto.randomUUID(), secret: hex(crypto.getRandomValues(new Uint8Array(24))) };
+  try { localStorage.setItem(PLAYER_KEY, JSON.stringify(p)); } catch { /* ignore */ }
+  return p;
+}
+
+export class ApiError extends Error { constructor(public status: number, msg: string) { super(msg); } }
+export interface Reply { garden: Garden; now: number; code?: string }
+
+async function call(method: 'GET' | 'POST', body?: unknown, query = ''): Promise<Reply> {
+  const p = getPlayer();
+  let res: Response;
+  try {
+    res = await fetch('/api/garden' + query, {
+      method, cache: 'no-store',
+      headers: { 'x-player-id': p.id, 'x-player-secret': p.secret, 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch { throw new ApiError(0, '连不上服务器，检查一下网络'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.error ?? `出错了（${res.status}）`);
+  return data;
+}
+
+export const api = {
+  get: (code: string) => call('GET', undefined, `?code=${encodeURIComponent(code)}`),
+  create: (name: string, nick: string) => call('POST', { op: 'create', name, nick }),
+  join: (code: string, nick: string) => call('POST', { op: 'join', code, nick }),
+  act: (code: string, actions: Action[]) => call('POST', { op: 'act', code, actions }),
+};
