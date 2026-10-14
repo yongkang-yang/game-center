@@ -87,6 +87,7 @@ rooms = {key:empty('room_'+key,origin,room=key,label=data['label']) for key,data
 rooms['equipment'] = empty('room_equipment',origin,room='equipment',label='设备柜')
 FIXTURES = []
 INTERACTIONS = []
+WINDOWS = []
 
 
 def interactive(name,parent,at,room,label,angle,kind='cabinet',axis='+Y',default_open=False):
@@ -174,6 +175,8 @@ def wall(name,a,b,thickness=.10,holes=(),cutaway=True):
             box('window_sill',frame,(0,0,low-.015),(w+.08,thickness+.16,.05),'white',.01)
             box('window_mullion',frame,(0,0,(low+high)/2),(.04,.05,high-low),'trim')
             room = 'kitchen' if name=='west' else ('bedroom' if c<4 else 'living')
+            WINDOWS.append({'frame':frame.name,'room':room,'position':[x,y,(low+high)/2],
+                            'width':w,'height':high-low,'wall_angle':angle})
             for side,label in [(1,'左窗扇'),(-1,'右窗扇')]:
                 leaf_w = (w-.10)/2
                 hinge = interactive(frame_name+('_left' if side==1 else '_right'),frame,
@@ -309,6 +312,7 @@ manifest = {
     'equipment':{'node':'room_equipment','polygon':[[5.19,4.57],[5.64,4.57],[5.64,5.32],[5.19,5.32]]},
     'doors':DOORS,'fixtures':FIXTURES,'palette':COLORS,
     'interactions':INTERACTIONS,
+    'windows':WINDOWS,
     'photos':[{'node':'bedroom_photo_frame','room':'bedroom','embedded':True,'label':'我和小鱼的合照'}],
     'cutaway_hide':[o.name for o in walls_upper.children if o.get('cutaway_hide')],
     'triangles':sum(sum(len(p.vertices)-2 for p in o.data.polygons) for o in mesh_objects),

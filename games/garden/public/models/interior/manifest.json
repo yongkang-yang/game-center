@@ -617,6 +617,44 @@
       "distance": 0.32
     }
   ],
+  "windows": [
+    {
+      "frame": "north_window_273",
+      "room": "bedroom",
+      "position": [
+        2.55,
+        -0.09,
+        1.55
+      ],
+      "width": 1.3,
+      "height": 1.3000000000000003,
+      "wall_angle": 0.0
+    },
+    {
+      "frame": "north_window_518",
+      "room": "living",
+      "position": [
+        5.0,
+        -0.09,
+        1.55
+      ],
+      "width": 1.3,
+      "height": 1.3000000000000003,
+      "wall_angle": 0.0
+    },
+    {
+      "frame": "west_window_478",
+      "room": "kitchen",
+      "position": [
+        -0.09,
+        4.78,
+        1.625
+      ],
+      "width": 1.45,
+      "height": 1.21,
+      "wall_angle": 1.5707963267948966
+    }
+  ],
   "photos": [
     {
       "node": "bedroom_photo_frame",
