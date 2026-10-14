@@ -25,5 +25,14 @@
     "accent": "#ff5a3c",
     "database": "defuse",
     "added": "2026-10-14"
+  },
+  {
+    "slug": "garden",
+    "name": "Duet Garden",
+    "tagline": "两个人一起照顾的浮空小岛花园。各自来浇水、种花、留言，看着它慢慢开花。",
+    "genre": "双人养成 · 治愈",
+    "accent": "#7fbf54",
+    "database": "garden",
+    "added": "2026-10-14"
   }
 ]

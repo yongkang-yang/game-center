@@ -5,19 +5,22 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "dev:shapeline": "vite games/shapeline",
-    "test": "tsx games/shapeline/tests/shape.test.ts && tsx games/shapeline/tests/factory.test.ts && tsx games/woodslide/tests/board.test.ts && tsx games/woodslide/tests/levels.test.ts && tsx games/defuse/tests/defuse.test.ts",
-    "typecheck": "tsc -p games/shapeline && tsc -p games/woodslide && tsc -p games/defuse && tsc -p api",
+    "test": "tsx games/shapeline/tests/shape.test.ts && tsx games/shapeline/tests/factory.test.ts && tsx games/woodslide/tests/board.test.ts && tsx games/woodslide/tests/levels.test.ts && tsx games/defuse/tests/defuse.test.ts && tsx games/garden/tests/sim.test.ts",
+    "typecheck": "tsc -p games/shapeline && tsc -p games/woodslide && tsc -p games/defuse && tsc -p games/garden && tsc -p api",
     "dev:woodslide": "vite games/woodslide",
     "levels:woodslide": "tsx games/woodslide/scripts/generate.ts",
-    "dev:defuse": "vite games/defuse"
+    "dev:defuse": "vite games/defuse",
+    "dev:garden": "vite games/garden"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
     "pixi.js": "^8.22.0",
-    "qrcode-generator": "^1.4.4"
+    "qrcode-generator": "^1.4.4",
+    "three": "^0.180.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
+    "@types/three": "^0.180.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "vite": "^8.3.4"
