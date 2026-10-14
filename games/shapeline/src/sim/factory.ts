@@ -32,8 +32,8 @@ interface BDef { w: number; inputs: PortDef[]; outputs: PortDef[]; time: number;
 export const DEFS: Record<Building, BDef> = {
   belt: { w: 1, inputs: [], outputs: [{ cell: 0, side: 'front' }], time: 0, name: '传送带', desc: '拖动铺设，方向跟随拖动。侧面可以汇入。' },
   extractor: { w: 1, inputs: [], outputs: [{ cell: 0, side: 'front' }], time: 0.8, speed: 'extract', name: '采集器', desc: '放在矿上，从箭头方向送出形状或颜料。' },
-  cutter: { w: 2, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [{ cell: 0, side: 'front', label: 'half:W' }, { cell: 1, side: 'front', label: 'half:E' }], time: 0.7, speed: 'process', name: '切割机', desc: '把任何形状竖着切成左右两半。出口旁的小方块涂黑哪一半，这个口就送出哪一半。两个出口都要接上，任一个堵住就停工。' },
-  cutterQuad: { w: 4, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [0, 1, 2, 3].map((k) => ({ cell: k, side: 'front' as Side, label: `quad:${[3, 0, 1, 2][k]}` })), time: 1.0, speed: 'process', name: '四分切割机', desc: '把形状切成四个角，每个出口旁的小方块涂黑哪一角，就送出哪一角。用不到的角接垃圾桶。' },
+  cutter: { w: 2, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [{ cell: 0, side: 'front', label: 'half:W' }, { cell: 1, side: 'front', label: 'half:E' }], time: 0.7, speed: 'process', name: '切割机', desc: '把任何形状竖着切成左右两半。出口旁的小方块里黄色的是哪一半，这个口就送出那一半。两个出口都要接上，任一个堵住就停工。' },
+  cutterQuad: { w: 4, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [0, 1, 2, 3].map((k) => ({ cell: k, side: 'front' as Side, label: `quad:${[3, 0, 1, 2][k]}` })), time: 1.0, speed: 'process', name: '四分切割机', desc: '把形状切成四个角，每个出口旁的小方块里黄色的是哪一角，这个口就送出那一角。用不到的角接垃圾桶。' },
   rotator: { w: 1, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [{ cell: 0, side: 'front' }], time: 0.4, speed: 'process', name: '旋转器', desc: '把形状顺时针转 90°。按 T 切换成逆时针或 180°。' },
   rotatorCCW: { w: 1, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [{ cell: 0, side: 'front' }], time: 0.4, speed: 'process', name: '逆时针旋转器', desc: '把形状逆时针转 90°。' },
   rotator180: { w: 1, inputs: [{ cell: 0, side: 'back', kind: 'shape' }], outputs: [{ cell: 0, side: 'front' }], time: 0.4, speed: 'process', name: '180° 旋转器', desc: '把形状转半圈。' },
@@ -71,7 +71,7 @@ export interface Level { goal: string; amount: number; unlock: Building[]; hint:
 
 export const LEVELS: Level[] = [
   { goal: 'CuCuCuCu', amount: 30, unlock: ['cutter', 'trash'], hint: '把采集器放在灰色圆形矿上，用传送带接到中间的枢纽。' },
-  { goal: 'CuCu----', amount: 40, unlock: ['rotator'], hint: '用切割机把圆切开。小方块涂黑右半边的出口接枢纽，另一个出口接垃圾桶。' },
+  { goal: 'CuCu----', amount: 40, unlock: ['rotator'], hint: '用切割机把圆切开。小方块右半边是黄色的那个出口接枢纽，另一个出口接垃圾桶。' },
   { goal: 'Cu----Cu', amount: 60, unlock: ['painter'], hint: '上半圆：把左半边顺时针转一次就是上半边。' },
   { goal: 'CrCrCrCr', amount: 80, unlock: ['stacker'], hint: '上色机：“形”入口接圆，“色”入口接红色颜料（红色矿在枢纽下方）。' },
   { goal: 'CuCuRuRu', amount: 100, unlock: ['balancer'], hint: '右半边是圆、左半边是方：分别切出来，再用堆叠机拼起来。' },

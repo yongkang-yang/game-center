@@ -192,8 +192,9 @@ export class Renderer {
   private clearLabels(c: Container) { c.removeChildren().forEach((s) => s.destroy()); }
 
   /**
-   * Shape-agnostic port marks: a 2x2 grid with the part that leaves through this port filled.
-   * "half:W" / "half:E" fill a half; "quad:0".."quad:3" fill one quadrant (TR, BR, BL, TL).
+   * Shape-agnostic port marks: a faint 2x2 grid with the part that leaves through this port drawn solid
+   * in the output amber (same colour as the output arrow), so it reads as "this piece comes out here".
+   * "half:W" / "half:E" mark a half; "quad:0".."quad:3" mark one quadrant (TR, BR, BL, TL).
    */
   private markTexture(label: string): Texture {
     let t = this.texCache.get(label);
@@ -201,13 +202,12 @@ export class Renderer {
       const g = new Graphics();
       const s = 7; // half size
       const [kind, arg] = label.split(':');
-      if (kind === 'half') g.rect(arg === 'W' ? -s : 0, -s, s, s * 2).fill(0x1d2430);
-      else {
-        const q = Number(arg);
-        g.rect(q === 0 || q === 1 ? 0 : -s, q === 0 || q === 3 ? -s : 0, s, s).fill(0x1d2430);
-      }
-      g.rect(-s, -s, s * 2, s * 2).stroke({ width: 1.6, color: 0x1d2430 });
-      g.moveTo(0, -s).lineTo(0, s).moveTo(-s, 0).lineTo(s, 0).stroke({ width: 1, color: 0x8794a6 });
+      g.rect(-s, -s, s * 2, s * 2).stroke({ width: 1, color: 0x9aa7b8 });
+      g.moveTo(0, -s).lineTo(0, s).moveTo(-s, 0).lineTo(s, 0).stroke({ width: 1, color: 0x9aa7b8 });
+      const part: [number, number, number, number] = kind === 'half'
+        ? [arg === 'W' ? -s : 0, -s, s, s * 2]
+        : (() => { const q = Number(arg); return [q === 0 || q === 1 ? 0 : -s, q === 0 || q === 3 ? -s : 0, s, s] as [number, number, number, number]; })();
+      g.rect(...part).fill(0xf2b134).stroke({ width: 1.6, color: 0x1d2430 });
       t = this.app.renderer.generateTexture({ target: g, resolution: 3 });
       g.destroy();
       this.texCache.set(label, t);
