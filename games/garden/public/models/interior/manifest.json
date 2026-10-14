@@ -1,0 +1,706 @@
+{
+  "issue": "BD-178",
+  "units": "metres",
+  "up": "+Y",
+  "forward": "+Z",
+  "root": "apartment_interior",
+  "exterior_included": false,
+  "model": "apartment-interior.glb",
+  "structure_model": "apartment-structure.glb",
+  "source": "assets/garden/blender/apartment-interior.blend",
+  "rooms": {
+    "bedroom": {
+      "label": "卧室",
+      "reference_label": "Slaapkamer",
+      "size": [
+        3.7,
+        3.34
+      ],
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          3.7,
+          0
+        ],
+        [
+          3.7,
+          3.34
+        ],
+        [
+          0,
+          3.34
+        ]
+      ],
+      "node": "room_bedroom",
+      "floor": "floor_bedroom"
+    },
+    "living": {
+      "label": "客厅",
+      "reference_label": "Woonkamer",
+      "size": [
+        4.16,
+        4.47
+      ],
+      "polygon": [
+        [
+          3.8,
+          0
+        ],
+        [
+          7.96,
+          0
+        ],
+        [
+          7.96,
+          4.47
+        ],
+        [
+          5.19,
+          4.47
+        ],
+        [
+          5.19,
+          4.05
+        ],
+        [
+          3.8,
+          4.05
+        ]
+      ],
+      "node": "room_living",
+      "floor": "floor_living"
+    },
+    "kitchen": {
+      "label": "厨房",
+      "reference_label": "Keuken",
+      "size": [
+        2.5,
+        2.74
+      ],
+      "polygon": [
+        [
+          0,
+          3.44
+        ],
+        [
+          2.5,
+          3.44
+        ],
+        [
+          2.5,
+          6.18
+        ],
+        [
+          0,
+          6.18
+        ]
+      ],
+      "node": "room_kitchen",
+      "floor": "floor_kitchen"
+    },
+    "bathroom": {
+      "label": "卫生间",
+      "reference_label": "Badkamer",
+      "size": [
+        2.33,
+        1.95
+      ],
+      "polygon": [
+        [
+          5.19,
+          4.57
+        ],
+        [
+          7.52,
+          4.57
+        ],
+        [
+          7.52,
+          6.52
+        ],
+        [
+          5.19,
+          6.52
+        ]
+      ],
+      "node": "room_bathroom",
+      "floor": "floor_bathroom"
+    },
+    "balcony": {
+      "label": "阳台",
+      "reference_label": "Balkon",
+      "size": [
+        2.33,
+        1.3
+      ],
+      "polygon": [
+        [
+          5.63,
+          -1.4
+        ],
+        [
+          7.96,
+          -1.4
+        ],
+        [
+          7.96,
+          -0.1
+        ],
+        [
+          5.63,
+          -0.1
+        ]
+      ],
+      "node": "room_balcony",
+      "floor": "floor_balcony"
+    },
+    "entry": {
+      "label": "玄关",
+      "reference_label": "Entree",
+      "polygon": [
+        [
+          2.6,
+          3.44
+        ],
+        [
+          3.7,
+          3.44
+        ],
+        [
+          3.7,
+          4.15
+        ],
+        [
+          5.09,
+          4.15
+        ],
+        [
+          5.09,
+          6.18
+        ],
+        [
+          3.84,
+          6.18
+        ],
+        [
+          3.84,
+          4.94
+        ],
+        [
+          2.6,
+          4.94
+        ]
+      ],
+      "node": "room_entry",
+      "floor": "floor_entry"
+    },
+    "storage": {
+      "label": "储物柜",
+      "reference_label": "Kast",
+      "size": [
+        1.14,
+        1.14
+      ],
+      "polygon": [
+        [
+          2.6,
+          5.04
+        ],
+        [
+          3.74,
+          5.04
+        ],
+        [
+          3.74,
+          6.18
+        ],
+        [
+          2.6,
+          6.18
+        ]
+      ],
+      "node": "room_storage",
+      "floor": "floor_storage"
+    }
+  },
+  "equipment": {
+    "node": "room_equipment",
+    "polygon": [
+      [
+        5.19,
+        4.57
+      ],
+      [
+        5.64,
+        4.57
+      ],
+      [
+        5.64,
+        5.32
+      ],
+      [
+        5.19,
+        5.32
+      ]
+    ]
+  },
+  "doors": [
+    "north_hinge",
+    "entry_front_hinge",
+    "bedroom_south_hinge",
+    "kitchen_entry_hinge",
+    "living_entry_hinge",
+    "entry_bathroom_hinge",
+    "storage_north_hinge"
+  ],
+  "fixtures": [
+    {
+      "room": "bedroom",
+      "position": [
+        1.25,
+        1.65,
+        2.14
+      ]
+    },
+    {
+      "room": "living",
+      "position": [
+        6.65,
+        3.22,
+        2.2
+      ]
+    }
+  ],
+  "palette": {
+    "wall": "F1DFBC",
+    "trim": "FFEFDF",
+    "floor": "C5AF94",
+    "floor2": "CFBA9D",
+    "floor3": "BDA68C",
+    "wood": "BC8653",
+    "wood2": "AD784B",
+    "white": "F8F1E7",
+    "linen": "FFEFDF",
+    "sand": "B9AB9C",
+    "blanket": "8C7775",
+    "black": "373D3C",
+    "metal": "53656A",
+    "glass": "B9D4D1",
+    "mirror": "B8C7C8",
+    "leaf": "427B44",
+    "leaf2": "78AB54",
+    "olive": "77805A",
+    "olive2": "8B9270",
+    "olive3": "626B49",
+    "tile": "D9D0BC",
+    "grout": "BEB6A6",
+    "soil": "785338",
+    "pot": "BD7353",
+    "paper": "F5E9D4",
+    "bulb": "FFDF9D",
+    "screen": "293339"
+  },
+  "interactions": [
+    {
+      "id": "north_window_273_left",
+      "node": "north_window_273_left",
+      "room": "bedroom",
+      "label": "卧室左窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": 35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "north_window_273_right",
+      "node": "north_window_273_right",
+      "room": "bedroom",
+      "label": "卧室右窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": -35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "north_window_518_left",
+      "node": "north_window_518_left",
+      "room": "living",
+      "label": "客厅左窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": 35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "north_window_518_right",
+      "node": "north_window_518_right",
+      "room": "living",
+      "label": "客厅右窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": -35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "north_hinge",
+      "node": "north_hinge",
+      "room": "balcony",
+      "label": "阳台门",
+      "kind": "door",
+      "axis": "+Y",
+      "open_degrees": -72,
+      "default_open": true,
+      "structure": true
+    },
+    {
+      "id": "west_window_478_left",
+      "node": "west_window_478_left",
+      "room": "kitchen",
+      "label": "厨房左窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": -35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "west_window_478_right",
+      "node": "west_window_478_right",
+      "room": "kitchen",
+      "label": "厨房右窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": 35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "entry_front_hinge",
+      "node": "entry_front_hinge",
+      "room": "entry",
+      "label": "玄关门",
+      "kind": "door",
+      "axis": "+Y",
+      "open_degrees": 72,
+      "default_open": true,
+      "structure": true
+    },
+    {
+      "id": "bedroom_south_hinge",
+      "node": "bedroom_south_hinge",
+      "room": "bedroom",
+      "label": "卧室门",
+      "kind": "door",
+      "axis": "+Y",
+      "open_degrees": -72,
+      "default_open": true,
+      "structure": true
+    },
+    {
+      "id": "kitchen_entry_hinge",
+      "node": "kitchen_entry_hinge",
+      "room": "kitchen",
+      "label": "厨房门",
+      "kind": "door",
+      "axis": "+Y",
+      "open_degrees": -72,
+      "default_open": true,
+      "structure": true
+    },
+    {
+      "id": "living_entry_hinge",
+      "node": "living_entry_hinge",
+      "room": "living",
+      "label": "客厅门",
+      "kind": "door",
+      "axis": "+Y",
+      "open_degrees": 72,
+      "default_open": true,
+      "structure": true
+    },
+    {
+      "id": "entry_bathroom_hinge",
+      "node": "entry_bathroom_hinge",
+      "room": "bathroom",
+      "label": "卫生间门",
+      "kind": "door",
+      "axis": "+Y",
+      "open_degrees": 72,
+      "default_open": true,
+      "structure": true
+    },
+    {
+      "id": "storage_north_hinge",
+      "node": "storage_north_hinge",
+      "room": "storage",
+      "label": "储物柜门",
+      "kind": "door",
+      "axis": "+Y",
+      "open_degrees": 72,
+      "default_open": true,
+      "structure": true
+    },
+    {
+      "id": "kitchen_washer_hinge",
+      "node": "kitchen_washer_hinge",
+      "room": "kitchen",
+      "label": "洗衣机门",
+      "kind": "appliance",
+      "axis": "+Y",
+      "open_degrees": -85,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "kitchen_sink_cabinet_0",
+      "node": "kitchen_sink_cabinet_0",
+      "room": "kitchen",
+      "label": "水槽下柜门 1",
+      "kind": "cabinet",
+      "axis": "+Y",
+      "open_degrees": -80,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "kitchen_sink_cabinet_1",
+      "node": "kitchen_sink_cabinet_1",
+      "room": "kitchen",
+      "label": "水槽下柜门 2",
+      "kind": "cabinet",
+      "axis": "+Y",
+      "open_degrees": -80,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "kitchen_upper_cabinet_0",
+      "node": "kitchen_upper_cabinet_0",
+      "room": "kitchen",
+      "label": "吊柜门 1",
+      "kind": "cabinet",
+      "axis": "+Y",
+      "open_degrees": -80,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "kitchen_upper_cabinet_1",
+      "node": "kitchen_upper_cabinet_1",
+      "room": "kitchen",
+      "label": "吊柜门 2",
+      "kind": "cabinet",
+      "axis": "+Y",
+      "open_degrees": -80,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "kitchen_upper_cabinet_2",
+      "node": "kitchen_upper_cabinet_2",
+      "room": "kitchen",
+      "label": "吊柜门 3",
+      "kind": "cabinet",
+      "axis": "+Y",
+      "open_degrees": -80,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "kitchen_fridge_hinge",
+      "node": "kitchen_fridge_hinge",
+      "room": "kitchen",
+      "label": "冰箱冷藏门",
+      "kind": "cabinet",
+      "axis": "+Y",
+      "open_degrees": -85,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "kitchen_freezer_hinge",
+      "node": "kitchen_freezer_hinge",
+      "room": "kitchen",
+      "label": "冰箱冷冻门",
+      "kind": "cabinet",
+      "axis": "+Y",
+      "open_degrees": -85,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "kitchen_stove_cabinet_0",
+      "node": "kitchen_stove_cabinet_0",
+      "room": "kitchen",
+      "label": "灶台下柜门 1",
+      "kind": "cabinet",
+      "axis": "+Y",
+      "open_degrees": 80,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "kitchen_stove_cabinet_1",
+      "node": "kitchen_stove_cabinet_1",
+      "room": "kitchen",
+      "label": "灶台下柜门 2",
+      "kind": "cabinet",
+      "axis": "+Y",
+      "open_degrees": 80,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "kitchen_stove_cabinet_2",
+      "node": "kitchen_stove_cabinet_2",
+      "room": "kitchen",
+      "label": "灶台下柜门 3",
+      "kind": "cabinet",
+      "axis": "+Y",
+      "open_degrees": 80,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "kitchen_oven_hinge",
+      "node": "kitchen_oven_hinge",
+      "room": "kitchen",
+      "label": "烤箱门",
+      "kind": "appliance",
+      "axis": "+X",
+      "open_degrees": -80,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "bathroom_shower_hinge",
+      "node": "bathroom_shower_hinge",
+      "room": "bathroom",
+      "label": "淋浴玻璃门",
+      "kind": "shower",
+      "axis": "+Y",
+      "open_degrees": -55,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "bathroom_vanity_drawer_0",
+      "node": "bathroom_vanity_drawer_0",
+      "room": "bathroom",
+      "label": "浴室抽屉 1",
+      "kind": "drawer",
+      "axis": "-Z",
+      "open_degrees": 0,
+      "default_open": false,
+      "structure": false,
+      "motion": "translate",
+      "distance": 0.32
+    },
+    {
+      "id": "bathroom_vanity_drawer_1",
+      "node": "bathroom_vanity_drawer_1",
+      "room": "bathroom",
+      "label": "浴室抽屉 2",
+      "kind": "drawer",
+      "axis": "-Z",
+      "open_degrees": 0,
+      "default_open": false,
+      "structure": false,
+      "motion": "translate",
+      "distance": 0.32
+    }
+  ],
+  "photos": [
+    {
+      "node": "bedroom_photo_frame",
+      "room": "bedroom",
+      "embedded": true,
+      "label": "我和小鱼的合照"
+    }
+  ],
+  "cutaway_hide": [
+    "bathroom_east_upper",
+    "bathroom_front_upper",
+    "bedroom_living_upper",
+    "bedroom_south_upper",
+    "east_upper",
+    "entry_bathroom_upper",
+    "entry_front_upper",
+    "equipment_front_upper",
+    "equipment_side_upper",
+    "kitchen_entry_upper",
+    "living_bathroom_upper",
+    "living_entry_upper",
+    "living_step_upper",
+    "south_left_upper",
+    "storage_east_upper",
+    "storage_north_upper"
+  ],
+  "triangles": 36754,
+  "mesh_objects": 138,
+  "furniture_groups": [
+    "furniture_balcony_balcony_planter",
+    "furniture_balcony_folding_chair_0",
+    "furniture_balcony_folding_chair_1",
+    "furniture_balcony_railing",
+    "furniture_balcony_small_table",
+    "furniture_bathroom_glass_shower",
+    "furniture_bathroom_oak_vanity",
+    "furniture_bathroom_shower_ivy",
+    "furniture_bathroom_toilet",
+    "furniture_bathroom_towel_rail",
+    "furniture_bathroom_vanity_plant",
+    "furniture_bedroom_bed",
+    "furniture_bedroom_floating_nightstand",
+    "furniture_bedroom_floating_nightstand.001",
+    "furniture_bedroom_large_leaf_plant",
+    "furniture_bedroom_nightstand_plant",
+    "furniture_bedroom_picture_shelf",
+    "furniture_bedroom_radiator",
+    "furniture_bedroom_shelf_ivy",
+    "furniture_bedroom_woven_pendant",
+    "furniture_entry_coat_stand",
+    "furniture_entry_shoe_bench",
+    "furniture_equipment_water_heater",
+    "furniture_kitchen_counter_herb",
+    "furniture_kitchen_plant_rack",
+    "furniture_kitchen_rack_ivy",
+    "furniture_kitchen_radiator",
+    "furniture_kitchen_refrigerator",
+    "furniture_kitchen_sink_counter",
+    "furniture_kitchen_stove_counter",
+    "furniture_living_arc_floor_lamp",
+    "furniture_living_black_frame_pendant",
+    "furniture_living_dining_chair_0",
+    "furniture_living_dining_chair_1",
+    "furniture_living_dining_chair_2",
+    "furniture_living_dining_chair_3",
+    "furniture_living_dining_table",
+    "furniture_living_hanging_ivy",
+    "furniture_living_linen_curtains",
+    "furniture_living_radiator",
+    "furniture_living_round_coffee_table",
+    "furniture_living_rug",
+    "furniture_living_sectional_sofa",
+    "furniture_living_tv_console",
+    "furniture_living_tv_side_plant",
+    "furniture_living_window_plant",
+    "furniture_storage_linen_shelves"
+  ],
+  "assumptions": [
+    "Five labelled room dimensions are authoritative; the raster drawing is schematic and is not uniformly to scale.",
+    "Wall thickness, ceiling height, exact opening widths, sill heights and furniture dimensions are inferred; they were not dimensioned in the supplied drawing.",
+    "The entry follows the L-shaped circulation shown in the plan; the living room retains the lower-left entrance recess.",
+    "MK is a small equipment cupboard in the upper-left corner of the bathroom footprint, as shown in the drawing.",
+    "Furniture placement follows the photographs and plan: bedroom headboard on west wall; living sofa west, TV east; kitchen is a galley with sink north and stove south.",
+    "Balcony furniture is simplified from what is visible through the living-room door; storage and equipment interiors are inferred.",
+    "The existing island cottage exterior is unchanged; this asset contains only the apartment interior and its balcony."
+  ]
+}
