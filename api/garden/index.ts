@@ -1,3 +1,4 @@
+import { memberView, applyRequest } from '../../games/garden/src/mysteries.js';
 // Duet Garden API. One row per garden; both members' actions are applied here with the shared rules,
 // using optimistic concurrency (version column) so two people acting at once never overwrite each other.
 //   GET  /api/garden?code=XXXXXX           -> { garden, now }
@@ -35,10 +36,10 @@ export async function GET(req: Request) {
     if (w) {
       // weather changed: store it (and let rain water the garden) — a normal read-modify-write
       const { g: g2, now } = await update(sql, code, (x, now) => { applyAll(x, [], id, now); if (weatherStale(x, now)) applyWeather(x, { ...w, at: now }, now); });
-      return json({ garden: g2, now });
+      return json({ garden: memberView(g2, id), now });
     }
-    return json({ garden: g, now: Date.now() });
-  } catch (e) { return fail(e); }
+    return json({ garden: memberView(g, id), now: Date.now() });
+  } catch (e) { return fail(e instanceof GardenError ? new HttpError(403, e.message) : e); }
 }
 
 export async function POST(req: Request) {
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
     const { id, secret } = readPlayer(req);
     const text = await req.text();
     if (text.length > 20_000) throw new HttpError(413, '请求太大');
-    let body: { op?: string; code?: string; name?: string; nick?: string; tz?: number; actions?: Action[] };
+    let body: { op?: string; code?: string; name?: string; nick?: string; tz?: number; actions?: Action[]; requestId?: string };
     try { body = JSON.parse(text); } catch { throw new HttpError(400, '请求格式不对'); }
     const sql = gameDb('garden');
     await checkPlayer(sql, id, secret, true);
@@ -60,7 +61,7 @@ export async function POST(req: Request) {
         const code = newCode();
         const rows = await sql`INSERT INTO gardens (code, state, version) VALUES (${code}, ${JSON.stringify(g)}::jsonb, 1)
           ON CONFLICT (code) DO NOTHING RETURNING code`;
-        if (rows.length) return json({ code, garden: g, now });
+        if (rows.length) return json({ code, garden: memberView(g, id), now });
       }
       throw new HttpError(500, '生成配对码失败，请再试一次');
     }
@@ -68,16 +69,16 @@ export async function POST(req: Request) {
     const code = normCode(body.code);
     if (body.op === 'join') {
       const { g, now } = await update(sql, code, (g, now) => { normalize(g, now); join(g, { id, nick }, now); });
-      return json({ code, garden: g, now });
+      return json({ code, garden: memberView(g, id), now });
     }
     if (body.op === 'act') {
       const actions = Array.isArray(body.actions) ? body.actions.slice(0, 40) : [];
       const { g, now } = await update(sql, code, (g, now) => {
         if (!validGarden(g)) throw new HttpError(500, '花园数据损坏');
-        applyAll(g, actions, id, now);
+        applyRequest(g, actions, id, String(body.requestId ?? ''), now, applyAll);
       });
-      return json({ garden: g, now });
+      return json({ garden: memberView(g, id), now });
     }
     throw new HttpError(400, '未知操作');
-  } catch (e) { return fail(e); }
+  } catch (e) { return fail(e instanceof GardenError ? new HttpError(403, e.message) : e); }
 }
