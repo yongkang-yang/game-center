@@ -212,8 +212,15 @@ export class World {
     this.controls.target.set(0.6, 0.4, 0.8);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.enablePan = false;
-    this.controls.minDistance = 7;
+    // free look: zoom toward whatever is under the cursor / pinch, pan with right-drag or two fingers,
+    // but keep the focus point near the island so you can't lose it
+    this.controls.enablePan = true;
+    this.controls.screenSpacePanning = true;
+    this.controls.panSpeed = 0.8;
+    this.controls.zoomToCursor = true;
+    this.controls.cursor.set(0.6, 0.2, 0.8);
+    this.controls.maxTargetRadius = 13.5;
+    this.controls.minDistance = 2.2;
     this.controls.addEventListener('start', () => { this.tween = null; this.onUserMove?.(); });
     this.controls.maxDistance = 46;
     this.controls.minPolarAngle = 0.35;

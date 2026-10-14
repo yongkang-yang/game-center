@@ -410,3 +410,9 @@ input, textarea, .loc-select { background: #fffdf7; border-color: var(--paper-li
 .av-opt:hover { transform: translateY(-2px); }
 .av-opt.on { border-color: var(--green); box-shadow: 0 0 0 3px rgba(95,166,70,.3); }
 .av-opt svg { width: 100%; height: 100%; display: block; }
+
+/* 复位: shows up once you've zoomed / panned / rotated away from a preset */
+.reset-view { position: fixed; right: 14px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 5; height: 38px; padding: 0 14px 0 11px; gap: 6px; animation: rise2 .2s ease-out; }
+.reset-view svg { width: 18px; height: 18px; fill: none; }
+@keyframes rise2 { from { opacity: 0; transform: translateY(6px); } }
+@media (max-width: 560px) { .reset-view { bottom: calc(84px + env(safe-area-inset-bottom)); right: 10px; height: 34px; } }
