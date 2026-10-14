@@ -6,6 +6,7 @@ import {
   UPGRADE_CLASSES, UPGRADE_INFO, upgradeCost, buyUpgrade, canUpgrade, speedMult, MAX_TIER, SpeedClass,
 } from './sim/factory';
 import { describeShape } from './sim/shape';
+import { Demo, DEMOS } from './demo';
 import { getPlayer, setPlayer, syncCode, playerFromCode, cloudLoad, cloudSave } from './cloud';
 
 const SAVE_KEY = 'shapeline:save:v1';
@@ -255,7 +256,52 @@ async function boot() {
     }
     box.hidden = !title;
     if (title) { $('infoTitle').innerHTML = title; $('infoBody').innerHTML = body; }
+    let demoType: Building | null = null;
+    if (title && tool && tool !== 'delete' && tool !== 'select' && tool !== 'paste') demoType = tool;
+    else if (title && !tool && cx !== undefined && cy !== undefined) {
+      const e = entityAt(f, cx, cy);
+      if (e && e.type !== 'hub' && e.type !== 'belt') demoType = e.type;
+    }
+    updateDemo(demoType);
   }
+
+  // ---------- live demo in the info panel ----------
+  let demo: Demo | null = null;
+  let demoType: Building | null = null, demoIdx = 0;
+  let demoOff = false;
+  try { demoOff = localStorage.getItem('shapeline:demo') === 'off'; } catch { /* ignore */ }
+  function updateDemo(type: Building | null) {
+    const scenes = type ? DEMOS[type] : undefined;
+    $('demoWrap').hidden = !scenes;
+    if (!scenes) { if (demoType) { demoType = null; demo?.show(null); } return; }
+    const sameScenes = demoType && DEMOS[demoType] === scenes;
+    demoType = type;
+    if (sameScenes) return;
+    demoIdx = 0;
+    renderDemo();
+  }
+  function renderDemo() {
+    const scenes = demoType ? DEMOS[demoType] ?? [] : [];
+    $('demoTabs').innerHTML = scenes.length > 1
+      ? scenes.map((sc, i) => `<button class="demo-tab${i === demoIdx ? ' on' : ''}" data-demo="${i}">${sc.label}</button>`).join('')
+      : '<span class="demo-label">实际运行演示</span>';
+    $('demoToggle').textContent = demoOff ? '显示演示' : '隐藏演示';
+    $('infoDemo').hidden = demoOff;
+    if (demoOff) { demo?.show(null); return; }
+    demo ??= new Demo($('infoDemo'));
+    demo.show(scenes[demoIdx] ?? null);
+  }
+  $('demoTabs').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-demo]');
+    if (!b) return;
+    demoIdx = Number(b.dataset.demo);
+    renderDemo();
+  });
+  $('demoToggle').addEventListener('click', () => {
+    demoOff = !demoOff;
+    try { localStorage.setItem('shapeline:demo', demoOff ? 'off' : 'on'); } catch { /* ignore */ }
+    renderDemo();
+  });
   const describeShape2 = (it: string) => it[0] === '#'
     ? ({ r: '红色颜料', g: '绿色颜料', b: '蓝色颜料', y: '黄色颜料', p: '紫色颜料', c: '青色颜料', w: '白色颜料' } as Record<string, string>)[it[1]] ?? '颜料'
     : describeShape(it);

@@ -119,6 +119,16 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .info-title img { width: 26px; height: 26px; background: var(--board); border-radius: 5px; padding: 2px; }
 .info-body { font-size: 12.5px; color: var(--ink-soft); margin-top: 3px; }
 .info-body b { color: var(--ink); }
+.demo-wrap { margin-top: 8px; }
+.demo-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+.demo-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.demo-label { font-size: 11px; color: var(--ink-soft); }
+.demo-tab, .demo-toggle { font: inherit; font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink-soft); cursor: pointer; }
+.demo-tab.on { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.demo-toggle { border: 0; padding: 2px 0; text-decoration: underline; white-space: nowrap; flex: none; }
+.demo { height: 150px; border-radius: 8px; overflow: hidden; background: #1d2430; }
+.demo canvas { display: block; }
+@media (max-width: 720px) { .demo { height: 120px; } }
 
 kbd {
   font: 600 11px var(--font-display); background: var(--panel-2); border: 1px solid var(--line);
