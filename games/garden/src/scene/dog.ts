@@ -39,7 +39,7 @@ export class Dog {
   private bedGhost: Mesh | null = null;
   private aim: Line | null = null;
   private landing: Mesh | null = null;
-  private obstacles: Pick<Garden, 'decor' | 'trees'> = { decor: [], trees: [] };
+  private obstacles: Pick<Garden, 'decor' | 'trees' | 'cleared'> = { decor: [], trees: [], cleared: [] };
   private obstacleKey = '';
   private ball: Mesh;
   private ballTo = new Vector3();
@@ -189,10 +189,10 @@ export class Dog {
   get position() { return this.group.position; }
 
   setGarden(g: Garden) {
-    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.x, t.z])]);
+    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.x, t.z]), g.cleared]);
     if (key !== this.obstacleKey) {
       this.obstacleKey = key;
-      this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees) };
+      this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared] };
       this.grid = null;
       if (this.path.length) this.goTo(this.target.clone());
     }
