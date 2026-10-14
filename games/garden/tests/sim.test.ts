@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   newGarden, join, apply, applyAll, progress, HOUR, isThirsty, isWet, partnerSummary, GardenError, speciesOf, tick, normalize,
-  signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, giftReady, dailyGift, dayOf,
+  signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
 } from '../src/sim';
 
 const t0 = Date.UTC(2026, 9, 14, 8);
@@ -166,3 +166,59 @@ console.log('garden sim tests passed');
   assert.equal(d.saplings.sakura, 1, 'migrates only once');
 }
 console.log('pacing, pets and trees tests passed');
+
+// Garden settings: rename, nickname, avatar — members only, validated.
+{
+  const d = newGarden('旧名', { id: 'a', nick: 'A' }, t0, 0);
+  apply(d, { op: 'rename', name: '  鱼和康的岛  ' }, 'a', t0);
+  assert.equal(d.name, '鱼和康的岛');
+  assert.throws(() => apply(d, { op: 'rename', name: '   ' }, 'a', t0), /不能是空/);
+  assert.throws(() => apply(d, { op: 'rename', name: '一'.repeat(21) }, 'a', t0), /20/);
+  assert.throws(() => apply(d, { op: 'rename', name: 'x' }, 'z', t0), /主人/);
+  apply(d, { op: 'nick', nick: '康宝' }, 'a', t0);
+  assert.equal(d.members[0].nick, '康宝');
+  assert.throws(() => apply(d, { op: 'nick', nick: '' }, 'a', t0), /不能是空/);
+  apply(d, { op: 'avatar', avatar: 'g3' }, 'a', t0);
+  assert.equal(d.members[0].avatar, 'g3');
+  assert.throws(() => apply(d, { op: 'avatar', avatar: 'zz' }, 'a', t0), /头像/);
+}
+console.log('settings tests passed');
+
+// Blackboard: days together, birthdays and anniversaries (in the garden's time zone).
+{
+  const d = newGarden('板', { id: 'a', nick: 'A' }, t0, 120); // UTC+2
+  apply(d, { op: 'setMemos', memos: [
+    { id: '1', title: '在一起', date: '2025-08-11', kind: 'together' },
+    { id: '2', title: '初见', date: '2024-11-16', kind: 'day' },
+    { id: '3', title: '康宝生日', date: '1996-08-23', kind: 'birthday' },
+    { id: '4', title: '鱼宝生日', date: '1989-12-07', kind: 'birthday' },
+  ] }, 'a', t0);
+  const at = (iso: string) => Date.parse(iso);
+  // 2026-10-14 10:00 local -> day 430 together (Aug 11 2025 is day 1)
+  let b = boardToday(d, at('2026-10-14T08:00:00Z'));
+  assert.equal(b.together, 430); assert.equal(b.big, '第 430 天'); assert.equal(b.small, '在一起'); assert(!b.fireworks); assert.equal(b.theme, 'plain');
+  b = boardToday(d, at('2025-08-11T10:00:00Z'));
+  assert.equal(b.together, 1); assert(b.fireworks); assert.equal(b.big, '在一起的第一天');
+  b = boardToday(d, at('2026-08-11T10:00:00Z')); assert.equal(b.big, '在一起 1 周年'); assert.equal(b.theme, 'anniversary');
+  b = boardToday(d, at('2026-11-16T10:00:00Z')); assert.equal(b.big, '初见 2 周年');
+  b = boardToday(d, at('2026-08-23T10:00:00Z')); assert.equal(b.big, '康宝生日快乐'); assert(!/岁/.test(b.big + b.sub + b.small), 'no ages'); assert(b.fireworks); assert.equal(b.theme, 'birthday');
+  b = boardToday(d, at('2026-12-07T10:00:00Z')); assert.equal(b.big, '鱼宝生日快乐'); assert.equal(b.sub, '在一起第 484 天');
+  // round and sweet day counts: day 100 = 2025-11-18, day 520 = 2027-01-12, 521, 1314 = 2029-03-16
+  b = boardToday(d, at('2025-11-18T10:00:00Z')); assert.equal(b.big, '第 100 天'); assert.equal(b.theme, 'hundred'); assert(b.fireworks);
+  b = boardToday(d, at('2027-01-12T10:00:00Z')); assert.equal(b.big, '第 520 天'); assert.equal(b.small, '我爱你'); assert.equal(b.theme, 'romance');
+  assert.equal(boardToday(d, at('2027-01-13T10:00:00Z')).small, '我愿意');
+  assert.equal(boardToday(d, at('2029-03-16T10:00:00Z')).small, '一生一世');
+  assert.deepEqual(nextMilestone(430), { day: 500, label: '满 500 天啦', inDays: 70 });
+  // local midnight: 23:30 UTC on Dec 6 is already Dec 7 in UTC+2
+  assert(boardToday(d, at('2026-12-06T23:30:00Z')).fireworks);
+  assert(!boardToday(d, at('2026-12-06T21:30:00Z')).fireworks);
+  // across the year end
+  assert.equal(boardToday(d, at('2026-12-31T12:00:00Z')).together! + 1, boardToday(d, at('2027-01-01T12:00:00Z')).together);
+  // leap-day birthdays show on Feb 28 in other years
+  apply(d, { op: 'setMemos', memos: [{ id: 'x', title: '闰年宝宝', date: '2000-02-29', kind: 'birthday' }] }, 'a', t0);
+  assert(boardToday(d, at('2027-02-28T12:00:00Z')).fireworks);
+  assert.throws(() => apply(d, { op: 'setMemos', memos: [{ id: 'y', title: 'x', date: '2026-02-30', kind: 'day' }] }, 'a', t0), /日期/);
+  assert.throws(() => apply(d, { op: 'setMemos', memos: [{ id: 'y', title: 'x', date: '2026-02-03', kind: 'together' }, { id: 'z', title: 'y', date: '2026-02-04', kind: 'together' }] }, 'a', t0), /只能有一个/);
+  assert.equal(upcomingMemos(d, at('2026-10-14T08:00:00Z'))[0].title, '闰年宝宝');
+}
+console.log('blackboard tests passed');

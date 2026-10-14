@@ -6,7 +6,7 @@ import {
   OctahedronGeometry, SphereGeometry, Vector3, MathUtils, Object3D,
 } from 'three';
 import { paint, place, merge, rng, jitter } from './lowpoly';
-import { decorSpotOk, inCottage, cottagePoint } from '../sim';
+import { decorSpotOk, inCottage, cottagePoint, BOARD_AT } from '../sim';
 import { DogAnimation, DogClip, DogStage, loadDog } from './dog-animation';
 
 const mat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
@@ -26,6 +26,7 @@ const HOME_FRONT = new Vector3(1.4, 0, 5.3); // where the dog brings the ball ba
 const SCALE = 2.5;
 /** Where the dog may stand: the open grass, plus its cushion and bowl. */
 function walkable(x: number, z: number) {
+  if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.75) return false; // the chalkboard
   if ((x / 8.2) ** 2 + (z / 7.0) ** 2 > 1) return false;                     // island edge
   if (Math.abs(x) < 3.12 && Math.abs(z - 0.7) < 3.12) return false;          // garden fence
   if (inCottage(x, z, 0.05)) return false;                                     // cottage, porch and steps

@@ -1,3 +1,4 @@
+import { avatarOk } from './avatars.js';
 // Duet Garden rules, shared by the browser and the API (so the server applies exactly the same logic).
 // Time is wall-clock milliseconds; the server's clock is the one that counts.
 //
@@ -140,7 +141,7 @@ export interface Plant {
 }
 export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[] }
 export interface Note { id: string; spot: string; text: string; hint: string; by: string; at: number; foundAt?: number; foundBy?: string }
-export interface Member { id: string; nick: string; joinedAt: number; lastSeen: number }
+export interface Member { id: string; nick: string; joinedAt: number; lastSeen: number; avatar?: string }
 export interface Fish { id: string; kind: FishKind; at: number; by: string }
 export interface Decor { id: string; kind: DecorKind; x: number; z: number; rot: number; by: string; at: number }
 
@@ -214,6 +215,85 @@ export interface Loc { lat: number; lon: number; name: string }
 export const DEFAULT_LOC: Loc = { lat: 51.92, lon: 4.48, name: 'Rotterdam' };
 export const WET_WEATHER: WeatherKind[] = ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail', 'snow'];
 
+// ---------- the blackboard: anniversaries, birthdays, days together ----------
+export type MemoKind = 'together' | 'birthday' | 'day';
+export interface Memo { id: string; title: string; date: string; kind: MemoKind } // date: YYYY-MM-DD
+export const MAX_MEMOS = 20;
+const DAY_MS = 24 * HOUR;
+const parseDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return null; const y = +m[1], mo = +m[2], da = +m[3];
+  const t = Date.UTC(y, mo - 1, da); const c = new Date(t); return c.getUTCFullYear() === y && c.getUTCMonth() === mo - 1 && c.getUTCDate() === da ? { y, mo, da, day: t / DAY_MS } : null; };
+export const memoDateOk = (d: string) => !!parseDate(d);
+/** The garden's local calendar date at `t` (both of you see the same day: it follows the garden's time zone). */
+export function localDate(g: Garden, t: number) {
+  const d = new Date(dayOf(g, t) * DAY_MS);
+  return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, da: d.getUTCDate(), day: dayOf(g, t) };
+}
+const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+/** Does this memo fall on the given calendar day? (Feb 29 is celebrated on Feb 28 in other years.) */
+function onDay(m: { mo: number; da: number }, y: number, mo: number, da: number) {
+  if (m.mo === 2 && m.da === 29 && !isLeap(y)) return mo === 2 && da === 28;
+  return m.mo === mo && m.da === da;
+}
+export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary';
+export interface BoardToday {
+  small: string; big: string; sub: string; theme: BoardTheme; fireworks: boolean; together: number | null;
+  events: { title: string; line: string; kind: MemoKind }[];
+}
+/** Romantic day counts get their own little message (and fireworks). */
+export const SWEET_DAYS: Record<number, string> = { 520: '我爱你', 521: '我愿意', 999: '长长久久', 1111: '一心一意', 1314: '一生一世', 5200: '我爱你', 1314520: '一生一世我爱你' };
+/** The day count's own milestone, if any: round hundreds, or a sweet number. */
+export function dayMilestone(n: number | null): { label: string; theme: BoardTheme } | null {
+  if (!n) return null;
+  if (SWEET_DAYS[n]) return { label: SWEET_DAYS[n], theme: 'romance' };
+  if (n % 100 === 0) return { label: `满 ${n} 天啦`, theme: 'hundred' };
+  return null;
+}
+/** What the blackboard says today (birthdays never show an age). */
+export function boardToday(g: Garden, now: number): BoardToday {
+  const today = localDate(g, now);
+  const tog = g.memos.find((m) => m.kind === 'together');
+  const tp = tog ? parseDate(tog.date) : null;
+  const together = tp && today.day >= tp.day ? today.day - tp.day + 1 : null;
+  const countLine = together ? `在一起第 ${together} 天` : '';
+  const events: BoardToday['events'] = [];
+  for (const m of g.memos) {
+    const p = parseDate(m.date);
+    if (!p || !onDay(p, today.y, today.mo, today.da) || today.y < p.y) continue;
+    const n = today.y - p.y;
+    const line = m.kind === 'birthday' ? (/生日$/.test(m.title) ? `${m.title}快乐` : `${m.title} 生日快乐`)
+      : m.kind === 'together' ? (n > 0 ? `在一起 ${n} 周年` : '在一起的第一天')
+      : n > 0 ? `${m.title} ${n} 周年` : m.title;
+    events.push({ title: m.title, line, kind: m.kind });
+  }
+  const ms = dayMilestone(together);
+  if (events.length) {
+    const e = events[0];
+    return { small: events.length > 1 ? events.slice(1).map((x) => x.line).join(' · ') : '今天是', big: e.line, sub: ms ? `${countLine} · ${ms.label}` : countLine,
+      theme: e.kind === 'birthday' ? 'birthday' : 'anniversary', fireworks: true, together, events };
+  }
+  if (ms && together) return { small: ms.label, big: `第 ${together} 天`, sub: '在一起', theme: ms.theme, fireworks: true, together, events };
+  if (together) return { small: '在一起', big: `第 ${together} 天`, sub: '', theme: 'plain', fireworks: false, together, events };
+  return { small: '', big: '今天也要开心', sub: '', theme: 'plain', fireworks: false, together, events };
+}
+/** The next round / sweet day count still to come. */
+export function nextMilestone(together: number | null) {
+  if (!together) return null;
+  for (let n = together + 1; n < together + 2000; n++) { const m = dayMilestone(n); if (m) return { day: n, label: m.label, inDays: n - together }; }
+  return null;
+}
+/** Coming dates, soonest first (for the info card). */
+export function upcomingMemos(g: Garden, now: number, count = 4) {
+  const today = localDate(g, now);
+  return g.memos.map((m) => {
+    const p = parseDate(m.date);
+    if (!p) return null;
+    let y = today.y;
+    let next = Date.UTC(y, p.mo - 1, p.mo === 2 && p.da === 29 && !isLeap(y) ? 28 : p.da) / DAY_MS;
+    if (next < today.day) { y++; next = Date.UTC(y, p.mo - 1, p.mo === 2 && p.da === 29 && !isLeap(y) ? 28 : p.da) / DAY_MS; }
+    return { title: m.title, kind: m.kind, inDays: next - today.day, years: y - p.y, mo: p.mo, da: p.da };
+  }).filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => a.inDays - b.inDays).slice(0, count);
+}
+
 // ---------- wishes (feature requests mirrored in Linear) ----------
 export interface Wish {
   id: string; title: string; body: string; by: string; at: number; issueId: string; identifier: string; url: string; state: string; stateType: string; checkedAt: number;
@@ -255,6 +335,7 @@ export interface Garden {
   weather: Weather | null;
   rainAt: number;               // last time real rain watered the garden
   wishes: Wish[];
+  memos: Memo[];               // dates on the little blackboard by the door
 }
 
 export type Action =
@@ -287,7 +368,10 @@ export type Action =
   | { op: 'renamePet'; name: string }
   | { op: 'setLoc'; loc: Loc | null }
   | { op: 'seen' }
-  | { op: 'nick'; nick: string };
+  | { op: 'nick'; nick: string }
+  | { op: 'avatar'; avatar: string }
+  | { op: 'rename'; name: string }
+  | { op: 'setMemos'; memos: Memo[] };
 
 export class GardenError extends Error {}
 
@@ -337,6 +421,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.weather ??= null;
   g.rainAt ??= 0;
   g.wishes ??= [];
+  g.memos ??= [];
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   return g;
 }
@@ -570,10 +655,13 @@ export function inCottage(x: number, z: number, margin = 0) {
 }
 
 /** Where decorations may stand: on the grass, clear of the garden, house, tree and pond. */
+/** The chalkboard stands on the porch, left of the door (same deck as the coffee table). */
+export const BOARD_AT: [number, number] = cottagePoint(-0.72, 1.98);
 export function decorSpotOk(x: number, z: number) {
   if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 1) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
   if (inCottage(x, z, 0.3)) return false;
+  if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.9) return false; // the blackboard
   if (Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
   if (Math.hypot(x + 4.7, z - 3.7) < 1.9) return false;
   return true;
@@ -852,9 +940,40 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
     case 'seen':
       me.lastSeen = now;
       break;
-    case 'nick':
-      me.nick = a.nick.trim().slice(0, 12) || me.nick;
+    case 'nick': {
+      const nick = String(a.nick ?? '').trim();
+      if (!nick) throw new GardenError('昵称不能是空的');
+      if ([...nick].length > 12) throw new GardenError('昵称最多 12 个字');
+      me.nick = nick;
       break;
+    }
+    case 'avatar':
+      if (!avatarOk(String(a.avatar))) throw new GardenError('没有这个头像');
+      me.avatar = a.avatar;
+      break;
+    case 'setMemos': {
+      const list = Array.isArray(a.memos) ? a.memos.slice(0, MAX_MEMOS + 1) : [];
+      if (list.length > MAX_MEMOS) throw new GardenError(`最多记 ${MAX_MEMOS} 个日子`);
+      const out: Memo[] = [];
+      for (const m of list) {
+        const title = String(m.title ?? '').trim();
+        if (!title) throw new GardenError('每个日子都要写个名字');
+        if ([...title].length > 16) throw new GardenError('名字最多 16 个字');
+        if (!memoDateOk(String(m.date))) throw new GardenError(`「${title}」的日期不对`);
+        const kind: MemoKind = m.kind === 'together' || m.kind === 'birthday' ? m.kind : 'day';
+        out.push({ id: String(m.id || out.length).slice(0, 16), title, date: String(m.date), kind });
+      }
+      if (out.filter((m) => m.kind === 'together').length > 1) throw new GardenError('「在一起」的日子只能有一个');
+      g.memos = out;
+      break;
+    }
+    case 'rename': {
+      const name = String(a.name ?? '').trim();
+      if (!name) throw new GardenError('花园名字不能是空的');
+      if ([...name].length > 20) throw new GardenError('花园名字最多 20 个字');
+      g.name = name;
+      break;
+    }
   }
 }
 

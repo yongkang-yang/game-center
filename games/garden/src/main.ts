@@ -1,3 +1,4 @@
+import { AVATARS, avatarSvg } from './avatars';
 import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, img } from './scene/thumbs';
 import './style.css';
 import type { Vector3 } from 'three';
@@ -8,6 +9,7 @@ import {
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, WeatherKind, CRITTERS,
+  boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
@@ -122,6 +124,20 @@ function render() {
     night,
   );
   world.setDecor(garden.decor);
+  { // the chalkboard by the door, and fireworks on birthdays / anniversaries
+    const bt = boardToday(garden, t);
+    world.board.set(bt);
+    world.fireworks.active = bt.fireworks;
+    if (bt.fireworks) {
+      const key = `garden:festive:${code}`, today = String(dayOf(garden, t));
+      let shown = '';
+      try { shown = localStorage.getItem(key) ?? ''; } catch { /* ignore */ }
+      if (shown !== today) {
+        try { localStorage.setItem(key, today); } catch { /* ignore */ }
+        setTimeout(() => toast(`🎆 ${bt.events.length ? bt.events.map((e) => e.line).join('、') : `${bt.big} · ${bt.small}`}！`, 'love', 7000), 1200);
+      }
+    }
+  }
   world.setTrees(garden.trees.map((x) => ({ id: x.id, kind: x.kind, x: x.x, z: x.z, stage: treeAge(x, t).stage, ready: treeShakeReady(garden!, x, me, t) })));
   if (tool === 'sign' && signMode === 'note') world.showSpots(freeSpots(), 'pick');
   else world.showSpots(hiddenForMe().filter((n) => t - n.at > 24 * HOUR).map((n) => n.spot), 'hint');
@@ -156,9 +172,8 @@ function renderHud() {
   $('gName').textContent = garden.name;
   const p = partner();
   const mine = garden.members.find((m) => m.id === me);
-  const initial = (n?: string) => esc([...(n || '?').trim()][0] ?? '?');
-  const sub = `<span class="twosome"><span class="av me" title="${esc(mine?.nick ?? '你')}">${initial(mine?.nick)}</span><span class="heart">♥</span>${
-    p ? `<span class="av ta" title="${esc(p.nick)}">${initial(p.nick)}</span>` : '<span class="av empty" data-pair="1" title="邀请 TA">+</span>'}</span>${
+  const sub = `<span class="twosome">${avatarChip(mine, 'me')}<span class="heart">♥</span>${
+    p ? avatarChip(p, 'ta') : '<span class="av empty" data-pair="1" title="邀请 TA">+</span>'}</span>${
     p ? `<span>和 <b>${esc(p.nick)}</b> 一起 · TA ${ago(p.lastSeen)}来过</span>` : '<span>等 TA 加入 · 点 + 邀请</span>'}`;
   if ($('gSub').innerHTML !== sub) $('gSub').innerHTML = sub;
   $('codeTag').textContent = code;
@@ -269,7 +284,7 @@ let decorRot = 0;
 let ghostAt: { x: number; z: number } | null = null;
 
 const HINTS: Record<Tool, string> = {
-  look: '点地块、池塘、装饰看看；拖动旋转，滚轮或双指缩放',
+  look: '点地块、池塘、装饰看看；拖动挪动视图，右键（手机双指）旋转，滚轮或捏合在指着的地方缩放',
   plant: '选好种子，点一块空地种下',
   water: '点一下或按住拖过几块地来浇水；每次够长 1/3，一轮开花要浇 3 次（下雨也算）',
   harvest: '点开好的花采花瓣（按住能连着采），花会退回花苞再开一次',
@@ -393,7 +408,7 @@ function showPlot(i: number) {
         : `<p class="muted">保持土壤湿润，大约还要 ${left < 1 ? `${Math.max(5, Math.round(left * 60))} 分钟` : `${left.toFixed(1)} 小时`}开花。</p>`;
       html = `<h3>${sp.name}<small>${status}</small></h3>
         <div class="bar"><i style="width:${Math.round(pr.t * 100)}%"></i></div>
-        <p>${water}</p>${eta}${pr.stage < 4 ? `<p class="muted small-print">每次浇水够长 ${Math.round(waterHours(p) * 10) / 10} 小时，这一轮还要浇大约 ${Math.max(0, Math.ceil((sp.hours - growthAt(p, t) - Math.max(0, p.wateredUntil - t) / HOUR) / waterHours(p) - 0.01))} 次。</p>` : ''}
+        <p>${water}</p>${eta}${(() => { if (pr.stage === 4) return ''; const more = Math.max(0, Math.ceil((sp.hours - growthAt(p, t) - Math.max(0, p.wateredUntil - t) / HOUR) / waterHours(p) - 0.01)); return `<p class="muted small-print">每次浇水够长 ${Math.round(waterHours(p) * 10) / 10} 小时，${more ? `这一轮还要再浇大约 ${more} 次。` : '这一轮的水已经够了。'}</p>`; })()}
         <p class="muted">${nickOf(p.plantedBy)}在 ${ago(p.plantedAt)}种下${p.lastWateredBy ? `，上次是${nickOf(p.lastWateredBy)}浇的水` : ''}。</p>
         <div class="btns">${!wet ? `<button class="primary small" data-water="${i}">浇水</button>` : ''}${pr.stage === 4 ? `<button class="primary small gold" data-harvest="${i}">收获</button>` : ''}</div>`;
     }
@@ -447,6 +462,20 @@ function showTree(id: string) {
   });
 }
 
+const KIND_NAME: Record<MemoKind, string> = { together: '在一起', birthday: '生日', day: '纪念日' };
+function showBoardCard() {
+  openInfo(() => {
+    if (!garden) return '';
+    const t = now(), bt = boardToday(garden, t), up = upcomingMemos(garden, t, 5), nm = nextMilestone(bt.together);
+    const list = up.map((u) => `<div class="memo-row"><b>${esc(u.title)}</b><small>${u.mo} 月 ${u.da} 日 · ${u.inDays === 0 ? '<span class="warn">就是今天</span>' : `还有 ${u.inDays} 天`}${u.kind !== 'birthday' && u.years > 0 ? ` · ${u.years} 周年` : ''}</small></div>`).join('');
+    return `<h3>小黑板</h3>
+      <p><b>${esc(bt.big)}</b>${bt.small && bt.small !== '在一起' && bt.small !== '今天是' ? ` · ${esc(bt.small)}` : ''}${bt.sub && bt.sub !== '在一起' ? `<br><span class="muted">${esc(bt.sub)}</span>` : ''}</p>
+      ${nm ? `<p class="muted">再过 ${nm.inDays} 天是在一起第 ${nm.day} 天（${esc(nm.label)}）。</p>` : ''}
+      ${list ? `<div class="memo-list">${list}</div>` : '<p class="muted">还没有记下日子。</p>'}
+      <div class="btns"><button class="pill small" data-memos="1">编辑日子</button></div>`;
+  });
+}
+
 function showDecor(id: string) {
   openInfo(() => {
     const d = garden?.decor.find((x) => x.id === id);
@@ -462,6 +491,7 @@ $('info').addEventListener('click', (e) => {
   const b = el.closest<HTMLElement>('button');
   if (!b) return;
   if (b.dataset.shake) { shakeTree(b.dataset.shake); setTimeout(() => showTree(b.dataset.shake!), 300); return; }
+  if (b.dataset.memos) { openSettings(); setTimeout(() => $('setMemos').scrollIntoView({ behavior: 'smooth', block: 'center' }), 120); return; }
   if (b.dataset.water) waterPlots([Number(b.dataset.water)]);
   if (b.dataset.harvest) harvestPlots([Number(b.dataset.harvest)]);
   if (b.dataset.fix) fixProblem(b.dataset.fix);
@@ -702,6 +732,7 @@ function tap(x: number, y: number, pointer: string) {
       if (tool === 'dig') { act([{ op: 'pickup', id: hit.id! }], '收回仓库了', sfx.tap); return; }
       if (tool === 'look') showDecor(hit.id!);
       return;
+    case 'board': showBoardCard(); return;
     case 'tree': {
       const tr = garden.trees.find((x) => x.id === hit.id);
       if (!tr) return;
@@ -1075,6 +1106,84 @@ $('btnSound').addEventListener('click', () => { const on = toggleSound(); $('sou
 $('btnLoc').addEventListener('click', () => openLoc());
 $('gSub').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-pair]')) $('btnCode').click(); });
 
+// ---------- 花园设置: name, members, nickname, avatar ----------
+/** A member's little round portrait: their preset avatar, or the first character of their nickname. */
+function avatarChip(m: { nick: string; avatar?: string } | null | undefined, cls: string) {
+  if (!m) return '';
+  return m.avatar ? `<span class="av pic" title="${esc(m.nick)}">${avatarSvg(m.avatar)}</span>`
+    : `<span class="av ${cls}" title="${esc(m.nick)}">${esc([...(m.nick || '?').trim()][0] ?? '?')}</span>`;
+}
+const fmtDate = (t: number) => new Date(t).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
+function renderSettings() {
+  if (!garden) return;
+  const mine = garden.members.find((m) => m.id === me);
+  const rows = garden.members.map((m) => `<div class="member">${avatarChip(m, m.id === me ? 'me' : 'ta')}
+    <div class="m-t"><b>${esc(m.nick)}${m.id === me ? '<span class="me-tag">我</span>' : ''}</b>
+    <small>${fmtDate(m.joinedAt)}加入 · ${m.id === me ? '现在在这里' : `上次来是${ago(m.lastSeen)}`}</small></div></div>`);
+  if (garden.members.length < 2) rows.push(`<div class="member empty"><span class="av empty">+</span><div class="m-t"><b>还空着</b><small>把配对码 <b class="mono">${code}</b> 发给 TA，加入后会出现在这里</small></div></div>`);
+  $('setMembers').innerHTML = rows.join('');
+  const pick = (g: 'boy' | 'girl') => AVATARS.filter((a) => a.group === g).map((a) =>
+    `<button type="button" class="av-opt${mine?.avatar === a.id ? ' on' : ''}" data-av="${a.id}" title="${a.name}">${avatarSvg(a.id)}</button>`).join('');
+  $('avBoys').innerHTML = pick('boy');
+  $('avGirls').innerHTML = pick('girl');
+}
+let memoDraft: Memo[] = [];
+function renderMemos() {
+  $('setMemos').innerHTML = memoDraft.map((m, i) => `<div class="memo-edit" data-i="${i}">
+    <input data-f="title" maxlength="16" value="${esc(m.title)}" placeholder="比如：初见">
+    <input data-f="date" type="date" value="${esc(m.date)}">
+    <select data-f="kind">${(['together', 'birthday', 'day'] as MemoKind[]).map((k) => `<option value="${k}"${m.kind === k ? ' selected' : ''}>${KIND_NAME[k]}</option>`).join('')}</select>
+    <button type="button" class="x-btn" data-del="${i}" aria-label="删除">×</button></div>`).join('')
+    || '<p class="muted small-print">还没有记下日子。加一个「在一起」的日子，小黑板会每天显示在一起多少天。</p>';
+  ($('memoAdd') as HTMLButtonElement).disabled = memoDraft.length >= MAX_MEMOS;
+}
+function openSettings() {
+  if (!garden) return;
+  ($('setName') as HTMLInputElement).value = garden.name;
+  ($('setNick') as HTMLInputElement).value = garden.members.find((m) => m.id === me)?.nick ?? '';
+  renderSettings();
+  memoDraft = garden.memos.map((m) => ({ ...m }));
+  renderMemos();
+  $('setModal').hidden = false;
+}
+$('setMemos').addEventListener('input', (e) => {
+  const el = e.target as HTMLInputElement, row = el.closest<HTMLElement>('[data-i]');
+  if (!row) return;
+  const m = memoDraft[Number(row.dataset.i)];
+  (m as unknown as Record<string, string>)[el.dataset.f!] = el.value;
+});
+$('setMemos').addEventListener('click', (e) => {
+  const d = (e.target as HTMLElement).closest<HTMLElement>('[data-del]');
+  if (d) { memoDraft.splice(Number(d.dataset.del), 1); renderMemos(); }
+});
+$('memoAdd').addEventListener('click', () => {
+  const hasTogether = memoDraft.some((m) => m.kind === 'together');
+  memoDraft.push({ id: uid().slice(0, 12), title: hasTogether ? '' : '在一起', date: '', kind: hasTogether ? 'day' : 'together' });
+  renderMemos();
+  ($('setMemos').querySelector<HTMLInputElement>('.memo-edit:last-child input[data-f="title"]'))?.focus();
+});
+$('memoSave').addEventListener('click', async () => {
+  if (await act([{ op: 'setMemos', memos: memoDraft }], '日子记好了，小黑板更新了 ✎')) { memoDraft = garden!.memos.map((m) => ({ ...m })); renderMemos(); }
+});
+$('btnSettings').addEventListener('click', openSettings);
+$('setNameForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = ($('setName') as HTMLInputElement).value.trim();
+  if (await act([{ op: 'rename', name }], `花园改名为「${name}」`)) renderSettings();
+  else if (garden) ($('setName') as HTMLInputElement).value = garden.name;
+});
+$('setNickForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const nick = ($('setNick') as HTMLInputElement).value.trim();
+  if (await act([{ op: 'nick', nick }], `昵称改成「${nick}」了`)) renderSettings();
+  else if (garden) ($('setNick') as HTMLInputElement).value = garden.members.find((m) => m.id === me)?.nick ?? '';
+});
+$('setModal').addEventListener('click', async (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-av]');
+  if (!b) return;
+  if (await act([{ op: 'avatar', avatar: b.dataset.av! }], '头像换好了', sfx.tap)) renderSettings();
+});
+
 // ---------- glass popovers: ⋯ menu (top-right) and 镜头 (bottom dock) ----------
 function setPop(btn: string, pop: string, open: boolean) {
   $(pop).hidden = !open;
@@ -1094,6 +1203,7 @@ addEventListener('pointerdown', (e) => {
 // ---------- camera: preset views, slow spin, 留影 (photo), 沉浸 (no UI) ----------
 function setView(v: CamView) {
   world.flyTo(v);
+  $('btnReset').hidden = v === 'overview';
   document.querySelectorAll<HTMLButtonElement>('#camSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   setSpin(false);
 }
@@ -1103,8 +1213,12 @@ $('camSeg').addEventListener('click', (e) => {
   if (b) { setView(b.dataset.view as CamView); sfx.tap(); }
 });
 $('btnSpin').addEventListener('click', () => { setSpin(!world.spin); sfx.tap(); });
+$('btnReset').addEventListener('click', () => { setView('overview'); sfx.tap(); });
+// zooming with the wheel or a pinch also counts as looking around freely
+world.onUserMove = () => { if (!down?.painting) { $('btnReset').hidden = false; setSpin(false); } };
 /** After the player drags the view themselves, no preset is selected any more. */
 function userMovedView() {
+  $('btnReset').hidden = false;
   setSpin(false);
   world.view = 'overview';
   document.querySelectorAll<HTMLButtonElement>('#camSeg button').forEach((b) => b.classList.remove('on'));

@@ -5,7 +5,7 @@ import {
   BoxGeometry, CylinderGeometry, Shape, ExtrudeGeometry, ConeGeometry, IcosahedronGeometry, DodecahedronGeometry, PlaneGeometry, SphereGeometry,
   OctahedronGeometry, BufferGeometry, Color, Vector3, DirectionalLight, HemisphereLight, PointLight, Fog,
   ShaderMaterial, BackSide, Points, PointsMaterial, Float32BufferAttribute, Raycaster, Vector2, DoubleSide,
-  ACESFilmicToneMapping, VSMShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
+  MOUSE, TOUCH, ACESFilmicToneMapping, VSMShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { paint, jitter, place, merge, rng, Rng } from './lowpoly';
@@ -19,6 +19,8 @@ import { Dog } from './dog';
 import { Post } from './post';
 import { Debris } from './debris';
 import { treeModel, treeTop } from './trees';
+import { Blackboard, Fireworks } from './blackboard';
+import { BOARD_AT } from '../sim';
 import { grassField, gpuSea, gpu } from './grass';
 import { seasonAt, blendPalette, SeasonFx } from './seasons';
 import { BASE_MAT } from './artisan';
@@ -53,6 +55,8 @@ export const SPOT_POS: Record<string, { p: Vector3; r: number }> = {
 };
 
 /** Season from the viewer's month: tree colours, grass tint, snow. */
+/** Top of the cottage's stone porch deck (where the coffee table stands). */
+const PORCH_Y = 0.37 * 0.8;
 export const SEASON: 'spring' | 'summer' | 'autumn' | 'winter' = seasonAt().season;
 /** Leaves turn gradually: over a season's last weeks part of the canopy takes the next season's colours. */
 const LEAVES_NOW = (() => { const s = seasonAt(); return blendPalette(TREE_BY_SEASON[s.season], TREE_BY_SEASON[s.next], s.w); })();
@@ -99,7 +103,7 @@ function islandOutline(r: Rng, rx: number, rz: number) {
 
 // ---------- the world ----------
 export type CamView = 'overview' | 'garden' | 'cottage';
-export interface Pick { kind: 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
@@ -212,8 +216,19 @@ export class World {
     this.controls.target.set(0.6, 0.4, 0.8);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.enablePan = false;
-    this.controls.minDistance = 7;
+    // free look: zoom toward whatever is under the cursor / pinch, pan with right-drag or two fingers,
+    // but keep the focus point near the island so you can't lose it
+    this.controls.enablePan = true;
+    // drag to move the view across the island like a map; right-drag (or two fingers) turns it around
+    // whatever you're looking at, scroll / pinch zooms toward the pointer
+    this.controls.screenSpacePanning = false;
+    this.controls.mouseButtons = { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE };
+    this.controls.touches = { ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_ROTATE };
+    this.controls.panSpeed = 1;
+    this.controls.zoomToCursor = true;
+    this.controls.cursor.set(0.6, 0.2, 0.8);
+    this.controls.maxTargetRadius = 13.5;
+    this.controls.minDistance = 2.2;
     this.controls.addEventListener('start', () => { this.tween = null; this.onUserMove?.(); });
     this.controls.maxDistance = 46;
     this.controls.minPolarAngle = 0.35;
@@ -237,6 +252,9 @@ export class World {
     this.sun.shadow.blurSamples = 12;
 
     { const [gx, gz] = cottagePoint(1.25, 3.4); this.giftObj.position.set(gx, 0, gz); }
+    // the chalkboard by the door, angled toward the garden path
+    { const [bx, bz] = BOARD_AT; this.board.group.position.set(bx, PORCH_Y, bz); this.board.group.rotation.y = COTTAGE_AT.rot + 0.15; this.board.group.scale.setScalar(0.72); } // on the porch, lower than the door
+    this.scene.add(this.board.group, this.fireworks.group);
     this.buildIsland();
     this.scene.add(this.pond.group, this.problems, this.visitors, this.decor, this.spots, this.trees);
     this.pond.group.traverse((o) => { o.userData.pond = true; });
@@ -261,6 +279,8 @@ export class World {
     this.applyTime(true);
   }
   private post: Post;
+  board = new Blackboard();
+  fireworks = new Fireworks();
   private seasonFx!: SeasonFx;
   private grass!: import('three').InstancedMesh;
   private grassFull = 0;
@@ -384,7 +404,7 @@ export class World {
     const blocked = (x: number, z: number) => (Math.abs(x) < hx + 0.5 && Math.abs(z - GARDEN_Z) < hz + 0.5) || inCottage(x, z, 0.4)
       || ((x - POND_C.x) / 2.3) ** 2 + ((z - POND_C.z) / 1.9) ** 2 < 1 || Math.hypot(x - 5.2, z + 3.5) < 1.2 || Math.hypot(x - 6.6, z + 1.2) < 0.9
       || Math.hypot(x - 2.4, z + 5.4) < 1.1 || Math.hypot(x - bush.x, z - bush.z) < 0.9 || Math.hypot(x - BED.x, z - BED.z) < 0.8 || Math.hypot(x - BOWL.x, z - BOWL.z) < 0.6
-      || Math.hypot(x - this.giftObj.position.x, z - this.giftObj.position.z) < 0.6 || Math.hypot(x - 6.9, z - 3.6) < 1.2 || Math.hypot(x + 6.9, z - 1.7) < 0.9;
+      || Math.hypot(x - this.giftObj.position.x, z - this.giftObj.position.z) < 0.6 || Math.hypot(x - this.board.group.position.x, z - this.board.group.position.z) < 0.75 || Math.hypot(x - 6.9, z - 3.6) < 1.2 || Math.hypot(x + 6.9, z - 1.7) < 0.9;
     art.groundCover(g, ar, R, 190, blocked);
     // swaying grass blades (GPU); fewer on slow devices
     const [g1, g2, g3] = GRASS_BY_SEASON[SEASON];
@@ -1011,7 +1031,7 @@ export class World {
     this.setRay(clientX, clientY);
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
-      this.giftObj, ...(this.dog.visible ? [this.dog.group] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
+      this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
     for (const h of hits) {
@@ -1027,6 +1047,7 @@ export class World {
         if (u.happening) return { kind: 'happening', plot: -1, id: u.happening };
         if (u.decor) return { kind: 'decor', plot: -1, id: u.decor };
         if (u.tree) return { kind: 'tree', plot: -1, id: u.tree };
+        if (u.board) return { kind: 'board', plot: -1 };
         if (u.plot !== undefined) return { kind: 'plot', plot: u.plot };
         if (u.pond) return { kind: 'pond', plot: -1 };
         o = o.parent;
@@ -1129,6 +1150,7 @@ export class World {
     this.debris.update(t, dt);
     this.animateExtras(t, dt);
     this.animateTrees(t, dt);
+    this.fireworks.update(dt, this.night);
     this.seasonFx.update(t, dt, this.night, this.wind);
     for (const s of this.plantSway) {
       const gust = 1 + Math.min(2.2, this.wind / 5) * (0.7 + 0.3 * Math.sin(t * 0.4 + s.phase));

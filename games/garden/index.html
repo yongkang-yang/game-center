@@ -29,6 +29,7 @@
       <button id="btnBoard" class="gbtn" title="留言板 · 许愿板">留言<b id="unread" class="badge" hidden>0</b></button>
       <button id="btnMore" class="gbtn icon" title="更多" aria-label="更多" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
       <div id="moreMenu" class="glass-menu" hidden>
+        <button id="btnSettings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>花园设置</button>
         <button id="btnAlbum"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>图鉴</button>
         <button id="btnCode"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>配对<span id="codeTag" class="tag mono"></span></button>
         <button id="btnLoc"><svg viewBox="0 0 24 24"><path d="M7 17h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 17z"/></svg>天气地点<span id="locTag" class="tag"></span></button>
@@ -67,6 +68,7 @@
       <button id="btnClean"><span class="ic"><svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></span><span>沉浸</span></button>
     </div>
   </div>
+  <button id="btnReset" class="gbtn reset-view" hidden title="回到默认视角"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>复位</button>
   <div id="hint" class="hint"></div>
 </div>
 
@@ -105,7 +107,7 @@
 </div>
 
 <div class="modal" id="signModal" hidden>
-  <div class="sheet small">
+  <div class="sheet small wood">
     <h2>留一块小木牌</h2>
     <p id="signWhere" class="muted"></p>
     <textarea id="signText" maxlength="80" rows="3" placeholder="写点什么给 TA……"></textarea>
@@ -114,7 +116,7 @@
 </div>
 
 <div class="modal" id="noteModal" hidden>
-  <div class="sheet small">
+  <div class="sheet small paper taped">
     <h2>藏一张小纸条</h2>
     <p id="noteWhere" class="muted"></p>
     <textarea id="noteText" maxlength="120" rows="3" placeholder="写给 TA 的悄悄话……"></textarea>
@@ -125,7 +127,7 @@
 </div>
 
 <div class="modal" id="foundModal" hidden>
-  <div class="sheet small paper">
+  <div class="sheet small paper taped">
     <div class="paper-meta" id="foundMeta"></div>
     <div class="paper-text" id="foundText"></div>
     <div class="row end"><button class="primary" data-close>收好</button></div>
@@ -141,8 +143,27 @@
   </div>
 </div>
 
+<div class="modal" id="setModal" hidden>
+  <div class="sheet">
+    <h2>花园设置</h2>
+    <h3 class="sec">花园名字</h3>
+    <form class="row set-row" id="setNameForm"><input id="setName" maxlength="20" placeholder="我们的花园"><button class="primary small">保存</button></form>
+    <h3 class="sec">成员</h3>
+    <div id="setMembers" class="members"></div>
+    <h3 class="sec">纪念日 · 门口的小黑板</h3>
+    <p class="muted small-print">按花园的日期显示：当天有纪念日或生日会写在小黑板上并整天放烟花，其他日子显示在一起多少天。</p>
+    <div id="setMemos" class="memos"></div>
+    <div class="row"><button type="button" class="pill small" id="memoAdd">＋ 添加一个日子</button><span class="spacer"></span><button type="button" class="primary small" id="memoSave">保存日子</button></div>
+    <h3 class="sec">我的昵称</h3>
+    <form class="row set-row" id="setNickForm"><input id="setNick" maxlength="12" placeholder="你的昵称"><button class="primary small">保存</button></form>
+    <h3 class="sec">我的头像</h3>
+    <div class="av-pick"><small>男生</small><div id="avBoys" class="av-grid"></div><small>女生</small><div id="avGirls" class="av-grid"></div></div>
+    <div class="row end"><button class="pill" data-close>关闭</button></div>
+  </div>
+</div>
+
 <div class="modal" id="shopModal" hidden>
-  <div class="sheet wide">
+  <div class="sheet wide shop-sheet">
     <div class="shop-head"><h2>花园小店</h2><span class="pill petals static"><span class="petal-ico">✿</span><b id="shopPetals">0</b></span></div>
     <p class="muted">花开了用<b>收获</b>工具采花瓣；处理小麻烦、找到纸条、每天的小惊喜也会给花瓣。</p>
     <div class="tabs six" id="shopTabs"><button class="on" data-shop="seeds">种子</button><button data-shop="fish">鱼</button><button data-shop="decor">装饰</button><button data-shop="tree">树</button><button data-shop="pet">宠物</button><button data-shop="land">扩建</button></div>
@@ -160,14 +181,14 @@
 </div>
 
 <div class="modal" id="boardModal" hidden>
-  <div class="sheet">
+  <div class="sheet board-sheet">
     <div class="tabs" id="boardTabs"><button class="on" data-board="notes">留言</button><button data-board="wishes">许愿板</button></div>
     <div id="boardNotes">
       <p class="muted small-print">木牌两个人都看过后会从花园里收起来，留言会一直留在这里。</p>
       <div id="boardList" class="board"></div>
     </div>
     <div id="boardWishes" hidden>
-      <p class="muted small-print">想要花园里多点什么？写下来，会直接变成开发清单上的一条需求，做好了这里会显示「已完成」。</p>
+      <p class="muted small-print">想要花园里多点什么？写下来就好，想多少写多少。排进计划会显示「计划中」，做好了显示「做好了」。</p>
       <form id="wishForm" class="form wish-form">
         <input id="wishTitle" maxlength="80" placeholder="想要什么功能？比如：给小狗加一个狗窝">
         <textarea id="wishBody" maxlength="2000" rows="3" placeholder="可以多说几句（可不填）"></textarea>
