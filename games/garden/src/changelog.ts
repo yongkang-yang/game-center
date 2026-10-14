@@ -4,6 +4,14 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-15-pet-interactions', date: '2026-10-15', title: '给狗窝搬家，陪小狗玩球',
+    items: [
+      '点狗窝或小狗面板里的「移动狗窝」，选好草地位置后确认；两个人看到的狗窝会一起更新',
+      '扔球时可以自己选落点，先看看飞行弧线，再让小狗追过去叼回来',
+      '手机和鼠标都可以先预览再确认，点「取消」就能继续逛花园',
+    ],
+  },
+  {
     id: '2026-10-14-board', date: '2026-10-14', title: '门口的小黑板',
     items: [
       '小黑板变小了，立在门廊上、门的左边',
