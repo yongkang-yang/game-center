@@ -221,6 +221,9 @@ export function cottage(g: Geo, seed = 7, part: 'all' | 'roof' | 'porch' = 'all'
     }
     for (let i = 0; i < 7; i++) g.box(HX - 2.08 + i * 0.69, 2.38, FR + 1.81, 0.055, 0.06, 0.14, P.roof3);
     for (let i = 0; i < 3; i++) g.box(HX + 0.05, 0.1 - i * 0.065, FR + 1.73 + i * 0.32, 1.6, 0.11, 0.38, P.stone2);
+    // Match the compact first floor and keep the entry visible past the chair.
+    const porchXf = g.xf;
+    if (part==='porch') g.xf = p => porchXf!([HX+1.2+(p[0]-HX-1.2)*.65,.32+(p[1]-.32)*.65,FR+1.24+(p[2]-FR-1.24)*.65]);
     g.cyl([HX + 1.2, 0.34, FR + 1.24], [HX + 1.2, 1.07, FR + 1.24], 0.065, P.wooddark, 6);
     g.cyl([HX + 1.2, 1.06, FR + 1.24], [HX + 1.2, 1.11, FR + 1.24], 0.47, P.woodlight, 10);
     g.ell(HX + 1.19, 1.15, FR + 1.2, 0.11, 0.07, 0.1, P.white);
@@ -228,6 +231,7 @@ export function cottage(g: Geo, seed = 7, part: 'all' | 'roof' | 'porch' = 'all'
     for (const dx of [-0.29, 0.29]) g.box(HX + 0.57 + dx, 0.35, FR + 1.19, 0.08, 0.7, 0.08, P.wooddark);
     g.box(HX + 0.57, 0.7, FR + 1.19, 0.72, 0.12, 0.45, P.woodlight);
     g.box(HX + 0.57, 0.89, FR + 0.95, 0.74, 0.55, 0.1, P.wood);
+    g.xf = porchXf;
     // vines climbing the porch posts
     for (const [x, z] of [[HX - 1.82, FR + 1.5], [HX + 1.82, FR + 1.5], [HX + 1.9, FR + 0.13]]) {
       for (let j = 0; j < 16; j++) {

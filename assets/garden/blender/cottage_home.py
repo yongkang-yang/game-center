@@ -100,6 +100,7 @@ for owner in [o for o in root.children_recursive if o.type=='EMPTY']:
     if owner.name!='home_floors':
         join_direct_meshes(owner)
 home_manifest = {**manifest,'root':'cottage_home','model':'cottage-home.glb',
+    'units':'island_units','source_units':'metres',
     'source':'assets/garden/blender/cottage-home.blend','exterior_included':True,
     'interior_root':interior.name,'interior_scale':parts['interior_scale'],
     'interior_position':parts['interior_position'],'exterior_nodes':exterior_names,
@@ -109,6 +110,8 @@ home_manifest = {**manifest,'root':'cottage_home','model':'cottage-home.glb',
     'interactions':[{**part,'node':'home_'+part['node']} for part in manifest['interactions']],
     'windows':[{**window,'frame':'home_'+window['frame']} for window in manifest['windows']],
     'photos':[{**photo,'node':'home_'+photo['node']} for photo in manifest['photos']],
+    'furniture_groups':['home_'+name for name in manifest['furniture_groups']],
+    'equipment':{**manifest['equipment'],'node':'home_'+manifest['equipment']['node']},
     'assumptions':manifest['assumptions'][:-1]+['The existing tiled roof and porch style is retained; ground-floor openings follow the real apartment layout and share the same door/window meshes inside and outside.'],
 }
 mesh_objects = [obj for obj in root.children_recursive if obj.type=='MESH']
@@ -158,4 +161,25 @@ bpy.context.view_layer.objects.active = root
 bpy.data.libraries.write(str(SOURCE/'cottage-home.blend'),{scene},fake_user=True,compress=True)
 scene.render.filepath = str(SOURCE/'cottage-home-cutaway.png')
 bpy.ops.render.render(write_still=True)
+entry = scene.objects['home_entry_front_hinge']
+entry_rotation = entry.rotation_euler.copy()
+entry.rotation_euler.z = 0
+for name in exterior_names+home_manifest['cutaway_hide']:
+    parent = scene.objects[name]
+    for obj in [parent,*parent.children_recursive]:
+        obj.hide_set(False)
+        obj.hide_render = False
+scene.render.filepath = str(SOURCE/'cottage-home-exterior.png')
+camera_pose = (camera.location.copy(),camera.rotation_euler.copy(),camera_data.ortho_scale)
+camera.location = (6,-8,6.3)
+camera.rotation_euler = (Vector((0,0,1.6))-camera.location).to_track_quat('-Z','Y').to_euler()
+camera_data.ortho_scale = 7
+bpy.ops.render.render(write_still=True)
+camera.location,camera.rotation_euler,camera_data.ortho_scale = camera_pose
+entry.rotation_euler = entry_rotation
+for name in exterior_names+home_manifest['cutaway_hide']:
+    parent = scene.objects[name]
+    for obj in [parent,*parent.children_recursive]:
+        obj.hide_set(True)
+        obj.hide_render = True
 print('Merged existing cottage roof/porch and apartment; one shared set of doors and windows.')

@@ -1503,8 +1503,9 @@ for (const m of document.querySelectorAll<HTMLElement>('.modal')) {
   });
 }
 addEventListener('keydown', (e) => {
-  if ((e.target as HTMLElement).matches('input, textarea')) return;
+  if ((e.target as HTMLElement).matches('input, textarea, select')) return;
   unlockAudio();
+  if (world.insideHome) { if(e.key==='Escape')world.exitHome();return; }
   const n = Number(e.key);
   if (n >= 1 && n <= TOOLS.length) setTool(TOOLS[n - 1]);
   if ((e.key === 'r' || e.key === 'R') && tool === 'decor') rotateGhost();
