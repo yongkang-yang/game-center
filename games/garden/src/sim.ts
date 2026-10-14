@@ -1,68 +1,221 @@
 // Duet Garden rules, shared by the browser and the API (so the server applies exactly the same logic).
 // Time is wall-clock milliseconds; the server's clock is the one that counts.
+//
+// Nothing runs on a timer on the server. Anything that "happens by itself" (random events, blooming) is
+// computed lazily and deterministically from the clock: `tick` rolls the dice for every 6-hour window that
+// has passed, seeded by the garden and the window, so the browser's preview and the server agree.
 
 export const HOUR = 3600_000;
-export const ROWS = 4, COLS = 4, PLOTS = ROWS * COLS;
-/** One watering keeps the soil wet this long; watering again stacks, up to WATER_CAP ahead. */
+export const ROWS = 4, COLS = 4;
+export const MAIN_PLOTS = ROWS * COLS;          // inside the fence
+export const ISLET_PLOTS = 4;                   // on the little island across the bridge (unlockable)
+export const PLOTS = MAIN_PLOTS + ISLET_PLOTS;
 export const WATER_HOURS = 24;
+export const DROUGHT_WATER_HOURS = 12;
 export const WATER_CAP_HOURS = 30;
+export const FEED_HOURS = 24;
+export const START_PETALS = 30;
+export const ISLET_PRICE = 80;
+const WINDOW = 6 * HOUR;
 
-export type SpeciesId = 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower';
-export interface Species { id: SpeciesId; name: string; hours: number; colors: string[]; blurb: string }
+// ---------- catalogue ----------
+export type SpeciesId = 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'rainbow' | 'bluerose' | 'sakura';
+export interface Species { id: SpeciesId; name: string; hours: number; colors: string[]; blurb: string; price: number; yield: number; look: SpeciesId }
 
-/** Hours of wet soil needed to bloom. With one watering a day that is 2.5 to 4 days. */
+/** Hours of wet soil needed to bloom. With one watering a day that is 2.5 to 6 days. */
 export const SPECIES: Species[] = [
-  { id: 'tulip', name: '郁金香', hours: 60, colors: ['#e8475a', '#f48fb1', '#ffd54f', '#9c6ade', '#fafafa'], blurb: '最快开花，杯子一样的花' },
-  { id: 'lavender', name: '薰衣草', hours: 66, colors: ['#8e7cc3', '#a58ad6', '#7a6bb8'], blurb: '一丛紫色花穗，随风摇' },
-  { id: 'lily', name: '百合', hours: 72, colors: ['#fdfbf5', '#f8c8d4', '#ffd9a8'], blurb: '六瓣星形大花' },
-  { id: 'hydrangea', name: '绣球', hours: 84, colors: ['#8fa8e8', '#b39ddb', '#f3a6c8', '#a7c7f2'], blurb: '圆滚滚的一团小花' },
-  { id: 'rose', name: '玫瑰', hours: 96, colors: ['#c2185b', '#e53935', '#f8bbd0', '#fff3e0'], blurb: '慢，但值得等' },
-  { id: 'sunflower', name: '向日葵', hours: 96, colors: ['#ffc928', '#ffb300'], blurb: '最高的花，朝着太阳' },
+  { id: 'tulip', name: '郁金香', hours: 60, colors: ['#e8475a', '#f48fb1', '#ffd54f', '#9c6ade', '#fafafa'], blurb: '最快开花，杯子一样的花', price: 0, yield: 6, look: 'tulip' },
+  { id: 'lavender', name: '薰衣草', hours: 66, colors: ['#8e7cc3', '#a58ad6', '#7a6bb8'], blurb: '一丛紫色花穗，随风摇', price: 0, yield: 6, look: 'lavender' },
+  { id: 'lily', name: '百合', hours: 72, colors: ['#fdfbf5', '#f8c8d4', '#ffd9a8'], blurb: '六瓣星形大花', price: 0, yield: 8, look: 'lily' },
+  { id: 'hydrangea', name: '绣球', hours: 84, colors: ['#8fa8e8', '#b39ddb', '#f3a6c8', '#a7c7f2'], blurb: '圆滚滚的一团小花', price: 0, yield: 9, look: 'hydrangea' },
+  { id: 'rose', name: '玫瑰', hours: 96, colors: ['#c2185b', '#e53935', '#f8bbd0', '#fff3e0'], blurb: '慢，但值得等', price: 0, yield: 10, look: 'rose' },
+  { id: 'sunflower', name: '向日葵', hours: 96, colors: ['#ffc928', '#ffb300'], blurb: '最高的花，朝着太阳', price: 0, yield: 10, look: 'sunflower' },
+  { id: 'rainbow', name: '彩虹郁金香', hours: 72, colors: ['#ff6b6b', '#ffd54f', '#6ad48a', '#5fa8ff', '#b18cff'], blurb: '每一瓣颜色都不一样', price: 40, yield: 12, look: 'tulip' },
+  { id: 'bluerose', name: '蓝玫瑰', hours: 108, colors: ['#3f6fd8', '#5b8cf0', '#2f55b8'], blurb: '传说中的蓝色玫瑰', price: 60, yield: 16, look: 'rose' },
+  { id: 'sakura', name: '樱花树', hours: 144, colors: ['#f9c5d5', '#f6b0c8', '#fde0ea'], blurb: '一棵会开满粉色花的小树', price: 120, yield: 24, look: 'sakura' },
 ];
 export const speciesOf = (id: string) => SPECIES.find((s) => s.id === id)!;
 
+export type FishKind = 'kohaku' | 'sanke' | 'ogon' | 'ranchu' | 'ryukin' | 'guppy' | 'betta' | 'angel';
+export interface FishInfo { kind: FishKind; name: string; price: number; blurb: string }
+export const FISH: FishInfo[] = [
+  { kind: 'ryukin', name: '琉金', price: 0, blurb: '圆滚滚的红白金鱼' },
+  { kind: 'ranchu', name: '狮子头', price: 30, blurb: '头上顶着一团肉瘤，游得慢吞吞' },
+  { kind: 'guppy', name: '孔雀鱼', price: 20, blurb: '小小一条，尾巴像扇子' },
+  { kind: 'betta', name: '斗鱼', price: 35, blurb: '蓝紫色的长鳍，像穿了裙子' },
+  { kind: 'kohaku', name: '红白锦鲤', price: 40, blurb: '白底红斑，最经典的锦鲤' },
+  { kind: 'ogon', name: '黄金锦鲤', price: 50, blurb: '通身金黄，闪闪发光' },
+  { kind: 'angel', name: '神仙鱼', price: 45, blurb: '三角形的身体，黑白条纹' },
+  { kind: 'sanke', name: '大正三色', price: 60, blurb: '白底上有红斑和黑斑' },
+];
+export const fishOf = (k: string) => FISH.find((f) => f.kind === k)!;
+export const MAX_FISH = 10;
+
+export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom';
+export interface DecorInfo { kind: DecorKind; name: string; price: number; blurb: string }
+export const DECOR: DecorInfo[] = [
+  { kind: 'pot', name: '花盆', price: 10, blurb: '一盆小花' },
+  { kind: 'mushroom', name: '蘑菇', price: 8, blurb: '红顶白点的小蘑菇' },
+  { kind: 'lamp', name: '路灯', price: 15, blurb: '晚上会亮' },
+  { kind: 'bench', name: '长椅', price: 20, blurb: '两个人坐刚好' },
+  { kind: 'feeder', name: '喂鸟器', price: 20, blurb: '会有小鸟来做客' },
+  { kind: 'scarecrow', name: '稻草人', price: 25, blurb: '吓跑来偷种子的鸟' },
+  { kind: 'arch', name: '花拱门', price: 35, blurb: '爬满小花的拱门' },
+  { kind: 'swing', name: '秋千', price: 45, blurb: '挂在木架上的双人秋千' },
+  { kind: 'windmill', name: '风车', price: 50, blurb: '一直慢慢转' },
+];
+export const decorOf = (k: string) => DECOR.find((d) => d.kind === k)!;
+export const MAX_DECOR = 30;
+
+/** Places where a paper note can be hidden. Positions live in the scene; names here. */
+export const SPOTS: { id: string; name: string }[] = [
+  { id: 'rock', name: '大石头下面' },
+  { id: 'tree', name: '大树的树叶里' },
+  { id: 'pot', name: '门口的花盆里' },
+  { id: 'chimney', name: '烟囱里' },
+  { id: 'lantern', name: '灯笼里' },
+  { id: 'bush', name: '灌木丛里' },
+  { id: 'bridge', name: '吊桥的木板下' },
+  { id: 'islet', name: '小岛的树下' },
+  { id: 'pondstone', name: '池塘边的石头下' },
+  { id: 'fence', name: '篱笆的柱子上' },
+  { id: 'lighthouse', name: '远处灯塔的窗台上' },
+];
+
+// ---------- state ----------
 export interface Plant {
   species: SpeciesId;
-  seed: number;          // looks: height, colour variant, petal count...
+  seed: number;
   plantedAt: number;
   plantedBy: string;
-  growth: number;        // hours of wet soil accumulated up to `updatedAt`
+  growth: number;        // hours of (weighted) wet soil accumulated up to `updatedAt`
   updatedAt: number;
-  wateredUntil: number;  // soil is wet until then
+  wateredUntil: number;
+  rate?: number;         // growth multiplier right now (problems slow or stop it); default 1
+  bloomed?: boolean;     // counted in the album for the current bloom
   lastWateredBy?: string;
 }
 export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[] }
+export interface Note { id: string; spot: string; text: string; hint: string; by: string; at: number; foundAt?: number; foundBy?: string }
 export interface Member { id: string; nick: string; joinedAt: number; lastSeen: number }
-export type LogKind = 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create';
-export interface LogEntry { by: string; kind: LogKind; at: number; plot?: number; species?: SpeciesId }
+export interface Fish { id: string; kind: FishKind; at: number; by: string }
+export interface Decor { id: string; kind: DecorKind; x: number; z: number; rot: number; by: string; at: number }
+
+export type ProblemKind = 'aphids' | 'weeds' | 'snail' | 'mildew' | 'bird' | 'frost' | 'fallen' | 'dirty' | 'algae';
+export const POND = -1, ALL = -2;
+export interface Problem { id: string; kind: ProblemKind; target: number; at: number }
+export const PROBLEMS: Record<ProblemKind, { name: string; icon: string; desc: string; fix: string; rate: number }> = {
+  aphids: { name: '蚜虫', icon: '虫', desc: '叶子上爬满了蚜虫，这株停止生长了', fix: '除虫', rate: 0 },
+  weeds: { name: '杂草', icon: '草', desc: '杂草在抢养分，长得慢了一半', fix: '拔草', rate: 0.5 },
+  snail: { name: '蜗牛', icon: '蜗', desc: '夜里爬来一只蜗牛，正在啃叶子', fix: '把蜗牛请走', rate: 0 },
+  mildew: { name: '白粉病', icon: '病', desc: '叶子上长了一层白粉，需要修剪', fix: '修剪病叶', rate: 0 },
+  bird: { name: '偷种子的鸟', icon: '鸟', desc: '一只小鸟蹲在地里找种子吃', fix: '把鸟赶走', rate: 0 },
+  frost: { name: '霜冻', icon: '霜', desc: '夜里结霜了，所有植物都冻得不长了', fix: '给植物盖上布', rate: 0 },
+  fallen: { name: '被风吹倒', icon: '倒', desc: '暴风雨把这株吹倒了', fix: '扶起来', rate: 0 },
+  dirty: { name: '水质变差', icon: '浊', desc: '池水变浑了，鱼都不爱动', fix: '换水', rate: 1 },
+  algae: { name: '藻类爆发', icon: '藻', desc: '池面长满了绿藻', fix: '捞掉绿藻', rate: 1 },
+};
+
+export type HappeningKind = 'bees' | 'rainbow' | 'fireflies' | 'cat' | 'rain' | 'storm' | 'drought' | 'migrants';
+export interface Happening { id: string; kind: HappeningKind; at: number; until: number; claimedBy?: string[] }
+export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; reward: number }> = {
+  bees: { name: '蜜蜂来授粉', desc: '一群蜜蜂来过，几株花苞长得更快了', reward: 0 },
+  rainbow: { name: '彩虹', desc: '雨后出了彩虹，点一下彩虹许个愿吧', reward: 10 },
+  fireflies: { name: '萤火虫之夜', desc: '今晚有萤火虫在花园里飞', reward: 5 },
+  cat: { name: '流浪猫来访', desc: '一只橘猫来花园里晒太阳，摸摸它吧', reward: 5 },
+  rain: { name: '下了一场雨', desc: '所有植物都喝饱了水', reward: 0 },
+  storm: { name: '暴风雨', desc: '刮了一场暴风雨，浇透了花园，也吹倒了东西', reward: 0 },
+  drought: { name: '热浪', desc: '接下来两天很热，浇一次水只能撑 12 小时', reward: 0 },
+  migrants: { name: '候鸟路过', desc: '一群候鸟在小岛上歇脚', reward: 3 },
+};
+
+export type LogKind = 'gift' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
+export interface LogEntry { by: string; kind: LogKind; at: number; plot?: number; species?: SpeciesId; what?: string }
+
+export interface Album { bloomed: Partial<Record<SpeciesId, number>>; harvested: number; fixed: number; claimed: number; notesFound: number; fishKinds: FishKind[] }
 
 export interface Garden {
   v: 1;
   name: string;
   createdAt: number;
+  tz: number;                 // creator's UTC offset in minutes (for "night")
   members: Member[];
   plots: (Plant | null)[];
   signs: Sign[];
+  notes: Note[];
   log: LogEntry[];
+  petals: number;
+  species: SpeciesId[];       // unlocked
+  isletOpen: boolean;
+  fish: Fish[];
+  fedUntil: number;
+  decor: Decor[];
+  inventory: Partial<Record<DecorKind, number>>;
+  problems: Problem[];
+  happenings: Happening[];
+  droughtUntil: number;
+  lastTick: number;
+  album: Album;
+  daily: Record<string, number>; // member id -> local day number of the last opened daily surprise
 }
 
 export type Action =
   | { op: 'plant'; plot: number; species: SpeciesId; seed: number }
   | { op: 'water'; plots: number[] }
   | { op: 'clear'; plot: number }
+  | { op: 'harvest'; plots: number[] }
   | { op: 'sign'; plot: number; text: string; id: string }
   | { op: 'read'; ids: string[] }
+  | { op: 'hide'; id: string; spot: string; text: string; hint: string }
+  | { op: 'find'; id: string }
+  | { op: 'feed' }
+  | { op: 'fix'; id: string }
+  | { op: 'claim'; id: string }
+  | { op: 'unlock'; species: SpeciesId }
+  | { op: 'buyFish'; kind: FishKind; id: string }
+  | { op: 'buyDecor'; kind: DecorKind }
+  | { op: 'place'; id: string; kind: DecorKind; x: number; z: number; rot: number }
+  | { op: 'pickup'; id: string }
+  | { op: 'expand' }
+  | { op: 'daily' }
   | { op: 'seen' }
   | { op: 'nick'; nick: string };
 
 export class GardenError extends Error {}
 
-export function newGarden(name: string, owner: { id: string; nick: string }, now: number): Garden {
-  return {
-    v: 1, name: name.slice(0, 20) || '我们的花园', createdAt: now,
+const STARTERS: SpeciesId[] = ['tulip', 'lavender', 'lily', 'hydrangea', 'rose', 'sunflower'];
+const emptyAlbum = (): Album => ({ bloomed: {}, harvested: 0, fixed: 0, claimed: 0, notesFound: 0, fishKinds: [] });
+
+export function newGarden(name: string, owner: { id: string; nick: string }, now: number, tz = 0): Garden {
+  return normalize({
+    v: 1, name: name.slice(0, 20) || '我们的花园', createdAt: now, tz,
     members: [{ id: owner.id, nick: owner.nick.slice(0, 12) || '我', joinedAt: now, lastSeen: now }],
-    plots: Array(PLOTS).fill(null), signs: [], log: [{ by: owner.id, kind: 'create', at: now }],
-  };
+    plots: [], signs: [], log: [{ by: owner.id, kind: 'create', at: now }],
+  } as unknown as Garden, now);
+}
+
+/** Fills in fields added after a garden was created (older saves) so every garden has the full shape. */
+export function normalize(g: Garden, now = g.createdAt): Garden {
+  g.tz ??= 0;
+  while (g.plots.length < PLOTS) g.plots.push(null);
+  g.signs ??= [];
+  g.notes ??= [];
+  g.log ??= [];
+  g.petals ??= START_PETALS;
+  g.species ??= [...STARTERS];
+  g.isletOpen ??= false;
+  g.fish ??= [{ id: 'f0', kind: 'ryukin', at: now, by: g.members[0]?.id ?? '' }, { id: 'f1', kind: 'ryukin', at: now, by: g.members[0]?.id ?? '' }];
+  g.fedUntil ??= now + FEED_HOURS * HOUR;
+  g.decor ??= [];
+  g.inventory ??= { pot: 1 };
+  g.problems ??= [];
+  g.happenings ??= [];
+  g.droughtUntil ??= 0;
+  g.lastTick ??= Math.max(g.createdAt, now - 2 * WINDOW);
+  g.album ??= emptyAlbum();
+  g.daily ??= {};
+  for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
+  return g;
 }
 
 export function join(g: Garden, who: { id: string; nick: string }, now: number) {
@@ -72,40 +225,201 @@ export function join(g: Garden, who: { id: string; nick: string }, now: number) 
   pushLog(g, { by: who.id, kind: 'join', at: now });
 }
 
-/** Growth accrues only while the soil is wet. */
+// ---------- growth ----------
+/** Growth accrues only while the soil is wet, at the plant's current rate. */
 export function advance(p: Plant, now: number) {
   if (now <= p.updatedAt) return;
   const wetEnd = Math.min(now, p.wateredUntil);
-  if (wetEnd > p.updatedAt) p.growth += (wetEnd - p.updatedAt) / HOUR;
+  if (wetEnd > p.updatedAt) p.growth += ((wetEnd - p.updatedAt) / HOUR) * (p.rate ?? 1);
   p.updatedAt = now;
 }
-
-/** Growth as of `now` without changing the plant. */
 export function growthAt(p: Plant, now: number) {
   const wetEnd = Math.min(now, p.wateredUntil);
-  return p.growth + Math.max(0, wetEnd - p.updatedAt) / HOUR;
+  return p.growth + (Math.max(0, wetEnd - p.updatedAt) / HOUR) * (p.rate ?? 1);
 }
 
 export type Stage = 0 | 1 | 2 | 3 | 4; // seed, sprout, leafy, bud, bloom
 export const STAGE_NAMES = ['种子', '发芽', '长叶', '花苞', '开花'];
-/** 0..1 progress to bloom, and the visible stage. */
 export function progress(p: Plant, now: number) {
   const t = Math.min(1, growthAt(p, now) / speciesOf(p.species).hours);
   const stage: Stage = t >= 1 ? 4 : t >= 0.72 ? 3 : t >= 0.3 ? 2 : t >= 0.06 ? 1 : 0;
   return { t, stage };
 }
 export const isWet = (p: Plant, now: number) => p.wateredUntil > now;
-/** Dry for a while: leaves droop (it never dies). */
 export const isThirsty = (p: Plant, now: number) => now - p.wateredUntil > 2 * HOUR;
+export const fishHungry = (g: Garden, now: number) => now > g.fedUntil;
+export const plotOpen = (g: Garden, i: number) => i < MAIN_PLOTS || g.isletOpen;
+export const problemsAt = (g: Garden, plot: number) => g.problems.filter((p) => p.target === plot || (p.target === ALL && plot >= 0));
 
-function pushLog(g: Garden, e: LogEntry) {
-  g.log.push(e);
-  if (g.log.length > 80) g.log.splice(0, g.log.length - 80);
+/** Recomputes a plant's growth rate from the problems on it (settling growth up to `now` first). */
+function rerate(g: Garden, i: number, now: number) {
+  const p = g.plots[i];
+  if (!p) return;
+  advance(p, now);
+  let r = 1;
+  for (const pr of problemsAt(g, i)) r = Math.min(r, PROBLEMS[pr.kind].rate);
+  p.rate = r;
+}
+const rerateAll = (g: Garden, now: number) => g.plots.forEach((_, i) => rerate(g, i, now));
+
+/** Marks newly bloomed plants and counts them in the album. */
+export function settle(g: Garden, now: number) {
+  g.plots.forEach((p) => {
+    if (!p || p.bloomed) return;
+    if (growthAt(p, now) >= speciesOf(p.species).hours) {
+      p.bloomed = true;
+      g.album.bloomed[p.species] = (g.album.bloomed[p.species] ?? 0) + 1;
+    }
+  });
 }
 
-const checkPlot = (i: number) => {
+// ---------- random events ----------
+function rngFor(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const localHour = (g: Garden, t: number) => ((((t + g.tz * 60_000) / HOUR) % 24) + 24) % 24;
+export const dayOf = (g: Garden, t: number) => Math.floor((t + g.tz * 60_000) / (24 * HOUR));
+const localMonth = (g: Garden, t: number) => new Date(t + g.tz * 60_000).getUTCMonth() + 1;
+
+/** Rolls the events for every 6-hour window that has passed. Deterministic per garden and window. */
+export function tick(g: Garden, now: number) {
+  let n = 0;
+  // Long absence: only the last few days of windows are rolled (no avalanche of problems).
+  if (now - g.lastTick > 12 * WINDOW) g.lastTick = now - 12 * WINDOW - ((now - g.lastTick) % WINDOW);
+  while (g.lastTick + WINDOW <= now && n < 16) {
+    const t = g.lastTick + WINDOW;
+    settle(g, t);
+    roll(g, t);
+    g.lastTick = t;
+    n++;
+  }
+  g.happenings = g.happenings.filter((h) => h.until > now - 3 * 24 * HOUR).slice(-30);
+  settle(g, now);
+}
+
+function roll(g: Garden, t: number) {
+  const r = rngFor((g.createdAt % 2147483647) ^ Math.floor(t / WINDOW) * 2654435761);
+  const hour = localHour(g, t), night = hour >= 20 || hour < 6, month = localMonth(g, t);
+  const cold = [11, 12, 1, 2, 3].includes(month) || (month === 10 && r() < 0.5);
+  const planted = g.plots.map((p, i) => ({ p, i })).filter((x) => x.p) as { p: Plant; i: number }[];
+  const free = (i: number) => !g.problems.some((pr) => pr.target === i);
+  const stage = (p: Plant) => progress(p, t).stage;
+  const id = `${t.toString(36)}`;
+  const addProblem = (kind: ProblemKind, target: number) => {
+    if (g.problems.length >= 4) return;
+    g.problems.push({ id: `${kind}-${id}`, kind, target, at: t });
+    if (target === ALL) rerateAll(g, t); else if (target >= 0) rerate(g, target, t);
+  };
+  const addHappening = (kind: HappeningKind, hours: number) => g.happenings.push({ id: `${kind}-${id}`, kind, at: t, until: t + hours * HOUR, claimedBy: [] });
+  const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
+  const roll1 = r();
+
+  if (roll1 < 0.22) {
+    // something to take care of
+    const opts: [number, () => void][] = [];
+    const growing = planted.filter((x) => stage(x.p) >= 1 && stage(x.p) < 4 && free(x.i));
+    if (growing.length) opts.push([3, () => addProblem('aphids', pick(growing).i)]);
+    const weedable = g.plots.map((_, i) => i).filter((i) => plotOpen(g, i) && free(i));
+    if (weedable.length) opts.push([2, () => addProblem('weeds', pick(weedable))]);
+    if (night && growing.length) opts.push([2, () => addProblem('snail', pick(growing).i)]);
+    const leafy = planted.filter((x) => stage(x.p) >= 2 && stage(x.p) < 4 && free(x.i));
+    if (leafy.length) opts.push([1, () => addProblem('mildew', pick(leafy).i)]);
+    const seeds = planted.filter((x) => stage(x.p) === 0 && free(x.i));
+    if (seeds.length && !g.decor.some((d) => d.kind === 'scarecrow')) opts.push([3, () => addProblem('bird', pick(seeds).i)]);
+    if (night && cold && growing.length && !g.problems.some((p) => p.kind === 'frost')) opts.push([1, () => addProblem('frost', ALL)]);
+    if (g.fish.length && !g.problems.some((p) => p.target === POND)) {
+      opts.push([2, () => addProblem('dirty', POND)]);
+      if (!night) opts.push([1, () => addProblem('algae', POND)]);
+    }
+    if (!night && g.droughtUntil < t) opts.push([1, () => { g.droughtUntil = t + 48 * HOUR; addHappening('drought', 48); }]);
+    opts.push([1, () => {
+      addHappening('storm', 6);
+      waterAll(g, t, 24);
+      const tall = planted.filter((x) => stage(x.p) >= 2 && free(x.i));
+      if (tall.length) addProblem('fallen', pick(tall).i);
+    }]);
+    pickWeighted(r, opts)?.();
+  } else if (roll1 < 0.46) {
+    // something nice
+    const opts: [number, () => void][] = [];
+    const budding = planted.filter((x) => stage(x.p) >= 2 && stage(x.p) < 4);
+    if (!night && budding.length) opts.push([2, () => {
+      addHappening('bees', 4);
+      for (const x of budding.slice(0, 3)) { advance(x.p, t); x.p.growth += 12; }
+    }]);
+    if (!night) opts.push([1, () => { addHappening('rainbow', 3); }]);
+    if (night) opts.push([3, () => addHappening('fireflies', 6)]);
+    opts.push([2, () => addHappening('cat', 12)]);
+    opts.push([2, () => { addHappening('rain', 3); waterAll(g, t, 24); }]);
+    if (!night && [3, 4, 9, 10, 11].includes(month)) opts.push([1, () => addHappening('migrants', 6)]);
+    pickWeighted(r, opts)?.();
+  }
+}
+
+function pickWeighted(r: () => number, opts: [number, () => void][]) {
+  const total = opts.reduce((s, o) => s + o[0], 0);
+  let x = r() * total;
+  for (const [w, f] of opts) { if ((x -= w) < 0) return f; }
+  return null;
+}
+
+function waterAll(g: Garden, now: number, hours: number) {
+  for (const p of g.plots) {
+    if (!p) continue;
+    advance(p, now);
+    p.wateredUntil = Math.min(now + WATER_CAP_HOURS * HOUR, Math.max(p.wateredUntil, now) + hours * HOUR);
+  }
+}
+
+// ---------- daily surprise ----------
+export interface Gift { petals: number; decor?: DecorKind; text: string }
+const GIFT_LINES = ['花园里捡到一个小布袋', '门口放着一个系着丝带的小盒子', '信箱里多了一个信封', '树下有一个小包裹', '风吹来一个小纸包'];
+/** Today's surprise for `who`: deterministic per person and day, so the preview matches the server. */
+export function dailyGift(g: Garden, who: string, day: number): Gift {
+  let h = 2166136261;
+  for (const ch of who) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const r = rngFor((h ^ Math.imul(day, 2654435761) ^ (g.createdAt % 2147483647)) >>> 0);
+  const line = GIFT_LINES[Math.floor(r() * GIFT_LINES.length)];
+  const x = r();
+  if (x < 0.2) {
+    const cheap = DECOR.filter((d) => d.price <= 25);
+    const d = cheap[Math.floor(r() * cheap.length)];
+    return { petals: 3, decor: d.kind, text: `${line}，里面是一个${d.name}和 3 片花瓣` };
+  }
+  const petals = x > 0.95 ? 30 : 5 + Math.floor(r() * 11);
+  return { petals, text: `${line}，里面有 ${petals} 片花瓣${petals >= 30 ? '，大丰收！' : ''}` };
+}
+export const giftReady = (g: Garden, who: string, now: number) => g.daily[who] !== dayOf(g, now);
+
+// ---------- actions ----------
+function pushLog(g: Garden, e: LogEntry) {
+  g.log.push(e);
+  if (g.log.length > 100) g.log.splice(0, g.log.length - 100);
+}
+const checkPlot = (g: Garden, i: number) => {
   if (!Number.isInteger(i) || i < 0 || i >= PLOTS) throw new GardenError('没有这块地');
+  if (!plotOpen(g, i)) throw new GardenError('这块地还没开垦');
 };
+const spend = (g: Garden, n: number) => {
+  if (g.petals < n) throw new GardenError(`花瓣不够（还差 ${n - g.petals}）`);
+  g.petals -= n;
+};
+
+/** Where decorations may stand: on the grass, clear of the garden, house, tree and pond. */
+export function decorSpotOk(x: number, z: number) {
+  if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 1) return false;
+  if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
+  if (Math.hypot(x + 5.4, z + 3.3) < 2.4) return false;
+  if (Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
+  if (Math.hypot(x + 4.7, z - 3.7) < 1.9) return false;
+  return true;
+}
 
 /** Applies one action by `who` at `now`. Throws GardenError for actions that make no sense. */
 export function apply(g: Garden, a: Action, who: string, now: number): void {
@@ -113,23 +427,25 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
   if (!me) throw new GardenError('你不是这个花园的主人');
   switch (a.op) {
     case 'plant': {
-      checkPlot(a.plot);
+      checkPlot(g, a.plot);
       if (g.plots[a.plot]) throw new GardenError('这里已经种了东西');
-      if (!SPECIES.some((s) => s.id === a.species)) throw new GardenError('没有这种花');
+      if (!g.species.includes(a.species)) throw new GardenError('这种花还没解锁');
       g.plots[a.plot] = { species: a.species, seed: a.seed >>> 0, plantedAt: now, plantedBy: who, growth: 0, updatedAt: now, wateredUntil: now };
+      rerate(g, a.plot, now);
       pushLog(g, { by: who, kind: 'plant', at: now, plot: a.plot, species: a.species });
       break;
     }
     case 'water': {
       const done: number[] = [];
+      const hours = g.droughtUntil > now ? DROUGHT_WATER_HOURS : WATER_HOURS;
       for (const i of a.plots.slice(0, PLOTS)) {
-        checkPlot(i);
+        checkPlot(g, i);
         const p = g.plots[i];
         if (!p) continue;
         advance(p, now);
         const cap = now + WATER_CAP_HOURS * HOUR;
-        if (p.wateredUntil >= cap - HOUR) continue; // already soaked
-        p.wateredUntil = Math.min(cap, Math.max(p.wateredUntil, now) + WATER_HOURS * HOUR);
+        if (p.wateredUntil >= cap - HOUR) continue;
+        p.wateredUntil = Math.min(cap, Math.max(p.wateredUntil, now) + hours * HOUR);
         p.lastWateredBy = who;
         done.push(i);
       }
@@ -137,15 +453,34 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       break;
     }
     case 'clear': {
-      checkPlot(a.plot);
+      checkPlot(g, a.plot);
       const p = g.plots[a.plot];
       if (!p) return;
       g.plots[a.plot] = null;
+      g.problems = g.problems.filter((pr) => pr.target !== a.plot || pr.kind === 'weeds');
       pushLog(g, { by: who, kind: 'clear', at: now, plot: a.plot, species: p.species });
       break;
     }
+    case 'harvest': {
+      let got = 0, n = 0;
+      for (const i of a.plots.slice(0, PLOTS)) {
+        checkPlot(g, i);
+        const p = g.plots[i];
+        if (!p || progress(p, now).stage !== 4) continue;
+        const sp = speciesOf(p.species);
+        advance(p, now);
+        p.growth = sp.hours * 0.72; // back to a bud; it blooms again after a bit more watering
+        p.bloomed = false;
+        got += sp.yield; n++;
+      }
+      if (!n) throw new GardenError('还没有开好的花可以收获');
+      g.petals += got;
+      g.album.harvested += n;
+      pushLog(g, { by: who, kind: 'harvest', at: now, what: `${n}:${got}` });
+      break;
+    }
     case 'sign': {
-      checkPlot(a.plot);
+      checkPlot(g, a.plot);
       const text = a.text.trim().slice(0, 80);
       if (!text) throw new GardenError('留言是空的');
       g.signs.push({ id: String(a.id).slice(0, 24), plot: a.plot, text, by: who, at: now, readBy: [who] });
@@ -156,6 +491,115 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
     case 'read':
       for (const s of g.signs) if (a.ids.includes(s.id) && !s.readBy.includes(who)) s.readBy.push(who);
       break;
+    case 'hide': {
+      if (!SPOTS.some((s) => s.id === a.spot)) throw new GardenError('没有这个地方');
+      const text = a.text.trim().slice(0, 120);
+      if (!text) throw new GardenError('纸条是空的');
+      if (g.notes.some((n) => n.spot === a.spot && !n.foundAt)) throw new GardenError('这里已经藏了一张纸条');
+      g.notes.push({ id: String(a.id).slice(0, 24), spot: a.spot, text, hint: a.hint.trim().slice(0, 40), by: who, at: now });
+      if (g.notes.length > 60) g.notes.splice(0, g.notes.length - 60);
+      pushLog(g, { by: who, kind: 'note', at: now });
+      break;
+    }
+    case 'find': {
+      const n = g.notes.find((x) => x.id === a.id);
+      if (!n || n.foundAt) return;
+      if (n.by === who) throw new GardenError('这是你自己藏的');
+      n.foundAt = now; n.foundBy = who;
+      g.petals += 5;
+      g.album.notesFound++;
+      pushLog(g, { by: who, kind: 'found', at: now });
+      break;
+    }
+    case 'feed': {
+      if (!g.fish.length) throw new GardenError('池塘里还没有鱼');
+      if (g.fedUntil > now + 12 * HOUR) throw new GardenError('鱼还饱着，晚点再喂');
+      g.fedUntil = Math.min(now + 36 * HOUR, Math.max(g.fedUntil, now) + FEED_HOURS * HOUR);
+      pushLog(g, { by: who, kind: 'feed', at: now });
+      break;
+    }
+    case 'fix': {
+      const pr = g.problems.find((x) => x.id === a.id);
+      if (!pr) return;
+      g.problems = g.problems.filter((x) => x !== pr);
+      if (pr.target === ALL) rerateAll(g, now); else if (pr.target >= 0) rerate(g, pr.target, now);
+      g.petals += 3;
+      g.album.fixed++;
+      pushLog(g, { by: who, kind: 'fix', at: now, what: pr.kind });
+      break;
+    }
+    case 'claim': {
+      const h = g.happenings.find((x) => x.id === a.id);
+      if (!h || h.until < now) throw new GardenError('已经结束了');
+      h.claimedBy ??= [];
+      if (h.claimedBy.includes(who)) return;
+      h.claimedBy.push(who);
+      g.petals += HAPPENINGS[h.kind].reward;
+      g.album.claimed++;
+      pushLog(g, { by: who, kind: 'claim', at: now, what: h.kind });
+      break;
+    }
+    case 'unlock': {
+      const sp = SPECIES.find((s) => s.id === a.species);
+      if (!sp) throw new GardenError('没有这种花');
+      if (g.species.includes(sp.id)) return;
+      spend(g, sp.price);
+      g.species.push(sp.id);
+      pushLog(g, { by: who, kind: 'buy', at: now, what: sp.name });
+      break;
+    }
+    case 'buyFish': {
+      const f = FISH.find((x) => x.kind === a.kind);
+      if (!f) throw new GardenError('没有这种鱼');
+      if (g.fish.length >= MAX_FISH) throw new GardenError(`池塘最多养 ${MAX_FISH} 条`);
+      spend(g, f.price);
+      g.fish.push({ id: String(a.id).slice(0, 24), kind: f.kind, at: now, by: who });
+      if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
+      pushLog(g, { by: who, kind: 'buy', at: now, what: f.name });
+      break;
+    }
+    case 'buyDecor': {
+      const d = DECOR.find((x) => x.kind === a.kind);
+      if (!d) throw new GardenError('没有这种装饰');
+      spend(g, d.price);
+      g.inventory[d.kind] = (g.inventory[d.kind] ?? 0) + 1;
+      pushLog(g, { by: who, kind: 'buy', at: now, what: d.name });
+      break;
+    }
+    case 'place': {
+      if (!DECOR.some((x) => x.kind === a.kind)) throw new GardenError('没有这种装饰');
+      if (!(g.inventory[a.kind] ?? 0)) throw new GardenError('仓库里没有这个了');
+      if (g.decor.length >= MAX_DECOR) throw new GardenError('装饰太多啦');
+      if (!Number.isFinite(a.x) || !Number.isFinite(a.z) || !decorSpotOk(a.x, a.z)) throw new GardenError('这里放不下');
+      if (g.decor.some((d) => Math.hypot(d.x - a.x, d.z - a.z) < 0.7)) throw new GardenError('离别的装饰太近了');
+      g.inventory[a.kind] = (g.inventory[a.kind] ?? 0) - 1;
+      g.decor.push({ id: String(a.id).slice(0, 24), kind: a.kind, x: Math.round(a.x * 100) / 100, z: Math.round(a.z * 100) / 100, rot: Math.round((a.rot || 0) * 100) / 100, by: who, at: now });
+      pushLog(g, { by: who, kind: 'decor', at: now, what: decorOf(a.kind).name });
+      break;
+    }
+    case 'pickup': {
+      const d = g.decor.find((x) => x.id === a.id);
+      if (!d) return;
+      g.decor = g.decor.filter((x) => x !== d);
+      g.inventory[d.kind] = (g.inventory[d.kind] ?? 0) + 1;
+      break;
+    }
+    case 'expand':
+      if (g.isletOpen) return;
+      spend(g, ISLET_PRICE);
+      g.isletOpen = true;
+      pushLog(g, { by: who, kind: 'buy', at: now, what: '小岛花圃' });
+      break;
+    case 'daily': {
+      const day = dayOf(g, now);
+      if (g.daily[who] === day) throw new GardenError('今天的惊喜已经拆过啦，明天再来');
+      const gift = dailyGift(g, who, day);
+      g.daily[who] = day;
+      g.petals += gift.petals;
+      if (gift.decor) g.inventory[gift.decor] = (g.inventory[gift.decor] ?? 0) + 1;
+      pushLog(g, { by: who, kind: 'gift', at: now });
+      break;
+    }
     case 'seen':
       me.lastSeen = now;
       break;
@@ -164,6 +608,17 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       break;
   }
 }
+
+/** Brings the garden up to `now` (events, blooms), then applies the actions. Used by server and client alike. */
+export function applyAll(g: Garden, actions: Action[], who: string, now: number) {
+  normalize(g, now);
+  tick(g, now);
+  for (const a of actions) apply(g, a, who, now);
+  settle(g, now);
+}
+
+/** A sign stays on the map until everyone it was written for has read it. */
+export const signVisible = (g: Garden, s: Sign) => !(g.members.length >= 2 && g.members.every((m) => s.readBy.includes(m.id)));
 
 /** What the other person did since `since`, as a short sentence (or null). */
 export function partnerSummary(g: Garden, me: string, since: number): string | null {
@@ -177,12 +632,18 @@ export function partnerSummary(g: Garden, me: string, since: number): string | n
   if (n('water')) parts.push(`浇了 ${n('water')} 次水`);
   const planted = mine.filter((e) => e.kind === 'plant').map((e) => speciesOf(e.species!).name);
   if (planted.length) parts.push(`种下了${[...new Set(planted)].join('、')}`);
+  if (n('harvest')) parts.push(`收获了 ${n('harvest')} 次花`);
+  if (n('feed')) parts.push('喂了鱼');
+  if (n('fix')) parts.push(`处理了 ${n('fix')} 个小麻烦`);
   if (n('sign')) parts.push(`留了 ${n('sign')} 条言`);
+  if (n('note')) parts.push('偷偷藏了纸条');
+  if (n('found')) parts.push('找到了你藏的纸条');
+  if (n('decor')) parts.push('摆了新装饰');
   if (n('clear')) parts.push(`铲掉了 ${n('clear')} 株`);
   return parts.length ? `${other.nick} 来过：${parts.join('，')}` : null;
 }
 
 export function validGarden(x: unknown): x is Garden {
   const g = x as Garden;
-  return !!g && g.v === 1 && Array.isArray(g.plots) && g.plots.length === PLOTS && Array.isArray(g.members);
+  return !!g && g.v === 1 && Array.isArray(g.plots) && Array.isArray(g.members);
 }

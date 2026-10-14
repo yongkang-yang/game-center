@@ -5,7 +5,7 @@
 //   POST /api/garden { op: 'join', code, nick }         -> { code, garden, now }
 //   POST /api/garden { op: 'act', code, actions: [] }   -> { garden, now }
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
-import { Garden, Action, apply, newGarden, join, GardenError, validGarden } from '../../games/garden/src/sim.js';
+import { Garden, Action, applyAll, newGarden, join, normalize, GardenError, validGarden } from '../../games/garden/src/sim.js';
 
 const ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ALPHA[b & 31]).join('');
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
     const { id, secret } = readPlayer(req);
     const text = await req.text();
     if (text.length > 20_000) throw new HttpError(413, '请求太大');
-    let body: { op?: string; code?: string; name?: string; nick?: string; actions?: Action[] };
+    let body: { op?: string; code?: string; name?: string; nick?: string; tz?: number; actions?: Action[] };
     try { body = JSON.parse(text); } catch { throw new HttpError(400, '请求格式不对'); }
     const sql = gameDb('garden');
     await checkPlayer(sql, id, secret, true);
@@ -57,7 +57,8 @@ export async function POST(req: Request) {
 
     if (body.op === 'create') {
       const now = Date.now();
-      const g = newGarden(String(body.name ?? ''), { id, nick }, now);
+      const tz = Math.max(-840, Math.min(840, Math.round(Number(body.tz) || 0)));
+      const g = newGarden(String(body.name ?? ''), { id, nick }, now, tz);
       for (let k = 0; k < 5; k++) {
         const code = newCode();
         const rows = await sql`INSERT INTO gardens (code, state, version) VALUES (${code}, ${JSON.stringify(g)}::jsonb, 1)
@@ -69,14 +70,14 @@ export async function POST(req: Request) {
 
     const code = normCode(body.code);
     if (body.op === 'join') {
-      const { g, now } = await update(sql, code, (g, now) => join(g, { id, nick }, now));
+      const { g, now } = await update(sql, code, (g, now) => { normalize(g, now); join(g, { id, nick }, now); });
       return json({ code, garden: g, now });
     }
     if (body.op === 'act') {
       const actions = Array.isArray(body.actions) ? body.actions.slice(0, 40) : [];
       const { g, now } = await update(sql, code, (g, now) => {
         if (!validGarden(g)) throw new HttpError(500, '花园数据损坏');
-        for (const a of actions) apply(g, a, id, now);
+        applyAll(g, actions, id, now);
       });
       return json({ garden: g, now });
     }

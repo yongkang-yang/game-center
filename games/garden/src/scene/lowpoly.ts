@@ -60,6 +60,11 @@ export function place(g: BufferGeometry, pos: [number, number, number], rot: [nu
 
 export function merge(parts: BufferGeometry[]): BufferGeometry {
   const ok = parts.filter((g) => g.getAttribute('position').count > 0);
+  for (const g of ok) {
+    if (g.index) { const n = g.toNonIndexed(); g.copy(n); n.dispose(); }
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
+    if (g.getAttribute('uv')) g.deleteAttribute('uv');
+  }
   const out = mergeGeometries(ok, false)!;
   for (const g of parts) g.dispose();
   out.computeVertexNormals();

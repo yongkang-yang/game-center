@@ -35,7 +35,7 @@ async function call(method: 'GET' | 'POST', body?: unknown, query = ''): Promise
 
 export const api = {
   get: (code: string) => call('GET', undefined, `?code=${encodeURIComponent(code)}`),
-  create: (name: string, nick: string) => call('POST', { op: 'create', name, nick }),
+  create: (name: string, nick: string) => call('POST', { op: 'create', name, nick, tz: -new Date().getTimezoneOffset() }),
   join: (code: string, nick: string) => call('POST', { op: 'join', code, nick }),
   act: (code: string, actions: Action[]) => call('POST', { op: 'act', code, actions }),
 };
