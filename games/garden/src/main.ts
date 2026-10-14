@@ -14,6 +14,7 @@ import {
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { api, getPlayer, ApiError } from './net';
+import { CHANGELOG, LATEST_CHANGE } from './changelog';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -1183,6 +1184,23 @@ $('setModal').addEventListener('click', async (e) => {
   if (!b) return;
   if (await act([{ op: 'avatar', avatar: b.dataset.av! }], '头像换好了', sfx.tap)) renderSettings();
 });
+
+
+// ---------- 最近更新 ----------
+const NEWS_KEY = 'garden.newsSeen';
+const newsSeen = () => { try { return localStorage.getItem(NEWS_KEY) ?? ''; } catch { return ''; } };
+function syncNewsDot() {
+  const unseen = !!LATEST_CHANGE && newsSeen() !== LATEST_CHANGE;
+  $('newsDot').hidden = !unseen; $('moreDot').hidden = !unseen;
+}
+const fmtDay = (d: string) => { const [, m, day] = d.split('-').map(Number); return `${m} 月 ${day} 日`; };
+$('btnNews').addEventListener('click', () => {
+  $('newsList').innerHTML = CHANGELOG.map((c) => `<section class="news-item"><h3><span>${c.title}</span><small>${fmtDay(c.date)}</small></h3><ul>${c.items.map((i) => `<li>${i}</li>`).join('')}</ul></section>`).join('');
+  $('newsModal').hidden = false;
+  try { localStorage.setItem(NEWS_KEY, LATEST_CHANGE); } catch { /* private mode */ }
+  syncNewsDot();
+});
+syncNewsDot();
 
 // ---------- glass popovers: ⋯ menu (top-right) and 镜头 (bottom dock) ----------
 function setPop(btn: string, pop: string, open: boolean) {
