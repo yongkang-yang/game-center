@@ -103,7 +103,7 @@ function islandOutline(r: Rng, rx: number, rz: number) {
 
 // ---------- the world ----------
 export type CamView = 'overview' | 'garden' | 'cottage';
-export interface Pick { kind: 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'petBed' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
@@ -1031,7 +1031,7 @@ export class World {
     this.setRay(clientX, clientY);
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
-      this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
+      this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
     for (const h of hits) {
@@ -1039,6 +1039,7 @@ export class World {
       while (o) {
         const u = o.userData;
         if (u.gift) return { kind: 'gift', plot: -1 };
+        if (u.petBed) return { kind: 'petBed', plot: -1 };
         if (u.dog) return { kind: 'dog', plot: -1 };
         if (u.problem) return { kind: 'problem', plot: -1, id: u.problem };
         if (u.spot && !u.hint) return { kind: 'spot', plot: -1, id: u.spot };
