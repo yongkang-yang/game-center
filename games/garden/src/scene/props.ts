@@ -159,6 +159,26 @@ export function problemModel(kind: ProblemKind, seed: number): Group {
       P.push(paint(place(new ConeGeometry(0.02, 0.07, 3), [0.44, 0.21, 0.2], [0, 0, -Math.PI / 2]), '#e8a83a', 0, r));
       P.push(paint(place(new ConeGeometry(0.05, 0.14, 3), [0.1, 0.14, 0.2], [0, 0, Math.PI / 2]), '#4e4236', 0.05, r));
       break;
+    case 'rabbit': {
+      const fur = '#b9a58c', light = '#efe6d8';
+      P.push(paint(place(new IcosahedronGeometry(0.13, 0), [0.3, 0.13, 0.28], [0, 0, 0], [1, 0.9, 1.3]), fur, 0.06, r));
+      P.push(paint(place(new IcosahedronGeometry(0.085, 0), [0.3, 0.25, 0.42]), fur, 0.06, r));
+      for (const s of [-1, 1]) P.push(paint(place(new ConeGeometry(0.03, 0.2, 4), [0.3 + s * 0.035, 0.4, 0.4], [-0.25, 0, s * 0.15], [1, 1, 0.5]), fur, 0.05, r));
+      P.push(paint(place(new IcosahedronGeometry(0.045, 0), [0.3, 0.17, 0.12]), light, 0.03, r));
+      P.push(paint(place(new OctahedronGeometry(0.015, 0), [0.3, 0.25, 0.5]), '#3a2a20', 0, r));
+      break;
+    }
+    case 'squirrel': {
+      const fur = '#b5652d';
+      P.push(paint(place(new IcosahedronGeometry(0.09, 0), [0.32, 0.12, 0.3], [0.5, 0, 0], [0.9, 1.2, 0.9]), fur, 0.06, r));
+      P.push(paint(place(new IcosahedronGeometry(0.06, 0), [0.32, 0.25, 0.36]), fur, 0.06, r));
+      P.push(paint(place(new ConeGeometry(0.07, 0.3, 5), [0.32, 0.22, 0.16], [-0.4, 0, 0], [1, 1, 0.7]), '#c97a3a', 0.08, r));
+      P.push(paint(place(new IcosahedronGeometry(0.03, 0), [0.32, 0.13, 0.42]), '#7a4a22', 0.05, r)); // acorn
+      for (const s of [-1, 1]) P.push(paint(place(new ConeGeometry(0.018, 0.05, 3), [0.32 + s * 0.03, 0.31, 0.35]), fur, 0, r));
+      // a little hole it dug
+      P.push(paint(place(new CylinderGeometry(0.1, 0.12, 0.03, 6), [0.15, 0.015, 0.36]), '#5d4330', 0.05, r));
+      break;
+    }
     default:
       return g;
   }

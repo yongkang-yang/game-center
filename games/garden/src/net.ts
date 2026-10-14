@@ -1,5 +1,6 @@
 // Talks to /api/garden as the game center's anonymous player (shared id + secret in localStorage).
-import type { Garden, Action } from './sim';
+import type { Garden, Action, Wish, Weather } from './sim';
+import type { Station } from './weather';
 
 const PLAYER_KEY = 'gamecenter:player';
 export interface Player { id: string; secret: string }
@@ -18,11 +19,11 @@ export function getPlayer(): Player {
 export class ApiError extends Error { constructor(public status: number, msg: string) { super(msg); } }
 export interface Reply { garden: Garden; now: number; code?: string }
 
-async function call(method: 'GET' | 'POST', body?: unknown, query = ''): Promise<Reply> {
+async function call<T = Reply>(method: 'GET' | 'POST', body?: unknown, query = '', path = ''): Promise<T> {
   const p = getPlayer();
   let res: Response;
   try {
-    res = await fetch('/api/garden' + query, {
+    res = await fetch('/api/garden' + path + query, {
       method, cache: 'no-store',
       headers: { 'x-player-id': p.id, 'x-player-secret': p.secret, 'content-type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
@@ -38,4 +39,8 @@ export const api = {
   create: (name: string, nick: string) => call('POST', { op: 'create', name, nick, tz: -new Date().getTimezoneOffset() }),
   join: (code: string, nick: string) => call('POST', { op: 'join', code, nick }),
   act: (code: string, actions: Action[]) => call('POST', { op: 'act', code, actions }),
+  stations: () => call<{ stations: Station[] }>('GET', undefined, '', '/weather'),
+  preview: (lat: number, lon: number) => call<{ weather: Weather | null }>('GET', undefined, `?lat=${lat}&lon=${lon}`, '/weather'),
+  wishes: (code: string) => call<{ wishes: Wish[]; linked: boolean }>('GET', undefined, `?code=${encodeURIComponent(code)}`, '/wishes'),
+  wish: (code: string, title: string, body: string) => call<{ wishes: Wish[]; linked: boolean }>('POST', { code, title, body }, '', '/wishes'),
 };

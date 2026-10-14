@@ -5,32 +5,22 @@
 //   POST /api/garden { op: 'join', code, nick }         -> { code, garden, now }
 //   POST /api/garden { op: 'act', code, actions: [] }   -> { garden, now }
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
-import { Garden, Action, applyAll, newGarden, join, normalize, GardenError, validGarden } from '../../games/garden/src/sim.js';
+import { load, update, normCode } from '../../lib/garden-store.js';
+import { Garden, Action, applyAll, newGarden, join, normalize, GardenError, validGarden, applyWeather, Weather } from '../../games/garden/src/sim.js';
+import { weatherFrom } from '../../games/garden/src/weather.js';
+import { buienradarFeed } from '../../lib/buienradar.js';
+
+const WEATHER_TTL = 10 * 60_000;
+const weatherStale = (g: Garden, now: number) => !!g.loc && (!g.weather || now - g.weather.at > WEATHER_TTL);
+/** Current weather for the garden's place, or null (feed down / weather off). Never throws. */
+async function freshWeather(g: Garden, now: number): Promise<Weather | null> {
+  if (!weatherStale(g, now)) return null;
+  try { const feed = await buienradarFeed(); return feed && g.loc ? weatherFrom(feed, g.loc.lat, g.loc.lon, now) : null; }
+  catch { return null; }
+}
 
 const ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ALPHA[b & 31]).join('');
-const normCode = (c: unknown) => String(c ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 6);
-
-type Sql = ReturnType<typeof gameDb>;
-
-async function load(sql: Sql, code: string) {
-  const rows = await sql`SELECT state, version FROM gardens WHERE code = ${code}`;
-  if (!rows.length) throw new HttpError(404, '找不到这个花园，检查一下配对码');
-  return { g: rows[0].state as Garden, version: rows[0].version as number };
-}
-
-/** Read-modify-write with retries; `fn` mutates the garden. */
-async function update(sql: Sql, code: string, fn: (g: Garden, now: number) => void) {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const { g, version } = await load(sql, code);
-    const now = Date.now();
-    try { fn(g, now); } catch (e) { if (e instanceof GardenError) throw new HttpError(400, e.message); throw e; }
-    const rows = await sql`UPDATE gardens SET state = ${JSON.stringify(g)}::jsonb, version = version + 1, updated_at = now()
-      WHERE code = ${code} AND version = ${version} RETURNING version`;
-    if (rows.length) return { g, now };
-  }
-  throw new HttpError(409, '花园正忙，请再试一次');
-}
 
 export async function GET(req: Request) {
   try {
@@ -40,6 +30,13 @@ export async function GET(req: Request) {
     const code = normCode(new URL(req.url).searchParams.get('code'));
     const { g } = await load(sql, code);
     if (!g.members.some((m) => m.id === id)) throw new HttpError(403, '你还不是这个花园的成员');
+    normalize(g, Date.now());
+    const w = await freshWeather(g, Date.now());
+    if (w) {
+      // weather changed: store it (and let rain water the garden) — a normal read-modify-write
+      const { g: g2, now } = await update(sql, code, (x, now) => { applyAll(x, [], id, now); if (weatherStale(x, now)) applyWeather(x, { ...w, at: now }, now); });
+      return json({ garden: g2, now });
+    }
     return json({ garden: g, now: Date.now() });
   } catch (e) { return fail(e); }
 }

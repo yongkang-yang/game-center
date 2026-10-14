@@ -159,6 +159,7 @@ body[data-tool="sign"] .hint, body[data-tool="decor"] .hint { bottom: calc(176px
 .small-print { font-size: 12.5px; }
 #noteHint { width: 100%; margin-top: 8px; font-size: 14px; }
 .tabs.four { grid-template-columns: repeat(4, 1fr); }
+.tabs.five { grid-template-columns: repeat(5, 1fr); }
 .shop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .shop { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
 .item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
@@ -200,3 +201,22 @@ h3.sec { margin: 14px 0 6px; font-size: 15px; }
   .tools button { width: 44px; font-size: 10.5px; }
   .top { padding-left: 10px; padding-right: 10px; }
 }
+
+/* ---------- weather, pet, wishes ---------- */
+.chip.weather { background: color-mix(in srgb, var(--cream) 94%, transparent); font-weight: 700; pointer-events: auto; }
+.chip.weather b { font-weight: 800; }
+#petName { width: 100%; margin-top: 10px; text-align: center; }
+.loc-select { width: 100%; margin-top: 10px; font: inherit; font-size: 14px; border: 1.5px solid var(--line); border-radius: 12px; padding: 4px; background: #fff; color: var(--ink); }
+#boardTabs { margin-top: 0; }
+.wish-form { gap: 8px; margin: 8px 0 12px; }
+.wish-form .row { margin-top: 0; }
+.wish { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; display: flex; gap: 10px; align-items: flex-start; }
+.wish .w-t { flex: 1; min-width: 0; }
+.wish .w-t b { display: block; font-size: 15px; }
+.wish .w-t small { color: var(--muted); font-size: 12px; }
+.wish .w-t p { margin: 2px 0 0; font-size: 13px; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+.state { flex: none; font-size: 12px; font-weight: 800; border-radius: 999px; padding: 3px 10px; background: var(--cream-2); color: var(--muted); }
+.state.started { background: #fff1d6; color: #9a6a10; }
+.state.completed { background: #e3f3da; color: var(--green-d); }
+.state.canceled { background: #eee; color: #999; text-decoration: line-through; }
+.hearts { color: #e8607a; letter-spacing: 2px; }

@@ -6,10 +6,11 @@ import {
   Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty,
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
-  Note, Problem,
+  Note, Problem, petAge, petHungry, PET_STAGES, WeatherKind, CRITTERS,
 } from './sim';
+import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { api, getPlayer, ApiError } from './net';
-import { sfx, unlockAudio, toggleSound, soundOn, setNight } from './sound';
+import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const me = getPlayer().id;
@@ -19,6 +20,10 @@ const CODE_KEY = 'garden:code';
 const world = new World($('stage'));
 const q = new URLSearchParams(location.search);
 if (q.has('h')) { world.hourOverride = Number(q.get('h')); world.applyTime(true); }
+let lastBark = 0;
+world.dog.onBark = () => { if (performance.now() - lastBark > 900) { lastBark = performance.now(); sfx.bark(); } };
+world.wfx.onThunder = (d) => sfx.thunder(d);
+const forcedWeather = q.get('w') as WeatherKind | null; // ?w=snow etc. for previewing effects
 const nav = navigator as Navigator & { deviceMemory?: number };
 if (q.has('low') || (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 3) world.setQuality(true);
 
@@ -111,10 +116,28 @@ function render() {
   else world.showSpots(hiddenForMe().filter((n) => t - n.at > 24 * HOUR).map((n) => n.spot), 'hint');
   world.setGift(giftReady(garden, me, t));
 
+  // real weather from Buienradar (stored on the garden by the server)
+  const w = garden.loc ? garden.weather : null;
+  const kind = forcedWeather ?? (w && t - w.at < 3 * HOUR ? w.kind : null);
+  if (kind !== world.weather) world.setWeather(kind, forcedWeather ? (q.has('wind') ? Number(q.get('wind')) : 6) : w?.wind ?? 0);
+  setRain(kind === 'heavy' || kind === 'thunder' ? 1 : kind === 'rain' || kind === 'hail' ? 0.7 : kind === 'drizzle' || kind === 'sleet' ? 0.4 : 0);
+
+  // the dog
+  const pet = garden.pet;
+  world.dog.setState({ visible: !!pet, age: pet ? petAge(pet, t).t : 0, hungry: petHungry(garden, t), night });
+  for (const h of garden.happenings) {
+    if (h.kind !== 'chase' || seenChase.has(h.id)) continue;
+    seenChase.add(h.id);
+    if (t - h.at < 30 * 60_000) { world.dog.chase(); toast(`${pet?.name ?? '小狗'}把${critterName(h.what)}赶跑了！`, 'love'); }
+  }
+
   renderHud();
   if (tool === 'decor') renderDecorBar();
   if (info) info();
 }
+
+const seenChase = new Set<string>();
+const critterName = (k?: string) => (k && CRITTERS.includes(k as never) ? PROBLEMS[k as keyof typeof PROBLEMS].name.replace(/^偷种子的|^偷吃的|^刨土的/, '') : '小动物');
 
 function renderHud() {
   if (!garden) return;
@@ -136,9 +159,19 @@ function renderHud() {
   if (notes.length) chips.push(`<button class="chip love" data-chip="note">✉ TA 藏了 ${notes.length} 张纸条</button>`);
   if (garden.problems.length) chips.push(`<button class="chip warn" data-chip="problem">! ${garden.problems.length} 个小麻烦</button>`);
   if (garden.fish.length && fishHungry(garden, t)) chips.push(`<button class="chip" data-chip="fish">鱼饿了</button>`);
+  if (garden.pet && petHungry(garden, t)) chips.push(`<button class="chip warn" data-chip="dog">${esc(garden.pet.name)}饿了</button>`);
+  if (!garden.pet) chips.push(`<button class="chip love" data-chip="adopt">🐕 领养小狗</button>`);
   if (giftReady(garden, me, t)) chips.push(`<button class="chip gold" data-chip="gift">🎁 今日小惊喜</button>`);
   const html = chips.join('');
   if ($('chips').innerHTML !== html) $('chips').innerHTML = html;
+
+  // weather chip
+  const w = garden.loc ? garden.weather : null;
+  const wk = forcedWeather ?? w?.kind;
+  $('weatherChip').hidden = !garden.loc && !forcedWeather;
+  const wh = wk ? `${WEATHER_ICONS[wk]} <b>${WEATHER_NAMES[wk]}</b>${w?.temp != null ? ` ${Math.round(w.temp)}°` : ''} · ${esc(garden.loc?.name || w?.station || '')}`
+    : `☁ 天气加载中 · ${esc(garden.loc?.name ?? '')}`;
+  if ($('weatherChip').innerHTML !== wh) $('weatherChip').innerHTML = wh;
 }
 
 $('chips').addEventListener('click', (e) => {
@@ -156,13 +189,17 @@ $('chips').addEventListener('click', (e) => {
       break;
     }
     case 'fish': setTool('feed'); break;
+    case 'dog': showPet(); break;
+    case 'adopt': openAdopt(); break;
     case 'gift': openGift(); break;
   }
 });
 
 // ---------- server sync ----------
 let busy = false;
+let firstAdopt = true;
 function adopt(reply: { garden: Garden; now: number }) {
+  if (firstAdopt) { firstAdopt = false; for (const h of reply.garden.happenings ?? []) if (h.kind === 'chase' && reply.now - h.at > 30 * 60_000) seenChase.add(h.id); }
   garden = reply.garden;
   offset = reply.now - Date.now();
   render();
@@ -571,6 +608,9 @@ function tap(x: number, y: number, pointer: string) {
   }
   switch (hit.kind) {
     case 'gift': openGift(); return;
+    case 'dog':
+      if (tool === 'feed') feedPet(); else showPet();
+      return;
     case 'problem': if (tool !== 'dig') fixProblem(hit.id!); return;
     case 'happening': claim(hit.id!); return;
     case 'islet': openExpand(); return;
@@ -612,6 +652,7 @@ function openBoard(focus?: string) {
   items.sort((a, b) => b.at - a.at);
   $('boardList').innerHTML = items.length ? items.map((x) => x.html).join('')
     : '<p class="muted">还没有留言。用<b>留言</b>工具插一块小木牌，或者藏一张纸条吧。</p>';
+  boardTab('notes');
   $('boardModal').hidden = false;
   const unread = garden.signs.filter((s) => !s.readBy.includes(me)).map((s) => s.id);
   if (unread.length) act([{ op: 'read', ids: unread }]);
@@ -625,7 +666,7 @@ $('digOk').addEventListener('click', () => {
 });
 
 // ---------- shop ----------
-type ShopTab = 'seeds' | 'fish' | 'decor' | 'land';
+type ShopTab = 'seeds' | 'fish' | 'decor' | 'land' | 'pet';
 let shopTab: ShopTab = 'seeds';
 function openShop(tab: ShopTab = shopTab) {
   shopTab = tab;
@@ -657,6 +698,10 @@ function renderShop() {
       html = DECOR.map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`)).join('')
         + `<p class="muted small-print">买来的装饰放在仓库里，用<b>装饰</b>工具摆到岛上。稻草人能防偷种子的鸟。</p>`;
       break;
+    case 'pet':
+      html = g.pet ? card(g.pet.name, `你们的金毛 · ${PET_STAGES[petAge(g.pet, now()).stage]}`, 0, '看看它', 'data-showpet="1"')
+        : card('金毛小狗', '会慢慢长大，要每天喂；吃饱了会帮忙赶走偷吃的鸟、兔子、松鼠', 0, '免费领养', 'data-adopt="1"');
+      break;
     case 'land':
       html = card('小岛花圃', '吊桥那边的小岛，多 4 块地', g.isletOpen ? 0 : ISLET_PRICE, g.isletOpen ? '已开垦' : '开垦', 'data-expand="1"', g.isletOpen);
       break;
@@ -677,6 +722,8 @@ $('shopList').addEventListener('click', async (e) => {
   if (b.dataset.fish) await act([{ op: 'buyFish', kind: b.dataset.fish as never, id: uid() }], `${fishOf(b.dataset.fish).name}游进了池塘`, sfx.coin);
   if (b.dataset.buydecor) await act([{ op: 'buyDecor', kind: b.dataset.buydecor as DecorKind }], `买了${decorOf(b.dataset.buydecor).name}，用装饰工具摆出来`, sfx.coin);
   if (b.dataset.expand) { $('shopModal').hidden = true; openExpand(); }
+  if (b.dataset.adopt) { $('shopModal').hidden = true; openAdopt(); return; }
+  if (b.dataset.showpet) { $('shopModal').hidden = true; showPet(); return; }
   renderShop();
   if (tool === 'plant') renderSeeds();
 });
@@ -696,6 +743,190 @@ function openExpand() {
   confirmBox('开垦小岛花圃', `吊桥那边的小岛可以再种 4 株花。要花 ✿ ${ISLET_PRICE}（现在有 ${garden.petals}）。`, `开垦 ✿ ${ISLET_PRICE}`,
     () => act([{ op: 'expand' }], '小岛开垦好了！', sfx.harvest));
 }
+
+// ---------- the dog ----------
+function openAdopt() {
+  if (!garden || garden.pet) return;
+  ($('petName') as HTMLInputElement).value = '';
+  $('petTitle').textContent = '领养一只小金毛';
+  $('petOk').dataset.mode = 'adopt';
+  $('petModal').hidden = false;
+  setTimeout(() => $('petName').focus(), 50);
+}
+function openRename() {
+  if (!garden?.pet) return;
+  ($('petName') as HTMLInputElement).value = garden.pet.name;
+  $('petTitle').textContent = '给小狗改个名字';
+  $('petOk').dataset.mode = 'rename';
+  $('petModal').hidden = false;
+}
+$('petOk').addEventListener('click', async () => {
+  const name = ($('petName') as HTMLInputElement).value.trim();
+  if (!name) { toast('给它起个名字吧', 'bad'); return; }
+  $('petModal').hidden = true;
+  if ($('petOk').dataset.mode === 'rename') { act([{ op: 'renamePet', name }], `现在它叫${name}了`); return; }
+  if (await act([{ op: 'adopt', name }], `${name}来到了花园！`, sfx.bark)) { world.dog.happy(); setTimeout(showPet, 600); }
+});
+
+function showPet() {
+  openInfo(() => {
+    const p = garden?.pet;
+    if (!p || !garden) return '';
+    const t = now(), age = petAge(p, t), hungry = petHungry(garden, t);
+    const hearts = Math.min(5, Math.round(p.affection / 20));
+    const canPet = t - (p.petted[me] ?? 0) >= 2 * HOUR, canBall = !hungry && t - (p.played[me] ?? 0) >= 4 * HOUR;
+    const full = Math.max(0, Math.round((p.fedUntil - t) / HOUR));
+    return `<h3>${esc(p.name)}<small>${PET_STAGES[age.stage]} · 第 ${Math.floor(age.days) + 1} 天</small></h3>
+      <div class="bar"><i style="width:${Math.round(age.t * 100)}%"></i></div>
+      <p class="muted">${age.stage < 2 ? `还在长个子，大约 ${Math.max(1, Math.ceil(14 - age.days))} 天后长成大狗狗` : '已经是一只大金毛了'}</p>
+      <p>${hungry ? '<span class="warn">饿了</span>，趴在饭盆边上没精神，也没力气赶小动物' : `吃饱了，还能撑 <b>${full} 小时</b>，会帮你们看着花园`}</p>
+      <p>亲密度 <span class="hearts">${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)}</span></p>
+      <div class="btns">
+        ${p.fedUntil <= t + 12 * HOUR ? '<button class="primary small" data-pet="feed">喂食</button>' : ''}
+        <button class="primary small${canPet ? '' : ' off'}" data-pet="pet">摸摸</button>
+        <button class="primary small gold${canBall ? '' : ' off'}" data-pet="ball">扔球</button>
+        <button class="pill small" data-pet="rename">改名</button>
+      </div>`;
+  });
+}
+function feedPet() {
+  const p = garden?.pet;
+  if (!p) return;
+  act([{ op: 'feedPet' }], `${p.name}吃得香香的`).then((ok) => { if (ok) { world.dog.happy(); sfx.feed(); } });
+}
+$('info').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pet]');
+  const p = garden?.pet;
+  if (!b || !p) return;
+  switch (b.dataset.pet) {
+    case 'feed': feedPet(); break;
+    case 'pet': act([{ op: 'petPet' }], `${p.name}开心地摇尾巴 ♥`).then((ok) => { if (ok) world.dog.happy(); }); break;
+    case 'ball':
+      act([{ op: 'ball' }], `${p.name}冲出去追球了！`).then((ok) => {
+        if (!ok) return;
+        const at = world.dog.position.clone();
+        at.x = -3 + Math.random() * 8; at.z = 4.6 + Math.random() * 1.2;
+        if (Math.random() < 0.5) { at.x = 4.2 + Math.random() * 2; at.z = -1 + Math.random() * 4; }
+        world.dog.throwBall(at);
+      });
+      break;
+    case 'rename': openRename(); break;
+  }
+});
+
+// ---------- weather ----------
+$('weatherChip').addEventListener('click', () => {
+  openInfo(() => {
+    if (!garden) return '';
+    const w = garden.weather;
+    if (!garden.loc) return `<h3>真实天气</h3><p>已关闭。</p><button class="pill small" data-loc="1">选一个气象站</button>`;
+    if (!w) return `<h3>${esc(garden.loc.name)}</h3><p class="muted">正在从 Buienradar 读取天气……</p><button class="pill small" data-loc="1">换地点</button>`;
+    const fmt = (v: number | null, unit: string) => (v == null ? '—' : `${Math.round(v * 10) / 10}${unit}`);
+    return `<h3>${WEATHER_ICONS[w.kind]} ${WEATHER_NAMES[w.kind]}<small>${esc(garden.loc.name)}</small></h3>
+      <p>${esc(w.desc || '')}</p>
+      <p class="muted">气温 ${fmt(w.temp, '°C')} · 风速 ${fmt(w.wind, ' m/s')}${w.gust ? `（阵风 ${fmt(w.gust, '')}）` : ''} · 降水 ${fmt(w.rain, ' mm/h')}</p>
+      <p class="muted small-print">来自 Buienradar 气象站 ${esc(w.station)} · ${ago(w.at)}更新${garden.rainAt && now() - garden.rainAt < 6 * HOUR ? ` · ${ago(garden.rainAt)}的雨给花园浇过水` : ''}</p>
+      <button class="pill small" data-loc="1">换地点</button>`;
+  });
+});
+$('info').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-loc]')) openLoc(); });
+
+let stations: { name: string; lat: number; lon: number; region: string }[] = [];
+async function openLoc() {
+  $('locModal').hidden = false;
+  const sel = $('locSelect') as HTMLSelectElement;
+  if (!stations.length) {
+    sel.innerHTML = '<option>正在读取气象站……</option>';
+    try { stations = (await api.stations()).stations; }
+    catch (e) { sel.innerHTML = `<option>${esc((e as Error).message)}</option>`; return; }
+  }
+  sel.innerHTML = stations.map((s, i) => `<option value="${i}"${garden?.loc?.name === s.name ? ' selected' : ''}>${esc(s.name)}${s.region && s.region !== s.name ? ` · ${esc(s.region)}` : ''}</option>`).join('');
+}
+$('locOk').addEventListener('click', () => {
+  const s = stations[Number(($('locSelect') as HTMLSelectElement).value)];
+  if (!s) return;
+  $('locModal').hidden = true;
+  act([{ op: 'setLoc', loc: { lat: s.lat, lon: s.lon, name: s.name } }], `天气换成了${s.name}`).then(() => setTimeout(() => refresh(), 500));
+});
+$('locOff').addEventListener('click', () => {
+  $('locModal').hidden = true;
+  act([{ op: 'setLoc', loc: null }], '关掉了真实天气，回到随机的晴雨');
+});
+$('locMine').addEventListener('click', () => {
+  if (!navigator.geolocation) { toast('这个浏览器拿不到位置', 'bad'); return; }
+  navigator.geolocation.getCurrentPosition((pos) => {
+    const lat = pos.coords.latitude, lon = pos.coords.longitude;
+    const near = [...stations].sort((a, b) => Math.hypot(a.lat - lat, a.lon - lon) - Math.hypot(b.lat - lat, b.lon - lon))[0];
+    $('locModal').hidden = true;
+    act([{ op: 'setLoc', loc: { lat, lon, name: near?.name ?? '我的位置' } }], '天气会跟着你现在的位置').then(() => setTimeout(() => refresh(), 500));
+  }, () => toast('没拿到位置权限', 'bad'), { timeout: 10_000 });
+});
+
+// ---------- wishes (Linear) ----------
+const WISH_KEY = 'garden:wishSeen';
+const STATE_LABEL: Record<string, string> = { triage: '待处理', backlog: '待处理', unstarted: '排上了', started: '进行中', completed: '已完成', canceled: '没做' };
+let wishLinked = true;
+function renderWishes() {
+  if (!garden) return;
+  const list = [...garden.wishes].reverse();
+  $('wishList').innerHTML = list.length ? list.map((w) => `
+    <div class="wish"><div class="w-t"><b>${esc(w.title)}</b><small>${esc(nickOf(w.by))} · ${ago(w.at)} · ${esc(w.identifier)}</small>${w.body ? `<p>${esc(w.body)}</p>` : ''}</div>
+    <span class="state ${esc(w.stateType)}">${STATE_LABEL[w.stateType] ?? esc(w.state)}</span></div>`).join('')
+    : '<p class="muted">还没有许过愿。</p>';
+  $('wishNote').textContent = wishLinked ? '' : '许愿板还没连上 Linear';
+  ($('wishOk') as HTMLButtonElement).disabled = !wishLinked;
+}
+function rememberWishStates(announce: boolean) {
+  if (!garden) return;
+  let seen: Record<string, string> = {};
+  try { seen = JSON.parse(localStorage.getItem(WISH_KEY) ?? '{}'); } catch { /* ignore */ }
+  for (const w of garden.wishes) {
+    const before = seen[w.id];
+    if (announce && before && before !== w.stateType && (w.stateType === 'started' || w.stateType === 'completed')) {
+      toast(w.stateType === 'completed' ? `愿望「${w.title}」实现啦 ✨` : `愿望「${w.title}」开始做了`, 'love', 6000);
+    }
+    seen[w.id] = w.stateType;
+  }
+  try { localStorage.setItem(WISH_KEY, JSON.stringify(seen)); } catch { /* ignore */ }
+}
+async function syncWishes(announce: boolean) {
+  if (!garden || !code) return;
+  try {
+    const r = await api.wishes(code);
+    wishLinked = r.linked;
+    garden.wishes = r.wishes;
+  } catch { return; }
+  renderWishes();
+  rememberWishStates(announce);
+}
+function boardTab(tab: 'notes' | 'wishes') {
+  document.querySelectorAll<HTMLButtonElement>('#boardTabs button').forEach((b) => b.classList.toggle('on', b.dataset.board === tab));
+  $('boardNotes').hidden = tab !== 'notes';
+  $('boardWishes').hidden = tab !== 'wishes';
+  if (tab === 'wishes') { renderWishes(); syncWishes(true); }
+}
+$('boardTabs').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-board]');
+  if (b) boardTab(b.dataset.board as 'notes' | 'wishes');
+});
+$('wishForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const title = ($('wishTitle') as HTMLInputElement).value.trim();
+  if (!title || !garden) { toast('写一下想要什么功能', 'bad'); return; }
+  const btn = $('wishOk') as HTMLButtonElement;
+  btn.disabled = true;
+  try {
+    const r = await api.wish(code, title, ($('wishBody') as HTMLTextAreaElement).value.trim());
+    garden.wishes = r.wishes;
+    ($('wishTitle') as HTMLInputElement).value = ''; ($('wishBody') as HTMLTextAreaElement).value = '';
+    const w = r.wishes[r.wishes.length - 1];
+    toast(`许好了，记成了 ${w?.identifier ?? '一条需求'}`, 'love');
+    sfx.gift();
+    renderWishes();
+    rememberWishStates(false);
+  } catch (err) { toast((err as Error).message, 'bad'); }
+  finally { btn.disabled = !wishLinked; }
+});
 
 // ---------- daily surprise ----------
 function openGift() {
@@ -791,6 +1022,7 @@ async function enter(reply: { garden: Garden; now: number; code?: string }, fres
   if (unread && !fresh) setTimeout(() => toast(`有 ${unread} 条新留言，点右上角的留言看看`, 'love', 5000), 1400);
   if (hiddenForMe().length && !fresh) setTimeout(() => toast('TA 在岛上藏了纸条，去找找看 ✉', 'love', 5000), 2100);
   act([{ op: 'seen' }]);
+  syncWishes(true);
 }
 
 $('createForm').addEventListener('submit', async (e) => {

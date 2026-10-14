@@ -1,0 +1,402 @@
+// A low-poly golden retriever that lives on the island: wanders, sits, sniffs, sleeps on its cushion at night,
+// lies by its bowl when hungry, chases critters away, fetches a ball and jumps for joy when petted.
+// Built from a few rigid parts (body, head, ears, four legs, tail) that are animated procedurally.
+import {
+  BufferGeometry, Group, Mesh, MeshStandardMaterial, IcosahedronGeometry, CylinderGeometry, ConeGeometry, BoxGeometry,
+  OctahedronGeometry, SphereGeometry, Vector3, MathUtils, Object3D,
+} from 'three';
+import { paint, place, merge, rng, jitter } from './lowpoly';
+import { decorSpotOk } from '../sim';
+
+const mat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
+const GOLD = '#d9a441', LIGHT = '#f1cd86', DARK = '#b8812f', NOSE = '#2a1d17';
+
+function part(geos: BufferGeometry[]): Mesh {
+  const m = new Mesh(merge(geos), mat);
+  m.castShadow = true;
+  return m;
+}
+
+export const BED = new Vector3(-3.75, 0, -1.25);
+export const BOWL = new Vector3(-4.5, 0, -0.7);
+const HOME_FRONT = new Vector3(1.4, 0, 5.3); // where the dog brings the ball back (in front of the gate)
+
+/** Model units → world units (the island is drawn large so plants read from afar). */
+const SCALE = 2.5;
+/** Where the dog may stand: the open grass, plus its cushion and bowl. */
+function walkable(x: number, z: number) {
+  if ((x / 8.2) ** 2 + (z / 7.0) ** 2 > 1) return false;                     // island edge
+  if (Math.abs(x) < 3.12 && Math.abs(z - 0.7) < 3.12) return false;          // garden fence
+  const dx = x + 5.4, dz = z + 3.3, c = Math.cos(0.55), s = Math.sin(0.55);  // cottage (rotated box + porch)
+  const lx = dx * c - dz * s, lz = dx * s + dz * c;
+  if (Math.abs(lx) < 1.85 && lz > -1.6 && lz < 1.7) return false;
+  if (Math.hypot(x - 5.2, z + 3.5) < 0.8) return false;                      // big tree
+  if (((x + 4.7) / 1.85) ** 2 + ((z - 3.7) / 1.5) ** 2 < 1) return false;    // pond with its stones
+  return true;
+}
+
+type Mode = 'idle' | 'walk' | 'sit' | 'sniff' | 'sleep' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy';
+
+export class Dog {
+  group = new Group();
+  private body = new Group();
+  private head = new Group();
+  private earL = new Group(); private earR = new Group();
+  private legs: Group[] = [];
+  private tail = new Group();
+  private props = new Group();
+  private ball: Mesh;
+  private ballVel = new Vector3();
+  private ballFlying = false;
+  private mode: Mode = 'idle';
+  private target = new Vector3();
+  private timer = 2;
+  private phase = 0;
+  private heading = 0;
+  private hop = 0;
+  private bark = 0;
+  private r = rng(4242);
+  private size = 1;
+  private headScale = 1;
+  private stuck = 0;
+  hungry = false;
+  night = false;
+  visible = false;
+  /** Called when the dog barks (for sound). */
+  onBark: (() => void) | null = null;
+
+  constructor() {
+    const r = rng(11);
+    // body: barrel + chest fluff + rump
+    this.body.add(part([
+      paint(place(jitter(new IcosahedronGeometry(0.2, 1), 0.012, r), [0, 0, 0], [0, 0, 0], [0.9, 0.85, 1.55]), GOLD, 0.05, r),
+      paint(place(new IcosahedronGeometry(0.15, 0), [0, -0.02, 0.22], [0, 0, 0], [0.95, 1, 0.8]), LIGHT, 0.05, r),
+      paint(place(new IcosahedronGeometry(0.16, 0), [0, 0.01, -0.2], [0, 0, 0], [1, 0.95, 1]), GOLD, 0.05, r),
+    ]));
+    // head: skull, muzzle, nose, eyes, brows
+    this.head.add(part([
+      paint(place(jitter(new IcosahedronGeometry(0.13, 1), 0.008, r), [0, 0.06, 0.04], [0, 0, 0], [0.95, 0.95, 1]), GOLD, 0.05, r),
+      paint(place(new BoxGeometry(0.11, 0.085, 0.14), [0, 0.0, 0.16]), LIGHT, 0.05, r),
+      paint(place(new OctahedronGeometry(0.03, 0), [0, 0.03, 0.24], [0, 0, 0], [1.2, 0.8, 0.8]), NOSE, 0, r),
+      paint(place(new OctahedronGeometry(0.022, 0), [-0.055, 0.1, 0.13]), NOSE, 0, r),
+      paint(place(new OctahedronGeometry(0.022, 0), [0.055, 0.1, 0.13]), NOSE, 0, r),
+      paint(place(new BoxGeometry(0.03, 0.012, 0.05), [0, -0.05, 0.19], [0.2, 0, 0]), '#e0757e', 0, r), // tongue
+    ]));
+    for (const [ear, s] of [[this.earL, -1], [this.earR, 1]] as const) {
+      ear.add(part([paint(place(new ConeGeometry(0.075, 0.19, 5), [0, -0.09, 0], [0, 0, Math.PI], [1, 1, 0.42]), DARK, 0.06, r)]));
+      ear.position.set(s * 0.125, 0.11, 0.02);
+      ear.rotation.z = s * 0.35;
+      this.head.add(ear);
+    }
+    this.head.position.set(0, 0.16, 0.3);
+    this.body.add(this.head);
+    // legs: pivot at the hip/shoulder, paw at the bottom
+    const legPos: [number, number][] = [[-0.1, 0.2], [0.1, 0.2], [-0.1, -0.2], [0.1, -0.2]];
+    for (const [x, z] of legPos) {
+      const leg = new Group();
+      leg.add(part([
+        paint(place(new CylinderGeometry(0.045, 0.04, 0.24, 5), [0, -0.12, 0]), GOLD, 0.05, r),
+        paint(place(new CylinderGeometry(0.048, 0.05, 0.04, 6), [0, -0.24, 0.015]), LIGHT, 0.05, r),
+      ]));
+      leg.position.set(x, -0.06, z);
+      this.body.add(leg);
+      this.legs.push(leg);
+    }
+    // feathery tail
+    this.tail.add(part([
+      paint(place(new ConeGeometry(0.045, 0.24, 5), [0, 0.12, 0]), GOLD, 0.06, r),
+      paint(place(new ConeGeometry(0.04, 0.17, 4), [0, 0.1, -0.025], [0.35, 0, 0], [1, 1, 0.6]), LIGHT, 0.06, r),
+    ]));
+    this.tail.position.set(0, 0.06, -0.32);
+    this.tail.rotation.x = -0.9;
+    this.body.add(this.tail);
+    this.body.position.y = 0.3;
+    this.group.add(this.body);
+    this.group.traverse((o) => { o.userData.dog = true; });
+
+    // cushion and bowl next to the cottage
+    const b = rng(3);
+    const bed = part([
+      paint(place(new CylinderGeometry(0.42, 0.45, 0.1, 9), [0, 0.05, 0], [0, 0, 0], [1, 1, 0.8]), '#c75a5a', 0.06, b),
+      paint(place(new CylinderGeometry(0.3, 0.32, 0.06, 9), [0, 0.09, 0], [0, 0, 0], [1, 1, 0.8]), '#f3dcc0', 0.04, b),
+    ]);
+    bed.position.copy(BED);
+    bed.userData.dog = true;
+    const bowl = new Group();
+    bowl.add(part([paint(place(new CylinderGeometry(0.16, 0.12, 0.08, 8), [0, 0.04, 0]), '#5f8fd0', 0.05, b)]));
+    const food = new Mesh(new CylinderGeometry(0.13, 0.13, 0.02, 8), new MeshStandardMaterial({ color: '#8a5a32', flatShading: true }));
+    food.position.y = 0.075;
+    food.name = 'food';
+    bowl.add(food);
+    bowl.position.copy(BOWL);
+    bowl.userData.dog = true;
+    this.props.add(bed, bowl);
+
+    this.ball = new Mesh(new IcosahedronGeometry(0.07, 1), new MeshStandardMaterial({ color: '#c8e04a', flatShading: true, roughness: 0.7 }));
+    this.ball.castShadow = true;
+    this.ball.visible = false;
+
+    this.group.position.set(-4.6, 0, 0.1);
+    this.group.visible = this.props.visible = false;
+    void SphereGeometry; void MathUtils;
+  }
+
+  /** Adds the dog and its things to a scene. */
+  private scene: Object3D | null = null;
+  addTo(scene: Object3D) { this.scene = scene; scene.add(this.group, this.props, this.ball); }
+
+  /** Age 0..1 (puppy → grown); puppies have bigger heads and shorter legs. */
+  setState(opts: { visible: boolean; age: number; hungry: boolean; night: boolean }) {
+    this.visible = opts.visible;
+    this.group.visible = this.props.visible = opts.visible;
+    this.size = 0.55 + 0.45 * opts.age;
+    this.headScale = 1.3 - 0.3 * opts.age;
+    this.group.scale.setScalar(this.size * SCALE);
+    this.head.scale.setScalar(this.headScale);
+    const food = this.props.getObjectByName('food');
+    if (food) food.visible = !opts.hungry;
+    const changed = this.hungry !== opts.hungry || this.night !== opts.night;
+    this.hungry = opts.hungry; this.night = opts.night;
+    if (changed && !['chase', 'fetch', 'bring', 'happy'].includes(this.mode)) this.decide();
+  }
+
+  get position() { return this.group.position; }
+
+  // ---------- commands ----------
+  happy() { this.mode = 'happy'; this.timer = 1.6; this.hop = 0; this.barkOnce(); }
+
+  chase() {
+    if (!this.visible) return;
+    this.goTo(this.randomSpot(4));
+    this.mode = 'chase';
+    this.timer = 6;
+    this.barkOnce();
+  }
+
+  throwBall(at: Vector3) {
+    if (!this.visible) return;
+    const to = walkable(at.x, at.z) ? at.clone().setY(0) : this.randomSpot(3);
+    this.scene?.attach(this.ball);
+    this.ball.scale.setScalar(1);
+    this.ball.visible = true;
+    this.ball.position.set(HOME_FRONT.x, 1.2, HOME_FRONT.z);
+    const flight = 1.1;
+    this.ballVel.set((to.x - HOME_FRONT.x) / flight, 4.9 * flight / 2 + (0.07 - 1.2) / flight, (to.z - HOME_FRONT.z) / flight);
+    this.ballFlying = true;
+    this.fetchPlanned = false;
+    this.goTo(to);
+    this.mode = 'fetch';
+    this.timer = 16;
+    this.barkOnce();
+  }
+
+  private barkOnce() { this.bark = 0.35; this.onBark?.(); }
+
+  // ---------- behaviour ----------
+  private randomSpot(minDist = 0): Vector3 {
+    const from = this.group.position;
+    for (let k = 0; k < 40; k++) {
+      const a = this.r() * Math.PI * 2, d = Math.sqrt(this.r());
+      const p = new Vector3(Math.cos(a) * d * 7.0, 0, Math.sin(a) * d * 6.0);
+      if (!walkable(p.x, p.z) || p.distanceTo(from) < minDist) continue;
+      if (this.clearPath(from, p)) return p;
+    }
+    return BED.clone().add(new Vector3(0.5, 0, 0.7));
+  }
+
+  private clearPath(a: Vector3, b: Vector3) {
+    const n = Math.max(4, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25));
+    for (let k = 1; k <= n; k++) {
+      const x = a.x + ((b.x - a.x) * k) / n, z = a.z + ((b.z - a.z) * k) / n;
+      if (!walkable(x, z)) return false;
+    }
+    return true;
+  }
+
+  // ---------- path finding: shortest route through a visibility graph over the open grass ----------
+  private static grid: Vector3[] | null = null;
+  private path: Vector3[] = [];
+  private fetchPlanned = false;
+  private goTo(p: Vector3) {
+    this.target.copy(p).setY(0);
+    this.path = this.plan(this.group.position.clone(), this.target.clone());
+    this.stuck = 0;
+  }
+  private plan(a: Vector3, b: Vector3): Vector3[] {
+    if (this.clearPath(a, b)) return [b];
+    if (!Dog.grid) {
+      const g: Vector3[] = [];
+      const roomy = (x: number, z: number) => [[0, 0], [0.18, 0], [-0.18, 0], [0, 0.18], [0, -0.18]].every(([dx, dz]) => walkable(x + dx, z + dz));
+      for (let x = -8; x <= 8; x += 0.5) for (let z = -7; z <= 7; z += 0.5) if (roomy(x, z)) g.push(new Vector3(x, 0, z));
+      Dog.grid = g;
+    }
+    const nodes = [a, ...Dog.grid, b];
+    const n = nodes.length, dist = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), done = new Array(n).fill(false);
+    dist[0] = 0;
+    for (;;) {
+      let u = -1;
+      for (let i = 0; i < n; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+      if (u < 0 || u === n - 1) break;
+      done[u] = true;
+      for (let v = 0; v < n; v++) {
+        if (done[v]) continue;
+        const d = nodes[u].distanceTo(nodes[v]);
+        if (d > 2.6 || dist[u] + d >= dist[v]) continue;
+        if (!this.clearPath(nodes[u], nodes[v])) continue;
+        dist[v] = dist[u] + d; prev[v] = u;
+      }
+    }
+    if (dist[n - 1] === Infinity) return [b]; // no route found: head straight and let steering cope
+    const out: Vector3[] = [];
+    for (let v = n - 1; v > 0; v = prev[v]) out.unshift(nodes[v].clone());
+    // skip waypoints we can see past
+    const smooth: Vector3[] = [];
+    let from = a;
+    for (let i = 0; i < out.length; i++) {
+      if (i < out.length - 1 && this.clearPath(from, out[i + 1])) continue;
+      smooth.push(out[i]); from = out[i];
+    }
+    return smooth;
+  }
+
+  private decide() {
+    if (this.hungry) { this.goTo(BOWL.clone().add(new Vector3(0.42, 0, 0.25))); this.mode = 'walk'; this.timer = 30; return; }
+    if (this.night) { this.goTo(BED); this.mode = 'walk'; this.timer = 35; return; }
+    const x = this.r();
+    if (x < 0.55) { this.goTo(this.randomSpot(1.5)); this.mode = 'walk'; this.timer = 15; }
+    else if (x < 0.75) { this.mode = 'sit'; this.timer = 3 + this.r() * 5; }
+    else if (x < 0.9) { this.mode = 'sniff'; this.timer = 2 + this.r() * 3; }
+    else { this.mode = 'idle'; this.timer = 2 + this.r() * 3; }
+  }
+
+  private moveToward(dt: number, speed: number): boolean {
+    const p = this.group.position;
+    let wp = this.path[0] ?? this.target;
+    if (this.path.length > 1 && Math.hypot(wp.x - p.x, wp.z - p.z) < 0.3) { this.path.shift(); wp = this.path[0]; }
+    const dx = wp.x - p.x, dz = wp.z - p.z, d = Math.hypot(dx, dz);
+    if (d < 0.12) return this.path.length <= 1;
+    const want = Math.atan2(dx, dz);
+    let diff = want - this.heading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    this.heading += diff * Math.min(1, dt * 6);
+    const step = Math.min(d, speed * dt * (Math.abs(diff) > 1.2 ? 0.3 : 1));
+    // steer around the fence, cottage, tree and pond: try the wanted heading, then turn a bit more each way
+    const look = Math.max(step, 0.35);
+    for (const off of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.2, -2.2]) {
+      const h = this.heading + off;
+      if (walkable(p.x + Math.sin(h) * look, p.z + Math.cos(h) * look)) {
+        if (off) this.heading += off * Math.min(1, dt * 8);
+        p.x += Math.sin(h) * step;
+        p.z += Math.cos(h) * step;
+        this.group.rotation.y = this.heading;
+        this.stuck = 0;
+        return false;
+      }
+    }
+    this.stuck += dt;
+    return this.stuck > 1.5; // boxed in: give up on this target
+  }
+
+  update(dt: number, t: number) {
+    if (this.ballFlying) {
+      this.ballVel.y -= 4.9 * 2 * dt;
+      this.ball.position.addScaledVector(this.ballVel, dt);
+      this.ball.rotation.x += dt * 8;
+      if (this.ball.position.y <= 0.07) { this.ball.position.y = 0.07; this.ballFlying = false; }
+    }
+    if (!this.visible) return;
+    this.timer -= dt;
+    let gait = 0;           // 0 still, 1 walk, 2 run
+    let pose: 'stand' | 'sit' | 'lie' | 'curl' = 'stand';
+    let wag = 4, tailUp = 0.55, headDown = 0;
+
+    switch (this.mode) {
+      case 'walk': {
+        gait = 1;
+        if (this.moveToward(dt, 0.9) || this.timer < 0) {
+          if (this.hungry && this.group.position.distanceTo(BOWL) < 1) { this.mode = 'sad'; this.timer = 30; this.faceToward(BOWL); }
+          else if (this.night && this.group.position.distanceTo(BED) < 0.5) { this.mode = 'sleep'; this.timer = 60; }
+          else this.decide();
+        }
+        break;
+      }
+      case 'sit': pose = 'sit'; wag = 3; if (this.timer < 0) this.decide(); break;
+      case 'sniff': headDown = 0.7; wag = 6; if (this.timer < 0) this.decide(); break;
+      case 'idle': if (this.timer < 0) this.decide(); break;
+      case 'sleep': pose = 'curl'; wag = 0; tailUp = -0.2; if (this.timer < 0 && !this.night) this.decide(); else if (this.timer < 0) this.timer = 60; break;
+      case 'sad': pose = 'lie'; wag = 0.6; tailUp = -0.3; headDown = 0.35; if (this.timer < 0) { if (this.hungry) this.timer = 30; else this.decide(); } break;
+      case 'chase':
+        gait = 2; wag = 10;
+        if (this.moveToward(dt, 2.8) || this.timer < 0) { this.mode = 'happy'; this.timer = 1.2; this.barkOnce(); }
+        if (Math.floor(t * 1.5) !== Math.floor((t - dt) * 1.5) && this.r() < 0.5) this.barkOnce();
+        break;
+      case 'fetch':
+        gait = this.ballFlying ? 1 : 2; wag = 10;
+        if (!this.ballFlying && !this.fetchPlanned) { this.fetchPlanned = true; this.goTo(this.ball.position); }
+        if ((this.moveToward(dt, 2.6) && !this.ballFlying) || this.timer < 0) {
+          // pick it up in the mouth
+          this.ballFlying = false;
+          this.head.add(this.ball);
+          this.ball.position.set(0, -0.03, 0.27);
+          this.ball.scale.setScalar(1 / (this.size * SCALE * this.headScale));
+          this.mode = 'bring'; this.goTo(HOME_FRONT); this.timer = 16;
+        }
+        break;
+      case 'bring': {
+        gait = 2; wag = 12;
+        if (this.moveToward(dt, 2.2) || this.timer < 0) {
+          // drop it at your feet
+          this.scene?.attach(this.ball);
+          this.ball.scale.setScalar(1);
+          this.ball.position.y = 0.07;
+          this.mode = 'happy'; this.timer = 1.6; this.barkOnce();
+          setTimeout(() => { this.ball.visible = false; }, 4000);
+        }
+        break;
+      }
+      case 'happy':
+        wag = 16; pose = 'stand';
+        this.hop += dt;
+        if (this.timer < 0) this.decide();
+        break;
+    }
+
+    // ---------- animate ----------
+    const speed = gait === 2 ? 13 : gait === 1 ? 7 : 0;
+    this.phase += dt * speed;
+    const amp = gait === 2 ? 0.9 : gait === 1 ? 0.5 : 0;
+    const s = Math.sin(this.phase);
+    const legRest = [0, 0, 0, 0];
+    let bodyY = 0.3, bodyPitch = 0, bodyRoll = 0;
+    if (pose === 'sit') { legRest[2] = legRest[3] = -1.25; bodyY = 0.24; bodyPitch = -0.55; }
+    if (pose === 'lie') { legRest[0] = legRest[1] = -1.35; legRest[2] = legRest[3] = 1.35; bodyY = 0.11; }
+    if (pose === 'curl') { legRest[0] = legRest[1] = -1.4; legRest[2] = legRest[3] = 1.4; bodyY = 0.1; bodyRoll = 0.35; }
+    this.legs.forEach((leg, i) => {
+      const diag = i === 0 || i === 3 ? 1 : -1;
+      const target = legRest[i] + diag * s * amp;
+      leg.rotation.x += (target - leg.rotation.x) * Math.min(1, dt * 12);
+    });
+    const jump = this.mode === 'happy' ? Math.max(0, Math.sin(this.hop * 9)) * 0.22 : 0;
+    const bob = gait ? Math.abs(Math.cos(this.phase)) * 0.03 * amp : Math.sin(t * 2) * 0.004;
+    this.body.position.y += (bodyY + bob + jump - this.body.position.y) * Math.min(1, dt * 10);
+    this.body.rotation.x += (bodyPitch - this.body.rotation.x) * Math.min(1, dt * 6);
+    this.body.rotation.z += (bodyRoll - this.body.rotation.z) * Math.min(1, dt * 4);
+    // head looks around a little, lowers to sniff, rests when lying
+    const look = this.mode === 'idle' || this.mode === 'sit' ? Math.sin(t * 0.7) * 0.5 : 0;
+    this.head.rotation.y += (look - this.head.rotation.y) * Math.min(1, dt * 3);
+    const hd = headDown + (pose === 'curl' ? 0.6 : 0) - (this.bark > 0 ? 0.25 : 0);
+    this.head.rotation.x += (hd - this.head.rotation.x) * Math.min(1, dt * 6);
+    this.bark = Math.max(0, this.bark - dt);
+    // ears flop with the gait, tail wags
+    const flop = gait ? Math.sin(this.phase * 2) * 0.25 : 0;
+    this.earL.rotation.x = flop; this.earR.rotation.x = -flop;
+    this.tail.rotation.y = Math.sin(t * wag) * (wag > 1 ? 0.6 : 0.15);
+    this.tail.rotation.x += (-tailUp - this.tail.rotation.x) * Math.min(1, dt * 4);
+  }
+
+  private faceToward(p: Vector3) {
+    this.heading = Math.atan2(p.x - this.group.position.x, p.z - this.group.position.z);
+    this.group.rotation.y = this.heading;
+  }
+}
