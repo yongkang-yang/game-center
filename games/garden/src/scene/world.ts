@@ -921,10 +921,10 @@ export class World {
     (this.sea.material as MeshStandardMaterial).color.set(p.sea);
     (this.sea.material as MeshStandardMaterial).emissive.set(p.sea);
     (this.stars.material as PointsMaterial).opacity = p.stars;
-    this.glowMat.emissiveIntensity = 0.3 + p.glow * 2.2;
-    this.windowMat.emissiveIntensity = 0.3 + p.glow * 1.4;
-    this.lanternMat.emissiveIntensity = 0.25 + p.glow * 1.8;
-    for (const sp of this.glowSprites) (sp.material as SpriteMaterial).opacity = p.glow * 0.55;
+    this.glowMat.emissiveIntensity = 0.3 + p.glow * 1.4;
+    this.windowMat.emissiveIntensity = 0.3 + p.glow * 0.9;
+    this.lanternMat.emissiveIntensity = 0.25 + p.glow * 1.0;
+    for (const sp of this.glowSprites) (sp.material as SpriteMaterial).opacity = p.glow * 0.3;
     for (const l of this.lampLights) l.intensity = p.glow * 6;
     this.renderer.toneMappingExposure = p.exposure;
     this.lighthouseLamp.visible = p.glow > 0.3;
