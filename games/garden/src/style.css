@@ -67,6 +67,7 @@ body[data-tool="plant"] .hint { bottom: calc(176px + env(safe-area-inset-bottom)
 .info h3 { margin: 0 0 6px; font-size: 18px; display: flex; align-items: baseline; gap: 8px; }
 .info h3 small { font-size: 13px; color: var(--green-d); font-weight: 700; }
 .info p { margin: 6px 0; font-size: 14px; }
+.info.cleanup:not([hidden]) ~ .hint { display: none; }
 .x { position: absolute; top: 6px; right: 8px; border: 0; background: transparent; font-size: 22px; color: var(--muted); }
 .bar { height: 8px; border-radius: 99px; background: var(--cream-2); overflow: hidden; }
 .bar i { display: block; height: 100%; background: linear-gradient(90deg, #8fd16f, var(--green)); border-radius: 99px; }
@@ -149,6 +150,10 @@ body[data-tool="sign"] .hint, body[data-tool="decor"] .hint { bottom: calc(176px
 .seed.wide { width: 170px; }
 .seed.slim { width: 64px; }
 .sub-note { align-self: center; font-size: 12.5px; color: var(--muted); padding: 0 8px; max-width: 220px; }
+body[data-pet-interaction] .hint { display: none; }
+body[data-pet-interaction] #subBar { flex-wrap: wrap; width: min(440px, calc(100vw - 24px)); }
+body[data-pet-interaction] #subBar .sub-note { flex-basis: 100%; max-width: none; padding: 4px 8px; line-height: 1.5; }
+body[data-pet-interaction] #subBar .pill { flex: 1; min-height: 44px; }
 
 .btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .primary.gold { background: #e8a33a; box-shadow: 0 3px 0 #b07820; }
@@ -422,6 +427,7 @@ input, textarea, .loc-select { background: #fffdf7; border-color: var(--paper-li
 .reset-view svg { width: 18px; height: 18px; fill: none; }
 @keyframes rise2 { from { opacity: 0; transform: translateY(6px); } }
 @media (max-width: 560px) { .reset-view { bottom: calc(84px + env(safe-area-inset-bottom)); right: 10px; height: 34px; } }
+body[data-pet-interaction] .reset-view { bottom: calc(220px + env(safe-area-inset-bottom)); }
 .memos { display: flex; flex-direction: column; gap: 6px; }
 .memo-edit { display: grid; grid-template-columns: 1fr 140px 84px 30px; gap: 6px; align-items: center; }
 .memo-edit input, .memo-edit select { min-width: 0; font-size: 14px; padding: 7px 9px; border-radius: 10px; border: 1.5px solid var(--paper-line); background: #fffdf7; font-family: inherit; color: var(--ink); }

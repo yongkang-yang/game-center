@@ -3,10 +3,11 @@
 // Blender clips animate the approved age models; procedural parts remain a loading fallback.
 import {
   BufferGeometry, Group, Mesh, MeshStandardMaterial, IcosahedronGeometry, CylinderGeometry, ConeGeometry, BoxGeometry,
-  OctahedronGeometry, SphereGeometry, Vector3, MathUtils, Object3D,
+  OctahedronGeometry, SphereGeometry, Vector3, MathUtils, Object3D, Line, LineBasicMaterial, RingGeometry, MeshBasicMaterial, DoubleSide,
 } from 'three';
 import { paint, place, merge, rng, jitter } from './lowpoly';
-import { decorSpotOk, inCottage, cottagePoint, BOARD_AT } from '../sim';
+import { DEFAULT_PET_BED, PET_BOWL, petWalkable, Garden } from '../sim';
+import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
 import { DogAnimation, DogClip, DogStage, loadDog } from './dog-animation';
 
 const mat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
@@ -18,22 +19,9 @@ function part(geos: BufferGeometry[]): Mesh {
   return m;
 }
 
-export const BED = new Vector3(...((p) => [p[0], 0, p[1]] as [number, number, number])(cottagePoint(-1.4, 3.55)));
-export const BOWL = new Vector3(...((p) => [p[0], 0, p[1]] as [number, number, number])(cottagePoint(-2.15, 3.0)));
-const HOME_FRONT = new Vector3(1.4, 0, 5.3); // where the dog brings the ball back (in front of the gate)
-
-/** Model units → world units (the island is drawn large so plants read from afar). */
+export const BED = new Vector3(DEFAULT_PET_BED.x, 0, DEFAULT_PET_BED.z);
+export const BOWL = new Vector3(PET_BOWL.x, 0, PET_BOWL.z);
 const SCALE = 2.5;
-/** Where the dog may stand: the open grass, plus its cushion and bowl. */
-function walkable(x: number, z: number) {
-  if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.75) return false; // the chalkboard
-  if ((x / 8.2) ** 2 + (z / 7.0) ** 2 > 1) return false;                     // island edge
-  if (Math.abs(x) < 3.12 && Math.abs(z - 0.7) < 3.12) return false;          // garden fence
-  if (inCottage(x, z, 0.05)) return false;                                     // cottage, porch and steps
-  if (Math.hypot(x - 5.2, z + 3.5) < 0.8) return false;                      // big tree
-  if (((x + 4.7) / 1.85) ** 2 + ((z - 3.7) / 1.5) ** 2 < 1) return false;    // pond with its stones
-  return true;
-}
 
 type Mode = 'idle' | 'walk' | 'sit' | 'sniff' | 'sleep' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy' | 'eat' | 'pet' | 'shake' | 'roll_over';
 const SPECIAL: Mode[] = ['chase', 'fetch', 'bring', 'happy', 'eat', 'pet', 'shake', 'roll_over'];
@@ -45,9 +33,17 @@ export class Dog {
   private earL = new Group(); private earR = new Group();
   private legs: Group[] = [];
   private tail = new Group();
-  private props = new Group();
+  readonly props = new Group();
+  private bed!: Mesh;
+  private bedAt = BED.clone();
+  private bedGhost: Mesh | null = null;
+  private aim: Line | null = null;
+  private landing: Mesh | null = null;
+  private obstacles: Pick<Garden, 'decor' | 'trees' | 'cleared'> = { decor: [], trees: [], cleared: [] };
+  private obstacleKey = '';
   private ball: Mesh;
-  private ballVel = new Vector3();
+  private ballTo = new Vector3();
+  private ballElapsed = 0;
   private ballFlying = false;
   private mode: Mode = 'idle';
   private target = new Vector3();
@@ -129,7 +125,8 @@ export class Dog {
       paint(place(new CylinderGeometry(0.3, 0.32, 0.06, 9), [0, 0.09, 0], [0, 0, 0], [1, 1, 0.8]), '#f3dcc0', 0.04, b),
     ]);
     bed.position.copy(BED);
-    bed.userData.dog = true;
+    bed.userData.petBed = true;
+    this.bed = bed;
     const bowl = new Group();
     bowl.add(part([paint(place(new CylinderGeometry(0.16, 0.12, 0.08, 8), [0, 0.04, 0]), '#5f8fd0', 0.05, b)]));
     const food = new Mesh(new CylinderGeometry(0.13, 0.13, 0.02, 8), new MeshStandardMaterial({ color: '#8a5a32', flatShading: true }));
@@ -140,7 +137,7 @@ export class Dog {
     bowl.userData.dog = true;
     this.props.add(bed, bowl);
 
-    this.ball = new Mesh(new IcosahedronGeometry(0.07, 1), new MeshStandardMaterial({ color: '#c8e04a', flatShading: true, roughness: 0.7 }));
+    this.ball = new Mesh(new IcosahedronGeometry(BALL_RADIUS, 1), new MeshStandardMaterial({ color: '#c8e04a', flatShading: true, roughness: 0.7 }));
     this.ball.castShadow = true;
     this.ball.visible = false;
 
@@ -191,6 +188,57 @@ export class Dog {
 
   get position() { return this.group.position; }
 
+  setGarden(g: Garden) {
+    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.x, t.z]), g.cleared]);
+    if (key !== this.obstacleKey) {
+      this.obstacleKey = key;
+      this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared] };
+      this.grid = null;
+      if (this.path.length) this.goTo(this.target.clone());
+    }
+    const bed = g.pet?.bed ?? DEFAULT_PET_BED;
+    if (bed.x === this.bedAt.x && bed.z === this.bedAt.z) return;
+    this.bedAt.set(bed.x, 0, bed.z);
+    this.bed.position.copy(this.bedAt);
+    if (!SPECIAL.includes(this.mode)) this.decide();
+  }
+
+  private walkable(x: number, z: number) { return petWalkable(this.obstacles, x, z); }
+
+  previewBed(at: Vector3 | null, ok = true) {
+    if (!at) { if (this.bedGhost) this.bedGhost.visible = false; return; }
+    if (!this.bedGhost) {
+      this.bedGhost = new Mesh(this.bed.geometry, new MeshStandardMaterial({ color: '#80cc80', transparent: true, opacity: 0.65, depthWrite: false }));
+      this.scene?.add(this.bedGhost);
+    }
+    this.bedGhost.visible = true;
+    this.bedGhost.position.copy(at).setY(0.02);
+    (this.bedGhost.material as MeshStandardMaterial).color.set(ok ? '#80cc80' : '#e45e5e');
+  }
+
+  previewBall(at: Vector3 | null, ok = true) {
+    if (!at) { if (this.aim) this.aim.visible = false; if (this.landing) this.landing.visible = false; return; }
+    if (!this.aim) {
+      this.aim = new Line(new BufferGeometry(), new LineBasicMaterial({ depthTest: false, transparent: true, opacity: 0.85 }));
+      this.landing = new Mesh(new RingGeometry(0.2, 0.3, 32), new MeshBasicMaterial({ side: DoubleSide, depthTest: false }));
+      this.landing.rotation.x = -Math.PI / 2;
+      this.aim.renderOrder = this.landing.renderOrder = 10;
+      this.scene?.add(this.aim, this.landing);
+    }
+    const points = Array.from({ length: 41 }, (_, i) => ballPoint(at, flightDuration(at) * i / 40));
+    this.aim.geometry.setFromPoints(points);
+    this.aim.geometry.computeBoundingSphere();
+    this.aim.visible = this.landing!.visible = true;
+    const color = ok ? '#d7ed70' : '#e45e5e';
+    (this.aim.material as LineBasicMaterial).color.set(color);
+    (this.landing!.material as MeshBasicMaterial).color.set(color);
+    this.landing!.position.copy(at).setY(0.025);
+  }
+
+  canFetch(at: Vector3) {
+    return this.plan(this.position.clone(), at).length > 0 && this.plan(at, FETCH_RETURN).length > 0;
+  }
+
   // ---------- commands ----------
   happy() { this.mode = 'happy'; this.timer = 1.6; this.hop = 0; this.barkOnce(); }
 
@@ -224,19 +272,20 @@ export class Dog {
 
   throwBall(at: Vector3) {
     if (!this.visible) return;
-    const to = walkable(at.x, at.z) ? at.clone().setY(0) : this.randomSpot(3);
+    if (!this.walkable(at.x, at.z) || !this.canFetch(at)) return;
+    const to = at.clone().setY(0);
     this.scene?.attach(this.ball);
     this.ball.scale.setScalar(1);
     this.ball.visible = true;
-    this.ball.position.set(HOME_FRONT.x, 1.2, HOME_FRONT.z);
-    const flight = 1.1;
-    this.ballVel.set((to.x - HOME_FRONT.x) / flight, 4.9 * flight / 2 + (0.07 - 1.2) / flight, (to.z - HOME_FRONT.z) / flight);
+    this.ball.position.copy(THROW_FROM);
+    this.ballTo.copy(to);
+    this.ballElapsed = 0;
     this.ballFlying = true;
     this.ballHideAt = Infinity;
     this.fetchPlanned = false;
     this.goTo(to);
     this.mode = 'fetch';
-    this.timer = 16;
+    this.timer = 40;
     this.barkOnce();
   }
 
@@ -248,23 +297,23 @@ export class Dog {
     for (let k = 0; k < 40; k++) {
       const a = this.r() * Math.PI * 2, d = Math.sqrt(this.r());
       const p = new Vector3(Math.cos(a) * d * 7.0, 0, Math.sin(a) * d * 6.0);
-      if (!walkable(p.x, p.z) || p.distanceTo(from) < minDist) continue;
+      if (!this.walkable(p.x, p.z) || p.distanceTo(from) < minDist) continue;
       if (this.clearPath(from, p)) return p;
     }
-    return BED.clone().add(new Vector3(0.5, 0, 0.7));
+    return this.bedAt.clone().add(new Vector3(0.5, 0, 0.7));
   }
 
   private clearPath(a: Vector3, b: Vector3) {
     const n = Math.max(4, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25));
     for (let k = 1; k <= n; k++) {
       const x = a.x + ((b.x - a.x) * k) / n, z = a.z + ((b.z - a.z) * k) / n;
-      if (!walkable(x, z)) return false;
+      if (!this.walkable(x, z)) return false;
     }
     return true;
   }
 
   // ---------- path finding: shortest route through a visibility graph over the open grass ----------
-  private static grid: Vector3[] | null = null;
+  private grid: Vector3[] | null = null;
   private path: Vector3[] = [];
   private fetchPlanned = false;
   private goTo(p: Vector3) {
@@ -274,13 +323,13 @@ export class Dog {
   }
   private plan(a: Vector3, b: Vector3): Vector3[] {
     if (this.clearPath(a, b)) return [b];
-    if (!Dog.grid) {
+    if (!this.grid) {
       const g: Vector3[] = [];
-      const roomy = (x: number, z: number) => [[0, 0], [0.18, 0], [-0.18, 0], [0, 0.18], [0, -0.18]].every(([dx, dz]) => walkable(x + dx, z + dz));
+      const roomy = (x: number, z: number) => [[0, 0], [0.18, 0], [-0.18, 0], [0, 0.18], [0, -0.18]].every(([dx, dz]) => this.walkable(x + dx, z + dz));
       for (let x = -8; x <= 8; x += 0.5) for (let z = -7; z <= 7; z += 0.5) if (roomy(x, z)) g.push(new Vector3(x, 0, z));
-      Dog.grid = g;
+      this.grid = g;
     }
-    const nodes = [a, ...Dog.grid, b];
+    const nodes = [a, ...this.grid, b];
     const n = nodes.length, dist = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), done = new Array(n).fill(false);
     dist[0] = 0;
     for (;;) {
@@ -296,7 +345,7 @@ export class Dog {
         dist[v] = dist[u] + d; prev[v] = u;
       }
     }
-    if (dist[n - 1] === Infinity) return [b]; // no route found: head straight and let steering cope
+    if (dist[n - 1] === Infinity) return []; // unreachable: never pretend the dog picked up a distant ball
     const out: Vector3[] = [];
     for (let v = n - 1; v > 0; v = prev[v]) out.unshift(nodes[v].clone());
     // skip waypoints we can see past
@@ -311,7 +360,7 @@ export class Dog {
 
   private decide() {
     if (this.hungry || this.feeding) { this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30; return; }
-    if (this.night) { this.goTo(BED); this.mode = 'walk'; this.timer = 35; return; }
+    if (this.night) { this.goTo(this.bedAt); this.mode = 'walk'; this.timer = 35; return; }
     const x = this.r();
     if (x < 0.55) { this.goTo(this.randomSpot(1.5)); this.mode = 'walk'; this.timer = 15; }
     else if (x < 0.75) { this.mode = 'sit'; this.timer = 3 + this.r() * 5; }
@@ -336,7 +385,8 @@ export class Dog {
     const look = Math.max(step, 0.35);
     for (const off of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.2, -2.2]) {
       const h = this.heading + off;
-      if (walkable(p.x + Math.sin(h) * look, p.z + Math.cos(h) * look)) {
+      if (this.walkable(p.x + Math.sin(h) * step, p.z + Math.cos(h) * step)
+        && this.walkable(p.x + Math.sin(h) * look, p.z + Math.cos(h) * look)) {
         if (off) this.heading += off * Math.min(1, dt * 8);
         p.x += Math.sin(h) * step;
         p.z += Math.cos(h) * step;
@@ -352,10 +402,10 @@ export class Dog {
   update(dt: number, t: number) {
     if (t >= this.ballHideAt) { this.ball.visible = false; this.ballHideAt = Infinity; }
     if (this.ballFlying) {
-      this.ballVel.y -= 4.9 * 2 * dt;
-      this.ball.position.addScaledVector(this.ballVel, dt);
+      this.ballElapsed += dt;
+      ballPoint(this.ballTo, this.ballElapsed, this.ball.position);
       this.ball.rotation.x += dt * 8;
-      if (this.ball.position.y <= 0.07) { this.ball.position.y = 0.07; this.ballFlying = false; }
+      if (this.ballElapsed >= flightDuration(this.ballTo)) this.ballFlying = false;
     }
     if (!this.visible) return;
     // A bark briefly plants the dog before the chase resumes. Ball-carrying and
@@ -385,7 +435,7 @@ export class Dog {
         if (this.moveToward(dt, 0.9) || this.timer < 0) {
           if (this.feeding && this.group.position.distanceTo(this.bowlSpot()) < 0.35) { this.mode = 'eat'; this.timer = 4; this.faceToward(BOWL); }
           else if (this.hungry && this.group.position.distanceTo(BOWL) < 1.3) { this.mode = 'sad'; this.timer = 30; this.faceToward(BOWL); }
-          else if (this.night && this.group.position.distanceTo(BED) < 0.5) { this.mode = 'sleep'; this.timer = 60; }
+          else if (this.night && this.group.position.distanceTo(this.bedAt) < 0.5) { this.mode = 'sleep'; this.timer = 60; }
           else this.decide();
         }
         break;
@@ -403,11 +453,13 @@ export class Dog {
       case 'fetch':
         gait = this.ballFlying ? 1 : 2; wag = 10;
         if (!this.ballFlying && !this.fetchPlanned) { this.fetchPlanned = true; this.goTo(this.ball.position); }
-        if ((this.moveToward(dt, 2.6) && !this.ballFlying) || this.timer < 0) {
+        if (this.timer < 0) { this.ball.visible = false; this.decide(); break; }
+        this.moveToward(dt, 2.6);
+        if (!this.ballFlying && this.position.distanceTo(this.ballTo) < 0.3) {
           // pick it up in the mouth
           this.ballFlying = false;
           this.pickUpBall();
-          this.mode = 'bring'; this.goTo(HOME_FRONT); this.timer = 16;
+          this.mode = 'bring'; this.goTo(FETCH_RETURN); this.timer = 40;
         }
         break;
       case 'bring': {
