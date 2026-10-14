@@ -103,7 +103,7 @@ function islandOutline(r: Rng, rx: number, rz: number) {
 
 // ---------- the world ----------
 export type CamView = 'overview' | 'garden' | 'cottage';
-export interface Pick { kind: 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
@@ -1047,6 +1047,7 @@ export class World {
         if (u.happening) return { kind: 'happening', plot: -1, id: u.happening };
         if (u.decor) return { kind: 'decor', plot: -1, id: u.decor };
         if (u.tree) return { kind: 'tree', plot: -1, id: u.tree };
+        if (u.chalk) return { kind: 'chalk', plot: -1 };
         if (u.board) return { kind: 'board', plot: -1 };
         if (u.plot !== undefined) return { kind: 'plot', plot: u.plot };
         if (u.pond) return { kind: 'pond', plot: -1 };
