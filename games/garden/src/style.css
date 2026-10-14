@@ -220,3 +220,5 @@ h3.sec { margin: 14px 0 6px; font-size: 15px; }
 .state.completed { background: #e3f3da; color: var(--green-d); }
 .state.canceled { background: #eee; color: #999; text-decoration: line-through; }
 .hearts { color: #e8607a; letter-spacing: 2px; }
+
+.pill.wish-pill { background: #fff6d8; border-color: #f0d68a; color: #7a5a10; }

@@ -659,6 +659,7 @@ function openBoard(focus?: string) {
   $('boardList').querySelector('.focus')?.scrollIntoView({ block: 'center' });
 }
 $('btnBoard').addEventListener('click', () => openBoard());
+$('btnWish').addEventListener('click', () => { openBoard(); boardTab('wishes'); setTimeout(() => $('wishTitle').focus(), 80); });
 
 $('digOk').addEventListener('click', () => {
   $('digModal').hidden = true;
