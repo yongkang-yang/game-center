@@ -629,11 +629,13 @@ export function inCottage(x: number, z: number, margin = 0) {
 }
 
 /** Where decorations may stand: on the grass, clear of the garden, house, tree and pond. */
+/** The chalkboard stands on the grass between the cottage path and the pond. */
+export const BOARD_AT: [number, number] = [-5.6, 1.55];
 export function decorSpotOk(x: number, z: number) {
   if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 1) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
   if (inCottage(x, z, 0.3)) return false;
-  { const [bx, bz] = cottagePoint(2.35, 3.0); if (Math.hypot(x - bx, z - bz) < 0.7) return false; } // the blackboard
+  if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.9) return false; // the blackboard
   if (Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
   if (Math.hypot(x + 4.7, z - 3.7) < 1.9) return false;
   return true;

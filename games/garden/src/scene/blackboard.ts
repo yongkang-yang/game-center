@@ -59,7 +59,7 @@ export class Blackboard {
     g.box(0.18, 0.57, 0.11, 0.07, 0.025, 0.025, '#f9c5d5');
     const frame = g.toGroup({ cast: true, receive: true });
     this.group.add(frame);
-    this.face = new Mesh(new PlaneGeometry(0.86, 0.64), new MeshStandardMaterial({ roughness: 0.95, color: '#ffffff' }));
+    this.face = new Mesh(new PlaneGeometry(0.86, 0.64), new MeshStandardMaterial({ roughness: 0.95, color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.32 }));
     this.face.position.set(0, 0.93, 0.03);
     this.face.castShadow = false; this.face.receiveShadow = true;
     this.group.add(this.face);
@@ -72,6 +72,7 @@ export class Blackboard {
     const m = this.face.material as MeshStandardMaterial;
     m.map?.dispose();
     m.map = chalkTexture(headline, sub, festive);
+    m.emissiveMap = m.map; // chalk stays readable at dusk and at night
     m.needsUpdate = true;
   }
 }
@@ -106,8 +107,8 @@ export class Fireworks {
     this.bursts = this.bursts.filter((x) => x.t <= 1.9);
   }
   private spawn(night: boolean) {
-    const n = 90, pos = new Float32Array(n * 3), vel = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    const cx = (Math.random() - 0.5) * 12, cy = 7 + Math.random() * 3.5, cz = (Math.random() - 0.5) * 8 - 1;
+    const n = 120, pos = new Float32Array(n * 3), vel = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const cx = (Math.random() - 0.5) * 12, cy = 5.5 + Math.random() * 3, cz = (Math.random() - 0.5) * 8 - 1;
     const c1 = new Color(COLORS[Math.floor(Math.random() * COLORS.length)]), c2 = new Color(COLORS[Math.floor(Math.random() * COLORS.length)]);
     for (let i = 0; i < n; i++) {
       const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u), sp = 3.2 + Math.random() * 0.8;
@@ -119,7 +120,7 @@ export class Fireworks {
     const geo = new BufferGeometry();
     geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
     geo.setAttribute('color', new Float32BufferAttribute(col, 3));
-    const mat = new PointsMaterial({ size: night ? 0.26 : 0.32, vertexColors: true, transparent: true, depthWrite: false, blending: night ? AdditiveBlending : NormalBlending, fog: false });
+    const mat = new PointsMaterial({ size: night ? 0.45 : 0.55, vertexColors: true, transparent: true, depthWrite: false, blending: night ? AdditiveBlending : NormalBlending, fog: false });
     const pts = new Points(geo, mat);
     pts.userData.noAO = true;
     pts.frustumCulled = false;
