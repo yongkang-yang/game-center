@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   newGarden, join, apply, applyAll, progress, HOUR, isThirsty, isWet, partnerSummary, GardenError, speciesOf, tick, normalize,
-  signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, giftReady, dailyGift, dayOf,
+  signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, giftReady, dailyGift, dayOf, boardToday, upcomingMemos,
 } from '../src/sim';
 
 const t0 = Date.UTC(2026, 9, 14, 8);
@@ -183,3 +183,36 @@ console.log('pacing, pets and trees tests passed');
   assert.throws(() => apply(d, { op: 'avatar', avatar: 'zz' }, 'a', t0), /头像/);
 }
 console.log('settings tests passed');
+
+// Blackboard: days together, birthdays and anniversaries (in the garden's time zone).
+{
+  const d = newGarden('板', { id: 'a', nick: 'A' }, t0, 120); // UTC+2
+  apply(d, { op: 'setMemos', memos: [
+    { id: '1', title: '在一起', date: '2025-08-11', kind: 'together' },
+    { id: '2', title: '初见', date: '2024-11-16', kind: 'day' },
+    { id: '3', title: '康宝生日', date: '1996-08-23', kind: 'birthday' },
+    { id: '4', title: '鱼宝生日', date: '1989-12-07', kind: 'birthday' },
+  ] }, 'a', t0);
+  const at = (iso: string) => Date.parse(iso);
+  // 2026-10-14 10:00 local -> day 430 together (Aug 11 2025 is day 1)
+  let b = boardToday(d, at('2026-10-14T08:00:00Z'));
+  assert.equal(b.together, 430); assert.equal(b.headline, '在一起第 430 天'); assert(!b.fireworks);
+  b = boardToday(d, at('2025-08-11T10:00:00Z'));
+  assert.equal(b.together, 1); assert(b.fireworks); assert.equal(b.events[0].line, '在一起的第一天 ♥');
+  b = boardToday(d, at('2026-08-11T10:00:00Z')); assert.equal(b.events[0].line, '在一起 1 周年 ♥');
+  b = boardToday(d, at('2026-11-16T10:00:00Z')); assert.equal(b.headline, '初见'); assert.equal(b.events[0].line, '2 周年纪念');
+  b = boardToday(d, at('2026-08-23T10:00:00Z')); assert.equal(b.events[0].line, '30 岁生日快乐！'); assert(b.fireworks);
+  b = boardToday(d, at('2026-12-07T10:00:00Z')); assert.equal(b.events[0].line, '37 岁生日快乐！');
+  // local midnight: 23:30 UTC on Dec 6 is already Dec 7 in UTC+2
+  assert(boardToday(d, at('2026-12-06T23:30:00Z')).fireworks);
+  assert(!boardToday(d, at('2026-12-06T21:30:00Z')).fireworks);
+  // across the year end
+  assert.equal(boardToday(d, at('2026-12-31T12:00:00Z')).together! + 1, boardToday(d, at('2027-01-01T12:00:00Z')).together);
+  // leap-day birthdays show on Feb 28 in other years
+  apply(d, { op: 'setMemos', memos: [{ id: 'x', title: '闰年宝宝', date: '2000-02-29', kind: 'birthday' }] }, 'a', t0);
+  assert(boardToday(d, at('2027-02-28T12:00:00Z')).fireworks);
+  assert.throws(() => apply(d, { op: 'setMemos', memos: [{ id: 'y', title: 'x', date: '2026-02-30', kind: 'day' }] }, 'a', t0), /日期/);
+  assert.throws(() => apply(d, { op: 'setMemos', memos: [{ id: 'y', title: 'x', date: '2026-02-03', kind: 'together' }, { id: 'z', title: 'y', date: '2026-02-04', kind: 'together' }] }, 'a', t0), /只能有一个/);
+  assert.equal(upcomingMemos(d, at('2026-10-14T08:00:00Z'))[0].title, '闰年宝宝');
+}
+console.log('blackboard tests passed');

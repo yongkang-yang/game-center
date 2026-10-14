@@ -215,6 +215,59 @@ export interface Loc { lat: number; lon: number; name: string }
 export const DEFAULT_LOC: Loc = { lat: 51.92, lon: 4.48, name: 'Rotterdam' };
 export const WET_WEATHER: WeatherKind[] = ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail', 'snow'];
 
+// ---------- the blackboard: anniversaries, birthdays, days together ----------
+export type MemoKind = 'together' | 'birthday' | 'day';
+export interface Memo { id: string; title: string; date: string; kind: MemoKind } // date: YYYY-MM-DD
+export const MAX_MEMOS = 20;
+const DAY_MS = 24 * HOUR;
+const parseDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return null; const y = +m[1], mo = +m[2], da = +m[3];
+  const t = Date.UTC(y, mo - 1, da); const c = new Date(t); return c.getUTCFullYear() === y && c.getUTCMonth() === mo - 1 && c.getUTCDate() === da ? { y, mo, da, day: t / DAY_MS } : null; };
+export const memoDateOk = (d: string) => !!parseDate(d);
+/** The garden's local calendar date at `t` (both of you see the same day: it follows the garden's time zone). */
+export function localDate(g: Garden, t: number) {
+  const d = new Date(dayOf(g, t) * DAY_MS);
+  return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, da: d.getUTCDate(), day: dayOf(g, t) };
+}
+const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+/** Does this memo fall on the given calendar day? (Feb 29 is celebrated on Feb 28 in other years.) */
+function onDay(m: { mo: number; da: number }, y: number, mo: number, da: number) {
+  if (m.mo === 2 && m.da === 29 && !isLeap(y)) return mo === 2 && da === 28;
+  return m.mo === mo && m.da === da;
+}
+export interface BoardToday { headline: string; sub: string; events: { title: string; line: string; kind: MemoKind }[]; fireworks: boolean; together: number | null }
+/** What the blackboard says today. */
+export function boardToday(g: Garden, now: number): BoardToday {
+  const today = localDate(g, now);
+  const tog = g.memos.find((m) => m.kind === 'together');
+  const tp = tog ? parseDate(tog.date) : null;
+  const together = tp && today.day >= tp.day ? today.day - tp.day + 1 : null;
+  const events: BoardToday['events'] = [];
+  for (const m of g.memos) {
+    const p = parseDate(m.date);
+    if (!p || !onDay(p, today.y, today.mo, today.da) || today.y < p.y) continue;
+    const n = today.y - p.y;
+    const line = m.kind === 'birthday' ? (n > 0 ? `${n} 岁生日快乐！` : '生日快乐！')
+      : m.kind === 'together' ? (n > 0 ? `在一起 ${n} 周年 ♥` : '在一起的第一天 ♥')
+      : n > 0 ? `${n} 周年纪念` : '就是今天';
+    events.push({ title: m.title, line, kind: m.kind });
+  }
+  if (events.length) return { headline: events[0].title, sub: events.map((e) => e.line).join(' · '), events, fireworks: true, together };
+  if (together) return { headline: `在一起第 ${together} 天`, sub: `${today.y} 年 ${today.mo} 月 ${today.da} 日`, events, fireworks: false, together };
+  return { headline: '今天也要开心', sub: `${today.y} 年 ${today.mo} 月 ${today.da} 日`, events, fireworks: false, together };
+}
+/** Coming dates, soonest first (for the info card). */
+export function upcomingMemos(g: Garden, now: number, count = 4) {
+  const today = localDate(g, now);
+  return g.memos.map((m) => {
+    const p = parseDate(m.date);
+    if (!p) return null;
+    let y = today.y;
+    let next = Date.UTC(y, p.mo - 1, p.mo === 2 && p.da === 29 && !isLeap(y) ? 28 : p.da) / DAY_MS;
+    if (next < today.day) { y++; next = Date.UTC(y, p.mo - 1, p.mo === 2 && p.da === 29 && !isLeap(y) ? 28 : p.da) / DAY_MS; }
+    return { title: m.title, kind: m.kind, inDays: next - today.day, years: y - p.y, mo: p.mo, da: p.da };
+  }).filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => a.inDays - b.inDays).slice(0, count);
+}
+
 // ---------- wishes (feature requests mirrored in Linear) ----------
 export interface Wish {
   id: string; title: string; body: string; by: string; at: number; issueId: string; identifier: string; url: string; state: string; stateType: string; checkedAt: number;
@@ -256,6 +309,7 @@ export interface Garden {
   weather: Weather | null;
   rainAt: number;               // last time real rain watered the garden
   wishes: Wish[];
+  memos: Memo[];               // dates on the little blackboard by the door
 }
 
 export type Action =
@@ -290,7 +344,8 @@ export type Action =
   | { op: 'seen' }
   | { op: 'nick'; nick: string }
   | { op: 'avatar'; avatar: string }
-  | { op: 'rename'; name: string };
+  | { op: 'rename'; name: string }
+  | { op: 'setMemos'; memos: Memo[] };
 
 export class GardenError extends Error {}
 
@@ -340,6 +395,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.weather ??= null;
   g.rainAt ??= 0;
   g.wishes ??= [];
+  g.memos ??= [];
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   return g;
 }
@@ -577,6 +633,7 @@ export function decorSpotOk(x: number, z: number) {
   if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 1) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
   if (inCottage(x, z, 0.3)) return false;
+  { const [bx, bz] = cottagePoint(2.35, 3.0); if (Math.hypot(x - bx, z - bz) < 0.7) return false; } // the blackboard
   if (Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
   if (Math.hypot(x + 4.7, z - 3.7) < 1.9) return false;
   return true;
@@ -866,6 +923,22 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       if (!avatarOk(String(a.avatar))) throw new GardenError('没有这个头像');
       me.avatar = a.avatar;
       break;
+    case 'setMemos': {
+      const list = Array.isArray(a.memos) ? a.memos.slice(0, MAX_MEMOS + 1) : [];
+      if (list.length > MAX_MEMOS) throw new GardenError(`最多记 ${MAX_MEMOS} 个日子`);
+      const out: Memo[] = [];
+      for (const m of list) {
+        const title = String(m.title ?? '').trim();
+        if (!title) throw new GardenError('每个日子都要写个名字');
+        if ([...title].length > 16) throw new GardenError('名字最多 16 个字');
+        if (!memoDateOk(String(m.date))) throw new GardenError(`「${title}」的日期不对`);
+        const kind: MemoKind = m.kind === 'together' || m.kind === 'birthday' ? m.kind : 'day';
+        out.push({ id: String(m.id || out.length).slice(0, 16), title, date: String(m.date), kind });
+      }
+      if (out.filter((m) => m.kind === 'together').length > 1) throw new GardenError('「在一起」的日子只能有一个');
+      g.memos = out;
+      break;
+    }
     case 'rename': {
       const name = String(a.name ?? '').trim();
       if (!name) throw new GardenError('花园名字不能是空的');
