@@ -442,7 +442,7 @@ def bathroom():
     beam('soap_jar_lid',vanity,(.55,-.04,.956),(.55,-.04,.979),.073,'sand',segments=12)
     plant('bathroom','vanity_plant',7.03,6.23,.38,.84)
     plant('bathroom','shower_ivy',7.27,4.88,.38,2.00,True)
-    towel = asset('bathroom','towel_rail',5.25,5.85)
+    towel = asset('bathroom','towel_rail',5.25,6.34)
     beam('towel_rail',towel,(0,-.20,1.27),(0,.20,1.27),.012,'black')
     box('hanging_towel',towel,(.017,0,1.02),(.025,.31,.48),'linen',.015)
 

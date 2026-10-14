@@ -53,7 +53,7 @@ def material(name,color,roughness=.75,alpha=1,metallic=0,emission=0):
 
 
 COLORS = {
-    'wall':'F1DFBC','trim':'FFEFDF','floor':'C5AF94',
+    'wall':'FAFAF7','ceiling':'FFFFFF','trim':'FFEFDF','floor':'C5AF94',
     'floor2':'CFBA9D','floor3':'BDA68C','wood':'BC8653','wood2':'AD784B',
     'white':'F8F1E7','linen':'FFEFDF','sand':'B9AB9C','blanket':'8C7775',
     'black':'373D3C','metal':'53656A','glass':'B9D4D1','mirror':'B8C7C8',
@@ -82,6 +82,7 @@ origin = empty('floorplan_origin',root,(-3.98,-3.10,0))
 floors = empty('floors',origin)
 walls_lower = empty('walls_lower',origin)
 walls_upper = empty('walls_upper',origin)
+ceilings = empty('ceilings',origin,cutaway_hide=True)
 openings = empty('doors_and_windows',origin)
 rooms = {key:empty('room_'+key,origin,room=key,label=data['label']) for key,data in LAYOUT['rooms'].items()}
 rooms['equipment'] = empty('room_equipment',origin,room='equipment',label='设备柜')
@@ -143,6 +144,11 @@ def polygon_slab(name,parent,points,mat='floor',bottom=-.12,top=0):
 for room,data in LAYOUT['rooms'].items():
     polygon_slab('floor_'+room,floors,data['polygon'],'tile' if room=='bathroom' else 'floor')['room'] = room
 
+# Continuous white slabs cover the room boundaries and door thresholds. The
+# balcony stays outdoors; the underside is a real face visible when looking up.
+polygon_slab('ceiling_main',ceilings,[[-.18,-.18],[8.14,-.18],[8.14,4.65],[7.70,4.65],[7.70,6.70],[5.0,6.70],[5.0,6.36],[-.18,6.36]],
+             'ceiling',bottom=LAYOUT['wall_height'],top=LAYOUT['wall_height']+.10)
+
 DOORS = []
 
 
@@ -191,10 +197,10 @@ def wall(name,a,b,thickness=.10,holes=(),cutaway=True):
                 box('window_handle',hinge,(side*(leaf_w-.07),-.042,(low+high)/2),(.018,.035,.13),'black',.005)
         else:
             side = -1 if name=='bedroom_south' else 1
-            swing = 1 if name in ('entry_front','living_entry','entry_bathroom','storage_north') else -1
+            swing = 1 if name in ('entry_front','living_entry','entry_bathroom') else -1
             room = {'bedroom_south':'bedroom','entry_bathroom':'bathroom','kitchen_entry':'kitchen','living_entry':'living','north':'balcony','storage_north':'storage','entry_front':'entry'}[name]
-            hinge = interactive(name+'_hinge',frame,(-side*(w/2-.035),0,0),room,LAYOUT['rooms'][room]['label']+'门',72*swing,kind='door',default_open=True)
-            hinge['opening_width'],hinge['default_open_degrees'] = w,72*swing
+            hinge = interactive(name+'_hinge',frame,(-side*(w/2-.035),0,0),room,LAYOUT['rooms'][room]['label']+'门',90*swing,kind='door',default_open=True)
+            hinge['opening_width'],hinge['default_open_degrees'] = w,90*swing
             if kind=='balcony_door':
                 for xx in [side*.025,side*(w-.10)]:
                     box('balcony_door_stile',hinge,(xx,0,high/2),(.05,.045,high-.03),'white',.008)
@@ -205,7 +211,7 @@ def wall(name,a,b,thickness=.10,holes=(),cutaway=True):
                 box('door_leaf',hinge,(side*(w-.08)/2,0,(high+.03)/2),(w-.08,.045,high-.03),'white',.012)
                 box('door_panel',hinge,(side*(w-.08)/2,-.027,1.30),(w-.19,.012,.95),'trim',.008)
             box('door_handle',hinge,(side*(w-.17),-.055,1.02),(.12,.028,.022),'black',.009)
-            hinge.rotation_euler.z = math.radians(72*swing)
+            hinge.rotation_euler.z = math.radians(90*swing)
             DOORS.append(hinge.name)
 
 
@@ -301,7 +307,7 @@ def export_asset(filename,objects):
 
 
 export_asset('apartment-interior.glb',[root,*root.children_recursive])
-architecture = [root,origin,*[o for parent in [floors,walls_lower,walls_upper,openings] for o in [parent,*parent.children_recursive]]]
+architecture = [root,origin,*[o for parent in [floors,walls_lower,walls_upper,ceilings,openings] for o in [parent,*parent.children_recursive]]]
 export_asset('apartment-structure.glb',architecture)
 mesh_objects = [o for o in root.children_recursive if o.type=='MESH']
 manifest = {
@@ -314,7 +320,8 @@ manifest = {
     'interactions':INTERACTIONS,
     'windows':WINDOWS,
     'photos':[{'node':'bedroom_photo_frame','room':'bedroom','embedded':True,'label':'我和小鱼的合照'}],
-    'cutaway_hide':[o.name for o in walls_upper.children if o.get('cutaway_hide')],
+    'ceilings':[ceilings.name], 'wall_height':LAYOUT['wall_height'],
+    'cutaway_hide':[ceilings.name,*[o.name for o in walls_upper.children if o.get('cutaway_hide')]],
     'triangles':sum(sum(len(p.vertices)-2 for p in o.data.polygons) for o in mesh_objects),
     'mesh_objects':len(mesh_objects),'furniture_groups':[o.name for o in root.children_recursive if o.get('furniture')],
     'assumptions':LAYOUT['assumptions'],
@@ -356,7 +363,7 @@ for name,at,energy,size in [('Key',(4,-6,11),1450,7),('Fill',(-5,-2,7),1000,6),(
     obj.rotation_euler = (Vector((0,0,0))-obj.location).to_track_quat('-Z','Y').to_euler()
 scene.view_settings.view_transform = 'Standard'
 scene.view_settings.exposure = 0
-for obj in walls_upper.children:
+for obj in [ceilings,*walls_upper.children]:
     if obj.get('cutaway_hide'):
         for child in [obj,*obj.children_recursive]:
             child.hide_render = True
@@ -373,5 +380,6 @@ for area in bpy.context.screen.areas:
         area.spaces.active.shading.color_type = 'MATERIAL'
 bpy.data.libraries.write(str(SOURCE/'apartment-interior.blend'),{scene},fake_user=True,compress=True)
 scene.render.filepath = str(SOURCE/'apartment-interior-overview.png')
-bpy.ops.render.render(write_still=True)
+if globals().get('DUET_RENDER_PREVIEWS',True):
+    bpy.ops.render.render(write_still=True)
 print(json.dumps({'scene':scene.name,'rooms':list(rooms),'doors':DOORS,'source':str(SOURCE/'apartment-interior.blend'),'triangles':manifest['triangles'],'mesh_objects':manifest['mesh_objects']}))

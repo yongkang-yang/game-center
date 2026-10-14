@@ -95,7 +95,7 @@ const hiddenForMe = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by
 const mineHidden = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by === me);
 const freeSpots = () => SPOTS.filter((s) => (!garden || spotAvailable(garden, s.id)) && !garden?.notes.some((n) => n.spot === s.id && !n.foundAt)).map((s) => s.id);
 
-const mysteriesUI = setupMysteries({ state: () => ({ garden, me }), act: (actions) => act(actions), place: () => setTool('decor'), toast });
+const mysteriesUI = setupMysteries({ state: () => ({ garden, me }), act: (actions) => act(actions), place: () => { if (world.insideHome) world.exitHome(); setTool('decor'); }, toast });
 
 function render() {
   if (!garden) return;
@@ -356,7 +356,7 @@ function setTool(t: Tool) {
   render();
 }
 function updateHint() {
-  if (world.insideHome) { $('hint').textContent='点击门窗或柜门开合，点玄关门回花园';return; }
+  if (world.insideHome) { $('hint').textContent='WASD / 方向键走动 · 拖动画面转头 · 点击或 E 开合';return; }
   let h = HINTS[tool];
   if (tool === 'sign') h = signMode === 'sign' ? '点一块地，在旁边插一块留言木牌' : '点一个绿色的「纸」标记，把纸条藏在那里';
   if (tool === 'decor') h = decorKind ? '移动到想放的位置，点一下放下（手机上点两次）；按 R 或「旋转」转方向' : '选一件仓库里的装饰；在商店买更多';
@@ -685,17 +685,27 @@ $('noteOk').addEventListener('click', () => {
 // ---------- pointer on the island ----------
 const canvas = world.renderer.domElement;
 let down: { x: number; y: number; id: number; painting: boolean; plots: number[] } | null = null;
+let indoorDrag: {x:number;y:number} | null = null;
 canvas.addEventListener('pointerdown', (e) => {
-  if (!e.isPrimary) { down = null; world.controls.enabled = true; return; }
+  if (!e.isPrimary && !world.insideHome) { down = null;indoorDrag=null;world.controls.enabled = true;return; }
+  if(world.insideHome && indoorDrag)return;
   if (e.button !== 0) return;
   unlockAudio();
   const hit = world.pick(e.clientX, e.clientY);
   // dragging across plots with the watering can (or while harvesting) does them all, instead of rotating the view
   const painting = (tool === 'water' || tool === 'harvest') && hit?.kind === 'plot';
   down = { x: e.clientX, y: e.clientY, id: e.pointerId, painting, plots: painting ? [hit!.plot] : [] };
+  if(world.insideHome) { indoorDrag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);return; }
   if (painting) { world.controls.enabled = false; world.highlight(hit!.plot); }
 });
 canvas.addEventListener('pointermove', (e) => {
+  if(world.insideHome) {
+    if(indoorDrag && down?.id===e.pointerId) {
+      world.indoorWalk?.look(e.clientX-indoorDrag.x,e.clientY-indoorDrag.y);
+      indoorDrag={x:e.clientX,y:e.clientY};
+    }
+    return;
+  }
   if (petInteraction && e.pointerType === 'mouse' && !down) {
     if (!petInteraction.at) previewPetAt(world.pickGround(e.clientX, e.clientY));
     return;
@@ -718,14 +728,14 @@ canvas.addEventListener('pointermove', (e) => {
 });
 const up = (e: PointerEvent) => {
   if (!down || e.pointerId !== down.id) return;
-  const d = down; down = null;
-  world.controls.enabled = true;
+  const d = down; down = null;indoorDrag=null;
+  world.controls.enabled = !world.insideHome;
   if (d.painting) { world.highlight(-1); if (tool === 'water') waterPlots(d.plots); else harvestPlots(d.plots); return; }
-  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) { userMovedView(); return; } // that was a drag to rotate
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) { if(!world.insideHome)userMovedView(); return; } // that was a drag to rotate
   tap(e.clientX, e.clientY, e.pointerType);
 };
 canvas.addEventListener('pointerup', up);
-canvas.addEventListener('pointercancel', () => { down = null; world.controls.enabled = true; world.highlight(-1); });
+canvas.addEventListener('pointercancel', () => { down = null;indoorDrag=null;world.controls.enabled = !world.insideHome;world.highlight(-1); });
 
 function tap(x: number, y: number, pointer: string) {
   if (!garden) return;
@@ -1046,7 +1056,7 @@ $('subBar').addEventListener('click', async (e) => {
   if (!el.closest('[data-pet-confirm]') || !petInteraction?.at || petInteraction.pending || busy || !garden?.pet) return;
   const interaction = petInteraction, { kind, at } = interaction;
   if (!previewPetAt(at)) return;
-  if (!world.dog.canFetch(at!)) { toast('小狗走不到这里，换个更空旷的位置吧', 'bad'); return; }
+  if (!(kind==='bed'?world.dog.canReach(at!):world.dog.canFetch(at!))) { toast('小狗走不到这里，换个更空旷的位置吧', 'bad'); return; }
   interaction.pending = true;
   renderPetInteraction();
   const action: Action = { op: kind === 'bed' ? 'movePetBed' : 'ball', x: at!.x, z: at!.z };
@@ -1506,37 +1516,58 @@ async function enterHome() {
   try { await world.enterHome();sfx.tap(); }
   catch { toast('小屋暂时没打开，点房门再试一次','bad'); }
 }
-function updateHomeParts() {
-  const room=($('homeRoom') as HTMLSelectElement).value;
-  const select=$('homePart') as HTMLSelectElement;
-  select.replaceChildren();
-  for(const part of world.home.interactions?.available ?? []) {
-    if(room!=='all' && part.room!==room)continue;
-    const option=document.createElement('option');option.value=part.id;option.textContent=part.label;select.append(option);
-  }
-  ($('homeToggle') as HTMLButtonElement).disabled=!select.options.length;
-}
 function useHomePart(id:string) {
-  if(id==='entry_front_hinge') { world.exitHome();sfx.tap();return; }
   const message=world.home.toggle(id);
   if(message) { $('homeStatus').textContent=message;sfx.tap(); }
+}
+function homeTarget(): string | null {
+  const rect=canvas.getBoundingClientRect();
+  const hit=world.pick(rect.left+rect.width/2,rect.top+rect.height/2);
+  return hit?.kind==='home'?hit.id!:null;
+}
+function updateHomeTarget() {
+  const room=world.home.manifest!.rooms[world.currentHomeRoom];
+  const label=room?.label ?? '玄关';
+  if($('homeRoomLabel').textContent!==label)$('homeRoomLabel').textContent=label;
+  const id=homeTarget();
+  const part=world.home.interactions?.available.find(part=>part.id===id);
+  const button=$('homeToggle') as HTMLButtonElement;
+  if(button.disabled===!!part)button.disabled=!part;
+  const text=part?`${world.home.interactions!.isOpen(part.id)?'关':'开'}${part.label} · E`:'对准门窗或柜门';
+  if(button.textContent!==text)button.textContent=text;
 }
 world.onHomeChange=(inside)=>{
   document.body.dataset.home=inside?'inside':'outside';
   $('homePanel').hidden=!inside;
+  $('homeMovePad').hidden=!inside;
+  $('homeCrosshair').hidden=!inside;
+  down=null;indoorDrag=null;
   if(inside) {
     setTool('look');hideInfo();closePops();
-    const select=$('homeRoom') as HTMLSelectElement;select.replaceChildren(new Option('整套户型','all'));
-    for(const [id,room] of Object.entries(world.home.manifest!.rooms))select.add(new Option(room.label,id));
-    updateHomeParts();$('homeStatus').textContent='到家了';
+    $('btnReset').hidden=true;
+    $('homeStatus').textContent='到家了，沿玄关向前走';
+    updateHomeTarget();
   }
   (document.querySelector('.tools') as HTMLElement).hidden=inside;
   $('seedBar').hidden=true;$('subBar').hidden=true;
   updateHint();
 };
-$('homeRoom').addEventListener('change',()=>{world.focusHome(($('homeRoom') as HTMLSelectElement).value);updateHomeParts();});
-$('homeToggle').addEventListener('click',()=>useHomePart(($('homePart') as HTMLSelectElement).value));
+$('homeToggle').addEventListener('click',()=>{const id=homeTarget();if(id)useHomePart(id);});
 $('homeExit').addEventListener('click',()=>{world.exitHome();sfx.tap();});
+const homeDirections:Record<string,[number,number]>={w:[0,-1],ArrowUp:[0,-1],s:[0,1],ArrowDown:[0,1],a:[-1,0],ArrowLeft:[-1,0],d:[1,0],ArrowRight:[1,0]};
+for(const button of document.querySelectorAll<HTMLButtonElement>('[data-home-move]')) {
+  button.addEventListener('pointerdown',e=>{
+    e.preventDefault();button.setPointerCapture(e.pointerId);
+    world.indoorWalk?.input(`touch:${e.pointerId}`,homeDirections[button.dataset.homeMove!]);
+  });
+  const release=(e:PointerEvent)=>world.indoorWalk?.input(`touch:${e.pointerId}`,null);
+  button.addEventListener('pointerup',release);
+  button.addEventListener('pointercancel',release);
+  button.addEventListener('lostpointercapture',release);
+}
+addEventListener('keyup',e=>world.indoorWalk?.input(`key:${e.key.toLowerCase()}`,null));
+addEventListener('blur',()=>{world.indoorWalk?.clear();down=null;indoorDrag=null;});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)world.indoorWalk?.clear();});
 function setSpin(on: boolean) { world.spin = on; $('btnSpin').classList.toggle('on', on); }
 $('camSeg').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-view]');
@@ -1668,7 +1699,14 @@ for (const m of document.querySelectorAll<HTMLElement>('.modal')) {
 addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).matches('input, textarea, select')) return;
   unlockAudio();
-  if (world.insideHome) { if(e.key==='Escape')world.exitHome();return; }
+  if (e.key !== 'Escape' && document.querySelector('.modal:not([hidden])')) return;
+  if (world.insideHome) {
+    if(e.key==='Escape') { world.exitHome();return; }
+    const direction=homeDirections[e.key] ?? homeDirections[e.key.toLowerCase()];
+    if(direction) { e.preventDefault();world.indoorWalk?.input(`key:${e.key.toLowerCase()}`,direction); }
+    if(e.key.toLowerCase()==='e' && !e.repeat) { e.preventDefault();const id=homeTarget();if(id)useHomePart(id); }
+    return;
+  }
   const n = Number(e.key);
   if (n >= 1 && n <= TOOLS.length) setTool(TOOLS[n - 1]);
   if ((e.key === 'r' || e.key === 'R') && tool === 'decor') rotateGhost();
@@ -1690,6 +1728,7 @@ function frame(t: number) {
   const dt = Math.max(0, (t - last) / 1000);
   last = t;
   world.update(Math.min(0.1, dt));
+  if(world.insideHome)updateHomeTarget();
   if (!world.lowQuality && document.visibilityState === 'visible' && dt < 1) {
     sampled++;
     if (dt > 1 / 28) slowFrames++;
