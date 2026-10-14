@@ -1,13 +1,14 @@
 // The little chalkboard on an easel by the cottage door, and fireworks for birthdays and anniversaries.
 import {
-  AdditiveBlending, BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, NormalBlending,
+  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending,
   PlaneGeometry, Points, PointsMaterial, SRGBColorSpace,
 } from 'three';
 import { Geo, P } from './artisan';
+import { CHALK_COLORS, CHALK_H, CHALK_SIZES, CHALK_W, type ChalkStroke } from '../sim';
 
-const W = 512, H = 384;
+const W = CHALK_W, H = CHALK_H;
 
-type Theme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary';
+export type Theme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary';
 
 /** Little coloured-chalk drawings for special days. */
 function doodles(g: CanvasRenderingContext2D, theme: Theme) {
@@ -53,32 +54,75 @@ function doodles(g: CanvasRenderingContext2D, theme: Theme) {
   }
 }
 
-function chalkTexture(small: string, big: string, sub: string, theme: Theme) {
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d')!;
-  // slate with a little smudged chalk dust
+export interface BoardFace { small: string; big: string; sub: string; theme: Theme }
+export interface Rect { x: number; y: number; w: number; h: number }
+
+/** Where today's words go on the slate (font, colour and the box chalk drawings keep clear of). */
+function layout(g: CanvasRenderingContext2D, b: BoardFace) {
+  const font = '"Hannotate SC", "Kaiti SC", "STKaiti", "KaiTi", "PingFang SC", "Microsoft YaHei", sans-serif';
+  const special = b.theme !== 'plain';
+  const lines: { text: string; y: number; font: string; color: string; rect: Rect }[] = [];
+  const add = (text: string, y: number, size: number, color: string) => {
+    if (!text) return;
+    let s = size;
+    do { g.font = `700 ${s}px ${font}`; s -= 2; } while (g.measureText(text).width > W - 170 && s > 18);
+    const fs = s + 2, w = g.measureText(text).width, pad = 10;
+    lines.push({ text, y, font: g.font, color, rect: { x: W / 2 - w / 2 - pad, y: y - fs * 0.62 - pad, w: w + pad * 2, h: fs * 1.24 + pad * 2 } });
+  };
+  add(b.small, H * 0.2 + (b.theme === 'birthday' ? 26 : 0), 40, special ? '#ffd1dc' : '#cfe3d2');
+  add(b.big, b.theme === 'birthday' ? H * 0.5 : H * 0.48, 92, special ? '#ffe2a8' : '#f4f1e6');
+  add(b.sub, H * 0.74, 38, '#cfe3d2');
+  return lines;
+}
+
+/** One chalk line: a soft dusty edge under a brighter core. */
+function chalkStroke(g: CanvasRenderingContext2D, st: ChalkStroke) {
+  const p = st.p, w = CHALK_SIZES[st.w] ?? 5;
+  g.strokeStyle = CHALK_COLORS[st.c] ?? CHALK_COLORS[0];
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const path = () => { g.beginPath(); g.moveTo(p[0], p[1]); if (p.length === 2) g.lineTo(p[0] + 0.1, p[1]); for (let k = 2; k < p.length; k += 2) g.lineTo(p[k], p[k + 1]); };
+  path(); g.globalAlpha = 0.3; g.lineWidth = w * 1.6; g.stroke();
+  path(); g.globalAlpha = 0.88; g.lineWidth = w; g.stroke();
+  g.globalAlpha = 1;
+}
+
+/** Paints the whole slate. Chalk drawings never cover today's words: they are clipped out around them. */
+export function paintBoard(g: CanvasRenderingContext2D, b: BoardFace, strokes: ChalkStroke[] = [], guides = false): Rect[] {
+  // slate with a little smudged chalk dust (seeded so it doesn't flicker while you draw)
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   g.fillStyle = '#2d3a33'; g.fillRect(0, 0, W, H);
   for (let k = 0; k < 140; k++) {
-    g.fillStyle = `rgba(230,236,226,${(Math.random() * 0.05).toFixed(3)})`;
-    g.beginPath(); g.ellipse(Math.random() * W, Math.random() * H, 10 + Math.random() * 40, 4 + Math.random() * 10, Math.random() * 3, 0, Math.PI * 2); g.fill();
+    g.fillStyle = `rgba(230,236,226,${(rnd() * 0.05).toFixed(3)})`;
+    g.beginPath(); g.ellipse(rnd() * W, rnd() * H, 10 + rnd() * 40, 4 + rnd() * 10, rnd() * 3, 0, Math.PI * 2); g.fill();
   }
-  doodles(g, theme);
-  const font = '"Hannotate SC", "Kaiti SC", "STKaiti", "KaiTi", "PingFang SC", "Microsoft YaHei", sans-serif';
-  const fit = (text: string, max: number, size: number) => { let s = size; do { g.font = `700 ${s}px ${font}`; s -= 2; } while (g.measureText(text).width > max && s > 18); };
-  const chalk = (text: string, y: number, size: number, color: string) => {
-    if (!text) return;
-    fit(text, W - 170, size);
-    g.fillStyle = color;
-    g.globalAlpha = 0.35; g.fillText(text, W / 2 + 1.5, y + 1.5);
-    g.globalAlpha = 0.95; g.fillText(text, W / 2, y);
-    g.globalAlpha = 1;
-  };
+  doodles(g, b.theme);
+  const lines = layout(g, b);
+  if (strokes.length) {
+    g.save();
+    g.beginPath(); g.rect(0, 0, W, H);
+    for (const l of lines) g.rect(l.rect.x, l.rect.y, l.rect.w, l.rect.h);
+    g.clip('evenodd');
+    for (const st of strokes) chalkStroke(g, st);
+    g.restore();
+  }
+  if (guides) {
+    g.save(); g.setLineDash([6, 6]); g.strokeStyle = 'rgba(244,241,230,.28)'; g.lineWidth = 2;
+    for (const l of lines) { g.beginPath(); g.roundRect(l.rect.x, l.rect.y, l.rect.w, l.rect.h, 10); g.stroke(); }
+    g.restore();
+  }
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const special = theme !== 'plain';
-  const bigY = theme === 'birthday' ? H * 0.5 : H * 0.48;
-  chalk(small, H * 0.2 + (theme === 'birthday' ? 26 : 0), 40, special ? '#ffd1dc' : '#cfe3d2');
-  chalk(big, bigY, 92, special ? '#ffe2a8' : '#f4f1e6');
-  chalk(sub, H * 0.74, 38, special ? '#cfe3d2' : '#cfe3d2');
+  for (const l of lines) {
+    g.font = l.font; g.fillStyle = l.color;
+    g.globalAlpha = 0.35; g.fillText(l.text, W / 2 + 1.5, l.y + 1.5);
+    g.globalAlpha = 0.95; g.fillText(l.text, W / 2, l.y);
+    g.globalAlpha = 1;
+  }
+  return lines.map((l) => l.rect);
+}
+
+function chalkTexture(b: BoardFace, strokes: ChalkStroke[]) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  paintBoard(c.getContext('2d')!, b, strokes);
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
@@ -95,23 +139,33 @@ export class Blackboard {
     g.cyl([0, 0, -0.42], [0, 1.25, -0.04], 0.03, P.wooddark, 6, 0.025);
     g.box(0, 0.56, 0.0, 0.98, 0.74, 0.05, P.wood);            // frame (behind the slate); box y is its bottom
     g.box(0, 0.52, 0.08, 0.86, 0.05, 0.12, P.woodlight);      // chalk tray
-    g.box(-0.2, 0.57, 0.1, 0.09, 0.025, 0.025, '#f4f1e6');   // sticks of chalk
-    g.box(0.18, 0.57, 0.11, 0.07, 0.025, 0.025, '#f9c5d5');
     const frame = g.toGroup({ cast: true, receive: true });
     this.group.add(frame);
+    // the sticks of chalk on the tray: pick one up to draw on the board
+    const sticks = new Geo();
+    sticks.box(-0.2, 0.57, 0.1, 0.09, 0.025, 0.025, '#f4f1e6');
+    sticks.box(0.18, 0.57, 0.11, 0.07, 0.025, 0.025, '#f9c5d5');
+    const sg = sticks.toGroup({ cast: true, receive: true });
+    sg.traverse((o) => { o.userData.chalk = true; });
+    this.group.add(sg);
+    // a generous invisible grab area along the tray, so the tiny sticks are easy to tap
+    const hit = new Mesh(new BoxGeometry(0.9, 0.16, 0.22), new MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    hit.position.set(0, 0.6, 0.1);
+    hit.userData.chalk = true; hit.userData.noAO = true;
+    this.group.add(hit);
     this.face = new Mesh(new PlaneGeometry(0.86, 0.64), new MeshStandardMaterial({ roughness: 0.95, color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.32 }));
     this.face.position.set(0, 0.93, 0.03);
     this.face.castShadow = false; this.face.receiveShadow = true;
     this.group.add(this.face);
     this.group.traverse((o) => { o.userData.board = true; });
   }
-  set(b: { small: string; big: string; sub: string; theme: Theme }) {
-    const key = [b.small, b.big, b.sub, b.theme].join('|');
+  set(b: BoardFace, chalk: { strokes: ChalkStroke[]; at: number } | null = null) {
+    const key = [b.small, b.big, b.sub, b.theme, chalk?.at ?? 0].join('|');
     if (key === this.key) return;
     this.key = key;
     const m = this.face.material as MeshStandardMaterial;
     m.map?.dispose();
-    m.map = chalkTexture(b.small, b.big, b.sub, b.theme);
+    m.map = chalkTexture(b, chalk?.strokes ?? []);
     m.emissiveMap = m.map; // chalk stays readable at dusk and at night
     m.needsUpdate = true;
   }

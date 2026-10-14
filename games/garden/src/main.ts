@@ -10,11 +10,13 @@ import {
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, WeatherKind, CRITTERS,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS,
+  CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { api, getPlayer, ApiError } from './net';
 import { CHANGELOG, LATEST_CHANGE } from './changelog';
+import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -127,7 +129,7 @@ function render() {
   world.setDecor(garden.decor);
   { // the chalkboard by the door, and fireworks on birthdays / anniversaries
     const bt = boardToday(garden, t);
-    world.board.set(bt);
+    world.board.set(bt, garden.chalk);
     world.fireworks.active = bt.fireworks;
     if (bt.fireworks) {
       const key = `garden:festive:${code}`, today = String(dayOf(garden, t));
@@ -473,7 +475,8 @@ function showBoardCard() {
       <p><b>${esc(bt.big)}</b>${bt.small && bt.small !== '在一起' && bt.small !== '今天是' ? ` · ${esc(bt.small)}` : ''}${bt.sub && bt.sub !== '在一起' ? `<br><span class="muted">${esc(bt.sub)}</span>` : ''}</p>
       ${nm ? `<p class="muted">再过 ${nm.inDays} 天是在一起第 ${nm.day} 天（${esc(nm.label)}）。</p>` : ''}
       ${list ? `<div class="memo-list">${list}</div>` : '<p class="muted">还没有记下日子。</p>'}
-      <div class="btns"><button class="pill small" data-memos="1">编辑日子</button></div>`;
+      ${garden.chalk ? `<p class="muted">黑板上的粉笔画是${esc(nickOf(garden.chalk.by))}${ago(garden.chalk.at)}画的。</p>` : ''}
+      <div class="btns"><button class="pill small" data-chalk="1">✎ 拿粉笔画画</button><button class="pill small" data-memos="1">编辑日子</button></div>`;
   });
 }
 
@@ -492,6 +495,7 @@ $('info').addEventListener('click', (e) => {
   const b = el.closest<HTMLElement>('button');
   if (!b) return;
   if (b.dataset.shake) { shakeTree(b.dataset.shake); setTimeout(() => showTree(b.dataset.shake!), 300); return; }
+  if (b.dataset.chalk) { hideInfo(); openChalk(); return; }
   if (b.dataset.memos) { openSettings(); setTimeout(() => $('setMemos').scrollIntoView({ behavior: 'smooth', block: 'center' }), 120); return; }
   if (b.dataset.water) waterPlots([Number(b.dataset.water)]);
   if (b.dataset.harvest) harvestPlots([Number(b.dataset.harvest)]);
@@ -733,6 +737,7 @@ function tap(x: number, y: number, pointer: string) {
       if (tool === 'dig') { act([{ op: 'pickup', id: hit.id! }], '收回仓库了', sfx.tap); return; }
       if (tool === 'look') showDecor(hit.id!);
       return;
+    case 'chalk': openChalk(); return;
     case 'board': showBoardCard(); return;
     case 'tree': {
       const tr = garden.trees.find((x) => x.id === hit.id);
@@ -1185,6 +1190,103 @@ $('setModal').addEventListener('click', async (e) => {
   if (await act([{ op: 'avatar', avatar: b.dataset.av! }], '头像换好了', sfx.tap)) renderSettings();
 });
 
+
+// ---------- chalk: draw on the blackboard with the sticks from its tray ----------
+const chalkCv = $('chalkCanvas') as HTMLCanvasElement;
+const chalkCtx = chalkCv.getContext('2d')!;
+let chalkDraft: ChalkStroke[] = [], chalkHist: ChalkStroke[][] = [], chalkCur: ChalkStroke | null = null;
+let chalkColor = 0, chalkSize = 0, chalkErase = false, chalkDown = false, chalkKeep: Rect[] = [];
+let chalkFace: BoardFace = { small: '', big: '', sub: '', theme: 'plain' };
+const chalkPoints = (list: ChalkStroke[]) => list.reduce((n, s) => n + s.p.length / 2, 0);
+function chalkDraw() {
+  chalkKeep = paintBoard(chalkCtx, chalkFace, chalkCur ? [...chalkDraft, chalkCur] : chalkDraft, true);
+}
+function chalkTools() {
+  $('chalkTools').querySelectorAll<HTMLElement>('[data-c]').forEach((b) => b.classList.toggle('on', !chalkErase && Number(b.dataset.c) === chalkColor));
+  $('chalkTools').querySelectorAll<HTMLElement>('[data-w]').forEach((b) => b.classList.toggle('on', Number(b.dataset.w) === chalkSize));
+  $('chalkEraser').classList.toggle('on', chalkErase);
+  ($('chalkUndo') as HTMLButtonElement).disabled = !chalkHist.length;
+}
+function openChalk() {
+  if (!garden) return;
+  const bt = boardToday(garden, now());
+  chalkFace = { small: bt.small, big: bt.big, sub: bt.sub, theme: bt.theme };
+  chalkDraft = (garden.chalk?.strokes ?? []).map((s) => ({ ...s, p: [...s.p] }));
+  chalkHist = []; chalkCur = null; chalkErase = false;
+  if (!$('chalkTools').childElementCount) {
+    $('chalkTools').innerHTML = CHALK_COLORS.map((c, i) => `<button type="button" class="chalk-sw" data-c="${i}" style="--c:${c}" aria-label="粉笔颜色 ${i + 1}"></button>`).join('')
+      + '<span class="chalk-gap"></span>'
+      + CHALK_SIZES.map((w, i) => `<button type="button" class="chalk-size" data-w="${i}" aria-label="${i ? '粗' : '细'}"><i style="width:${w + 2}px;height:${w + 2}px"></i></button>`).join('')
+      + '<span class="chalk-gap"></span><button type="button" class="pill small" id="chalkEraser">板擦</button><button type="button" class="pill small" id="chalkUndo">撤销</button><button type="button" class="pill small" id="chalkClear">擦干净</button>';
+  }
+  chalkTools(); chalkDraw();
+  $('chalkModal').hidden = false;
+  sfx.tap();
+}
+const inKeep = (x: number, y: number) => chalkKeep.some((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h);
+function chalkAt(e: PointerEvent) {
+  const r = chalkCv.getBoundingClientRect();
+  return [Math.round((e.clientX - r.left) / r.width * CHALK_W), Math.round((e.clientY - r.top) / r.height * CHALK_H)] as const;
+}
+function chalkEraseAt(x: number, y: number) {
+  const before = chalkDraft.length;
+  chalkDraft = chalkDraft.filter((s) => { const rr = (CHALK_SIZES[s.w] ?? 5) / 2 + 12; for (let k = 0; k < s.p.length; k += 2) if (Math.hypot(s.p[k] - x, s.p[k + 1] - y) < rr) return false; return true; });
+  if (chalkDraft.length !== before) chalkDraw();
+}
+/** Ends the stroke in progress (also when the chalk runs into today's words: those stay clear). */
+function chalkEnd() {
+  if (chalkCur) chalkDraft.push(chalkCur);
+  chalkCur = null;
+}
+chalkCv.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  chalkCv.setPointerCapture(e.pointerId);
+  chalkDown = true;
+  chalkHist.push(chalkDraft.slice());
+  if (chalkHist.length > 60) chalkHist.shift();
+  const [x, y] = chalkAt(e);
+  if (chalkErase) { chalkEraseAt(x, y); return; }
+  if (chalkDraft.length >= MAX_CHALK_STROKES || chalkPoints(chalkDraft) >= MAX_CHALK_POINTS) { toast('黑板画满啦，擦掉一些再画', 'bad'); chalkDown = false; return; }
+  if (!inKeep(x, y)) chalkCur = { c: chalkColor, w: chalkSize, p: [x, y] };
+  chalkDraw();
+});
+chalkCv.addEventListener('pointermove', (e) => {
+  if (!chalkDown) return;
+  const [x, y] = chalkAt(e);
+  if (chalkErase) { chalkEraseAt(x, y); return; }
+  if (inKeep(x, y)) { if (chalkCur) { chalkEnd(); chalkDraw(); } return; }
+  if (!chalkCur) { chalkCur = { c: chalkColor, w: chalkSize, p: [x, y] }; return; }
+  const p = chalkCur.p;
+  if (Math.hypot(x - p[p.length - 2], y - p[p.length - 1]) < 3) return;
+  if (chalkPoints(chalkDraft) + p.length / 2 >= MAX_CHALK_POINTS) { chalkEnd(); chalkDown = false; toast('黑板画满啦，擦掉一些再画', 'bad'); return; }
+  p.push(x, y);
+  chalkDraw();
+});
+const chalkUp = () => {
+  if (!chalkDown) return;
+  chalkDown = false;
+  chalkEnd();
+  // nothing changed (a tap on the words, an eraser pass over nothing): don't keep an empty undo step
+  const last = chalkHist[chalkHist.length - 1];
+  if (last && last.length === chalkDraft.length && last.every((s, i) => s === chalkDraft[i])) chalkHist.pop();
+  chalkTools(); chalkDraw();
+};
+chalkCv.addEventListener('pointerup', chalkUp);
+chalkCv.addEventListener('pointercancel', chalkUp);
+$('chalkTools').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('button');
+  if (!b) return;
+  if (b.dataset.c) { chalkColor = Number(b.dataset.c); chalkErase = false; }
+  else if (b.dataset.w) chalkSize = Number(b.dataset.w);
+  else if (b.id === 'chalkEraser') chalkErase = !chalkErase;
+  else if (b.id === 'chalkUndo') { const prev = chalkHist.pop(); if (prev) chalkDraft = prev; }
+  else if (b.id === 'chalkClear') { if (chalkDraft.length) { chalkHist.push(chalkDraft.slice()); chalkDraft = []; } }
+  sfx.tap(); chalkTools(); chalkDraw();
+});
+$('chalkSave').addEventListener('click', async () => {
+  const had = !!garden?.chalk;
+  if (await act([{ op: 'chalk', strokes: chalkDraft }], chalkDraft.length ? '画好啦，黑板上留着呢 ✎' : had ? '黑板擦干净了' : '黑板还是空的')) $('chalkModal').hidden = true;
+});
 
 // ---------- 最近更新 ----------
 const NEWS_KEY = 'garden.newsSeen';

@@ -222,3 +222,20 @@ console.log('settings tests passed');
   assert.equal(upcomingMemos(d, at('2026-10-14T08:00:00Z'))[0].title, '闰年宝宝');
 }
 console.log('blackboard tests passed');
+
+// ---------- chalk drawings ----------
+{
+  const { newGarden: ng, applyAll: aa, MAX_CHALK_STROKES: MS } = await import('../src/sim');
+  const g = ng('t', { id: 'a', nick: 'A' }, 1_000, 0);
+  if (g.chalk !== null) throw new Error('fresh garden has no chalk');
+  aa(g, [{ op: 'chalk', strokes: [{ c: 2, w: 1, p: [10, 10, 600, -5, 30.6, 40] }, { c: 99, w: -3, p: [5] }] }], 'a', 2_000);
+  const st = g.chalk!.strokes;
+  if (st.length !== 1 || st[0].c !== 2 || st[0].w !== 1 || st[0].p.join() !== '10,10,512,0,31,40') throw new Error('chalk strokes clamped and cleaned: ' + JSON.stringify(st));
+  if (g.chalk!.by !== 'a' || g.chalk!.at !== 2_000) throw new Error('chalk records who and when');
+  let threw = false;
+  try { aa(g, [{ op: 'chalk', strokes: Array.from({ length: MS + 1 }, () => ({ c: 0, w: 0, p: [1, 1] })) }], 'a', 3_000); } catch { threw = true; }
+  if (!threw) throw new Error('too many strokes rejected');
+  aa(g, [{ op: 'chalk', strokes: [] }], 'a', 4_000);
+  if (g.chalk !== null) throw new Error('clearing the board');
+  console.log('chalk tests passed');
+}
