@@ -1,13 +1,13 @@
 // Shared coordinates for scenery, placement rules and pet navigation. No renderer dependency.
-export const COTTAGE_AT = { x: -5.6, z: -3.3, rot: 0.1, halfW: 1.72, back: -1.3, front: 3.05 };
+export const COTTAGE_AT = { x: -5.6, z: -3.3, rot: 0.1, halfW: 1.92, back: -1.55, front: 3.05 };
 export function cottagePoint(lx: number, lz: number): [number, number] {
   const c = Math.cos(COTTAGE_AT.rot), s = Math.sin(COTTAGE_AT.rot);
   return [COTTAGE_AT.x + lx * c + lz * s, COTTAGE_AT.z - lx * s + lz * c];
 }
-export function inCottage(x: number, z: number, margin = 0) {
-  const dx = x - COTTAGE_AT.x, dz = z - COTTAGE_AT.z, c = Math.cos(COTTAGE_AT.rot), s = Math.sin(COTTAGE_AT.rot);
+export function inCottage(x: number, z: number, margin = 0, footprint = COTTAGE_AT) {
+  const dx = x - footprint.x, dz = z - footprint.z, c = Math.cos(footprint.rot), s = Math.sin(footprint.rot);
   const lx = dx * c - dz * s, lz = dx * s + dz * c;
-  return Math.abs(lx) < COTTAGE_AT.halfW + margin && lz > COTTAGE_AT.back - margin && lz < COTTAGE_AT.front + margin;
+  return Math.abs(lx) < footprint.halfW + margin && lz > footprint.back - margin && lz < footprint.front + margin;
 }
 // Keep the existing island outline exactly, including its seeded bumps.
 let seed = 2026;

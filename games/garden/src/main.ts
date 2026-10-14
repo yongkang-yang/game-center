@@ -317,6 +317,7 @@ function setTool(t: Tool) {
   render();
 }
 function updateHint() {
+  if (world.insideHome) { $('hint').textContent='点击门窗或柜门开合，点玄关门回花园';return; }
   let h = HINTS[tool];
   if (tool === 'sign') h = signMode === 'sign' ? '点一块地，在旁边插一块留言木牌' : '点一个绿色的「纸」标记，把纸条藏在那里';
   if (tool === 'decor') h = decorKind ? '移动到想放的位置，点一下放下（手机上点两次）；按 R 或「旋转」转方向' : '选一件仓库里的装饰；在商店买更多';
@@ -689,10 +690,20 @@ canvas.addEventListener('pointercancel', () => { down = null; world.controls.ena
 
 function tap(x: number, y: number, pointer: string) {
   if (!garden) return;
+  const homeHit = world.pick(x,y);
+  if (world.insideHome) {
+    if (homeHit?.kind==='home') useHomePart(homeHit.id!);
+    return;
+  }
   if (petInteraction) {
     if (petInteraction.pending) return;
     petInteraction.at = world.pickGround(x, y);
     renderPetInteraction();
+    return;
+  }
+  if (homeHit?.kind==='home') {
+    if (homeHit.id==='entry_front_hinge') void enterHome();
+    else { const message=world.home.toggle(homeHit.id!);if(message)toast(message); }
     return;
   }
   // decorations: first tap (touch) shows where it goes, the next tap there places it
@@ -1451,6 +1462,42 @@ function setView(v: CamView) {
   document.querySelectorAll<HTMLButtonElement>('#camSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   setSpin(false);
 }
+
+async function enterHome() {
+  try { await world.enterHome();sfx.tap(); }
+  catch { toast('小屋暂时没打开，点房门再试一次','bad'); }
+}
+function updateHomeParts() {
+  const room=($('homeRoom') as HTMLSelectElement).value;
+  const select=$('homePart') as HTMLSelectElement;
+  select.replaceChildren();
+  for(const part of world.home.interactions?.available ?? []) {
+    if(room!=='all' && part.room!==room)continue;
+    const option=document.createElement('option');option.value=part.id;option.textContent=part.label;select.append(option);
+  }
+  ($('homeToggle') as HTMLButtonElement).disabled=!select.options.length;
+}
+function useHomePart(id:string) {
+  if(id==='entry_front_hinge') { world.exitHome();sfx.tap();return; }
+  const message=world.home.toggle(id);
+  if(message) { $('homeStatus').textContent=message;sfx.tap(); }
+}
+world.onHomeChange=(inside)=>{
+  document.body.dataset.home=inside?'inside':'outside';
+  $('homePanel').hidden=!inside;
+  if(inside) {
+    setTool('look');hideInfo();closePops();
+    const select=$('homeRoom') as HTMLSelectElement;select.replaceChildren(new Option('整套户型','all'));
+    for(const [id,room] of Object.entries(world.home.manifest!.rooms))select.add(new Option(room.label,id));
+    updateHomeParts();$('homeStatus').textContent='到家了';
+  }
+  (document.querySelector('.tools') as HTMLElement).hidden=inside;
+  $('seedBar').hidden=true;$('subBar').hidden=true;
+  updateHint();
+};
+$('homeRoom').addEventListener('change',()=>{world.focusHome(($('homeRoom') as HTMLSelectElement).value);updateHomeParts();});
+$('homeToggle').addEventListener('click',()=>useHomePart(($('homePart') as HTMLSelectElement).value));
+$('homeExit').addEventListener('click',()=>{world.exitHome();sfx.tap();});
 function setSpin(on: boolean) { world.spin = on; $('btnSpin').classList.toggle('on', on); }
 $('camSeg').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-view]');
@@ -1580,8 +1627,9 @@ for (const m of document.querySelectorAll<HTMLElement>('.modal')) {
   });
 }
 addEventListener('keydown', (e) => {
-  if ((e.target as HTMLElement).matches('input, textarea')) return;
+  if ((e.target as HTMLElement).matches('input, textarea, select')) return;
   unlockAudio();
+  if (world.insideHome) { if(e.key==='Escape')world.exitHome();return; }
   const n = Number(e.key);
   if (n >= 1 && n <= TOOLS.length) setTool(TOOLS[n - 1]);
   if ((e.key === 'r' || e.key === 'R') && tool === 'decor') rotateGhost();

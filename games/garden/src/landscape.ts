@@ -10,10 +10,13 @@ export interface LandscapeItem {
 }
 export const GRASS_PATCH_SIZE = 1.5;
 export const grassPatchId = (x: number, z: number) => `grass:${Math.floor(x / GRASS_PATCH_SIZE)}:${Math.floor(z / GRASS_PATCH_SIZE)}`;
+// Saved v1 object IDs and seeds depend on this original exclusion footprint.
+// The expanded house still fits its 0.4-unit buffer; navigation uses the current layout.
+const COTTAGE_V1 = {x:-5.6,z:-3.3,rot:.1,halfW:1.72,back:-1.3,front:3.05};
 
 /** Only scenery outside functional structures is scattered / selectable here. */
 export function landscapeBlocked(x: number, z: number) {
-  if (Math.abs(x) < 3.51 && Math.abs(z - 0.7) < 3.51 || inCottage(x, z, 0.4)) return true;
+  if (Math.abs(x) < 3.51 && Math.abs(z - 0.7) < 3.51 || inCottage(x, z, 0.4,COTTAGE_V1)) return true;
   if (((x + 4.7) / 2.3) ** 2 + ((z - 3.7) / 1.9) ** 2 < 1) return true;
   const points: [number, number, number][] = [
     [5.2, -3.5, 1.2], [6.6, -1.2, 0.9], [2.4, -5.4, 1.1], [-7.6, 3.5, 0.9],

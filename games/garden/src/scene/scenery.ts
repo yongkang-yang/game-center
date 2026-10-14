@@ -96,145 +96,159 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
 
 // ---------- the cottage (built at the origin facing +z; the World places and rotates it) ----------
 /** Footprint for walking/placing checks, in the cottage's own frame: |x| < HALF_W, Z0 < z < Z1. */
-export const COTTAGE = { scale: 0.8, halfW: 1.7, z0: -1.3, z1: 3.05 };
+export const COTTAGE = { scale: 0.8, halfW: 1.92, z0: -1.55, z1: 3.05 };
 
-export function cottage(g: Geo, seed = 7) {
+export function cottage(g: Geo, seed = 7, part: 'all' | 'roof' | 'porch' = 'all') {
   const R = new Rand(seed);
   const S = COTTAGE.scale;
   g.xf = (p) => [p[0] * S, p[1] * S, p[2] * S];
   const HX = 0, HZ = 0;
-  // stone plinth, walls with a timber frame
-  g.box(HX, 0, HZ, 4.1, 0.31, 2.8, P.stone);
-  for (const zz of [-1.27, 1.27]) g.box(HX, 0.06, zz, 4.16, 0.16, 0.25, P.stone2);
-  g.box(HX, 0.29, HZ, 3.85, 2.45, 2.66, P.walls);
-  g.box(HX, 0.29, HZ, 3.74, 0.11, 2.84, P.walls2);
-  for (const xx of [HX - 1.92, HX + 1.92]) for (const zz of [HZ - 1.3, HZ + 1.3]) g.box(xx, 0.27, zz, 0.16, 2.55, 0.16, P.woodlight);
-  for (const yy of [0.39, 2.57]) g.box(HX, yy, HZ, 4.08, 0.15, 2.85, P.woodlight);
-  // gable ends
-  for (const z of [-1.39, 1.39]) g.tri([HX - 2.07, 2.69, z], [HX + 2.07, 2.69, z], [HX, 4.2, z], P.walls2);
-  // tiled roof: rows of slightly overlapping tiles in four reds
-  const ridgeY = 4.39, edgeY = 2.77;
-  for (const sign of [-1, 1]) {
-    const edgeX = HX + sign * 2.35;
-    g.quad([HX, ridgeY, HZ - 1.69], [edgeX, edgeY, HZ - 1.69], [edgeX, edgeY, HZ + 1.64], [HX, ridgeY, HZ + 1.64], P.roof3);
-    for (let i = 0; i < 8; i++) {
-      const t0 = i / 8, t1 = (i + 1) / 8;
-      const xa = HX + sign * 2.37 * t0, xb = HX + sign * 2.37 * t1;
-      const ya = ridgeY + (edgeY - ridgeY) * t0 + 0.035, yb = ridgeY + (edgeY - ridgeY) * t1 + 0.035;
-      for (let j = 0; j < 8; j++) {
-        const z0 = HZ - 1.7 + j * (3.38 / 8), z1 = z0 + 0.46;
-        g.quad([xa, ya, z0], [xb, yb, z0], [xb, yb, z1], [xa, ya, z1], R.choice([P.roof, P.roof2, P.roof3, P.roof4, P.roof]));
-        g.quad([xb, yb + 0.012, z0], [xb, yb - 0.05, z0], [xb, yb - 0.05, z1], [xb, yb + 0.012, z1], P.roof3);
+  const FR = HZ + 1.36;
+  if (part === 'all') {
+    // stone plinth, walls with a timber frame
+    g.box(HX, 0, HZ, 4.1, 0.31, 2.8, P.stone);
+    for (const zz of [-1.27, 1.27]) g.box(HX, 0.06, zz, 4.16, 0.16, 0.25, P.stone2);
+    g.box(HX, 0.29, HZ, 3.85, 2.45, 2.66, P.walls);
+    g.box(HX, 0.29, HZ, 3.74, 0.11, 2.84, P.walls2);
+    for (const xx of [HX - 1.92, HX + 1.92]) for (const zz of [HZ - 1.3, HZ + 1.3]) g.box(xx, 0.27, zz, 0.16, 2.55, 0.16, P.woodlight);
+    for (const yy of [0.39, 2.57]) g.box(HX, yy, HZ, 4.08, 0.15, 2.85, P.woodlight);
+  }
+  if (part !== 'porch') {
+    // gable ends
+    for (const z of [-1.39, 1.39]) g.tri([HX - 2.07, 2.69, z], [HX + 2.07, 2.69, z], [HX, 4.2, z], P.walls2);
+    // tiled roof: rows of slightly overlapping tiles in four reds
+    const ridgeY = 4.39, edgeY = 2.77;
+    for (const sign of [-1, 1]) {
+      const edgeX = HX + sign * 2.35;
+      g.quad([HX, ridgeY, HZ - 1.69], [edgeX, edgeY, HZ - 1.69], [edgeX, edgeY, HZ + 1.64], [HX, ridgeY, HZ + 1.64], P.roof3);
+      for (let i = 0; i < 8; i++) {
+        const t0 = i / 8, t1 = (i + 1) / 8;
+        const xa = HX + sign * 2.37 * t0, xb = HX + sign * 2.37 * t1;
+        const ya = ridgeY + (edgeY - ridgeY) * t0 + 0.035, yb = ridgeY + (edgeY - ridgeY) * t1 + 0.035;
+        for (let j = 0; j < 8; j++) {
+          const z0 = HZ - 1.7 + j * (3.38 / 8), z1 = z0 + 0.46;
+          g.quad([xa, ya, z0], [xb, yb, z0], [xb, yb, z1], [xa, ya, z1], R.choice([P.roof, P.roof2, P.roof3, P.roof4, P.roof]));
+          g.quad([xb, yb + 0.012, z0], [xb, yb - 0.05, z0], [xb, yb - 0.05, z1], [xb, yb + 0.012, z1], P.roof3);
+        }
       }
     }
-  }
-  g.cyl([HX - 0.01, 4.41, HZ - 1.72], [HX - 0.01, 4.41, HZ + 1.7], 0.15, P.roof4, 7);
-  for (let j = 0; j < 13; j++) g.lathe(HX, 4.43, HZ - 1.68 + j * 0.264, [[0, 0], [0.115, 0], [0.145, 0.022], [0.145, 0.09], [0.095, 0.13], [0, 0.13]], P.roof4, 8);
-  for (const z of [HZ - 1.73, HZ + 1.7]) for (const sign of [-1, 1]) {
-    g.cyl([HX, 4.35, z], [HX + sign * 2.36, 2.74, z], 0.065, P.wooddark, 6);
-    g.cyl([HX, 4.39, z + 0.022], [HX + sign * 2.36, 2.78, z + 0.022], 0.031, P.woodlight, 5);
-  }
-  // chimney with brick joints
-  g.box(HX - 1.32, 3.09, HZ - 0.86, 0.63, 1.65, 0.54, P.roof3);
-  g.box(HX - 1.32, 4.68, HZ - 0.86, 0.86, 0.18, 0.77, P.roof2);
-  g.box(HX - 1.32, 4.85, HZ - 0.86, 0.4, 0.09, 0.37, P.wooddark);
-  for (let j = 0; j < 6; j++) {
-    const yy = 3.27 + j * 0.235;
-    g.box(HX - 1.32, yy, HZ - 0.581, 0.635, 0.017, 0.018, P.stone);
-    g.box(HX - 0.998, yy, HZ - 0.86, 0.018, 0.017, 0.55, P.stone);
-    for (let k = 0; k < 2; k++) g.box(HX - 1.57 + k * 0.31 + (j % 2 ? 0.14 : 0), yy + 0.016, HZ - 0.579, 0.014, 0.21, 0.018, P.stone);
-  }
-  // front: door with a glass panel, two shuttered windows with flower boxes
-  const FR = HZ + 1.36;
-  g.box(HX, 0.32, FR + 0.06, 1.02, 2.0, 0.18, P.wooddark);
-  g.box(HX, 0.34, FR + 0.16, 0.75, 1.8, 0.09, P.wood);
-  g.box(HX, 2.27, FR + 0.15, 1.17, 0.15, 0.18, P.woodlight);
-  g.ell(HX + 0.27, 1.24, FR + 0.26, 0.05, 0.05, 0.04, P.gold);
-  for (let j = 0; j < 5; j++) g.box(HX - 0.3 + j * 0.15, 0.4, FR + 0.215, 0.012, 1.08, 0.012, P.wooddark);
-  g.box(HX, 1.5, FR + 0.218, 0.51, 0.48, 0.024, P.window);
-  g.box(HX, 1.5, FR + 0.237, 0.045, 0.5, 0.015, P.woodlight);
-  g.box(HX, 1.73, FR + 0.24, 0.53, 0.045, 0.015, P.woodlight);
-  const frontWindow = (x: number, y: number, z: number, w = 0.66, h = 0.84) => {
-    g.box(x, y, z, w + 0.2, h + 0.21, 0.17, P.wooddark);
-    g.box(x, y + 0.07, z + 0.1, w, h, 0.12, P.window);
-    g.box(x, y + 0.07, z + 0.17, 0.08, h, 0.14, P.woodlight);
-    g.box(x, y + 0.06, z + 0.18, w, 0.07, 0.14, P.woodlight);
-    for (const dx of [-0.26, 0.25]) g.box(x + dx, y + 0.23, z + 0.18, 0.11, 0.07, 0.06, P.window2);
-    g.box(x, y - h * 0.5 - 0.05, z + 0.17, w + 0.36, 0.15, 0.3, P.stone2);
-    // louvred shutters with iron hinges
-    for (const sign of [-1, 1]) {
-      const xx = x + sign * 0.49;
-      g.box(xx, y + 0.01, z + 0.11, 0.21, 0.83, 0.06, P.shutter);
-      for (let j = 0; j < 7; j++) g.box(xx, y + 0.06 + j * 0.095, z + 0.151, 0.19, 0.018, 0.016, P.shutter2);
-      for (const yy of [0.14, 0.61]) g.box(xx, y + yy, z + 0.166, 0.15, 0.034, 0.017, P.metal);
+    g.cyl([HX - 0.01, 4.41, HZ - 1.72], [HX - 0.01, 4.41, HZ + 1.7], 0.15, P.roof4, 7);
+    for (let j = 0; j < 13; j++) g.lathe(HX, 4.43, HZ - 1.68 + j * 0.264, [[0, 0], [0.115, 0], [0.145, 0.022], [0.145, 0.09], [0.095, 0.13], [0, 0.13]], P.roof4, 8);
+    for (const z of [HZ - 1.73, HZ + 1.7]) for (const sign of [-1, 1]) {
+      g.cyl([HX, 4.35, z], [HX + sign * 2.36, 2.74, z], 0.065, P.wooddark, 6);
+      g.cyl([HX, 4.39, z + 0.022], [HX + sign * 2.36, 2.78, z + 0.022], 0.031, P.woodlight, 5);
     }
-  };
-  frontWindow(HX - 1.43, 1.5, FR + 0.06);
-  frontWindow(HX + 1.43, 1.5, FR + 0.06);
-  for (const x of [HX - 1.46, HX + 1.47]) {
-    g.box(x, 0.91, FR + 0.38, 0.82, 0.25, 0.38, P.woodlight);
-    for (let k = 0; k < 5; k++) {
-      const xx = x + (k - 2) * 0.14;
-      g.cyl([xx, 1.04, FR + 0.44], [xx, 1.34 + R.random() * 0.22, FR + 0.44], 0.021, P.leaf, 5);
-      g.ell(xx, 1.4, FR + 0.44, 0.07, 0.06, 0.07, R.choice([P.pink, P.white, P.gold]), 6, 3);
+    // chimney with brick joints
+    g.box(HX - 1.32, 3.09, HZ - 0.86, 0.63, 1.65, 0.54, P.roof3);
+    g.box(HX - 1.32, 4.68, HZ - 0.86, 0.86, 0.18, 0.77, P.roof2);
+    g.box(HX - 1.32, 4.85, HZ - 0.86, 0.4, 0.09, 0.37, P.wooddark);
+    for (let j = 0; j < 6; j++) {
+      const yy = 3.27 + j * 0.235;
+      g.box(HX - 1.32, yy, HZ - 0.581, 0.635, 0.017, 0.018, P.stone);
+      g.box(HX - 0.998, yy, HZ - 0.86, 0.018, 0.017, 0.55, P.stone);
+      for (let k = 0; k < 2; k++) g.box(HX - 1.57 + k * 0.31 + (j % 2 ? 0.14 : 0), yy + 0.016, HZ - 0.579, 0.014, 0.21, 0.018, P.stone);
     }
   }
-  // side window
-  const sx = HX + 1.97;
-  g.box(sx + 0.03, 1.52, HZ - 0.35, 0.1, 1.07, 0.89, P.wooddark);
-  g.box(sx + 0.12, 1.55, HZ - 0.35, 0.09, 0.91, 0.75, P.window);
-  g.box(sx + 0.18, 1.56, HZ - 0.35, 0.08, 0.94, 0.065, P.woodlight);
-  g.box(sx + 0.18, 1.56, HZ - 0.35, 0.08, 0.07, 0.79, P.woodlight);
-  // attic arched window with a flower box
-  g.box(HX, 2.86, FR + 0.015, 0.75, 0.65, 0.085, P.wooddark);
-  g.ell(HX, 3.5, FR + 0.016, 0.375, 0.36, 0.042, P.wooddark, 12, 6);
-  g.box(HX, 2.9, FR + 0.07, 0.57, 0.59, 0.035, P.window);
-  g.ell(HX, 3.48, FR + 0.07, 0.285, 0.27, 0.025, P.window, 12, 6);
-  g.box(HX, 2.9, FR + 0.1, 0.055, 0.83, 0.025, P.woodlight);
-  g.box(HX, 3.38, FR + 0.11, 0.59, 0.055, 0.028, P.woodlight);
-  g.box(HX, 2.84, FR + 0.11, 0.9, 0.1, 0.2, P.stone2);
-  for (let j = 0; j < 6; j++) {
-    const xx = HX + (j - 2.5) * 0.13;
-    g.cyl([xx, 2.86, FR + 0.23], [xx, 3.02, FR + 0.23], 0.012, P.leaf, 4);
-    g.ell(xx, 3.03, FR + 0.23, 0.06, 0.04, 0.055, R.choice([P.white, P.gold, P.pink]), 6, 3);
+  if (part === 'all') {
+    // front: door with a glass panel, two shuttered windows with flower boxes
+    g.box(HX, 0.32, FR + 0.06, 1.02, 2.0, 0.18, P.wooddark);
+    g.box(HX, 0.34, FR + 0.16, 0.75, 1.8, 0.09, P.wood);
+    g.box(HX, 2.27, FR + 0.15, 1.17, 0.15, 0.18, P.woodlight);
+    g.ell(HX + 0.27, 1.24, FR + 0.26, 0.05, 0.05, 0.04, P.gold);
+    for (let j = 0; j < 5; j++) g.box(HX - 0.3 + j * 0.15, 0.4, FR + 0.215, 0.012, 1.08, 0.012, P.wooddark);
+    g.box(HX, 1.5, FR + 0.218, 0.51, 0.48, 0.024, P.window);
+    g.box(HX, 1.5, FR + 0.237, 0.045, 0.5, 0.015, P.woodlight);
+    g.box(HX, 1.73, FR + 0.24, 0.53, 0.045, 0.015, P.woodlight);
+    const frontWindow = (x: number, y: number, z: number, w = 0.66, h = 0.84) => {
+      g.box(x, y, z, w + 0.2, h + 0.21, 0.17, P.wooddark);
+      g.box(x, y + 0.07, z + 0.1, w, h, 0.12, P.window);
+      g.box(x, y + 0.07, z + 0.17, 0.08, h, 0.14, P.woodlight);
+      g.box(x, y + 0.06, z + 0.18, w, 0.07, 0.14, P.woodlight);
+      for (const dx of [-0.26, 0.25]) g.box(x + dx, y + 0.23, z + 0.18, 0.11, 0.07, 0.06, P.window2);
+      g.box(x, y - h * 0.5 - 0.05, z + 0.17, w + 0.36, 0.15, 0.3, P.stone2);
+      // louvred shutters with iron hinges
+      for (const sign of [-1, 1]) {
+        const xx = x + sign * 0.49;
+        g.box(xx, y + 0.01, z + 0.11, 0.21, 0.83, 0.06, P.shutter);
+        for (let j = 0; j < 7; j++) g.box(xx, y + 0.06 + j * 0.095, z + 0.151, 0.19, 0.018, 0.016, P.shutter2);
+        for (const yy of [0.14, 0.61]) g.box(xx, y + yy, z + 0.166, 0.15, 0.034, 0.017, P.metal);
+      }
+    };
+    frontWindow(HX - 1.43, 1.5, FR + 0.06);
+    frontWindow(HX + 1.43, 1.5, FR + 0.06);
+    for (const x of [HX - 1.46, HX + 1.47]) {
+      g.box(x, 0.91, FR + 0.38, 0.82, 0.25, 0.38, P.woodlight);
+      for (let k = 0; k < 5; k++) {
+        const xx = x + (k - 2) * 0.14;
+        g.cyl([xx, 1.04, FR + 0.44], [xx, 1.34 + R.random() * 0.22, FR + 0.44], 0.021, P.leaf, 5);
+        g.ell(xx, 1.4, FR + 0.44, 0.07, 0.06, 0.07, R.choice([P.pink, P.white, P.gold]), 6, 3);
+      }
+    }
+    // side window
+    const sx = HX + 1.97;
+    g.box(sx + 0.03, 1.52, HZ - 0.35, 0.1, 1.07, 0.89, P.wooddark);
+    g.box(sx + 0.12, 1.55, HZ - 0.35, 0.09, 0.91, 0.75, P.window);
+    g.box(sx + 0.18, 1.56, HZ - 0.35, 0.08, 0.94, 0.065, P.woodlight);
+    g.box(sx + 0.18, 1.56, HZ - 0.35, 0.08, 0.07, 0.79, P.woodlight);
   }
-  // porch: stone deck, posts, striped awning with a scalloped edge, steps, a little table
-  g.box(HX, 0.18, FR + 0.85, 3.8, 0.19, 1.45, P.stone2);
-  for (const z of [FR + 0.36, FR + 1.18]) g.box(HX, 0.22, z, 3.9, 0.06, 0.16, P.stone);
-  for (let j = 0; j < 11; j++) g.box(HX - 1.9 + j * 0.38, 0.21, FR + 1.58, 0.012, 0.14, 0.016, P.stone);
-  for (const xx of [HX - 1.82, HX + 1.82]) g.cyl([xx, 0.32, FR + 1.49], [xx, 2.48, FR + 1.49], 0.1, P.woodlight, 8);
-  g.box(HX, 2.18, FR + 1.87, 4.12, 0.08, 0.1, P.woodlight);
-  for (let stripe = 0; stripe < 12; stripe++) {
-    const ax = HX - 2.19 + (stripe * 4.38) / 12, bx = ax + 4.38 / 12;
-    const col = stripe % 2 ? P.white : P.walls;
-    g.quad([ax, 2.66, FR + 0.74], [ax, 2.35, FR + 1.91], [bx, 2.35, FR + 1.91], [bx, 2.66, FR + 0.74], col);
-    g.ell((ax + bx) / 2, 2.34, FR + 1.9, 0.19, 0.1, 0.04, col, 7, 3);
-  }
-  for (let i = 0; i < 7; i++) g.box(HX - 2.08 + i * 0.69, 2.38, FR + 1.81, 0.055, 0.06, 0.14, P.roof3);
-  for (let i = 0; i < 3; i++) g.box(HX + 0.05, 0.1 - i * 0.065, FR + 1.73 + i * 0.32, 1.6, 0.11, 0.38, P.stone2);
-  g.cyl([HX + 1.2, 0.34, FR + 1.24], [HX + 1.2, 1.07, FR + 1.24], 0.065, P.wooddark, 6);
-  g.cyl([HX + 1.2, 1.06, FR + 1.24], [HX + 1.2, 1.11, FR + 1.24], 0.47, P.woodlight, 10);
-  g.ell(HX + 1.19, 1.15, FR + 1.2, 0.11, 0.07, 0.1, P.white);
-  g.ell(HX + 1.4, 1.15, FR + 1.12, 0.09, 0.07, 0.1, P.white);
-  for (const dx of [-0.29, 0.29]) g.box(HX + 0.57 + dx, 0.35, FR + 1.19, 0.08, 0.7, 0.08, P.wooddark);
-  g.box(HX + 0.57, 0.7, FR + 1.19, 0.72, 0.12, 0.45, P.woodlight);
-  g.box(HX + 0.57, 0.89, FR + 0.95, 0.74, 0.55, 0.1, P.wood);
-  // vines climbing the porch posts
-  for (const [x, z] of [[HX - 1.82, FR + 1.5], [HX + 1.82, FR + 1.5], [HX + 1.9, FR + 0.13]]) {
-    for (let j = 0; j < 16; j++) {
-      const yy = 0.34 + j * 0.125, xx = x + 0.07 * Math.sin(j * 0.95);
-      g.cyl([xx, yy, z], [x + 0.07 * Math.sin((j + 1) * 0.95), yy + 0.125, z], 0.017, P.leaf, 4);
-      g.leaf([xx, yy, z], [xx + (j % 2 ? -1 : 1) * 0.2, yy + 0.07, z + 0.07], 0.09, R.choice([P.leaf2, P.leaf3]));
-      if (j % 4 === 0) g.ell(xx + 0.13, yy + 0.1, z + 0.08, 0.048, 0.045, 0.05, P.white, 6, 3);
+  if (part !== 'porch') {
+    // attic arched window with a flower box
+    g.box(HX, 2.86, FR + 0.015, 0.75, 0.65, 0.085, P.wooddark);
+    g.ell(HX, 3.5, FR + 0.016, 0.375, 0.36, 0.042, P.wooddark, 12, 6);
+    g.box(HX, 2.9, FR + 0.07, 0.57, 0.59, 0.035, P.window);
+    g.ell(HX, 3.48, FR + 0.07, 0.285, 0.27, 0.025, P.window, 12, 6);
+    g.box(HX, 2.9, FR + 0.1, 0.055, 0.83, 0.025, P.woodlight);
+    g.box(HX, 3.38, FR + 0.11, 0.59, 0.055, 0.028, P.woodlight);
+    g.box(HX, 2.84, FR + 0.11, 0.9, 0.1, 0.2, P.stone2);
+    for (let j = 0; j < 6; j++) {
+      const xx = HX + (j - 2.5) * 0.13;
+      g.cyl([xx, 2.86, FR + 0.23], [xx, 3.02, FR + 0.23], 0.012, P.leaf, 4);
+      g.ell(xx, 3.03, FR + 0.23, 0.06, 0.04, 0.055, R.choice([P.white, P.gold, P.pink]), 6, 3);
     }
   }
-  // pots of flowers on the porch
-  for (const [x, z] of [[HX - 1.52, FR + 1.8], [HX + 1.4, FR + 1.84]]) {
-    pottery(g, x, 0.24, z);
-    for (let j = 0; j < 7; j++) {
-      const xx = x + R.uniform(-0.19, 0.19), zz = z + R.uniform(-0.16, 0.16), yy = R.uniform(0.82, 0.99);
-      g.cyl([xx, 0.6, zz], [xx, yy, zz], 0.014, P.leaf, 4);
-      g.ell(xx, yy, zz, 0.065, 0.05, 0.065, R.choice([P.white, P.gold, P.pink]), 7, 3);
+  if (part !== 'roof') {
+    // porch: stone deck, posts, striped awning with a scalloped edge, steps, a little table
+    g.box(HX, 0.18, FR + 0.85, 3.8, 0.19, 1.45, P.stone2);
+    for (const z of [FR + 0.36, FR + 1.18]) g.box(HX, 0.22, z, 3.9, 0.06, 0.16, P.stone);
+    for (let j = 0; j < 11; j++) g.box(HX - 1.9 + j * 0.38, 0.21, FR + 1.58, 0.012, 0.14, 0.016, P.stone);
+    for (const xx of [HX - 1.82, HX + 1.82]) g.cyl([xx, 0.32, FR + 1.49], [xx, 2.48, FR + 1.49], 0.1, P.woodlight, 8);
+    g.box(HX, 2.18, FR + 1.87, 4.12, 0.08, 0.1, P.woodlight);
+    for (let stripe = 0; stripe < 12; stripe++) {
+      const ax = HX - 2.19 + (stripe * 4.38) / 12, bx = ax + 4.38 / 12;
+      const col = stripe % 2 ? P.white : P.walls;
+      g.quad([ax, 2.66, FR + 0.74], [ax, 2.35, FR + 1.91], [bx, 2.35, FR + 1.91], [bx, 2.66, FR + 0.74], col);
+      g.ell((ax + bx) / 2, 2.34, FR + 1.9, 0.19, 0.1, 0.04, col, 7, 3);
+    }
+    for (let i = 0; i < 7; i++) g.box(HX - 2.08 + i * 0.69, 2.38, FR + 1.81, 0.055, 0.06, 0.14, P.roof3);
+    for (let i = 0; i < 3; i++) g.box(HX + 0.05, 0.1 - i * 0.065, FR + 1.73 + i * 0.32, 1.6, 0.11, 0.38, P.stone2);
+    // Match the compact first floor and keep the entry visible past the chair.
+    const porchXf = g.xf;
+    if (part==='porch') g.xf = p => porchXf!([HX+1.2+(p[0]-HX-1.2)*.65,.32+(p[1]-.32)*.65,FR+1.24+(p[2]-FR-1.24)*.65]);
+    g.cyl([HX + 1.2, 0.34, FR + 1.24], [HX + 1.2, 1.07, FR + 1.24], 0.065, P.wooddark, 6);
+    g.cyl([HX + 1.2, 1.06, FR + 1.24], [HX + 1.2, 1.11, FR + 1.24], 0.47, P.woodlight, 10);
+    g.ell(HX + 1.19, 1.15, FR + 1.2, 0.11, 0.07, 0.1, P.white);
+    g.ell(HX + 1.4, 1.15, FR + 1.12, 0.09, 0.07, 0.1, P.white);
+    for (const dx of [-0.29, 0.29]) g.box(HX + 0.57 + dx, 0.35, FR + 1.19, 0.08, 0.7, 0.08, P.wooddark);
+    g.box(HX + 0.57, 0.7, FR + 1.19, 0.72, 0.12, 0.45, P.woodlight);
+    g.box(HX + 0.57, 0.89, FR + 0.95, 0.74, 0.55, 0.1, P.wood);
+    g.xf = porchXf;
+    // vines climbing the porch posts
+    for (const [x, z] of [[HX - 1.82, FR + 1.5], [HX + 1.82, FR + 1.5], [HX + 1.9, FR + 0.13]]) {
+      for (let j = 0; j < 16; j++) {
+        const yy = 0.34 + j * 0.125, xx = x + 0.07 * Math.sin(j * 0.95);
+        g.cyl([xx, yy, z], [x + 0.07 * Math.sin((j + 1) * 0.95), yy + 0.125, z], 0.017, P.leaf, 4);
+        g.leaf([xx, yy, z], [xx + (j % 2 ? -1 : 1) * 0.2, yy + 0.07, z + 0.07], 0.09, R.choice([P.leaf2, P.leaf3]));
+        if (j % 4 === 0) g.ell(xx + 0.13, yy + 0.1, z + 0.08, 0.048, 0.045, 0.05, P.white, 6, 3);
+      }
+    }
+    // pots of flowers on the porch
+    for (const [x, z] of [[HX - 1.52, FR + 1.8], [HX + 1.4, FR + 1.84]]) {
+      pottery(g, x, 0.24, z);
+      for (let j = 0; j < 7; j++) {
+        const xx = x + R.uniform(-0.19, 0.19), zz = z + R.uniform(-0.16, 0.16), yy = R.uniform(0.82, 0.99);
+        g.cyl([xx, 0.6, zz], [xx, yy, zz], 0.014, P.leaf, 4);
+        g.ell(xx, yy, zz, 0.065, 0.05, 0.065, R.choice([P.white, P.gold, P.pink]), 7, 3);
+      }
     }
   }
   g.xf = null;
