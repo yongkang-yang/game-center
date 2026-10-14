@@ -258,16 +258,19 @@ function range(i: number): [number, number] {
 }
 
 // Dragging: the block follows the pointer along its axis, clamped by its neighbours, and snaps to a cell on release.
-let drag: { i: number; id: number; start: number; orig: number; lo: number; hi: number; cell: number; pos: number } | null = null;
+// When the red block's way out is clear it may be dragged on through the exit, the way people flick it out.
+let drag: { i: number; id: number; start: number; orig: number; lo: number; hi: number; stop: number; cell: number; pos: number } | null = null;
 
 board.addEventListener('pointerdown', (e) => {
   if (won || drag) return;
   const el = (e.target as HTMLElement).closest<HTMLElement>('.block');
   if (!el) return;
   const i = Number(el.dataset.i), b = puzzle.blocks[i];
-  const [lo, hi] = range(i);
+  const [lo, stop] = range(i);
+  const out = i === 0 && stop === puzzle.n - b.len; // path to the exit is clear
+  const hi = out ? stop + b.len + 0.5 : stop;
   const cell = parseFloat(board.style.getPropertyValue('--cell'));
-  drag = { i, id: e.pointerId, start: b.h ? e.clientX : e.clientY, orig: state[i], lo, hi, cell, pos: state[i] };
+  drag = { i, id: e.pointerId, start: b.h ? e.clientX : e.clientY, orig: state[i], lo, hi, stop, cell, pos: state[i] };
   el.setPointerCapture(e.pointerId);
   el.classList.add('dragging');
   e.preventDefault();
@@ -282,10 +285,20 @@ board.addEventListener('pointermove', (e) => {
 });
 function endDrag(e: PointerEvent) {
   if (!drag || e.pointerId !== drag.id) return;
-  const { i, orig, pos, cell } = drag;
-  const to = Math.round(pos);
+  const { i, orig, pos, cell, stop } = drag;
+  const to = Math.min(Math.round(pos), stop);
   const el = blockEls[i], h = puzzle.blocks[i].h;
   drag = null;
+  if (i === 0 && to === puzzle.n - puzzle.blocks[0].len && to !== orig) {
+    // Out through the exit: leave the block where the pointer let go and let the escape animation carry it on.
+    el.style.transition = 'none';
+    el.classList.remove('dragging');
+    state[i] = to; place(i); state[i] = orig;
+    el.style.transform = `translateX(${(pos - to) * cell}px)`;
+    void el.offsetWidth;
+    commitMove(i, to);
+    return;
+  }
   // Snap from exactly where the block was let go: move its cell instantly, keep the leftover offset as a
   // transform, then ease that offset to zero. (Clearing the transform and animating left/top instead made
   // the block jump back to where the drag started for a frame before sliding over.)
@@ -382,7 +395,7 @@ function win() {
   updateCounter();
   sfx('win');
   const red = blockEls[0];
-  red.style.transition = ''; red.style.transform = '';
+  red.style.transition = '';
   red.classList.add('escape');
   const i = levelIdx, used = history.length, min = LEVELS[i].min;
   const stars = starsFor(used, min);
