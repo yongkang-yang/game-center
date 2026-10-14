@@ -5,7 +5,7 @@ import {
   BoxGeometry, CylinderGeometry, Shape, ExtrudeGeometry, ConeGeometry, IcosahedronGeometry, DodecahedronGeometry, PlaneGeometry, SphereGeometry,
   OctahedronGeometry, BufferGeometry, Color, Vector3, DirectionalLight, HemisphereLight, PointLight, Fog,
   ShaderMaterial, BackSide, Points, PointsMaterial, Float32BufferAttribute, Raycaster, Vector2, DoubleSide,
-  ACESFilmicToneMapping, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
+  ACESFilmicToneMapping, VSMShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { paint, jitter, place, merge, rng, Rng } from './lowpoly';
@@ -16,6 +16,7 @@ import * as art from './scenery';
 import { TREE_BY_SEASON } from './scenery';
 import { BED, BOWL } from './dog';
 import { Dog } from './dog';
+import { Post } from './post';
 import { WeatherFx } from './weatherfx';
 import type { WeatherKind } from '../sim';
 import { decorModel, problemModel, catModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
@@ -53,15 +54,15 @@ const flat = (opts: Record<string, unknown> = {}) => new MeshStandardMaterial({ 
 // ---------- time of day ----------
 interface Pal { skyTop: string; skyHorizon: string; sun: string; sunI: number; hemiSky: string; hemiGround: string; hemiI: number; sea: string; glow: number; stars: number; exposure: number }
 const KEYS: [number, Pal][] = [
-  [0, { skyTop: '#0b1430', skyHorizon: '#24345e', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
+  [0, { skyTop: '#101834', skyHorizon: '#2e3666', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
   [5, { skyTop: '#121c3e', skyHorizon: '#3a3f6e', sun: '#a9b8ff', sunI: 0.75, hemiSky: '#7383b8', hemiGround: '#2a2c44', hemiI: 0.95, sea: '#1b2c50', glow: 1, stars: 0.7, exposure: 1.05 }],
   [6.5, { skyTop: '#6a7fb8', skyHorizon: '#f5b196', sun: '#ffbf95', sunI: 1.7, hemiSky: '#d6c4de', hemiGround: '#6a5648', hemiI: 1.25, sea: '#6c84ae', glow: 0.4, stars: 0, exposure: 1.05 }],
-  [9, { skyTop: '#6b9bd6', skyHorizon: '#e6e6e0', sun: '#ffe6c4', sunI: 2.3, hemiSky: '#d9e8ff', hemiGround: '#756249', hemiI: 1.55, sea: '#5f8fbc', glow: 0, stars: 0, exposure: 1.02 }],
-  [15.5, { skyTop: '#6a98d3', skyHorizon: '#ebe4da', sun: '#ffe0b8', sunI: 2.3, hemiSky: '#d9e6fb', hemiGround: '#756249', hemiI: 1.5, sea: '#5e8bb8', glow: 0, stars: 0, exposure: 1.04 }],
-  [18, { skyTop: '#7f86bd', skyHorizon: '#fdc9a0', sun: '#ffcc96', sunI: 2.5, hemiSky: '#f2d2bc', hemiGround: '#6f5546', hemiI: 1.35, sea: '#7f8fb2', glow: 0.25, stars: 0, exposure: 1.12 }],
+  [9, { skyTop: '#7d9fd0', skyHorizon: '#efe2d5', sun: '#ffe6c4', sunI: 2.3, hemiSky: '#d9e8ff', hemiGround: '#756249', hemiI: 1.55, sea: '#7f9dbd', glow: 0, stars: 0, exposure: 1.02 }],
+  [15.5, { skyTop: '#7c9bcd', skyHorizon: '#f2ddca', sun: '#ffe0b8', sunI: 2.3, hemiSky: '#d9e6fb', hemiGround: '#756249', hemiI: 1.5, sea: '#8099b8', glow: 0, stars: 0, exposure: 1.04 }],
+  [18, { skyTop: '#8c86bc', skyHorizon: '#fbc6a2', sun: '#ffcc96', sunI: 2.5, hemiSky: '#f2d2bc', hemiGround: '#6f5546', hemiI: 1.35, sea: '#7f8fb2', glow: 0.25, stars: 0, exposure: 1.12 }],
   [19.5, { skyTop: '#4b4f86', skyHorizon: '#eb8e7c', sun: '#ff9a6a', sunI: 1.3, hemiSky: '#b39ab8', hemiGround: '#433648', hemiI: 1.0, sea: '#46557e', glow: 0.8, stars: 0.2, exposure: 1.08 }],
-  [21, { skyTop: '#0e1838', skyHorizon: '#2c3766', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
-  [24, { skyTop: '#0b1430', skyHorizon: '#24345e', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
+  [21, { skyTop: '#121a3a', skyHorizon: '#333a6c', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
+  [24, { skyTop: '#101834', skyHorizon: '#2e3666', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
 ];
 const ca = new Color(), cb = new Color();
 function palette(hour: number): Pal {
@@ -98,9 +99,10 @@ const FOG: Partial<Record<WeatherKind, [number, number]>> = { fog: [10, 70], hea
 function weatherPal(p: Pal, o: number, night: boolean): Pal {
   if (o <= 0.001) return p;
   const mix = (a: string, b: string, k: number) => '#' + new Color(a).lerp(new Color(b), k).getHexString();
-  const grey = night ? '#1c212c' : '#8a939e', greyH = night ? '#2c3240' : '#b4bcc4';
-  return { ...p, skyTop: mix(p.skyTop, grey, o * 0.85), skyHorizon: mix(p.skyHorizon, greyH, o * 0.8), sun: mix(p.sun, '#e6e9ee', o * 0.6),
-    sunI: p.sunI * (1 - 0.72 * o), hemiSky: mix(p.hemiSky, '#c4cad2', o * 0.5), hemiI: p.hemiI * (1 - 0.1 * o), sea: mix(p.sea, night ? '#141b26' : '#4f6474', o * 0.7),
+  // warm greys, so a rainy day still feels cosy rather than cold
+  const grey = night ? '#1f2230' : '#9a9493', greyH = night ? '#30333f' : '#cbc1b8';
+  return { ...p, skyTop: mix(p.skyTop, grey, o * 0.85), skyHorizon: mix(p.skyHorizon, greyH, o * 0.8), sun: mix(p.sun, '#efe6dc', o * 0.6),
+    sunI: p.sunI * (1 - 0.68 * o), hemiSky: mix(p.hemiSky, '#d2cac3', o * 0.5), hemiI: p.hemiI * (1 - 0.06 * o), sea: mix(p.sea, night ? '#171b26' : '#6d727a', o * 0.7),
     stars: p.stars * (1 - o), exposure: p.exposure * (1 - 0.06 * o), glow: Math.max(p.glow, o > 0.7 && !night ? 0.25 : 0) };
 }
 
@@ -167,7 +169,7 @@ export class World {
   private overcast = 0;          // smoothed toward OVERCAST[weatherKind]
   private stormClouds = new Group();
   private stormMat = new MeshStandardMaterial({ color: '#9aa1aa', flatShading: true, roughness: 1, transparent: true, opacity: 0 });
-  private groundMat = flat();
+  private groundMat = flat({ side: DoubleSide });
   private snowCover = 0;
   private hemiBase = 1;
   private low = false;
@@ -178,7 +180,7 @@ export class World {
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.shadowMap.type = VSMShadowMap;
     canvasParent.appendChild(this.renderer.domElement);
 
     this.camera = new PerspectiveCamera(32, 1, 0.5, 900);
@@ -195,7 +197,7 @@ export class World {
     this.controls.rotateSpeed = 0.6;
     this.camera.position.set(12, 8.8, 17);
 
-    this.scene.fog = new Fog('#cfe6f5', 110, 480);
+    this.scene.fog = new Fog('#e8cfc0', 34, 210);
     this.skyMat = this.makeSky();
     this.stars = this.makeStars();
     this.scene.add(this.hemi, this.sun, this.sun.target, this.back);
@@ -204,8 +206,11 @@ export class World {
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
     sc.left = -13; sc.right = 13; sc.top = 13; sc.bottom = -13; sc.near = 1; sc.far = 80;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.02;
+    // soft, blurred shadow edges (VSM) — part of the warm diorama look
+    this.sun.shadow.radius = 5;
+    this.sun.shadow.blurSamples = 12;
 
     { const [gx, gz] = cottagePoint(1.25, 3.4); this.giftObj.position.set(gx, 0, gz); }
     this.buildIsland();
@@ -224,9 +229,16 @@ export class World {
     this.buildStormClouds();
     this.dog.addTo(this.scene);
     this.scene.add(this.wfx.group);
+    this.post = new Post(this.renderer, this.scene, this.camera);
     this.resize();
     addEventListener('resize', () => this.resize());
     this.applyTime(true);
+  }
+  private post: Post;
+  /** One frame: through the warm post chain in high quality, straight to screen in low. */
+  private draw() {
+    if (this.low) this.renderer.render(this.scene, this.camera);
+    else this.post.render();
   }
 
   // ---------- construction ----------
@@ -769,7 +781,7 @@ export class World {
 
   /** The current view as a PNG-ready canvas (3D only, so no UI), with a small caption in the corner. */
   snapshot(caption: string, sub: string): HTMLCanvasElement {
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
     const src = this.renderer.domElement, w = src.width, h = src.height;
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const x = c.getContext('2d')!;
@@ -797,7 +809,7 @@ export class World {
     if (this.low === low) return;
     this.low = low;
     this.renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.shadowMap.type = low ? PCFShadowMap : PCFSoftShadowMap;
+    this.renderer.shadowMap.type = low ? PCFShadowMap : VSMShadowMap;
     this.sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);
     this.sun.shadow.map?.dispose();
     (this.sun.shadow as { map: unknown }).map = null;
@@ -841,6 +853,7 @@ export class World {
   resize() {
     const w = this.canvasParent.clientWidth, h = this.canvasParent.clientHeight;
     this.renderer.setSize(w, h);
+    this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
     // keep roughly the same slice of island in view on any screen shape: portrait screens move the camera back
     this.camera.fov = w < h ? 40 : 32;
@@ -863,9 +876,11 @@ export class World {
     const night = hour >= 20 || hour < 6;
     const p = weatherPal(palette(hour), this.overcast, night);
     const fog = this.weatherKind ? FOG[this.weatherKind] : undefined;
-    const fogTo: [number, number] = fog ? [fog[0] + (110 - fog[0]) * (1 - this.overcast / Math.max(0.01, OVERCAST[this.weatherKind!])), fog[1]] : [110, 480];
+    const BASE: [number, number] = [28, 175]; // a soft haze always, like the art study's atmosphere
+    const fogTo: [number, number] = fog ? [Math.min(BASE[0], fog[0] + (BASE[0] - fog[0]) * (1 - this.overcast / Math.max(0.01, OVERCAST[this.weatherKind!]))), Math.min(BASE[1], fog[1])] : BASE;
     (this.scene.fog as Fog).near = fogTo[0]; (this.scene.fog as Fog).far = fogTo[1];
-    this.stormMat.color.set(night ? '#3a404c' : '#9aa1aa').lerp(new Color(night ? '#22262e' : '#6b727c'), Math.max(0, this.overcast - 0.6) * 2);
+    this.stormMat.color.set(night ? '#3d3c46' : '#aaa39f').lerp(new Color(night ? '#25252c' : '#7d7672'), Math.max(0, this.overcast - 0.6) * 2);
+    this.post?.mood(night ? 1 : hour > 18.5 || hour < 7 ? 0.4 : 0, this.overcast);
     this.stormMat.opacity = Math.min(0.95, this.overcast * 1.15);
     this.stormClouds.visible = this.overcast > 0.15;
     const wet = this.weatherKind && ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'].includes(this.weatherKind);
@@ -955,7 +970,7 @@ export class World {
     for (const f of this.fx.filter((x) => x.t >= x.life)) { this.scene.remove(f.obj); f.obj.traverse((o) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); }
     this.fx = this.fx.filter((x) => x.t < x.life);
     if (Math.floor(t) !== Math.floor(t - dt)) this.applyTime();
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
   }
 
   private animateExtras(t: number, dt: number) {

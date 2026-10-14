@@ -25,7 +25,7 @@ const PATTERNS: Record<FishKind, { body: [string, number][]; fin: string; len: n
   sanke: { body: [['#fbfbf7', 4], ['#e0301e', 2], ['#1e1e22', 1]], fin: '#f5f5f0', len: 0.3, tall: 0.09, tail: 0.1 },
 };
 
-function fishGeometry(kind: FishKind, r: Rng): BufferGeometry {
+export function fishGeometry(kind: FishKind, r: Rng): BufferGeometry {
   const P = PATTERNS[kind];
   const body = new SphereGeometry(1, 7, 5).toNonIndexed();
   body.scale(P.len / 2, P.tall / 2, P.len / 7);
