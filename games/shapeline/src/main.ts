@@ -189,13 +189,21 @@ async function boot() {
     const rb = document.createElement('button');
     rb.className = 'tool'; rb.id = 'rotBtn'; rb.title = '旋转方向（R）';
     bar.appendChild(rb);
-    rb.addEventListener('click', () => { rot = (rot + 1) & 3; updateRotBtn(); refreshPreview(); });
+    rb.addEventListener('click', () => {
+      if (tool === 'paste') { clipboard = rotateBlueprint(clipboard); refreshPreview(); return; }
+      rot = (rot + 1) & 3; updateRotBtn(); refreshPreview();
+    });
     updateRotBtn();
     const db = document.createElement('button');
     db.className = 'tool'; db.dataset.tool = 'delete'; db.title = '拆除（X），也可以直接右键';
     db.innerHTML = `<kbd>X</kbd>${ICONS.delete}<span>拆除</span>`;
     db.addEventListener('click', () => setTool(tool === 'delete' ? null : 'delete'));
     bar.appendChild(db);
+    const ub = document.createElement('button');
+    ub.className = 'tool'; ub.title = '撤销（Ctrl+Z）';
+    ub.innerHTML = '<kbd>Z</kbd><svg viewBox="0 0 32 32"><path d="M11 9l-5 5 5 5" stroke="#2c3646" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 14h12a7 7 0 0 1 0 14h-6" stroke="#2c3646" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg><span>撤销</span>';
+    ub.addEventListener('click', () => undo());
+    bar.appendChild(ub);
     markTool();
   }
   function updateRotBtn() {
@@ -222,7 +230,7 @@ async function boot() {
     if (tool === 'select') {
       title = '框选';
       body = selection
-        ? `选中了 <b>${copyArea(f, ...selection).length}</b> 个建筑。<kbd>Ctrl</kbd>+<kbd>C</kbd> 复制，<kbd>Ctrl</kbd>+<kbd>X</kbd> 剪切，<kbd>Delete</kbd> 删除。`
+        ? `选中了 <b>${copyArea(f, ...selection).length}</b> 个建筑。<div class="sel-actions"><button class="chip" data-sel="copy">复制</button><button class="chip" data-sel="cut">剪切</button><button class="chip danger" data-sel="delete">删除</button></div>`
         : '拖动画一个框，选中里面的建筑。也可以在任何时候按住 Ctrl 拖动。';
     } else if (tool === 'paste') {
       title = '粘贴蓝图'; body = `${clipboard.length} 个建筑。<kbd>R</kbd> 旋转，点击放下，红色的位置放不下会被跳过。<kbd>Esc</kbd> 取消。`;
@@ -501,7 +509,15 @@ async function boot() {
       return;
     }
     if (e.button === 0 && tool === 'paste') { pasteAt(c[0], c[1]); return; }
-    if (e.button === 1 || (e.button === 0 && tool === null)) { mode = 'pan'; return; }
+    if (e.button === 1 || (e.button === 0 && tool === null)) {
+      mode = 'pan';
+      if (e.pointerType !== 'mouse') {
+        pressStart = p;
+        clearTimeout(pressTimer);
+        pressTimer = window.setTimeout(() => { hover = c; refreshPreview(); showInfo(c[0], c[1]); }, 450);
+      }
+      return;
+    }
     if (e.button === 2 || tool === 'delete') { mode = 'delete'; delStart = c; r.previewDelete(rectCells(c, c)); return; }
     beginEdit();
     if (tool === 'belt') {
@@ -525,7 +541,10 @@ async function boot() {
       pinch = { d, mx, my };
       return;
     }
-    if (mode === 'pan' && prev) { r.pan(p.x - prev.x, p.y - prev.y); return; }
+    if (mode === 'pan' && prev) {
+      if (Math.hypot(p.x - pressStart.x, p.y - pressStart.y) > 8) clearTimeout(pressTimer);
+      r.pan(p.x - prev.x, p.y - prev.y); return;
+    }
     const c = cellOf(p);
     if (mode === 'belt') {
       // Walk cell by cell toward the pointer, turning belts to follow the path.
@@ -554,7 +573,10 @@ async function boot() {
     }
   });
 
+  let pressTimer = 0;
+  let pressStart = { x: 0, y: 0 };
   function endPointer(e: PointerEvent) {
+    clearTimeout(pressTimer);
     pointers.delete(e.pointerId);
     if (mode === 'pinch') { if (pointers.size === 0) mode = 'none'; return; }
     if (mode === 'delete') {
@@ -600,6 +622,14 @@ async function boot() {
     if (!quiet) toast(`删除了 ${n} 个建筑`);
     selection = null; refreshPreview(); showInfo();
   }
+
+  $('info').addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-sel]');
+    if (!b) return;
+    if (b.dataset.sel === 'copy') copySelection(false);
+    else if (b.dataset.sel === 'cut') copySelection(true);
+    else deleteSelection();
+  });
 
   const held = new Set<string>();
   window.addEventListener('keydown', (e) => {
@@ -687,7 +717,11 @@ async function boot() {
 
   start(f);
   setTool(null);
-  (window as unknown as { shapeline: unknown }).shapeline = { get f() { return f; }, r, setTool };
+  (window as unknown as { shapeline: unknown }).shapeline = {
+    get f() { return f; }, r, setTool,
+    // test hooks
+    place: (t: Building, x: number, y: number, d: number) => { const e = place(f, t, x, y, d); dirty = true; return !!e; },
+  };
 }
 
 boot();

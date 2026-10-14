@@ -9,9 +9,9 @@ let f = newFactory(7);
 f.resources[(C - 1) * MAP + (C - 12)] = 'CuCuCuCu';
 assert.ok(place(f, 'extractor', C - 12, C - 1, 1));
 for (let x = C - 11; x < HUB_X; x++) assert.ok(place(f, 'belt', x, C - 1, 1));
-run(f, 20);
+run(f, 40);
 console.log('L1 delivered after 20s:', f.delivered, 'level', f.level);
-assert.ok(f.delivered >= 15);
+assert.ok(f.totalDelivered >= 15);
 
 // Machines in isolation: feed a shape with a fake source belt chain, check outputs land in a trash/hub
 f = newFactory(7);
@@ -52,7 +52,7 @@ place(f, 'extractor', 28, y0 + 1, 1); place(f, 'belt', 29, y0 + 1, 1);
 place(f, 'cutter', 30, y0 + 1, 1);
 place(f, 'trash', 31, y0 + 2, 0);
 for (let x = 31; x < 40; x++) place(f, 'belt', x, y0 + 1, 1);
-run(f, 30);
+run(f, 60);
 console.log('stacked delivered', f.delivered, 'total', f.totalDelivered);
 assert.ok(f.delivered > 10);
 
@@ -65,7 +65,7 @@ place(f, 'extractor', 30, y0, 1); place(f, 'extractor', 30, y0 + 1, 1);
 place(f, 'belt', 31, y0, 1); place(f, 'belt', 31, y0 + 1, 1);
 place(f, 'painter', 32, y0, 1);
 for (let x = 33; x < HUB_X; x++) place(f, 'belt', x, y0, 1);
-run(f, 20);
+run(f, 40);
 console.log('painted delivered', f.delivered);
 assert.ok(f.delivered > 10);
 

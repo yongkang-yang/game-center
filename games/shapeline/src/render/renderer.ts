@@ -8,6 +8,7 @@ import { drawItem, COLOR_HEX } from './shapes';
 import { Color } from '../sim/shape';
 
 export const T = 40; // tile size in px
+const CHUNK = 16;     // tiles per static-render chunk side
 
 const PAL = {
   ground: 0x1d2430, grid: 0x262f3d, gridMajor: 0x2d3848,
@@ -23,13 +24,12 @@ export class Renderer {
   camera = new Container();
   ground = new Graphics();
   resIcons = new Container();
-  belts = new Graphics();
-  buildings = new Graphics();
+  /** Static scenery (belts, buildings, port labels) lives in 16x16-tile chunks that redraw only when they change. */
+  staticLayer = new Container();
   items = new Container();
   hubLayer = new Container();
   overlay = new Graphics();
   status = new Graphics();
-  labels = new Container();
   overlayLabels = new Container();
   private stuckSince = new Map<string, number>();
   private pool: Sprite[] = [];
@@ -46,7 +46,7 @@ export class Renderer {
     });
     parent.appendChild(this.app.canvas);
     this.app.stage.addChild(this.camera);
-    this.camera.addChild(this.ground, this.resIcons, this.belts, this.beltFx, this.buildings, this.labels, this.items, this.status, this.hubLayer, this.overlay, this.overlayLabels);
+    this.camera.addChild(this.ground, this.resIcons, this.staticLayer, this.beltFx, this.items, this.status, this.hubLayer, this.overlay, this.overlayLabels);
     this.hubText = new Text({ text: '', style: { fontFamily: 'Chakra Petch, system-ui, sans-serif', fontSize: 22, fontWeight: '700', fill: 0x1d2430 } });
     this.hubText.anchor.set(0.5);
     this.hubIcon.anchor.set(0.5);
@@ -77,6 +77,8 @@ export class Renderer {
 
   setFactory(f: Factory) {
     this.f = f;
+    this.staticLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.chunks.clear();
     this.drawGround();
     this.redrawStatic();
   }
@@ -105,28 +107,81 @@ export class Renderer {
     }
   }
 
+  private chunks = new Map<number, { c: Container; belts: Graphics; bld: Graphics; labels: Container; sig: string }>();
+  private far = false;
+
   redrawStatic() {
     const f = this.f;
-    this.belts.clear();
-    this.buildings.clear();
-    this.clearLabels(this.labels);
     this.entryCache.clear();
+    // Group entities by the chunk of their anchor cell, and build a signature per chunk.
+    const groups = new Map<number, Entity[]>();
+    const sigs = new Map<number, string[]>();
     for (const e of f.entities.values()) {
-      if (e.type === 'belt') this.entryCache.set(e.id, this.beltEntry(e));
-      if (e.type === 'belt') this.drawBelt(this.belts, e, 1, this.entryCache.get(e.id), !this.animate);
-      else if (e.type === 'hub') this.drawHub(this.buildings, e);
-      else this.drawBuilding(this.buildings, e.type, e.x, e.y, e.rot, 1, false, this.labels);
+      const k = Math.floor(e.y / CHUNK) * 1000 + Math.floor(e.x / CHUNK);
+      let extra = '';
+      if (e.type === 'belt') { const ent = this.beltEntry(e); this.entryCache.set(e.id, ent); extra = String(ent); }
+      if (e.type === 'tunnelIn') extra = String(tunnelExit(f, e)?.dist ?? 0);
+      (groups.get(k) ?? groups.set(k, []).get(k)!).push(e);
+      (sigs.get(k) ?? sigs.set(k, []).get(k)!).push(`${e.type}${e.x},${e.y},${e.rot},${extra}`);
+    }
+    for (const k of new Set([...groups.keys(), ...this.chunks.keys()])) {
+      const sig = (sigs.get(k) ?? []).join('|');
+      let ch = this.chunks.get(k);
+      if (ch && ch.sig === sig) continue;
+      if (!ch) {
+        ch = { c: new Container(), belts: new Graphics(), bld: new Graphics(), labels: new Container(), sig: '' };
+        ch.c.addChild(ch.belts, ch.bld, ch.labels);
+        this.staticLayer.addChild(ch.c);
+        this.chunks.set(k, ch);
+      }
+      ch.sig = sig;
+      this.drawChunk(ch, groups.get(k) ?? []);
+    }
+  }
+
+  private drawChunk(ch: { c: Container; belts: Graphics; bld: Graphics; labels: Container }, ents: Entity[]) {
+    const f = this.f;
+    ch.belts.clear(); ch.bld.clear(); this.clearLabels(ch.labels);
+    for (const e of ents) {
+      if (e.type === 'belt') this.drawBelt(ch.belts, e, 1, this.entryCache.get(e.id), !this.animate);
+      else if (e.type === 'hub') this.drawHub(ch.bld, e);
+      else this.drawBuilding(ch.bld, e.type, e.x, e.y, e.rot, 1, false, ch.labels);
       if (e.type === 'tunnelIn') {
         // faint dashed line showing where the tunnel runs underground
         const pair = tunnelExit(f, e);
         if (pair) {
           for (let d = 1; d < pair.dist; d++) {
             const x = (e.x + DX[e.rot] * d) * T + T / 2, y = (e.y + DY[e.rot] * d) * T + T / 2;
-            this.belts.moveTo(x - DX[e.rot] * 8, y - DY[e.rot] * 8).lineTo(x + DX[e.rot] * 8, y + DY[e.rot] * 8);
+            ch.belts.moveTo(x - DX[e.rot] * 8, y - DY[e.rot] * 8).lineTo(x + DX[e.rot] * 8, y + DY[e.rot] * 8);
           }
-          this.belts.stroke({ width: 3, color: 0x55657c, alpha: 0.7 });
+          ch.belts.stroke({ width: 3, color: 0x55657c, alpha: 0.7 });
         }
       }
+    }
+    const empty = ents.length === 0;
+    if (this.far && !empty) {
+      if (ch.c.isCachedAsTexture) ch.c.updateCacheTexture(); else ch.c.cacheAsTexture({ resolution: 0.75, antialias: true });
+    } else if (empty && ch.c.isCachedAsTexture) ch.c.cacheAsTexture(false);
+  }
+
+  /** Zoomed out: chunks render from cached images and belt arrows stop. Zoomed in: live vector drawing. */
+  private updateLOD() {
+    const far = this.camera.scale.x < 0.55;
+    if (far === this.far) return;
+    this.far = far;
+    for (const ch of this.chunks.values()) {
+      const has = ch.sig.length > 0;
+      if (far && has) ch.c.cacheAsTexture({ resolution: 0.75, antialias: true });
+      else if (ch.c.isCachedAsTexture) ch.c.cacheAsTexture(false);
+    }
+  }
+
+  /** Hide chunks that are off screen (with a margin for buildings that stick out of their chunk). */
+  private cullChunks(view: { x0: number; y0: number; x1: number; y1: number }) {
+    const span = CHUNK * T, m = 4 * T;
+    for (const [k, ch] of this.chunks) {
+      const cx = (k % 1000) * span, cy = Math.floor(k / 1000) * span;
+      ch.c.visible = cx + span + m >= view.x0 && cx - m <= view.x1 && cy + span + m >= view.y0 && cy - m <= view.y1;
     }
   }
 
@@ -355,6 +410,9 @@ export class Renderer {
     const f = this.f;
     let n = 0;
     const view = this.visibleRect();
+    this.updateLOD();
+    this.cullChunks(view);
+    const arrows = this.animate && !this.far;
     const now = performance.now();
     const st = this.status;
     st.clear();
@@ -390,7 +448,7 @@ export class Renderer {
       if (e.type === 'belt') {
         const cx = e.x * T + T / 2, cy = e.y * T + T / 2;
         if (cx < view.x0 || cx > view.x1 || cy < view.y0 || cy > view.y1) continue;
-        if (this.animate) {
+        if (arrows) {
           const from = this.entryCache.get(e.id) ?? opp(e.rot);
           for (const s0 of [phase, phase + 0.5]) {
             const [px, py, d] = pathPoint(cx, cy, from, e.rot, s0);
@@ -433,7 +491,7 @@ export class Renderer {
         }
       }
     }
-    if (this.animate) fx.stroke({ width: 2.2, color: 0x7d91ae, cap: 'round', join: 'round' });
+    if (arrows) fx.stroke({ width: 2.2, color: 0x7d91ae, cap: 'round', join: 'round' });
     for (let k = n; k < this.pool.length; k++) this.pool[k].visible = false;
   }
 
