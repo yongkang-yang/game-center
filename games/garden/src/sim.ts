@@ -221,6 +221,15 @@ export const WET_WEATHER: WeatherKind[] = ['drizzle', 'rain', 'heavy', 'thunder'
 export type MemoKind = 'together' | 'birthday' | 'day';
 export interface Memo { id: string; title: string; date: string; kind: MemoKind } // date: YYYY-MM-DD
 export const MAX_MEMOS = 20;
+
+// ---------- chalk drawings on the blackboard (drawn with the sticks on its tray) ----------
+/** Board pixels: strokes are stored as x,y pairs on a 512×384 slate. */
+export const CHALK_W = 512, CHALK_H = 384;
+export const CHALK_COLORS = ['#f4f1e6', '#f9c5d5', '#ffe08a', '#9fd3f0', '#b9e48a', '#c9b3f2'];
+export const CHALK_SIZES = [5, 10];
+export const MAX_CHALK_STROKES = 200, MAX_CHALK_POINTS = 5000;
+export interface ChalkStroke { c: number; w: number; p: number[] }
+export interface Chalk { strokes: ChalkStroke[]; by: string; at: number }
 const DAY_MS = 24 * HOUR;
 const parseDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return null; const y = +m[1], mo = +m[2], da = +m[3];
   const t = Date.UTC(y, mo - 1, da); const c = new Date(t); return c.getUTCFullYear() === y && c.getUTCMonth() === mo - 1 && c.getUTCDate() === da ? { y, mo, da, day: t / DAY_MS } : null; };
@@ -338,6 +347,7 @@ export interface Garden {
   rainAt: number;               // last time real rain watered the garden
   wishes: Wish[];
   memos: Memo[];               // dates on the little blackboard by the door
+  chalk: Chalk | null;          // what you drew on it in chalk
 }
 
 export type Action =
@@ -374,7 +384,8 @@ export type Action =
   | { op: 'nick'; nick: string }
   | { op: 'avatar'; avatar: string }
   | { op: 'rename'; name: string }
-  | { op: 'setMemos'; memos: Memo[] };
+  | { op: 'setMemos'; memos: Memo[] }
+  | { op: 'chalk'; strokes: ChalkStroke[] };
 
 export class GardenError extends Error {}
 
@@ -426,6 +437,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.rainAt ??= 0;
   g.wishes ??= [];
   g.memos ??= [];
+  g.chalk ??= null;
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   return g;
 }
@@ -1022,6 +1034,28 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       }
       if (out.filter((m) => m.kind === 'together').length > 1) throw new GardenError('「在一起」的日子只能有一个');
       g.memos = out;
+      break;
+    }
+    case 'chalk': {
+      const list = Array.isArray(a.strokes) ? a.strokes : [];
+      if (list.length > MAX_CHALK_STROKES) throw new GardenError('画得太满啦，擦掉一些再画');
+      const out: ChalkStroke[] = [];
+      let total = 0;
+      for (const st of list) {
+        const p = Array.isArray(st?.p) ? st.p : [];
+        if (p.length < 2 || p.length % 2) continue;
+        total += p.length / 2;
+        if (total > MAX_CHALK_POINTS) throw new GardenError('画得太满啦，擦掉一些再画');
+        const pts: number[] = [];
+        for (let k = 0; k < p.length; k += 2) {
+          const x = Math.round(Number(p[k])), y = Math.round(Number(p[k + 1]));
+          if (!Number.isFinite(x) || !Number.isFinite(y)) throw new GardenError('这笔画不对');
+          pts.push(Math.max(0, Math.min(CHALK_W, x)), Math.max(0, Math.min(CHALK_H, y)));
+        }
+        const c = Math.floor(Number(st.c)), w = Math.floor(Number(st.w));
+        out.push({ c: c >= 0 && c < CHALK_COLORS.length ? c : 0, w: w >= 0 && w < CHALK_SIZES.length ? w : 0, p: pts });
+      }
+      g.chalk = out.length ? { strokes: out, by: who, at: now } : null;
       break;
     }
     case 'rename': {
