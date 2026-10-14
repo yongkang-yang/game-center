@@ -1,0 +1,105 @@
+// GPU-animated details: instanced grass blades that sway in the (real) wind, and shader helpers for the
+// sea (waves computed on the GPU instead of rewriting every vertex on the CPU each frame) and the pond.
+import {
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, Quaternion, Vector3,
+} from 'three';
+import { Rand } from './artisan';
+
+/** Shared clock + wind for every animated material. */
+export const gpu = { time: { value: 0 }, wind: { value: 0.05 } };
+
+function bladeGeometry() {
+  // a tapered blade: two quads and a tip, slightly curved forward; y from 0 to 1 (scaled per instance)
+  const w = 0.5;
+  const pts = [
+    [-w, 0, 0], [w, 0, 0], [-w * 0.75, 0.45, 0.04], [w * 0.75, 0.45, 0.04], [-w * 0.4, 0.8, 0.12], [w * 0.4, 0.8, 0.12], [0, 1, 0.22],
+  ];
+  const idx = [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6];
+  const pos: number[] = [];
+  for (const i of idx) pos.push(...pts[i]);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Grass blades scattered over the island top. `R` is the island outline, `blocked` keeps them off beds,
+ * paths, the pond and the cottage.
+ */
+export function grassField(R: (a: number) => number, blocked: (x: number, z: number) => boolean, count: number, colors: string[], seed = 7) {
+  const r = new Rand(seed);
+  const mat = new MeshStandardMaterial({ side: DoubleSide, roughness: 0.95, flatShading: false });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = gpu.time;
+    sh.uniforms.uWind = gpu.wind;
+    sh.vertexShader = 'uniform float uTime; uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
+      float h = position.y * position.y;
+      float gust = 0.6 + 0.4 * sin(uTime * 0.7 + ip.x * 0.15 + ip.z * 0.1);
+      transformed.x += h * (sin(uTime * 1.9 + ip.x * 0.9 + ip.z * 0.6) * 0.45 + 0.55) * uWind * gust * 3.0;
+      transformed.z += h * cos(uTime * 1.5 + ip.z * 0.8) * uWind * 1.2;`);
+    // blades are lit like the grass they stand on: soften the normal toward up
+    sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = normalize(mix(objectNormal, vec3(0.0, 1.0, 0.0), 0.7));');
+    // both faces use the (mostly upward) vertex normal, so the back of a blade isn't lit from below
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);');
+  };
+  const geo = bladeGeometry();
+  const mesh = new InstancedMesh(geo, mat, count);
+  const m = new Matrix4(), q = new Quaternion(), s = new Vector3(), p = new Vector3(), up = new Vector3(0, 1, 0), col = new Color();
+  let n = 0;
+  for (let tries = 0; n < count && tries < count * 4; tries++) {
+    const a = r.random() * Math.PI * 2, f = Math.sqrt(r.random()) * 0.9, rad = R(a) * f;
+    const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+    if (blocked(x, z)) continue;
+    // blades grow in little clumps
+    const clump = 1 + Math.floor(r.random() * 3);
+    for (let k = 0; k < clump && n < count; k++) {
+      const bx = x + r.uniform(-0.08, 0.08), bz = z + r.uniform(-0.08, 0.08);
+      const hgt = r.uniform(0.11, 0.24) * (1 - f * 0.25);
+      p.set(bx, 0.012 - f * 0.012, bz);
+      q.setFromAxisAngle(up, r.uniform(0, Math.PI * 2));
+      s.set(r.uniform(0.05, 0.075), hgt, r.uniform(0.05, 0.075));
+      m.compose(p, q, s);
+      mesh.setMatrixAt(n, m);
+      mesh.setColorAt(n, col.set(r.choice(colors)).multiplyScalar(r.uniform(0.92, 1.08)));
+      n++;
+    }
+  }
+  mesh.count = n;
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  mesh.userData.noAO = true;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** Waves on the GPU: the same two sine swells the CPU version had, plus pale crests. */
+export function gpuSea(mat: MeshStandardMaterial) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = gpu.time;
+    sh.vertexShader = 'uniform float uTime; varying float vWaveH;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float wh = sin(position.x * 0.045 + uTime * 0.6) * 0.9 + cos(position.z * 0.05 + uTime * 0.45) * 0.8
+               + sin((position.x + position.z) * 0.12 + uTime * 1.1) * 0.18;
+      transformed.y += wh;
+      vWaveH = wh;`);
+    sh.fragmentShader = 'varying float vWaveH;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.95, 1.0), smoothstep(1.15, 1.75, vWaveH) * 0.45);`);
+  };
+}
+
+/** Pond surface: slow moving glints, like light through ripples. */
+export function gpuPond(mat: MeshStandardMaterial) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = gpu.time;
+    sh.vertexShader = 'varying vec3 vPondW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vPondW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'uniform float uTime; varying vec3 vPondW;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float gl1 = sin(vPondW.x * 7.0 + uTime * 1.2) * sin(vPondW.z * 9.0 - uTime * 0.9);
+      float gl2 = sin(vPondW.x * 11.0 - uTime * 0.7 + 1.3) * sin(vPondW.z * 6.0 + uTime * 1.4);
+      totalEmissiveRadiance += vec3(0.85, 0.95, 1.0) * (pow(max(gl1, 0.0), 8.0) + pow(max(gl2, 0.0), 10.0)) * 0.55;`);
+  };
+}
+
+export type { Object3D };
