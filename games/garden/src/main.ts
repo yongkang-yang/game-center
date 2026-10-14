@@ -9,6 +9,7 @@ import {
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, WeatherKind, CRITTERS,
+  boardToday, upcomingMemos, Memo, MemoKind, MAX_MEMOS,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
@@ -123,6 +124,20 @@ function render() {
     night,
   );
   world.setDecor(garden.decor);
+  { // the chalkboard by the door, and fireworks on birthdays / anniversaries
+    const bt = boardToday(garden, t);
+    world.board.set(bt.headline, bt.sub, bt.fireworks);
+    world.fireworks.active = bt.fireworks;
+    if (bt.fireworks) {
+      const key = `garden:festive:${code}`, today = String(dayOf(garden, t));
+      let shown = '';
+      try { shown = localStorage.getItem(key) ?? ''; } catch { /* ignore */ }
+      if (shown !== today) {
+        try { localStorage.setItem(key, today); } catch { /* ignore */ }
+        setTimeout(() => toast(`🎆 今天是${bt.events.map((e) => `「${e.title}」`).join('、')}！${bt.events[0].line}`, 'love', 7000), 1200);
+      }
+    }
+  }
   world.setTrees(garden.trees.map((x) => ({ id: x.id, kind: x.kind, x: x.x, z: x.z, stage: treeAge(x, t).stage, ready: treeShakeReady(garden!, x, me, t) })));
   if (tool === 'sign' && signMode === 'note') world.showSpots(freeSpots(), 'pick');
   else world.showSpots(hiddenForMe().filter((n) => t - n.at > 24 * HOUR).map((n) => n.spot), 'hint');
@@ -393,7 +408,7 @@ function showPlot(i: number) {
         : `<p class="muted">保持土壤湿润，大约还要 ${left < 1 ? `${Math.max(5, Math.round(left * 60))} 分钟` : `${left.toFixed(1)} 小时`}开花。</p>`;
       html = `<h3>${sp.name}<small>${status}</small></h3>
         <div class="bar"><i style="width:${Math.round(pr.t * 100)}%"></i></div>
-        <p>${water}</p>${eta}${pr.stage < 4 ? `<p class="muted small-print">每次浇水够长 ${Math.round(waterHours(p) * 10) / 10} 小时，这一轮还要浇大约 ${Math.max(0, Math.ceil((sp.hours - growthAt(p, t) - Math.max(0, p.wateredUntil - t) / HOUR) / waterHours(p) - 0.01))} 次。</p>` : ''}
+        <p>${water}</p>${eta}${(() => { if (pr.stage === 4) return ''; const more = Math.max(0, Math.ceil((sp.hours - growthAt(p, t) - Math.max(0, p.wateredUntil - t) / HOUR) / waterHours(p) - 0.01)); return `<p class="muted small-print">每次浇水够长 ${Math.round(waterHours(p) * 10) / 10} 小时，${more ? `这一轮还要再浇大约 ${more} 次。` : '这一轮的水已经够了。'}</p>`; })()}
         <p class="muted">${nickOf(p.plantedBy)}在 ${ago(p.plantedAt)}种下${p.lastWateredBy ? `，上次是${nickOf(p.lastWateredBy)}浇的水` : ''}。</p>
         <div class="btns">${!wet ? `<button class="primary small" data-water="${i}">浇水</button>` : ''}${pr.stage === 4 ? `<button class="primary small gold" data-harvest="${i}">收获</button>` : ''}</div>`;
     }
@@ -447,6 +462,20 @@ function showTree(id: string) {
   });
 }
 
+const KIND_NAME: Record<MemoKind, string> = { together: '在一起', birthday: '生日', day: '纪念日' };
+function showBoardCard() {
+  openInfo(() => {
+    if (!garden) return '';
+    const t = now(), bt = boardToday(garden, t), up = upcomingMemos(garden, t, 5);
+    const list = up.map((u) => `<div class="memo-row"><b>${esc(u.title)}</b><small>${u.mo} 月 ${u.da} 日 · ${u.inDays === 0 ? '<span class="warn">就是今天</span>' : `还有 ${u.inDays} 天`}${u.kind === 'birthday' && u.years > 0 ? ` · ${u.years} 岁` : u.kind !== 'birthday' && u.years > 0 ? ` · ${u.years} 周年` : ''}</small></div>`).join('');
+    return `<h3>小黑板<small>${esc(bt.sub)}</small></h3>
+      <p><b>${esc(bt.headline)}</b>${bt.events.length ? `<br>${bt.events.map((e) => esc(e.line)).join('<br>')}` : ''}</p>
+      ${bt.together ? `<p class="muted">从在一起那天算起，今天是第 <b>${bt.together}</b> 天。</p>` : ''}
+      ${list ? `<div class="memo-list">${list}</div>` : '<p class="muted">还没有记下日子。</p>'}
+      <div class="btns"><button class="pill small" data-memos="1">编辑日子</button></div>`;
+  });
+}
+
 function showDecor(id: string) {
   openInfo(() => {
     const d = garden?.decor.find((x) => x.id === id);
@@ -462,6 +491,7 @@ $('info').addEventListener('click', (e) => {
   const b = el.closest<HTMLElement>('button');
   if (!b) return;
   if (b.dataset.shake) { shakeTree(b.dataset.shake); setTimeout(() => showTree(b.dataset.shake!), 300); return; }
+  if (b.dataset.memos) { openSettings(); setTimeout(() => $('setMemos').scrollIntoView({ behavior: 'smooth', block: 'center' }), 120); return; }
   if (b.dataset.water) waterPlots([Number(b.dataset.water)]);
   if (b.dataset.harvest) harvestPlots([Number(b.dataset.harvest)]);
   if (b.dataset.fix) fixProblem(b.dataset.fix);
@@ -702,6 +732,7 @@ function tap(x: number, y: number, pointer: string) {
       if (tool === 'dig') { act([{ op: 'pickup', id: hit.id! }], '收回仓库了', sfx.tap); return; }
       if (tool === 'look') showDecor(hit.id!);
       return;
+    case 'board': showBoardCard(); return;
     case 'tree': {
       const tr = garden.trees.find((x) => x.id === hit.id);
       if (!tr) return;
@@ -1096,13 +1127,44 @@ function renderSettings() {
   $('avBoys').innerHTML = pick('boy');
   $('avGirls').innerHTML = pick('girl');
 }
+let memoDraft: Memo[] = [];
+function renderMemos() {
+  $('setMemos').innerHTML = memoDraft.map((m, i) => `<div class="memo-edit" data-i="${i}">
+    <input data-f="title" maxlength="16" value="${esc(m.title)}" placeholder="比如：初见">
+    <input data-f="date" type="date" value="${esc(m.date)}">
+    <select data-f="kind">${(['together', 'birthday', 'day'] as MemoKind[]).map((k) => `<option value="${k}"${m.kind === k ? ' selected' : ''}>${KIND_NAME[k]}</option>`).join('')}</select>
+    <button type="button" class="x-btn" data-del="${i}" aria-label="删除">×</button></div>`).join('')
+    || '<p class="muted small-print">还没有记下日子。加一个「在一起」的日子，小黑板会每天显示在一起多少天。</p>';
+  ($('memoAdd') as HTMLButtonElement).disabled = memoDraft.length >= MAX_MEMOS;
+}
 function openSettings() {
   if (!garden) return;
   ($('setName') as HTMLInputElement).value = garden.name;
   ($('setNick') as HTMLInputElement).value = garden.members.find((m) => m.id === me)?.nick ?? '';
   renderSettings();
+  memoDraft = garden.memos.map((m) => ({ ...m }));
+  renderMemos();
   $('setModal').hidden = false;
 }
+$('setMemos').addEventListener('input', (e) => {
+  const el = e.target as HTMLInputElement, row = el.closest<HTMLElement>('[data-i]');
+  if (!row) return;
+  const m = memoDraft[Number(row.dataset.i)];
+  (m as unknown as Record<string, string>)[el.dataset.f!] = el.value;
+});
+$('setMemos').addEventListener('click', (e) => {
+  const d = (e.target as HTMLElement).closest<HTMLElement>('[data-del]');
+  if (d) { memoDraft.splice(Number(d.dataset.del), 1); renderMemos(); }
+});
+$('memoAdd').addEventListener('click', () => {
+  const hasTogether = memoDraft.some((m) => m.kind === 'together');
+  memoDraft.push({ id: uid().slice(0, 12), title: hasTogether ? '' : '在一起', date: '', kind: hasTogether ? 'day' : 'together' });
+  renderMemos();
+  ($('setMemos').querySelector<HTMLInputElement>('.memo-edit:last-child input[data-f="title"]'))?.focus();
+});
+$('memoSave').addEventListener('click', async () => {
+  if (await act([{ op: 'setMemos', memos: memoDraft }], '日子记好了，小黑板更新了 ✎')) { memoDraft = garden!.memos.map((m) => ({ ...m })); renderMemos(); }
+});
 $('btnSettings').addEventListener('click', openSettings);
 $('setNameForm').addEventListener('submit', async (e) => {
   e.preventDefault();
