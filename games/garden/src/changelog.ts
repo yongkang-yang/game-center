@@ -4,6 +4,15 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-15-cleanup', date: '2026-10-15', title: '一起整理花园',
+    items: [
+      '野花、草丛和散落的石头可以选中整理，换成花瓣；大块的、难处理的奖励更多',
+      '用铲除工具点草地，还能选一片草坪修整，留下平整的草地',
+      '种下你们自己的树后，可以移除原来的树，腾出位置重新布置',
+      '整理记录和花瓣由两个人共享，重新打开也不会长回来；藏着纸条的地方要先找到纸条',
+    ],
+  },
+  {
     id: '2026-10-15-pet-interactions', date: '2026-10-15', title: '给狗窝搬家，陪小狗玩球',
     items: [
       '点狗窝或小狗面板里的「移动狗窝」，选好草地位置后确认；两个人看到的狗窝会一起更新',

@@ -8,20 +8,22 @@ import {
   MOUSE, TOUCH, ACESFilmicToneMapping, VSMShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { paint, jitter, place, merge, rng, Rng } from './lowpoly';
-import { ROWS, COLS, PLOTS, MAIN_PLOTS, DecorKind, ProblemKind, HappeningKind, FishKind, POND, ALL, COTTAGE_AT, cottagePoint, inCottage } from '../sim';
+import { paint, jitter, place, merge, rng } from './lowpoly';
+import { ROWS, COLS, PLOTS, MAIN_PLOTS, DecorKind, ProblemKind, HappeningKind, FishKind, POND, ALL, COTTAGE_AT, cottagePoint } from '../sim';
 import { Pond, POND_C } from './pond';
 import { Geo, Rand, P } from './artisan';
 import * as art from './scenery';
 import { TREE_BY_SEASON } from './scenery';
-import { BED, BOWL } from './dog';
+import { islandRadius } from '../layout';
+import { Landscape } from './landscape';
+import { landscapeBlocked, LANDSCAPE_GRASS_COUNT } from '../landscape';
 import { Dog } from './dog';
 import { Post } from './post';
 import { Debris } from './debris';
 import { treeModel, treeTop } from './trees';
 import { Blackboard, Fireworks } from './blackboard';
 import { BOARD_AT } from '../sim';
-import { grassField, gpuSea, gpu } from './grass';
+import { grassField, setGrassCleared, gpuSea, gpu } from './grass';
 import { seasonAt, blendPalette, SeasonFx } from './seasons';
 import { BASE_MAT } from './artisan';
 import { GRASS_BY_SEASON } from './scenery';
@@ -92,18 +94,9 @@ function palette(hour: number): Pal {
 }
 
 // ---------- terrain helpers ----------
-function islandOutline(r: Rng, rx: number, rz: number) {
-  const bumps = Array.from({ length: 5 }, () => [r() * Math.PI * 2, 0.04 + r() * 0.06, 2 + Math.floor(r() * 4)]);
-  return (a: number) => {
-    let k = 1;
-    for (const [ph, amp, f] of bumps) k += amp * Math.sin(a * f + ph);
-    return k * Math.hypot(rx * Math.cos(a), rz * Math.sin(a)) / Math.max(rx, rz) * Math.max(rx, rz) / 1;
-  };
-}
-
 // ---------- the world ----------
 export type CamView = 'overview' | 'garden' | 'cottage';
-export interface Pick { kind: 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
@@ -283,7 +276,15 @@ export class World {
   fireworks = new Fireworks();
   private seasonFx!: SeasonFx;
   private grass!: import('three').InstancedMesh;
-  private grassFull = 0;
+  readonly landscape = new Landscape(SEASON, LEAVES_NOW);
+  private clearedLandscape: readonly string[] = [];
+
+  setLandscape(ids: readonly string[]) {
+    if (this.clearedLandscape.join('|') === ids.join('|')) return;
+    this.clearedLandscape = [...ids];
+    this.landscape.setCleared(ids);
+    setGrassCleared(this.grass, ids, this.low);
+  }
   private debris!: Debris;
   /** One frame: through the warm post chain in high quality, straight to screen in low. */
   private draw() {
@@ -345,14 +346,11 @@ export class World {
   }
 
   private buildIsland() {
-    const r = rng(2026);
     const ar = new Rand(2026);
-    const R = islandOutline(rng(2026), 9.2, 8.0);
-    const leaves = LEAVES_NOW;
-
+    const R = islandRadius;
     // the island itself (its own material so snow can settle on it)
     const ground = new Geo();
-    art.island(ground, R, 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 95 });
+    art.island(ground, R, 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
     const gm = new Mesh(ground.geometry('all')!, this.groundMat);
     gm.receiveShadow = true;
     this.scene.add(gm);
@@ -366,12 +364,6 @@ export class World {
     const hx = (COLS * PITCH) / 2 + 0.55, hz = (ROWS * PITCH) / 2 + 0.55;
     art.fence(g, [[-hx, GARDEN_Z - hz], [hx, GARDEN_Z - hz], [hx, GARDEN_Z + hz], [-hx, GARDEN_Z + hz]], 0);
     for (let i = 0; i < MAIN_PLOTS; i++) { const c = plotCenter(i); art.bed(g, ar, c.x, c.z, PLOT); }
-    const nearBed = (x: number, z: number) => { for (let i = 0; i < MAIN_PLOTS; i++) { const c = plotCenter(i); if (Math.abs(x - c.x) < 0.66 && Math.abs(z - c.z) < 0.66) return true; } return false; };
-    art.tufts(g, ar, 120, (x, z) => !nearBed(x, z), [-hx + 0.2, hx - 0.2, GARDEN_Z - hz + 0.2, GARDEN_Z + hz - 0.2]);
-    // stepping stones out of the gate, and in front of the cottage steps
-    for (let k = 0; k < 4; k++) g.ell((ar.random() - 0.5) * 0.3, 0.03, GARDEN_Z + hz + 0.7 + k * 0.8, ar.uniform(0.26, 0.34), 0.06, ar.uniform(0.22, 0.3), ar.choice([P.stone2, P.stone, P.rock2]), 8, 3);
-    for (const [lx, lz] of [[0.2, 3.5], [0.5, 4.2], [1.2, 4.7]]) { const [x, z] = cottagePoint(lx, lz); g.ell(x, 0.03, z, ar.uniform(0.24, 0.32), 0.06, ar.uniform(0.2, 0.28), ar.choice([P.stone2, P.stone]), 8, 3); }
-
     // the cottage, turned to face the garden
     const house = new Geo();
     art.cottage(house);
@@ -385,35 +377,21 @@ export class World {
     this.scene.add(porchLight);
     this.lampLights.push(porchLight);
 
-    // trees, the big rock and bush that hide notes, props
-    art.tree(g, ar, 5.2, -3.5, 1.1, leaves, SEASON === 'winter');
-    art.tree(g, ar, 6.6, -1.2, 0.72, leaves, SEASON === 'winter');
-    g.ell(2.4, 0.15, -5.4, 0.95, 0.55, 0.75, P.rock1, 7, 4);
-    g.ell(2.0, 0.08, -5.0, 0.42, 0.25, 0.36, P.rock2, 7, 3);
-    for (let k = 0; k < 3; k++) art.shrub(g, ar, SPOT_POS.bush.p.x + ar.uniform(-0.35, 0.35), SPOT_POS.bush.p.z + ar.uniform(-0.3, 0.3), 1.5);
+    // Individually removable scenery is batched separately from the island and functional props.
+    this.scene.add(this.landscape.group);
     { const [x, z] = cottagePoint(-2.35, 0.8); art.plantedBarrel(g, ar, x, z); }
     { const [x, z] = cottagePoint(2.25, -0.4); art.plantedBarrel(g, ar, x, z); }
     art.plantedBarrel(g, ar, 4.4, 2.9);
     art.wheelbarrow(g, -6.9, 0, 1.7);
     art.pottery(g, -6.9, 0.42, 1.75, 0.62);
     art.wateringCan(g, 1.15, 0, 4.55);
-    for (const [x, z, s] of [[5.95, -2.75, 0.14], [6.15, -2.9, 0.1], [4.55, -4.2, 0.12], [-3.4, 5.3, 0.11], [-7.2, -1.3, 0.12]] as const) art.mushroom(g, x, 0, z, s);
-
-    // wild flowers and shrubs on the open grass
-    const bush = SPOT_POS.bush.p;
-    const blocked = (x: number, z: number) => (Math.abs(x) < hx + 0.5 && Math.abs(z - GARDEN_Z) < hz + 0.5) || inCottage(x, z, 0.4)
-      || ((x - POND_C.x) / 2.3) ** 2 + ((z - POND_C.z) / 1.9) ** 2 < 1 || Math.hypot(x - 5.2, z + 3.5) < 1.2 || Math.hypot(x - 6.6, z + 1.2) < 0.9
-      || Math.hypot(x - 2.4, z + 5.4) < 1.1 || Math.hypot(x - bush.x, z - bush.z) < 0.9 || Math.hypot(x - BED.x, z - BED.z) < 0.8 || Math.hypot(x - BOWL.x, z - BOWL.z) < 0.6
-      || Math.hypot(x - this.giftObj.position.x, z - this.giftObj.position.z) < 0.6 || Math.hypot(x - this.board.group.position.x, z - this.board.group.position.z) < 0.75 || Math.hypot(x - 6.9, z - 3.6) < 1.2 || Math.hypot(x + 6.9, z - 1.7) < 0.9;
-    art.groundCover(g, ar, R, 190, blocked);
+    const blocked = landscapeBlocked;
     // swaying grass blades (GPU); fewer on slow devices
     const [g1, g2, g3] = GRASS_BY_SEASON[SEASON];
-    this.grass = grassField(R, blocked, 5000, [g2, g3, '#a7bf66', g2, '#86a44f']);
-    this.grassFull = this.grass.count;
+    this.grass = grassField(R, blocked, LANDSCAPE_GRASS_COUNT, [g2, g3, '#a7bf66', g2, '#86a44f']);
     this.scene.add(this.grass);
 
     this.addGeo(g);
-    void r;
     this.buildLanterns();
     this.buildBridge();
     this.buildPlots();
@@ -457,8 +435,6 @@ export class World {
     const islet = new Geo();
     const ir = new Rand(5);
     art.island(islet, (a) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0.25 * Math.abs(Math.cos(a)), ISLET_C.x, ISLET_C.z, ISLET_C.y, 2.6, 990, SEASON, { vines: 10, pillars: 9, stones: 28 });
-    art.tree(islet, ir, 12.6, 6.1, 0.55, LEAVES_NOW, SEASON === 'winter', ISLET_C.y);
-    art.shrub(islet, ir, 10.5, 6.5, 1.0, ISLET_C.y);
     const m = new Mesh(islet.geometry('all')!, this.groundMat);
     m.castShadow = true; m.receiveShadow = true;
     this.scene.add(m);
@@ -1018,7 +994,7 @@ export class World {
     this.sun.shadow.map?.dispose();
     (this.sun.shadow as { map: unknown }).map = null;
     this.wfx.set(this.weatherKind, this.wind, low);
-    if (this.grass) this.grass.count = low ? Math.floor(this.grassFull * 0.35) : this.grassFull;
+    if (this.grass) setGrassCleared(this.grass, this.clearedLandscape, low);
     this.resize();
   }
   get lowQuality() { return this.low; }
@@ -1031,13 +1007,16 @@ export class World {
     this.setRay(clientX, clientY);
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
-      this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
+      ...this.landscape.pickables, this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
     for (const h of hits) {
+      const landscapeId = this.landscape.idForHit(h.object, h.instanceId);
+      if (landscapeId) return { kind: 'landscape', plot: -1, id: landscapeId };
       let o: Object3D | null = h.object;
       while (o) {
         const u = o.userData;
+        if (u.landscape) return { kind: 'landscape', plot: -1, id: u.landscape };
         if (u.gift) return { kind: 'gift', plot: -1 };
         if (u.petBed) return { kind: 'petBed', plot: -1 };
         if (u.dog) return { kind: 'dog', plot: -1 };
