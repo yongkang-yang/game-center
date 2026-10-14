@@ -3,7 +3,7 @@
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, Quaternion, Vector3,
 } from 'three';
-import { Rand } from './artisan';
+import { grassPatchId, grassBlades } from '../landscape';
 
 /** Shared clock + wind for every animated material. */
 export const gpu = { time: { value: 0 }, wind: { value: 0.05 }, day: { value: 1 } };
@@ -28,7 +28,6 @@ function bladeGeometry() {
  * paths, the pond and the cottage.
  */
 export function grassField(R: (a: number) => number, blocked: (x: number, z: number) => boolean, count: number, colors: string[], seed = 7) {
-  const r = new Rand(seed);
   const mat = new MeshStandardMaterial({ side: DoubleSide, roughness: 0.95, flatShading: false });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = gpu.time;
@@ -48,23 +47,16 @@ export function grassField(R: (a: number) => number, blocked: (x: number, z: num
   const mesh = new InstancedMesh(geo, mat, count);
   const m = new Matrix4(), q = new Quaternion(), s = new Vector3(), p = new Vector3(), up = new Vector3(0, 1, 0), col = new Color();
   let n = 0;
-  for (let tries = 0; n < count && tries < count * 4; tries++) {
-    const a = r.random() * Math.PI * 2, f = Math.sqrt(r.random()) * 0.9, rad = R(a) * f;
-    const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-    if (blocked(x, z)) continue;
-    // blades grow in little clumps
-    const clump = 1 + Math.floor(r.random() * 3);
-    for (let k = 0; k < clump && n < count; k++) {
-      const bx = x + r.uniform(-0.08, 0.08), bz = z + r.uniform(-0.08, 0.08);
-      const hgt = r.uniform(0.11, 0.24) * (1 - f * 0.25);
-      p.set(bx, 0.012 - f * 0.012, bz);
-      q.setFromAxisAngle(up, r.uniform(0, Math.PI * 2));
-      s.set(r.uniform(0.05, 0.075), hgt, r.uniform(0.05, 0.075));
-      m.compose(p, q, s);
-      mesh.setMatrixAt(n, m);
-      mesh.setColorAt(n, col.set(r.choice(colors)).multiplyScalar(r.uniform(0.92, 1.08)));
-      n++;
-    }
+  const patches: string[] = [];
+  for (const blade of grassBlades(R, blocked, count, seed)) {
+    p.set(blade.x, blade.y, blade.z);
+    q.setFromAxisAngle(up, blade.angle);
+    s.set(blade.width, blade.height, blade.depth);
+    m.compose(p, q, s);
+    mesh.setMatrixAt(n, m);
+    patches.push(grassPatchId(blade.x, blade.z));
+    mesh.setColorAt(n, col.set(colors[Math.floor(blade.color * colors.length)]).multiplyScalar(blade.shade));
+    n++;
   }
   mesh.count = n;
   mesh.instanceMatrix.needsUpdate = true;
@@ -73,7 +65,27 @@ export function grassField(R: (a: number) => number, blocked: (x: number, z: num
   mesh.castShadow = false;
   mesh.userData.noAO = true;
   mesh.frustumCulled = false;
+  mesh.userData.grassSource = {
+    matrices: new Float32Array(mesh.instanceMatrix.array), colors: new Float32Array(mesh.instanceColor!.array), patches,
+  };
   return mesh;
+}
+
+/** Compact from the immutable source: switching quality or refreshing never grows removed blades back. */
+export function setGrassCleared(mesh: InstancedMesh, ids: readonly string[], low: boolean) {
+  const source = mesh.userData.grassSource as { matrices: Float32Array; colors: Float32Array; patches: string[] };
+  const cleared = new Set(ids);
+  let n = 0;
+  source.patches.forEach((patch, i) => {
+    if (cleared.has(patch)) return;
+    mesh.instanceMatrix.array.set(source.matrices.subarray(i * 16, i * 16 + 16), n * 16);
+    mesh.instanceColor!.array.set(source.colors.subarray(i * 3, i * 3 + 3), n * 3);
+    n++;
+  });
+  mesh.count = low ? Math.floor(n * 0.35) : n;
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.instanceColor!.needsUpdate = true;
+  return n;
 }
 
 /** Waves on the GPU: the same two sine swells the CPU version had, plus pale crests. */
