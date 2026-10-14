@@ -85,7 +85,7 @@ export class Post {
     this.ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12, distanceFallOff: 1 });
     this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     this.composer.addPass(this.ao);
-    this.bloom = new UnrealBloomPass(new Vector2(size.x / 2, size.y / 2), 0.32, 0.55, 0.88);
+    this.bloom = new UnrealBloomPass(new Vector2(size.x / 2, size.y / 2), 0.2, 0.25, 0.92);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.grade = new ShaderPass(GradeShader);
@@ -98,8 +98,8 @@ export class Post {
   }
   /** night 0..1: lamps bloom more at night; the warm grade eases off a little. */
   mood(night: number, overcast: number) {
-    this.bloom.strength = 0.22 + 0.4 * night;
-    this.bloom.threshold = 0.9 - 0.25 * night;
+    this.bloom.strength = 0.14 + 0.18 * night;
+    this.bloom.threshold = 0.92 - 0.1 * night;
     this.grade.uniforms.warmth.value = 1 - 0.35 * night - 0.25 * overcast;
     this.grade.uniforms.vignette.value = 0.2 + 0.08 * night;
   }
