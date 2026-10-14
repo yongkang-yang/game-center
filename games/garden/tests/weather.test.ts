@@ -14,6 +14,9 @@ assert.equal(classify('Zwaar bewolkt', '', 0), 'cloudy');
 assert.equal(classify('Mix van opklaringen en hoge bewolking', '', 0), 'partly');
 assert.equal(classify('Zonnig', '', 0), 'clear');
 assert.equal(classify('Helder', '', 0), 'clear');
+assert.equal(classify('Vrijwel onbewolkt (zonnig/helder)', '', 0), 'clear');
+assert.equal(classify('Afwisselend bewolkt met zonnige perioden', '', 0), 'partly');
+assert.equal(classify('Licht bewolkt', '', 0), 'partly');
 assert.equal(classify('', 'https://cdn.buienradar.nl/resources/images/icons/weather/30x30/q.png', null), 'heavy');
 assert.equal(classify('', '', 0.2), 'drizzle');
 
