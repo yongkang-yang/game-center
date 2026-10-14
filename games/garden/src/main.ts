@@ -269,7 +269,7 @@ let decorRot = 0;
 let ghostAt: { x: number; z: number } | null = null;
 
 const HINTS: Record<Tool, string> = {
-  look: '点地块、池塘、装饰看看；拖动旋转，滚轮或双指缩放',
+  look: '点地块、池塘、装饰看看；拖动旋转，右键或双指拖动平移，滚轮或双指在指着的地方缩放',
   plant: '选好种子，点一块空地种下',
   water: '点一下或按住拖过几块地来浇水；每次够长 1/3，一轮开花要浇 3 次（下雨也算）',
   harvest: '点开好的花采花瓣（按住能连着采），花会退回花苞再开一次',
@@ -1141,6 +1141,7 @@ addEventListener('pointerdown', (e) => {
 // ---------- camera: preset views, slow spin, 留影 (photo), 沉浸 (no UI) ----------
 function setView(v: CamView) {
   world.flyTo(v);
+  $('btnReset').hidden = v === 'overview';
   document.querySelectorAll<HTMLButtonElement>('#camSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   setSpin(false);
 }
@@ -1150,8 +1151,12 @@ $('camSeg').addEventListener('click', (e) => {
   if (b) { setView(b.dataset.view as CamView); sfx.tap(); }
 });
 $('btnSpin').addEventListener('click', () => { setSpin(!world.spin); sfx.tap(); });
+$('btnReset').addEventListener('click', () => { setView('overview'); sfx.tap(); });
+// zooming with the wheel or a pinch also counts as looking around freely
+world.onUserMove = () => { if (!down?.painting) { $('btnReset').hidden = false; setSpin(false); } };
 /** After the player drags the view themselves, no preset is selected any more. */
 function userMovedView() {
+  $('btnReset').hidden = false;
   setSpin(false);
   world.view = 'overview';
   document.querySelectorAll<HTMLButtonElement>('#camSeg button').forEach((b) => b.classList.remove('on'));
