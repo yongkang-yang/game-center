@@ -8,7 +8,7 @@ import {
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, WeatherKind, CRITTERS,
-  TREES, treeOf, saplingName, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED,
+  TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { api, getPlayer, ApiError } from './net';
@@ -66,6 +66,7 @@ const plotName = (i: number) => (i >= MAIN_PLOTS ? '小岛花圃' : '这块地')
 // ---------- rendering the garden ----------
 const shown: string[] = Array(PLOTS).fill('');
 const heights: number[] = Array(PLOTS).fill(0);
+const shownStage: (number | null)[] = Array(PLOTS).fill(undefined);
 function plantKey(p: Plant | null, t: number, fallen: boolean) {
   if (!p) return '';
   const pr = progress(p, t);
@@ -97,8 +98,12 @@ function render() {
         const pr = progress(p, t);
         const { mesh, height } = buildPlant({ species: p.species, seed: p.seed, t: pr.t, stage: pr.stage, thirsty: isThirsty(p, t) });
         heights[i] = height;
-        world.setPlant(i, mesh, height, fallen ? 0.85 : 0);
-      } else { heights[i] = 0; world.setPlant(i, null); }
+        // little animations when something visibly changes (not on the first draw)
+        const prev = shownStage[i];
+        const pop = prev === undefined ? null : prev === null ? 'new' : pr.stage === 4 && prev !== 4 ? 'bloom' : pr.stage > prev ? 'grow' : null;
+        shownStage[i] = pr.stage;
+        world.setPlant(i, mesh, height, fallen ? 0.85 : 0, pop, speciesOf(p.species).colors);
+      } else { heights[i] = 0; shownStage[i] = null; world.setPlant(i, null); }
     }
     world.setSoil(i, !p ? 'empty' : isWet(p, t) ? 'wet' : 'dry');
   });
@@ -266,7 +271,7 @@ let ghostAt: { x: number; z: number } | null = null;
 const HINTS: Record<Tool, string> = {
   look: '点地块、池塘、装饰看看；拖动旋转，滚轮或双指缩放',
   plant: '选好种子，点一块空地种下',
-  water: '点一下或按住拖过几块地来浇水，一次能管 8 小时',
+  water: '点一下或按住拖过几块地来浇水；每次够长 1/3，一轮开花要浇 3 次（下雨也算）',
   harvest: '点开好的花采花瓣（按住能连着采），花会退回花苞再开一次',
   sign: '',
   feed: '点一下池塘撒鱼食',
@@ -388,7 +393,7 @@ function showPlot(i: number) {
         : `<p class="muted">保持土壤湿润，大约还要 ${left < 1 ? `${Math.max(5, Math.round(left * 60))} 分钟` : `${left.toFixed(1)} 小时`}开花。</p>`;
       html = `<h3>${sp.name}<small>${status}</small></h3>
         <div class="bar"><i style="width:${Math.round(pr.t * 100)}%"></i></div>
-        <p>${water}</p>${eta}
+        <p>${water}</p>${eta}${pr.stage < 4 ? `<p class="muted small-print">每次浇水够长 ${Math.round(waterHours(p) * 10) / 10} 小时，这一轮还要浇大约 ${Math.max(0, Math.ceil((sp.hours - growthAt(p, t) - Math.max(0, p.wateredUntil - t) / HOUR) / waterHours(p) - 0.01))} 次。</p>` : ''}
         <p class="muted">${nickOf(p.plantedBy)}在 ${ago(p.plantedAt)}种下${p.lastWateredBy ? `，上次是${nickOf(p.lastWateredBy)}浇的水` : ''}。</p>
         <div class="btns">${!wet ? `<button class="primary small" data-water="${i}">浇水</button>` : ''}${pr.stage === 4 ? `<button class="primary small gold" data-harvest="${i}">收获</button>` : ''}</div>`;
     }
@@ -422,6 +427,8 @@ function shakeTree(id: string) {
   if (!tr || !garden) return;
   const got = shakePetals(garden, tr, me, now());
   world.shakeTree(id, tr.kind);
+  const at = world.toScreen(new (world.plantTop(0).constructor as typeof import('three').Vector3)(tr.x, 2.2, tr.z));
+  setTimeout(() => flyPetals(at, Math.min(5, got)), 350);
   act([{ op: 'shakeTree', id }], `摇下来 ${got} 片花瓣 ✿`, sfx.coin);
 }
 function showTree(id: string) {
@@ -470,7 +477,7 @@ function waterPlots(list: number[]) {
   const t = now();
   const todo = [...new Set(list)].filter((i) => garden!.plots[i]);
   if (!todo.length) { toast('这里还没有种东西'); return; }
-  const need = todo.filter((i) => garden!.plots[i]!.wateredUntil < t + 9 * HOUR);
+  const need = todo.filter((i) => canWater(garden!.plots[i]!, t, garden!.droughtUntil > t));
   if (!need.length) { toast('土还很湿，不用再浇啦'); return; }
   need.forEach((i) => world.splash(i));
   act([{ op: 'water', plots: need }], need.length > 1 ? `浇了 ${need.length} 株` : '浇好了', sfx.water);
@@ -482,7 +489,33 @@ function harvestPlots(list: number[]) {
   const ready = [...new Set(list)].filter((i) => { const p = garden!.plots[i]; return p && progress(p, t).stage === 4; });
   if (!ready.length) { toast('还没有开好的花可以收获'); return; }
   const got = ready.reduce((s, i) => s + speciesOf(garden!.plots[i]!.species).yield, 0);
+  for (const i of ready) {
+    world.burst(world.plantTop(i), speciesOf(garden.plots[i]!.species).colors, 10, 0.45, 1.3);
+    flyPetals(world.toScreen(world.plantTop(i)), Math.min(5, speciesOf(garden.plots[i]!.species).yield));
+  }
   act([{ op: 'harvest', plots: ready }], `收获了 ${ready.length} 株，✿ +${got}`, sfx.harvest);
+}
+
+/** Little ✿ that fly from a point on screen into the petal counter, which then gives a small bounce. */
+function flyPetals(from: { x: number; y: number }, n: number) {
+  const target = $('btnShop').getBoundingClientRect();
+  const tx = target.left + 22, ty = target.top + target.height / 2;
+  for (let k = 0; k < n; k++) {
+    const el = document.createElement('div');
+    el.className = 'fly-petal';
+    el.textContent = '✿';
+    el.style.left = `${from.x}px`; el.style.top = `${from.y}px`;
+    document.body.appendChild(el);
+    const dx = tx - from.x, dy = ty - from.y, wob = (Math.random() - 0.5) * 120;
+    el.animate([
+      { transform: 'translate(-50%, -50%) scale(0.6)', opacity: 0 },
+      { transform: `translate(calc(-50% + ${dx * 0.3 + wob}px), calc(-50% + ${dy * 0.3 - 40}px)) scale(1.1)`, opacity: 1, offset: 0.3 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.5)`, opacity: 0.9 },
+    ], { duration: 750 + k * 90, delay: k * 70, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' }).onfinish = () => {
+      el.remove();
+      $('btnShop').classList.remove('bump'); void $('btnShop').offsetWidth; $('btnShop').classList.add('bump');
+    };
+  }
 }
 
 function fixProblem(id: string) {
@@ -870,6 +903,7 @@ $('info').addEventListener('click', (e) => {
       const day = dayOf(garden!, now());
       const n = (p.pets?.[me]?.[0] === day ? p.pets[me][1] : 0) + 1;
       const msg = n === 1 ? `${p.name}开心地摇尾巴 ♥ +2 花瓣` : n <= PETS_COUNTED ? `${p.name}开心地摇尾巴 ♥` : ['蹭了蹭你的手', '翻过来露出肚皮', '舒服地眯起眼睛', '尾巴摇成了螺旋桨'][n % 4];
+      world.hearts(world.dog.position.clone().setY(0.4), n <= PETS_COUNTED ? 4 : 2);
       act([{ op: 'petPet' }], n > PETS_COUNTED ? `${p.name}${msg}` : msg).then((ok) => { if (ok) { world.dog.happy(); showPet(); } });
       break;
     }
@@ -1010,7 +1044,12 @@ function openGift() {
   const gift = dailyGift(garden, me, dayOf(garden, now()));
   setTimeout(() => { $('giftText').textContent = gift.text; }, 450);
 }
-$('giftOk').addEventListener('click', () => { $('giftModal').hidden = true; act([{ op: 'daily' }], undefined, sfx.coin); });
+$('giftOk').addEventListener('click', () => {
+  const r = $('giftOk').getBoundingClientRect();
+  $('giftModal').hidden = true;
+  if (garden) flyPetals({ x: r.left + r.width / 2, y: r.top }, Math.min(6, dailyGift(garden, me, dayOf(garden, now())).petals));
+  act([{ op: 'daily' }], undefined, sfx.coin);
+});
 
 // ---------- album ----------
 function openAlbum() {

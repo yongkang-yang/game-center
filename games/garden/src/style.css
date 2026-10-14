@@ -318,3 +318,10 @@ body[data-tool="plant"] .hint, body[data-tool="decor"] .hint { bottom: calc(216p
   .tools svg { width: 20px; height: 20px; }
 }
 .tabs.six { grid-template-columns: repeat(6, 1fr); }
+
+/* ---------- little feedback animations ---------- */
+.fly-petal { position: fixed; z-index: 70; pointer-events: none; color: #e8607a; font-size: 20px; text-shadow: 0 1px 0 #fff, 0 2px 6px rgba(160, 50, 80, .35); }
+.gbtn.petals.bump { animation: bump .35s ease-out; }
+@keyframes bump { 40% { transform: scale(1.12); } }
+#giftModal .gift-ico { animation: giftOpen .9s cubic-bezier(.3,1.6,.5,1) both, wiggle 2.4s 1s ease-in-out infinite; }
+@keyframes giftOpen { 0% { transform: scale(.3) rotate(-12deg); opacity: 0; } 60% { transform: scale(1.15) rotate(4deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }
