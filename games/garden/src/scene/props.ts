@@ -6,6 +6,8 @@ import {
   SRGBColorSpace, Object3D, Points, PointsMaterial, AdditiveBlending, DoubleSide, LineSegments, LineBasicMaterial,
 } from 'three';
 import { paint, place, merge, rng, Rng, jitter } from './lowpoly';
+import { Geo, Rand, P as AP, pottery, mushroom as amushroom, lantern, wateringCan, wheelbarrow } from './artisan';
+import { plantedBarrel } from './scenery';
 import type { DecorKind, ProblemKind } from '../sim';
 
 const flat = (o: Record<string, unknown> = {}) => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, ...o });
@@ -44,25 +46,26 @@ export function decorModel(kind: DecorKind, seed = 1, glow?: MeshStandardMateria
   const wood = '#a8743f', dark = '#7a5230';
   const P: BufferGeometry[] = [];
   switch (kind) {
-    case 'pot':
-      P.push(paint(place(new CylinderGeometry(0.2, 0.15, 0.28, 7), [0, 0.14, 0]), '#c0703e', 0.06, r));
-      P.push(paint(place(jitter(new IcosahedronGeometry(0.2, 0), 0.03, r), [0, 0.38, 0], [0, 0, 0], [1, 0.8, 1]), '#5aa846', 0.08, r));
-      for (let k = 0; k < 5; k++) P.push(paint(place(new OctahedronGeometry(0.05, 0), [Math.cos(k * 1.3) * 0.14, 0.48 + r() * 0.06, Math.sin(k * 1.3) * 0.14]), ['#ff7aa2', '#ffd24a', '#ffffff'][k % 3], 0.05, r));
-      break;
-    case 'mushroom':
-      for (const [x, z, s] of [[0, 0, 1], [0.18, 0.1, 0.7], [-0.12, 0.14, 0.55]]) {
-        P.push(paint(place(new CylinderGeometry(0.05 * s, 0.07 * s, 0.22 * s, 6), [x, 0.11 * s, z]), '#f4ede0', 0.05, r));
-        P.push(paint(place(new SphereGeometry(0.16 * s, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), [x, 0.2 * s, z]), '#d8402e', 0.06, r));
-        for (let k = 0; k < 4; k++) P.push(paint(place(new OctahedronGeometry(0.022 * s, 0), [x + Math.cos(k * 1.7) * 0.09 * s, 0.32 * s, z + Math.sin(k * 1.7) * 0.09 * s]), '#ffffff', 0, r));
+    case 'pot': case 'mushroom': case 'lamp': case 'barrel': case 'can': case 'wheelbarrow': {
+      // pieces from the artisan prop kit
+      const a = new Geo(), ar = new Rand(seed);
+      if (kind === 'pot') {
+        pottery(a, 0, 0, 0, 1.1);
+        for (let j = 0; j < 8; j++) {
+          const x = ar.uniform(-0.2, 0.2), z = ar.uniform(-0.18, 0.18), y = ar.uniform(0.6, 0.78);
+          a.cyl([x, 0.38, z], [x, y, z], 0.014, AP.leaf, 4);
+          a.ell(x, y, z, 0.07, 0.055, 0.07, ar.choice([AP.white, AP.gold, AP.pink, AP.pink2]), 7, 3);
+        }
+        for (let k = 0; k < 3; k++) a.ell(ar.uniform(-0.1, 0.1), 0.42, ar.uniform(-0.1, 0.1), 0.13, 0.08, 0.13, ar.choice([AP.leaf2, AP.leaf3]), 6, 3);
       }
-      break;
-    case 'lamp': {
-      P.push(paint(place(new CylinderGeometry(0.05, 0.07, 1.4, 6), [0, 0.7, 0]), '#3c3a38', 0.05, r));
-      P.push(paint(place(new ConeGeometry(0.22, 0.2, 6), [0, 1.62, 0]), '#3c3a38', 0.05, r));
-      const bulb = new Mesh(new OctahedronGeometry(0.12, 0), glow);
-      bulb.position.y = 1.45;
-      g.add(bulb);
-      break;
+      if (kind === 'mushroom') { for (const [x, z, s] of [[0, 0, 0.22], [0.2, 0.1, 0.15], [-0.14, 0.15, 0.12]]) amushroom(a, x, 0, z, s); }
+      if (kind === 'lamp') lantern(a, 0, 0, 0, 1.6);
+      if (kind === 'barrel') plantedBarrel(a, ar, 0, 0);
+      if (kind === 'can') wateringCan(a, 0, 0, 0);
+      if (kind === 'wheelbarrow') { wheelbarrow(a, 0, 0, 0); pottery(a, 0, 0.42, 0.05, 0.62); for (let j = 0; j < 5; j++) a.ell(ar.uniform(-0.1, 0.1), 0.72, 0.05 + ar.uniform(-0.1, 0.1), 0.06, 0.05, 0.06, ar.choice([AP.pink, AP.white, AP.gold]), 6, 3); }
+      const grp = a.toGroup({ glow });
+      g.add(...grp.children);
+      return g;
     }
     case 'bench':
       for (const z of [-0.12, 0, 0.12]) P.push(paint(place(new BoxGeometry(1.1, 0.05, 0.1), [0, 0.42, z]), wood, 0.08, r));

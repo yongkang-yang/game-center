@@ -19,11 +19,12 @@ export const ISLET_PRICE = 80;
 const WINDOW = 6 * HOUR;
 
 // ---------- catalogue ----------
-export type SpeciesId = 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'rainbow' | 'bluerose' | 'sakura';
+export type SpeciesId = 'daisy' | 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'rainbow' | 'bluerose' | 'sakura';
 export interface Species { id: SpeciesId; name: string; hours: number; colors: string[]; blurb: string; price: number; yield: number; look: SpeciesId }
 
 /** Hours of wet soil needed to bloom. With one watering a day that is 2.5 to 6 days. */
 export const SPECIES: Species[] = [
+  { id: 'daisy', name: '雏菊', hours: 54, colors: ['#fff3d7', '#ffefdf', '#f7c6cf'], blurb: '一小丛白色小花，最快开', price: 0, yield: 5, look: 'daisy' },
   { id: 'tulip', name: '郁金香', hours: 60, colors: ['#e8475a', '#f48fb1', '#ffd54f', '#9c6ade', '#fafafa'], blurb: '最快开花，杯子一样的花', price: 0, yield: 6, look: 'tulip' },
   { id: 'lavender', name: '薰衣草', hours: 66, colors: ['#8e7cc3', '#a58ad6', '#7a6bb8'], blurb: '一丛紫色花穗，随风摇', price: 0, yield: 6, look: 'lavender' },
   { id: 'lily', name: '百合', hours: 72, colors: ['#fdfbf5', '#f8c8d4', '#ffd9a8'], blurb: '六瓣星形大花', price: 0, yield: 8, look: 'lily' },
@@ -51,12 +52,15 @@ export const FISH: FishInfo[] = [
 export const fishOf = (k: string) => FISH.find((f) => f.kind === k)!;
 export const MAX_FISH = 10;
 
-export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom';
+export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom' | 'barrel' | 'can' | 'wheelbarrow';
 export interface DecorInfo { kind: DecorKind; name: string; price: number; blurb: string }
 export const DECOR: DecorInfo[] = [
   { kind: 'pot', name: '花盆', price: 10, blurb: '一盆小花' },
   { kind: 'mushroom', name: '蘑菇', price: 8, blurb: '红顶白点的小蘑菇' },
-  { kind: 'lamp', name: '路灯', price: 15, blurb: '晚上会亮' },
+  { kind: 'lamp', name: '花园灯', price: 15, blurb: '晚上会亮' },
+  { kind: 'can', name: '浇水壶', price: 12, blurb: '锡皮浇水壶，摆着也好看' },
+  { kind: 'barrel', name: '木桶花盆', price: 18, blurb: '旧木桶里种了一丛花' },
+  { kind: 'wheelbarrow', name: '手推车', price: 28, blurb: '装着一盆花的木头手推车' },
   { kind: 'bench', name: '长椅', price: 20, blurb: '两个人坐刚好' },
   { kind: 'feeder', name: '喂鸟器', price: 20, blurb: '会有小鸟来做客' },
   { kind: 'scarecrow', name: '稻草人', price: 25, blurb: '吓跑来偷种子的鸟' },
@@ -224,7 +228,7 @@ export type Action =
 
 export class GardenError extends Error {}
 
-const STARTERS: SpeciesId[] = ['tulip', 'lavender', 'lily', 'hydrangea', 'rose', 'sunflower'];
+const STARTERS: SpeciesId[] = ['daisy', 'tulip', 'lavender', 'lily', 'hydrangea', 'rose', 'sunflower'];
 const emptyAlbum = (): Album => ({ bloomed: {}, harvested: 0, fixed: 0, claimed: 0, notesFound: 0, fishKinds: [] });
 
 export function newGarden(name: string, owner: { id: string; nick: string }, now: number, tz = 0): Garden {
@@ -244,6 +248,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.log ??= [];
   g.petals ??= START_PETALS;
   g.species ??= [...STARTERS];
+  for (const s of STARTERS) if (!g.species.includes(s)) g.species.push(s); // new free flowers reach old gardens too
   g.isletOpen ??= false;
   g.fish ??= [{ id: 'f0', kind: 'ryukin', at: now, by: g.members[0]?.id ?? '' }, { id: 'f1', kind: 'ryukin', at: now, by: g.members[0]?.id ?? '' }];
   g.fedUntil ??= now + FEED_HOURS * HOUR;
@@ -477,11 +482,24 @@ const spend = (g: Garden, n: number) => {
   g.petals -= n;
 };
 
+/** The cottage: centre, turn, and its footprint (incl. porch and steps) in its own frame, front toward +z. */
+export const COTTAGE_AT = { x: -5.6, z: -3.3, rot: 0.1, halfW: 1.72, back: -1.3, front: 3.05 };
+/** Cottage-frame coordinates → world. */
+export function cottagePoint(lx: number, lz: number): [number, number] {
+  const c = Math.cos(COTTAGE_AT.rot), s = Math.sin(COTTAGE_AT.rot);
+  return [COTTAGE_AT.x + lx * c + lz * s, COTTAGE_AT.z - lx * s + lz * c];
+}
+export function inCottage(x: number, z: number, margin = 0) {
+  const dx = x - COTTAGE_AT.x, dz = z - COTTAGE_AT.z, c = Math.cos(COTTAGE_AT.rot), s = Math.sin(COTTAGE_AT.rot);
+  const lx = dx * c - dz * s, lz = dx * s + dz * c;
+  return Math.abs(lx) < COTTAGE_AT.halfW + margin && lz > COTTAGE_AT.back - margin && lz < COTTAGE_AT.front + margin;
+}
+
 /** Where decorations may stand: on the grass, clear of the garden, house, tree and pond. */
 export function decorSpotOk(x: number, z: number) {
   if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 1) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
-  if (Math.hypot(x + 5.4, z + 3.3) < 2.4) return false;
+  if (inCottage(x, z, 0.3)) return false;
   if (Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
   if (Math.hypot(x + 4.7, z - 3.7) < 1.9) return false;
   return true;

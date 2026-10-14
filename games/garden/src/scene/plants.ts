@@ -1,295 +1,322 @@
-// Procedural low-poly plants. Each plant is one merged mesh with vertex colours, built from its species,
-// its own seed (height, lean, colour, petal count — no two are the same) and how far it has grown.
-import { BufferGeometry, Color, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, Mesh, MeshStandardMaterial, DoubleSide, ConeGeometry, Group } from 'three';
-import { paint, place, merge, rng, Rng, blade, bend, jitter } from './lowpoly';
+// Procedural plants in the "artisan" style: folded veined leaves, layered cupped petals, seed discs.
+// Each plant is one vertex-coloured mesh built from its species, its own seed (count, height, lean,
+// colour) and how far it has grown, so every bed looks a little different and changes as it grows:
+// seed → sprout → leafy → bud → bloom. Thirsty plants droop and fade.
+import { Color, Mesh, MeshStandardMaterial, DoubleSide } from 'three';
+import { Geo, Rand, P, foliage, V3 } from './artisan';
 import { SpeciesId, Stage, speciesOf } from '../sim';
 
-/** Plants are modelled at roughly real proportions and shown larger so they read from the camera. */
-export const PLANT_SCALE = 2.1;
-export const plantMaterial = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.75, side: DoubleSide });
+/** Plants are modelled in the art-study units; this maps them onto our slightly tighter plot grid. */
+export const PLANT_SCALE = 0.86;
+export const plantMaterial = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.78, side: DoubleSide });
 
 export interface Look { species: SpeciesId; seed: number; t: number; stage: Stage; thirsty: boolean }
 
 const smooth = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
 const DRY = new Color('#b9a76a');
+const GREEN = new Color(P.leaf3);
+const hex = (c: Color) => '#' + c.getHexString();
+/** Bud colours: the flower colour still mostly green, warming up as the bud swells. */
+const budCol = (col: string, bud: number) => hex(new Color(col).lerp(GREEN, 0.75 - 0.5 * bud));
 
 interface Ctx {
-  r: Rng; parts: BufferGeometry[];
-  veg: number;         // 0..1 vegetative growth (stem height, leaves)
-  bud: number;         // 0..1 bud swelling (stage 3)
+  g: Geo; r: Rand;
+  veg: number;          // 0..1 vegetative growth (stem height, leaves)
+  bud: number;          // 0..1 bud swelling (stage 3)
   bloom: boolean;
-  droop: number;       // extra downward tilt when thirsty
-  col: (c: string | Color) => Color;
-  flower: Color;       // this plant's flower colour
-  multi: Color[] | null; // per-petal colours (rainbow varieties)
+  cols: string[];       // this species' flower colours
+  pick: () => string;   // one of them, chosen by the plant's seed
 }
 
-function stem(c: Ctx, h: number, r: number, bx = 0, bz = 0, color = '#5f9a3e', x = 0, z = 0) {
-  const g = new CylinderGeometry(r * 0.65, r, h, 5, 4);
-  g.translate(0, h / 2, 0);
-  bend(g, h, bx, bz + c.droop * h * 0.25);
-  g.translate(x, 0, z);
-  c.parts.push(paint(g, c.col(color), 0.06, c.r));
+const LEAVES = [P.leaf, P.leaf2, P.leaf3] as const;
+
+function stem(c: Ctx, x: number, z: number, h: number, r = 0.037, lean: [number, number] = [0.06, 0.02], leaves = true): V3 {
+  const top: V3 = [x + lean[0], h, z + lean[1]];
+  c.g.cyl([x, 0, z], top, r, P.leaf, 6, r * 0.68);
+  if (leaves) for (const f of [0.22, 0.48]) if (f * h > 0.08) foliage(c.g, c.r, x + lean[0] * f, h * f + 0.1, z + lean[1] * f, 0.27 * Math.min(1, 0.5 + c.veg * 0.5), LEAVES);
+  return top;
 }
 
-function leaf(c: Ctx, at: [number, number, number], yaw: number, pitch: number, len: number, w: number, curl = 0.25, color = '#5a9a3a') {
-  const g = blade(len, w, curl + c.droop * 0.5, 0.22);
-  c.parts.push(paint(place(g, at, [pitch + c.droop, yaw, 0]), c.col(color), 0.08, c.r));
-}
-
-function petalRing(c: Ctx, at: [number, number, number], n: number, len: number, w: number, open: number, color: Color, curl = 0, yaw0 = 0, widest = 0.5, multi: Color[] | null = null) {
+/** Spots for a clump of n stems inside the bed. */
+function spots(c: Ctx, n: number, spread = 0.26): [number, number][] {
+  if (n === 1) return [[c.r.uniform(-0.05, 0.05), c.r.uniform(-0.05, 0.05)]];
+  const out: [number, number][] = [];
+  const a0 = c.r.random() * Math.PI * 2;
   for (let k = 0; k < n; k++) {
-    const g = blade(len, w, curl, 0.12, widest);
-    c.parts.push(paint(place(g, at, [open, yaw0 + (k / n) * Math.PI * 2, 0]), multi ? multi[k % multi.length] : color, 0.07, c.r));
+    const a = a0 + (k / n) * Math.PI * 2, d = spread * (0.7 + c.r.random() * 0.4);
+    out.push([Math.cos(a) * d, Math.sin(a) * d]);
   }
+  return out;
 }
 
-function sprout(c: Ctx, h: number) {
-  stem(c, h, 0.012);
-  for (const s of [-1, 1]) {
-    const g = blade(0.07, 0.06, 0.04, 0.1, 0.55);
-    c.parts.push(paint(place(g, [0, h, 0], [1.1 + c.droop, s > 0 ? 0 : Math.PI, 0]), c.col('#7cc04f'), 0.05, c.r));
+function sprouts(c: Ctx, size: number) {
+  const n = 2 + Math.floor(c.r.random() * 2);
+  for (let k = 0; k < n; k++) {
+    const x = c.r.uniform(-0.2, 0.2), z = c.r.uniform(-0.18, 0.18), h = (0.1 + c.r.random() * 0.12) * size + 0.05;
+    c.g.cyl([x, 0, z], [x + 0.02, h, z], 0.022, P.leaf, 5);
+    for (const s of [-1, 1]) c.g.leaf([x, h, z], [x + s * 0.11 * size, h + 0.05 * size, z + 0.03], 0.05 * size + 0.01, P.leaf3);
   }
 }
 
 function mound(c: Ctx) {
-  const g = jitter(new IcosahedronGeometry(0.12, 0), 0.02, c.r);
-  c.parts.push(paint(place(g, [0, -0.03, 0], [0, 0, 0], [1.2, 0.35, 1.2]), '#5d4330', 0.08, c.r));
-  const seed = new OctahedronGeometry(0.025, 0);
-  c.parts.push(paint(place(seed, [0.03, 0.025, 0.02], [0.4, 0.3, 0], [1, 0.6, 1]), '#c9a46a', 0.05, c.r));
+  c.g.ell(0, -0.02, 0, 0.26, 0.06, 0.22, P.soil2, 8, 3);
+  c.g.ell(0.05, 0.03, 0.03, 0.035, 0.022, 0.03, '#c9a46a', 6, 3);
 }
 
 // ---------- species ----------
-function tulip(c: Ctx) {
-  const H = 0.48 + c.r() * 0.16, h = H * c.veg;
-  const lean = (c.r() - 0.5) * 0.08;
-  const nLeaves = 2 + Math.round(c.r());
-  for (let k = 0; k < nLeaves; k++) leaf(c, [0, 0.01, 0], (k / nLeaves) * Math.PI * 2 + c.r(), 0.35 + c.r() * 0.2, (0.22 + c.r() * 0.08) * (0.4 + 0.6 * c.veg), 0.075, 0.12, '#6aa84a');
-  stem(c, h, 0.014, lean, 0);
-  if (c.bud > 0 || c.bloom) {
-    const top: [number, number, number] = [lean, h, c.droop * h * 0.25];
-    const open = c.bloom ? 0.32 : 0.06;
-    const s = c.bloom ? 1 : 0.55 + 0.45 * c.bud;
-    const col = c.bloom ? c.flower : c.flower.clone().lerp(new Color('#7cb35a'), 0.55 - 0.4 * c.bud);
-    const m = c.bloom && c.multi ? c.multi : null;
-    petalRing(c, top, 3, 0.21 * s, 0.12 * s, open, col, -0.04, 0, 0.55, m && [m[0], m[2], m[4 % m.length]]);
-    petalRing(c, top, 3, 0.2 * s, 0.11 * s, open * 0.75, col.clone().multiplyScalar(0.9), -0.03, Math.PI / 3, 0.55, m && [m[1], m[3 % m.length], m[0]].map((x) => x.clone().multiplyScalar(0.92)));
-  }
-}
-
-function lavender(c: Ctx) {
-  const n = 7 + Math.floor(c.r() * 5), H = 0.42 + c.r() * 0.14;
-  for (let k = 0; k < 9; k++) leaf(c, [0, 0.01, 0], c.r() * Math.PI * 2, 0.5 + c.r() * 0.4, 0.12 * (0.5 + c.veg * 0.5), 0.025, 0.05, '#8aa77a');
-  for (let k = 0; k < n; k++) {
-    const a = c.r() * Math.PI * 2, spread = 0.03 + c.r() * 0.05;
-    const h = H * (0.75 + c.r() * 0.3) * c.veg;
-    const bx = Math.cos(a) * h * 0.35, bz = Math.sin(a) * h * 0.35;
-    const x0 = Math.cos(a) * spread, z0 = Math.sin(a) * spread;
-    stem(c, h, 0.006, bx, bz, '#7f9d68', x0, z0);
-    if (c.bud > 0 || c.bloom) {
-      const spike = (c.bloom ? 0.14 : 0.07 + 0.06 * c.bud);
-      const col = c.bloom ? c.flower : c.flower.clone().lerp(new Color('#93a98a'), 0.5);
-      for (let j = 0; j < 6; j++) {
-        const t = 1 - (j / 6) * (spike / h);
-        const y = h * t, off = (t * t);
-        const g = new OctahedronGeometry(0.026 * (c.bloom ? 1.1 : 0.8) * (1 - j * 0.06), 0);
-        c.parts.push(paint(place(g, [x0 + bx * off, y, z0 + bz * off + c.droop * h * 0.25 * off], [c.r(), c.r(), 0], [1, 1.5, 1]), col, 0.12, c.r));
+function tulip(c: Ctx, multi: string[] | null = null) {
+  const n = 2 + Math.floor(c.r.random() * 2);
+  for (const [x, z] of spots(c, n, 0.22)) {
+    const H = c.r.uniform(0.62, 0.92), h = H * c.veg;
+    const col = c.pick();
+    c.g.cyl([x, 0, z], [x + 0.04, h, z + 0.02], 0.03, P.leaf, 6, 0.022);
+    for (const s of [-1, 1]) c.g.leaf([x, 0.04, z], [x + s * 0.22, Math.max(0.12, h * 0.75), z + 0.1], 0.08, P.leaf2);
+    if (!(c.bud > 0 || c.bloom)) continue;
+    // a cup of six petals, each a curved strip; buds are smaller, closed and greener
+    const open = c.bloom ? 1 : 0.45 + 0.3 * c.bud;
+    const cx = x + 0.04, cz = z + 0.02;
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3, rows: V3[][] = [];
+      for (let t = 0; t < 6; t++) {
+        const q = t / 5;
+        const radius = (0.025 + 0.135 * Math.sin(q * Math.PI * (c.bloom ? 0.72 : 0.9))) * open;
+        const yy = h - 0.08 + q * 0.35 * (0.6 + 0.4 * open);
+        rows.push([-0.59, -0.3, 0, 0.3, 0.59].map((v) => [cx + radius * Math.cos(a + v), yy - 0.045 * (Math.abs(v) / 0.59) ** 2 * q, cz + radius * Math.sin(a + v)] as V3));
+      }
+      const pc = multi ? multi[k % multi.length] : col;
+      const petalCol = c.bloom ? pc : budCol(pc, c.bud);
+      const light = hex(new Color(petalCol).lerp(new Color(P.petalwhite), 0.45));
+      for (let j = 0; j < 5; j++) for (let m = 0; m < 4; m++) {
+        const tipLight = c.bloom && (j + m + k) % 5 === 0;
+        c.g.quad(rows[j][m], rows[j + 1][m], rows[j + 1][m + 1], rows[j][m + 1], tipLight ? light : petalCol);
       }
     }
+    c.g.ell(cx, h - 0.035, cz, 0.055, 0.045, 0.055, c.bloom ? P.gold : P.leaf2, 7, 3);
   }
 }
 
-function lily(c: Ctx) {
-  const H = 0.7 + c.r() * 0.2, h = H * c.veg, lean = (c.r() - 0.5) * 0.1;
-  stem(c, h, 0.016, lean, 0, '#5c9640');
-  const nl = Math.max(2, Math.round(10 * c.veg));
-  for (let k = 0; k < nl; k++) {
-    const y = h * (0.12 + 0.8 * (k / nl)), yaw = k * 2.4;
-    leaf(c, [lean * (y / h) ** 2, y, 0], yaw, 0.9, 0.13 * (1 - k / nl * 0.4), 0.03, 0.1, '#5e9e44');
-  }
-  if (c.bud > 0 || c.bloom) {
-    const top: [number, number, number] = [lean, h, c.droop * h * 0.25];
+function rose(c: Ctx, blue = false) {
+  const n = 1 + Math.floor(c.r.random() * 2.4);
+  for (const [x, z] of spots(c, n, 0.2)) {
+    const H = c.r.uniform(0.78, 1.05), h = H * c.veg;
+    const col = c.pick();
+    const top = stem(c, x, z, h, 0.03);
+    // compound leaves: three leaflets
+    for (const f of [0.35, 0.6]) {
+      const y = h * f, a = c.r.random() * Math.PI * 2;
+      for (const s of [-0.4, 0, 0.4]) c.g.leaf([x, y, z], [x + Math.cos(a + s) * 0.17, y + 0.04, z + Math.sin(a + s) * 0.17], 0.05, '#3f7a30');
+    }
+    if (!(c.bud > 0 || c.bloom)) continue;
+    const [cx, cy, cz] = top;
     if (c.bloom) {
-      // star-shaped open flower facing up-and-out with recurved tips
-      petalRing(c, top, 3, 0.26, 0.1, 0.95, c.flower, -0.12, 0.2, 0.42);
-      petalRing(c, top, 3, 0.25, 0.08, 1.0, c.flower.clone().multiplyScalar(0.95), -0.09, 0.2 + Math.PI / 3, 0.42);
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2;
-        const g = new CylinderGeometry(0.003, 0.003, 0.1, 3); g.translate(0, 0.05, 0);
-        c.parts.push(paint(place(g, top, [0.45, a, 0]), '#d9c27a', 0, c.r));
-        const tip = new OctahedronGeometry(0.012, 0);
-        const y = top[1] + Math.cos(0.45) * 0.1, d = Math.sin(0.45) * 0.1;
-        c.parts.push(paint(place(tip, [top[0] + Math.sin(a) * d, y, top[2] + Math.cos(a) * d], [0, 0, 0], [1, 1.6, 1]), '#c8642a', 0, c.r));
+      const inner = blue ? '#9fbcf2' : hex(new Color(col).lerp(new Color('#ffffff'), 0.35));
+      for (let level = 0; level < 4; level++) for (let k = 0; k < 6; k++) {
+        const a = ((k + level * 0.42) * Math.PI * 2) / 6;
+        c.g.petal([cx, cy + level * 0.045, cz], a, 0.26 - level * 0.045, 0.09 - level * 0.014, level % 2 === 0 ? col : inner, 0.085);
       }
+      c.g.ell(cx, cy + 0.18, cz, 0.044, 0.04, 0.044, col, 7, 4);
     } else {
-      const s = 0.5 + 0.5 * c.bud;
-      const g = new ConeGeometry(0.035 * s, 0.17 * s, 6);
-      g.translate(0, 0.085 * s, 0);
-      c.parts.push(paint(place(g, top, [0.5, 0.3, 0]), c.flower.clone().lerp(new Color('#9cc77a'), 0.6 - 0.4 * c.bud), 0.05, c.r));
-    }
-  }
-}
-
-function hydrangea(c: Ctx) {
-  const n = 4 + Math.floor(c.r() * 2);
-  const heads: [number, number, number][] = [];
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2 + c.r() * 0.6, h = (0.32 + c.r() * 0.12) * c.veg;
-    const bx = Math.cos(a) * 0.12 * c.veg, bz = Math.sin(a) * 0.12 * c.veg;
-    stem(c, h, 0.012, bx, bz, '#5d8f3c');
-    for (let j = 0; j < 3; j++) {
-      const y = h * (0.35 + j * 0.25), f = (y / h) ** 2;
-      leaf(c, [bx * f, y, bz * f], a + (j - 1) * 0.9 + c.r() * 0.4, 1.05, (0.13 + c.r() * 0.04) * (0.5 + 0.5 * c.veg), 0.09, 0.08, '#4f8f36');
-    }
-    if (k < 3) heads.push([bx, h, bz + c.droop * h * 0.25]);
-  }
-  if (c.bud > 0 || c.bloom) {
-    for (const [x, y, z] of heads) {
-      const R = c.bloom ? 0.17 + c.r() * 0.04 : 0.05 + 0.07 * c.bud;
-      const m = 30;
-      for (let k = 0; k < m; k++) {
-        // florets spread over a dome
-        const u = c.r(), v = c.r() * Math.PI * 2, el = Math.acos(1 - u * 1.4);
-        const px = Math.sin(el) * Math.cos(v) * R, py = Math.cos(el) * R * 0.85, pz = Math.sin(el) * Math.sin(v) * R;
-        const shade = c.bloom ? c.flower.clone().offsetHSL((c.r() - 0.5) * 0.06, 0, (c.r() - 0.5) * 0.12) : c.flower.clone().lerp(new Color('#b4d39a'), 0.6);
-        const g = new IcosahedronGeometry(c.bloom ? 0.045 : 0.028, 0);
-        c.parts.push(paint(place(g, [x + px, y + py, z + pz], [c.r(), c.r(), c.r()], [1, 0.7, 1]), shade, 0.05, c.r));
-      }
-    }
-  }
-}
-
-function rose(c: Ctx) {
-  const n = 3 + Math.floor(c.r() * 2);
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2 + c.r(), h = (0.42 + c.r() * 0.2) * c.veg;
-    const bx = Math.cos(a) * 0.1, bz = Math.sin(a) * 0.1;
-    stem(c, h, 0.011, bx, bz, '#4f7a35');
-    for (let j = 0; j < 4; j++) {
-      const y = h * (0.2 + j * 0.2), f = (y / h) ** 2;
-      // compound leaf: three small leaflets
-      for (const s of [-0.35, 0, 0.35]) leaf(c, [bx * f, y, bz * f], a + j * 1.7 + s, 1.0 + Math.abs(s), 0.07 * (0.5 + 0.5 * c.veg), 0.045, 0.06, '#3f7a30');
-    }
-    if (k < 2 + (n > 3 ? 1 : 0) && (c.bud > 0 || c.bloom)) {
-      const top: [number, number, number] = [bx, h, bz + c.droop * h * 0.25];
-      if (c.bloom) {
-        const s = 1.3 + c.r() * 0.3;
-        petalRing(c, top, 5, 0.075 * s, 0.075 * s, 1.05, c.flower.clone().multiplyScalar(1.05), 0.03, c.r(), 0.6);
-        petalRing(c, [top[0], top[1] + 0.01, top[2]], 5, 0.065 * s, 0.065 * s, 0.65, c.flower, 0.02, c.r(), 0.6);
-        petalRing(c, [top[0], top[1] + 0.02, top[2]], 3, 0.05 * s, 0.055 * s, 0.25, c.flower.clone().multiplyScalar(0.8), -0.02, c.r(), 0.6);
-      } else {
-        const s = 0.45 + 0.55 * c.bud;
-        const g = new ConeGeometry(0.03 * s, 0.07 * s, 5); g.translate(0, 0.035 * s, 0);
-        c.parts.push(paint(place(g, top), c.flower.clone().lerp(new Color('#6f9c4a'), 0.5 - 0.35 * c.bud), 0.05, c.r));
-        for (let j = 0; j < 5; j++) leaf(c, top, (j / 5) * Math.PI * 2, 0.9, 0.04 * s, 0.015, 0, '#4f7a35');
-      }
+      const s = 0.55 + 0.45 * c.bud;
+      for (let k = 0; k < 5; k++) c.g.leaf([cx, cy, cz], [cx + Math.cos(k * 1.26) * 0.09 * s, cy + 0.03, cz + Math.sin(k * 1.26) * 0.09 * s], 0.025, P.leaf2);
+      c.g.ell(cx, cy + 0.06 * s, cz, 0.05 * s, 0.09 * s, 0.05 * s, budCol(col, c.bud), 7, 4);
     }
   }
 }
 
 function sunflower(c: Ctx) {
-  const H = 1.15 + c.r() * 0.35, h = H * c.veg, lean = (c.r() - 0.5) * 0.12;
-  stem(c, h, 0.026, lean, 0.04, '#5e9a3a');
-  const nl = Math.max(2, Math.round(9 * c.veg));
-  for (let k = 0; k < nl; k++) {
-    const y = h * (0.1 + 0.75 * (k / nl)), f = (y / h) ** 2;
-    leaf(c, [lean * f, y, 0.04 * f], k * 2.5, 1.25, (0.2 + 0.08 * (1 - k / nl)) * (0.6 + 0.4 * c.veg), 0.16, 0.06, '#4f9236');
+  const H = c.r.uniform(1.45, 1.75), h = H * c.veg;
+  stem(c, 0, 0, h, 0.065, [0.04, 0.02]);
+  // big leaves up the stem
+  for (let k = 0; k < 3; k++) {
+    const y = h * (0.3 + k * 0.18), a = k * 2.4;
+    c.g.leaf([0.02, y, 0.01], [0.02 + Math.cos(a) * 0.36, y + 0.02, 0.01 + Math.sin(a) * 0.36], 0.14, LEAVES[k % 3]);
   }
-  if (c.bud > 0 || c.bloom) {
-    const top: [number, number, number] = [lean, h, 0.04 + c.droop * h * 0.3];
-    const g = new Group();
-    void g;
-    const face = 0.55 + c.droop; // head tilts toward the viewer (+z)
+  if (!(c.bud > 0 || c.bloom)) return;
+  const m = c.g.mark();
+  const cx = 0.04, cz = 0.02;
+  if (c.bloom) {
+    for (let k = 0; k < 15; k++) {
+      const a = (Math.PI * 2 * k) / 15;
+      c.g.petal([cx, h, cz], a, 0.51, 0.085, k % 3 ? P.yellow : P.gold, 0.09);
+      c.g.petal([cx, h - 0.025, cz], a + 0.13, 0.44, 0.077, P.gold, 0.07);
+    }
+    c.g.ell(cx, h + 0.065, cz, 0.27, 0.17, 0.27, P.sunmiddle, 12, 5);
+    for (let k = 0; k < 40; k++) {
+      const a = k * 2.3999, rr = 0.22 * Math.sqrt(k / 40);
+      const yy = h + 0.065 + 0.17 * Math.sqrt(Math.max(0, 1 - (rr / 0.27) ** 2));
+      c.g.ell(cx + Math.cos(a) * rr, yy, cz + Math.sin(a) * rr, 0.016, 0.011, 0.016, k % 4 === 0 ? P.gold : '#8a6235', 5, 3);
+    }
+  } else {
+    const s = 0.4 + 0.5 * c.bud;
+    for (let k = 0; k < 10; k++) c.g.petal([cx, h, cz], (Math.PI * 2 * k) / 10, 0.22 * s, 0.07 * s, k % 2 ? P.leaf2 : budCol(P.gold, c.bud), 0.12);
+    c.g.ell(cx, h + 0.04, cz, 0.16 * s, 0.1 * s, 0.16 * s, P.leaf2, 9, 4);
+  }
+  // tilt the head toward the viewer (+z), around its own centre
+  const ang = c.bloom ? 1.0 : 0.5;
+  c.g.transformSince(m, ([vx, vy, vz]) => {
+    const dy = vy - h, dz = vz - cz;
+    return [vx, h + dy * Math.cos(ang) - dz * Math.sin(ang), cz + dy * Math.sin(ang) + dz * Math.cos(ang)];
+  });
+}
+
+function hydrangea(c: Ctx) {
+  const scale = c.r.uniform(0.82, 1.0) * (0.45 + 0.55 * c.veg);
+  const col = c.pick();
+  for (let j = 0; j < 6; j++) {
+    const a = (j * Math.PI * 2) / 6, xx = Math.cos(a) * 0.22 * scale, zz = Math.sin(a) * 0.2 * scale;
+    c.g.cyl([xx, 0, zz], [xx, 0.62 * scale, zz], 0.035, P.leaf, 5);
+    foliage(c.g, c.r, xx, 0.42 * scale, zz, 0.3 * scale, LEAVES);
+  }
+  if (!(c.bud > 0 || c.bloom)) return;
+  const heads: [number, number, number][] = [[0.78, 0, 0], [0.68, -0.3, -0.13], [0.7, 0.32, -0.15], [0.74, 0.12, 0.32]];
+  const alt = col === P.hydrangea || col === P.blue ? P.pink : P.purple;
+  for (const [hh, jx, jz] of heads) {
+    const Cx = jx * scale, Cz = jz * scale, Cy = hh * scale;
+    const s = c.bloom ? 1 : 0.45 + 0.4 * c.bud;
+    c.g.ell(Cx, Cy, Cz, 0.33 * scale * s, 0.26 * scale * s, 0.31 * scale * s, P.leaf3, 8, 4);
+    const nf = c.bloom ? 13 : 7;
+    for (let i = 0; i < nf; i++) {
+      const th = c.r.random() * Math.PI * 2, rad = c.r.uniform(0.08, 0.3) * scale * s;
+      const h0 = Cy + c.r.uniform(0.05, 0.24) * scale * s;
+      const xx = Cx + rad * Math.cos(th), zz = Cz + rad * Math.sin(th);
+      const pet = c.bloom ? c.r.choice([col, col, col, P.petalwhite, alt]) : budCol(col, c.bud);
+      for (let k = 0; k < 4; k++) c.g.petal([xx, h0, zz], (k * Math.PI) / 2 + th, 0.105 * scale * (c.bloom ? 1 : 0.6), 0.045 * scale, pet, 0.022 * scale);
+      if (c.bloom) c.g.ell(xx, h0 + 0.03 * scale, zz, 0.021 * scale, 0.012 * scale, 0.021 * scale, P.gold, 5, 3);
+    }
+  }
+}
+
+function lavender(c: Ctx) {
+  const n = 7 + Math.floor(c.r.random() * 3);
+  for (let j = 0; j < n; j++) {
+    const a = j * 2.3999, rr = 0.08 + 0.028 * j;
+    const xx = Math.cos(a) * rr, zz = Math.sin(a) * rr;
+    const h = c.r.uniform(0.62, 1.05) * c.veg;
+    c.g.cyl([xx, 0, zz], [xx + Math.cos(a) * 0.06, h, zz + Math.sin(a) * 0.06], 0.022, '#6f8f5c', 5);
+    if (j % 2 === 0) foliage(c.g, c.r, xx, 0.22, zz, 0.2, ['#7f9d6a', '#8aa77a', P.leaf2]);
+    if (!(c.bud > 0 || c.bloom)) continue;
+    const tx = xx + Math.cos(a) * 0.06, tz = zz + Math.sin(a) * 0.06;
+    const m = c.bloom ? 7 : 3 + Math.round(3 * c.bud);
+    for (let k = 0; k < m; k++) {
+      const yy = h - 0.05 - k * 0.057;
+      const col = c.bloom ? c.r.choice(c.cols) : budCol(c.cols[0], c.bud);
+      c.g.ell(tx, yy, tz, 0.06 * (1 - k * 0.04), 0.05, 0.058 * (1 - k * 0.04), col, 6, 3);
+    }
+  }
+}
+
+function lily(c: Ctx) {
+  const n = 1 + Math.floor(c.r.random() * 2);
+  for (const [x, z] of spots(c, n, 0.18)) {
+    const H = c.r.uniform(0.95, 1.2), h = H * c.veg;
+    const col = c.pick();
+    c.g.cyl([x, 0, z], [x + 0.05, h, z], 0.032, P.leaf, 6, 0.024);
+    const nl = Math.max(3, Math.round(8 * c.veg));
+    for (let k = 0; k < nl; k++) {
+      const y = h * (0.15 + 0.7 * (k / nl)), a = k * 2.4;
+      c.g.leaf([x, y, z], [x + Math.cos(a) * 0.2, y + 0.06, z + Math.sin(a) * 0.2], 0.035, P.leaf2);
+    }
+    if (!(c.bud > 0 || c.bloom)) continue;
+    const cx = x + 0.05, cz = z;
     if (c.bloom) {
-      const R = 0.1 + c.r() * 0.03;
-      const disc = new CylinderGeometry(R, R * 0.9, 0.04, 12);
-      c.parts.push(paint(place(disc, top, [Math.PI / 2 - face, 0, 0]), '#5a3a1e', 0.1, c.r));
-      const n = 16 + Math.floor(c.r() * 6);
-      // petals: blades in the disc plane, pointing outwards
-      for (let ring = 0; ring < 2; ring++) for (let k = 0; k < n; k++) {
-        const a = (k / n + ring * 0.5 / n) * Math.PI * 2;
-        const b = blade(0.11 + ring * 0.015, 0.045, 0.01, 0.1, 0.45);
-        b.translate(0, R * 0.9, 0);
-        b.rotateZ(a);                  // spread around the disc (in the XY plane)
-        b.rotateX(-face);              // tilt the whole head toward the viewer
-        b.translate(...top);
-        c.parts.push(paint(b, c.flower.clone().offsetHSL(0, 0, ring ? -0.06 : 0), 0.08, c.r));
+      // six recurved star petals with a pale throat, stamens with orange anthers
+      const throat = hex(new Color(col).lerp(new Color('#fff6dd'), 0.5));
+      for (let k = 0; k < 6; k++) c.g.petal([cx, h, cz], (k * Math.PI) / 3 + (k % 2) * 0.1, 0.3, 0.075, k % 2 ? col : throat, 0.14, 0.12);
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3 + 0.5;
+        const tip: V3 = [cx + Math.cos(a) * 0.1, h + 0.15, cz + Math.sin(a) * 0.1];
+        c.g.cyl([cx, h, cz], tip, 0.006, '#d9c27a', 3);
+        c.g.ell(tip[0], tip[1], tip[2], 0.014, 0.02, 0.014, '#c8642a', 5, 3);
       }
     } else {
-      const s = 0.45 + 0.55 * c.bud;
-      const disc = new CylinderGeometry(0.07 * s, 0.05 * s, 0.05, 8);
-      c.parts.push(paint(place(disc, top, [Math.PI / 2 - face, 0, 0]), '#6f9e45', 0.08, c.r));
-      for (let k = 0; k < 10; k++) {
-        const b = blade(0.06 * s, 0.03, 0.01);
-        b.translate(0, 0.05 * s, 0); b.rotateZ((k / 10) * Math.PI * 2); b.rotateX(-face); b.translate(...top);
-        c.parts.push(paint(b, '#5d9440', 0.08, c.r));
+      const s = 0.5 + 0.5 * c.bud;
+      c.g.ell(cx + 0.03, h + 0.1 * s, cz, 0.045 * s, 0.13 * s, 0.045 * s, budCol(col, c.bud), 7, 4);
+    }
+  }
+}
+
+function daisy(c: Ctx) {
+  for (const [x, z] of spots(c, 3, 0.22)) {
+    const H = c.r.uniform(0.62, 0.92), h = H * c.veg, radius = 0.15;
+    const col = c.pick();
+    const [cx, cy, cz] = stem(c, x, z, h, 0.028);
+    if (!(c.bud > 0 || c.bloom)) continue;
+    if (c.bloom) {
+      for (let k = 0; k < 10; k++) c.g.petal([cx, cy + 0.02, cz], (k * Math.PI * 2) / 10, radius, radius * 0.19, col, 0.035);
+      c.g.ell(cx, cy + 0.06, cz, radius * 0.45, 0.06, radius * 0.45, P.gold, 10, 4);
+      for (let k = 0; k < 7; k++) {
+        const a = k * 2.3999, rr = radius * 0.25 * Math.sqrt(k / 7);
+        c.g.ell(cx + rr * Math.cos(a), cy + 0.1, cz + rr * Math.sin(a), 0.014, 0.011, 0.014, P.yellow, 5, 3);
       }
+    } else {
+      const s = 0.5 + 0.5 * c.bud;
+      c.g.ell(cx, cy + 0.03, cz, 0.06 * s, 0.05 * s, 0.06 * s, budCol(col, c.bud), 7, 3);
     }
   }
 }
 
 function sakura(c: Ctx) {
-  // a small tree: trunk that forks into a few branches, each ending in a cloud of blossom (or leaves)
-  const H = (0.75 + c.r() * 0.15) * c.veg;
-  const trunk = new CylinderGeometry(0.03 * (0.5 + c.veg * 0.5), 0.05 * (0.5 + c.veg * 0.5), H, 6, 3);
-  trunk.translate(0, H / 2, 0);
-  bend(trunk, H, (c.r() - 0.5) * 0.08, c.droop * H * 0.15);
-  c.parts.push(paint(trunk, c.col('#6b4a36'), 0.08, c.r));
-  const n = 4 + Math.floor(c.r() * 2);
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2 + c.r() * 0.5;
-    const y0 = H * (0.55 + c.r() * 0.3), len = (0.28 + c.r() * 0.12) * c.veg;
-    const br = new CylinderGeometry(0.012, 0.022, len, 4); br.translate(0, len / 2, 0);
-    const tilt = 0.75 + c.r() * 0.3;
-    c.parts.push(paint(place(br, [0, y0, 0], [tilt, a, 0]), c.col('#71503b'), 0.08, c.r));
-    const tip: [number, number, number] = [Math.sin(a) * Math.sin(tilt) * len, y0 + Math.cos(tilt) * len, Math.cos(a) * Math.sin(tilt) * len];
-    const blossom = c.bloom || c.bud > 0;
-    const R = (0.13 + c.r() * 0.05) * (0.4 + 0.6 * c.veg);
-    for (let j = 0; j < (blossom ? 9 : 5); j++) {
-      const off: [number, number, number] = [tip[0] + (c.r() - 0.5) * R * 1.6, tip[1] + (c.r() - 0.3) * R, tip[2] + (c.r() - 0.5) * R * 1.6];
-      let col: Color;
-      if (c.bloom) col = c.flower.clone().offsetHSL(0, 0, (c.r() - 0.5) * 0.1);
-      else if (c.bud > 0) col = new Color('#7fae5a').lerp(c.flower, 0.25 + 0.6 * c.bud);
-      else col = c.col('#6fa84c');
-      const g = jitter(new IcosahedronGeometry(R * (0.55 + c.r() * 0.3), 0), R * 0.12, c.r);
-      c.parts.push(paint(place(g, off, [c.r(), c.r(), 0], [1, 0.75, 1]), col, 0.08, c.r));
+  // a small tree: tapered trunk forking into branches that end in blossom (or leaf) clouds
+  const H = (1.6 + c.r.random() * 0.3) * c.veg;
+  c.g.cyl([0, 0, 0], [0.03, H, 0], 0.09 * (0.5 + c.veg * 0.5), '#6b4a36', 7, 0.05);
+  for (let k = 0; k < 6; k++) {
+    const a = k * 2.3999, len = (0.42 + c.r.random() * 0.25) * c.veg;
+    const y0 = H * (0.55 + c.r.random() * 0.3);
+    const tip: V3 = [Math.cos(a) * len, y0 + len * 0.7, Math.sin(a) * len];
+    c.g.cyl([0, y0, 0], tip, 0.04, '#71503b', 6, 0.018);
+    for (let j = 0; j < 4; j++) {
+      const col = c.bloom ? c.pick() : c.bud > 0 ? hex(new Color(P.leaf3).lerp(new Color(c.cols[1] ?? c.cols[0]), 0.15 + 0.45 * c.bud)) : c.r.choice(LEAVES);
+      const s = (0.15 + c.r.random() * 0.09) * (0.4 + 0.6 * c.veg);
+      c.g.ell(tip[0] + c.r.uniform(-0.15, 0.15), tip[1] + c.r.uniform(-0.05, 0.12), tip[2] + c.r.uniform(-0.15, 0.15), s, s * 0.8, s, col, 8, 4);
     }
   }
   if (c.bloom) {
     // a few fallen petals on the soil
-    for (let k = 0; k < 8; k++) {
-      const g = blade(0.035, 0.03, 0, 0.05, 0.5);
-      const a = c.r() * Math.PI * 2, d = 0.12 + c.r() * 0.25;
-      c.parts.push(paint(place(g, [Math.cos(a) * d, 0.012, Math.sin(a) * d], [Math.PI / 2, c.r() * 6, 0]), c.flower, 0.05, c.r));
+    for (let k = 0; k < 9; k++) {
+      const a = c.r.random() * Math.PI * 2, d = 0.12 + c.r.random() * 0.3;
+      c.g.petal([Math.cos(a) * d, 0.012, Math.sin(a) * d], c.r.random() * 6, 0.05, 0.03, c.cols[k % c.cols.length], 0.005);
     }
   }
 }
 
-type LookId = 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'sakura';
-const BUILDERS: Record<LookId, (c: Ctx) => void> = { tulip, lavender, lily, hydrangea, rose, sunflower, sakura };
+type LookId = 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'sakura' | 'daisy';
+const BUILDERS: Record<LookId, (c: Ctx, sp: SpeciesId) => void> = {
+  tulip: (c, sp) => tulip(c, sp === 'rainbow' ? c.cols : null),
+  lavender: (c) => lavender(c), lily: (c) => lily(c), hydrangea: (c) => hydrangea(c),
+  rose: (c, sp) => rose(c, sp === 'bluerose'), sunflower: (c) => sunflower(c), sakura: (c) => sakura(c), daisy: (c) => daisy(c),
+};
 
 /** Returns a mesh standing at the origin (soil level) and its approximate height. */
 export function buildPlant(look: Look): { mesh: Mesh; height: number } {
-  const r = rng(look.seed * 7 + 13);
+  const r = new Rand(look.seed * 7 + 13);
   const sp = speciesOf(look.species);
-  const flower = new Color(sp.colors[Math.floor(r() * sp.colors.length)]).offsetHSL((r() - 0.5) * 0.02, 0, (r() - 0.5) * 0.05);
-  const parts: BufferGeometry[] = [];
+  const cols = sp.colors;
+  const own = cols[Math.floor(r.random() * cols.length)];
   const c: Ctx = {
-    r, parts, flower,
-    veg: Math.max(0.12, smooth((look.t - 0.04) / 0.68)),
+    g: new Geo(), r, cols,
+    pick: () => (r.random() < 0.7 ? own : r.choice(cols)),
+    veg: Math.max(0.15, smooth((look.t - 0.04) / 0.68)),
     bud: look.stage === 3 ? smooth((look.t - 0.72) / 0.28) : 0,
     bloom: look.stage === 4,
-    droop: look.thirsty ? 0.45 : 0,
-    col: (x) => { const k = new Color(x); return look.thirsty ? k.lerp(DRY, 0.45) : k; },
-    multi: look.species === 'rainbow' ? [...sp.colors].sort(() => r() - 0.5).map((x) => new Color(x)) : null,
   };
-  if (look.thirsty) c.flower = c.flower.clone().lerp(DRY, 0.3);
   mound(c);
-  if (look.stage === 0) { /* just the seed */ }
-  else if (look.stage === 1) sprout(c, 0.05 + 0.1 * smooth((look.t - 0.06) / 0.24));
-  else BUILDERS[(sp.look in BUILDERS ? sp.look : 'tulip') as LookId](c);
-  const geo = merge(parts);
+  if (look.stage === 1) sprouts(c, 0.5 + 1.5 * smooth((look.t - 0.06) / 0.24));
+  else if (look.stage >= 2) BUILDERS[(sp.look in BUILDERS ? sp.look : 'tulip') as LookId](c, look.species);
+
+  const geo = c.g.geometry('all', look.thirsty ? (col) => col.lerp(DRY, 0.35) : undefined)!;
   geo.computeBoundingBox();
+  const top = geo.boundingBox!.max.y;
+  if (look.thirsty && top > 0.15) {
+    // wilt: bend everything over, more toward the top
+    const pos = geo.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const t = Math.max(0, pos.getY(i)) / top;
+      pos.setX(i, pos.getX(i) + t * t * top * 0.22);
+      pos.setY(i, pos.getY(i) - t * t * top * 0.08);
+    }
+    geo.computeVertexNormals();
+    geo.computeBoundingBox();
+  }
   const mesh = new Mesh(geo, plantMaterial);
   mesh.scale.setScalar(PLANT_SCALE);
   mesh.castShadow = true;

@@ -6,7 +6,7 @@ import {
   OctahedronGeometry, SphereGeometry, Vector3, MathUtils, Object3D,
 } from 'three';
 import { paint, place, merge, rng, jitter } from './lowpoly';
-import { decorSpotOk } from '../sim';
+import { decorSpotOk, inCottage, cottagePoint } from '../sim';
 
 const mat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
 const GOLD = '#d9a441', LIGHT = '#f1cd86', DARK = '#b8812f', NOSE = '#2a1d17';
@@ -17,8 +17,8 @@ function part(geos: BufferGeometry[]): Mesh {
   return m;
 }
 
-export const BED = new Vector3(-3.75, 0, -1.25);
-export const BOWL = new Vector3(-4.5, 0, -0.7);
+export const BED = new Vector3(...((p) => [p[0], 0, p[1]] as [number, number, number])(cottagePoint(-1.4, 3.55)));
+export const BOWL = new Vector3(...((p) => [p[0], 0, p[1]] as [number, number, number])(cottagePoint(-2.15, 3.0)));
 const HOME_FRONT = new Vector3(1.4, 0, 5.3); // where the dog brings the ball back (in front of the gate)
 
 /** Model units → world units (the island is drawn large so plants read from afar). */
@@ -27,9 +27,7 @@ const SCALE = 2.5;
 function walkable(x: number, z: number) {
   if ((x / 8.2) ** 2 + (z / 7.0) ** 2 > 1) return false;                     // island edge
   if (Math.abs(x) < 3.12 && Math.abs(z - 0.7) < 3.12) return false;          // garden fence
-  const dx = x + 5.4, dz = z + 3.3, c = Math.cos(0.55), s = Math.sin(0.55);  // cottage (rotated box + porch)
-  const lx = dx * c - dz * s, lz = dx * s + dz * c;
-  if (Math.abs(lx) < 1.85 && lz > -1.6 && lz < 1.7) return false;
+  if (inCottage(x, z, 0.05)) return false;                                     // cottage, porch and steps
   if (Math.hypot(x - 5.2, z + 3.5) < 0.8) return false;                      // big tree
   if (((x + 4.7) / 1.85) ** 2 + ((z - 3.7) / 1.5) ** 2 < 1) return false;    // pond with its stones
   return true;
@@ -136,7 +134,7 @@ export class Dog {
     this.ball.castShadow = true;
     this.ball.visible = false;
 
-    this.group.position.set(-4.6, 0, 0.1);
+    this.group.position.set(BED.x + 0.7, 0, BED.z + 0.6);
     this.group.visible = this.props.visible = false;
     void SphereGeometry; void MathUtils;
   }

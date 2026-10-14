@@ -132,6 +132,7 @@ export const sfx = {
       o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + 0.16);
     }
   },
+  shutter() { noise(0.05, 3200, 0.22, 0, 1.5); noise(0.08, 1700, 0.16, 0.07, 1.2); },
   whine() { tone(900, 0.5, 'sine', 0.05, 0, 300); },
   water() { noise(0.5, 1800, 0.25, 0, 0.8); noise(0.35, 3200, 0.12, 0.08, 1.2); },
   plant() { tone(320, 0.12, 'sine', 0.18, 0, -120); tone(520, 0.1, 'triangle', 0.08, 0.06); },

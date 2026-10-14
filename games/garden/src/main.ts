@@ -1,6 +1,6 @@
 import './style.css';
 import type { Vector3 } from 'three';
-import { World, SPOT_POS } from './scene/world';
+import { World, SPOT_POS, CamView } from './scene/world';
 import { buildPlant } from './scene/plants';
 import {
   Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty,
@@ -554,7 +554,7 @@ const up = (e: PointerEvent) => {
   const d = down; down = null;
   world.controls.enabled = true;
   if (d.painting) { world.highlight(-1); if (tool === 'water') waterPlots(d.plots); else harvestPlots(d.plots); return; }
-  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) return; // that was a drag to rotate
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) { userMovedView(); return; } // that was a drag to rotate
   tap(e.clientX, e.clientY, e.pointerType);
 };
 canvas.addEventListener('pointerup', up);
@@ -963,6 +963,52 @@ function openAlbum() {
 $('btnAlbum').addEventListener('click', openAlbum);
 $('btnSound').addEventListener('click', () => { const on = toggleSound(); $('btnSound').classList.toggle('off', !on); toast(on ? '声音开了' : '声音关了'); });
 
+// ---------- camera: preset views, slow spin, 留影 (photo), 沉浸 (no UI) ----------
+function setView(v: CamView) {
+  world.flyTo(v);
+  document.querySelectorAll<HTMLButtonElement>('#camSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  setSpin(false);
+}
+function setSpin(on: boolean) { world.spin = on; $('btnSpin').classList.toggle('on', on); }
+$('camSeg').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-view]');
+  if (b) { setView(b.dataset.view as CamView); sfx.tap(); }
+});
+$('btnSpin').addEventListener('click', () => { setSpin(!world.spin); sfx.tap(); });
+/** After the player drags the view themselves, no preset is selected any more. */
+function userMovedView() {
+  setSpin(false);
+  world.view = 'overview';
+  document.querySelectorAll<HTMLButtonElement>('#camSeg button').forEach((b) => b.classList.remove('on'));
+}
+const pad = (n: number) => String(n).padStart(2, '0');
+async function takePhoto() {
+  const flash = $('flash');
+  flash.classList.add('on');
+  requestAnimationFrame(() => requestAnimationFrame(() => flash.classList.remove('on')));
+  sfx.shutter();
+  const d = new Date();
+  const who = garden ? garden.members.map((m) => m.nick).join(' & ') : '';
+  const stamp = `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const canvas = world.snapshot(garden?.name ?? 'Duet Garden', [who, stamp, 'Duet Garden'].filter(Boolean).join('  ·  '));
+  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
+  if (!blob) { toast('留影没成功，再试一次', 'bad'); return; }
+  const name = `duet-garden-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.png`;
+  const file = new File([blob], name, { type: 'image/png' });
+  // on phones, the share sheet lets you save to Photos or send it straight to TA
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: garden?.name ?? 'Duet Garden' }); } catch { /* closed the sheet */ }
+    return;
+  }
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  toast('留影已保存 📷', 'love');
+}
+$('btnShot').addEventListener('click', takePhoto);
+$('btnClean').addEventListener('click', () => { hideInfo(); document.body.classList.add('clean'); });
+$('btnUnclean').addEventListener('click', () => document.body.classList.remove('clean'));
+
 // ---------- pairing ----------
 const joinLink = () => new URL(`?join=${code}`, location.href.split('?')[0]).href;
 $('btnCode').addEventListener('click', () => {
@@ -1053,6 +1099,7 @@ addEventListener('keydown', (e) => {
   const n = Number(e.key);
   if (n >= 1 && n <= TOOLS.length) setTool(TOOLS[n - 1]);
   if ((e.key === 'r' || e.key === 'R') && tool === 'decor') rotateGhost();
+  if (e.key === 'Escape' && document.body.classList.contains('clean')) { document.body.classList.remove('clean'); return; }
   if (e.key === 'Escape') {
     document.querySelectorAll<HTMLElement>('.modal:not(#welcome)').forEach((m) => { m.hidden = true; });
     hideInfo();
