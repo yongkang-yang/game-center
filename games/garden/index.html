@@ -105,7 +105,7 @@
 </div>
 
 <div class="modal" id="signModal" hidden>
-  <div class="sheet small">
+  <div class="sheet small wood">
     <h2>留一块小木牌</h2>
     <p id="signWhere" class="muted"></p>
     <textarea id="signText" maxlength="80" rows="3" placeholder="写点什么给 TA……"></textarea>
@@ -114,7 +114,7 @@
 </div>
 
 <div class="modal" id="noteModal" hidden>
-  <div class="sheet small">
+  <div class="sheet small paper taped">
     <h2>藏一张小纸条</h2>
     <p id="noteWhere" class="muted"></p>
     <textarea id="noteText" maxlength="120" rows="3" placeholder="写给 TA 的悄悄话……"></textarea>
@@ -125,7 +125,7 @@
 </div>
 
 <div class="modal" id="foundModal" hidden>
-  <div class="sheet small paper">
+  <div class="sheet small paper taped">
     <div class="paper-meta" id="foundMeta"></div>
     <div class="paper-text" id="foundText"></div>
     <div class="row end"><button class="primary" data-close>收好</button></div>
@@ -142,7 +142,7 @@
 </div>
 
 <div class="modal" id="shopModal" hidden>
-  <div class="sheet wide">
+  <div class="sheet wide shop-sheet">
     <div class="shop-head"><h2>花园小店</h2><span class="pill petals static"><span class="petal-ico">✿</span><b id="shopPetals">0</b></span></div>
     <p class="muted">花开了用<b>收获</b>工具采花瓣；处理小麻烦、找到纸条、每天的小惊喜也会给花瓣。</p>
     <div class="tabs six" id="shopTabs"><button class="on" data-shop="seeds">种子</button><button data-shop="fish">鱼</button><button data-shop="decor">装饰</button><button data-shop="tree">树</button><button data-shop="pet">宠物</button><button data-shop="land">扩建</button></div>
@@ -160,14 +160,14 @@
 </div>
 
 <div class="modal" id="boardModal" hidden>
-  <div class="sheet">
+  <div class="sheet board-sheet">
     <div class="tabs" id="boardTabs"><button class="on" data-board="notes">留言</button><button data-board="wishes">许愿板</button></div>
     <div id="boardNotes">
       <p class="muted small-print">木牌两个人都看过后会从花园里收起来，留言会一直留在这里。</p>
       <div id="boardList" class="board"></div>
     </div>
     <div id="boardWishes" hidden>
-      <p class="muted small-print">想要花园里多点什么？写下来，会直接变成开发清单上的一条需求，做好了这里会显示「已完成」。</p>
+      <p class="muted small-print">想要花园里多点什么？写下来就好，想多少写多少。排进计划会显示「计划中」，做好了显示「做好了」。</p>
       <form id="wishForm" class="form wish-form">
         <input id="wishTitle" maxlength="80" placeholder="想要什么功能？比如：给小狗加一个狗窝">
         <textarea id="wishBody" maxlength="2000" rows="3" placeholder="可以多说几句（可不填）"></textarea>

@@ -325,3 +325,68 @@ body[data-tool="plant"] .hint, body[data-tool="decor"] .hint { bottom: calc(216p
 @keyframes bump { 40% { transform: scale(1.12); } }
 #giftModal .gift-ico { animation: giftOpen .9s cubic-bezier(.3,1.6,.5,1) both, wiggle 2.4s 1s ease-in-out infinite; }
 @keyframes giftOpen { 0% { transform: scale(.3) rotate(-12deg); opacity: 0; } 60% { transform: scale(1.15) rotate(4deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }
+
+/* ---------- BD-190: paper & wood, one palette for buttons and panels ---------- */
+:root {
+  --paper: #fdf6e6; --paper-2: #f6ead2; --paper-line: #ead8b4;
+  --wood: #b8834f; --wood-d: #8a5a32; --wood-l: #d9a874; --wood-ink: #4a2f1b;
+  --cork: #c9a271;
+  /* fine paper grain (tiny SVG noise), tinted warm */
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .33  0 0 0 0 .2  0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  --woodgrain: repeating-linear-gradient(90deg, rgba(90,52,24,.0) 0 7px, rgba(90,52,24,.10) 7px 8px, rgba(90,52,24,0) 8px 19px, rgba(255,230,190,.10) 19px 21px),
+               repeating-linear-gradient(90deg, rgba(90,52,24,.06) 0 41px, rgba(90,52,24,0) 41px 97px);
+}
+
+/* every panel is a sheet of warm paper with a faint stitched edge */
+.sheet, .card.info { background: var(--grain), var(--paper); border: 1px solid var(--paper-line); position: relative; }
+.sheet::before { content: ""; position: absolute; inset: 7px; border: 1.5px dashed rgba(170, 128, 76, .22); border-radius: 16px; pointer-events: none; }
+.sheet h2 { color: var(--wood-ink); letter-spacing: .5px; }
+
+/* buttons: one family — cream pills, green primaries, gold for "collect" */
+.pill, .gbtn { background: var(--grain), var(--paper); border-color: var(--paper-line); color: var(--wood-ink); }
+.pill:hover, .gbtn:hover { background: var(--grain), #fffaf0; }
+.primary { border-radius: 999px; letter-spacing: .3px; }
+.primary.small { border-radius: 999px; }
+.tabs { background: var(--paper-2); border: 1px solid var(--paper-line); }
+.tabs button.on { background: var(--green); color: #fff; box-shadow: 0 2px 0 var(--green-d); }
+input, textarea, .loc-select { background: #fffdf7; border-color: var(--paper-line); }
+.modal { background: rgba(43, 32, 24, .38); backdrop-filter: blur(2px); }
+
+/* 木牌: the sign editor is a wooden board with a light plank to write on */
+.sheet.wood { background: var(--woodgrain), linear-gradient(180deg, #c38e58, #a8743f); border: 3px solid var(--wood-d); color: #fff4e2; box-shadow: inset 0 2px 0 rgba(255,225,180,.35), inset 0 -3px 0 rgba(60,30,10,.25), var(--shadow); }
+.sheet.wood::before { border: 0; inset: 8px; background:
+  radial-gradient(circle at 10px 10px, #5a381e 2.5px, transparent 3.5px), radial-gradient(circle at calc(100% - 10px) 10px, #5a381e 2.5px, transparent 3.5px),
+  radial-gradient(circle at 10px calc(100% - 10px), #5a381e 2.5px, transparent 3.5px), radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), #5a381e 2.5px, transparent 3.5px); }
+.sheet.wood h2, .sheet.wood .muted { color: #fff1dc; text-shadow: 0 1px 0 rgba(60,30,10,.4); }
+.sheet.wood textarea { background: var(--woodgrain), #ecc995; border: 2px solid var(--wood-d); color: var(--wood-ink); font-weight: 700; box-shadow: inset 0 2px 4px rgba(60,30,10,.25); }
+.sheet.wood .pill { background: rgba(255, 244, 226, .9); }
+
+/* 纸条: lined paper held by a strip of tape */
+.sheet.paper { background: var(--grain), #fdf6e3 repeating-linear-gradient(0deg, transparent 0 29px, #ecdcbc 29px 30px); }
+.sheet.paper::before { border-color: transparent; }
+.sheet.taped::after { content: ""; position: absolute; top: -10px; left: 50%; width: 96px; height: 24px; transform: translateX(-50%) rotate(-3deg); background: rgba(244, 226, 170, .78); border: 1px solid rgba(200, 170, 100, .35); box-shadow: 0 1px 3px rgba(80,60,20,.15); }
+.sheet.paper.taped { overflow: visible; }
+.sheet.paper textarea, .sheet.paper input { background: rgba(255,255,255,.7); }
+
+/* 留言板 / 许愿板: a cork board with wooden signs, paper notes and wish tags pinned on it */
+.board-sheet .board { background: var(--grain), radial-gradient(circle at 20% 30%, #d4ae7c 0 2px, transparent 3px) 0 0 / 23px 19px, radial-gradient(circle at 70% 60%, #b98f5c 0 1.5px, transparent 2.5px) 0 0 / 17px 21px, var(--cork);
+  border: 6px solid var(--wood); border-radius: 12px; padding: 12px 10px; box-shadow: inset 0 2px 6px rgba(60,30,10,.35); min-height: 80px; }
+.board .note { position: relative; background: var(--woodgrain), linear-gradient(180deg, #e2b47c, #cf9c62); border: 2px solid var(--wood-d); border-radius: 8px; color: #6a4526; box-shadow: 0 3px 6px rgba(60,30,10,.25); padding: 10px 12px 9px; }
+.board .note div, .board .note .text { color: var(--wood-ink); font-weight: 700; }
+.board .note:nth-child(odd) { transform: rotate(-.6deg); }
+.board .note:nth-child(even) { transform: rotate(.5deg); }
+.board .note::before { content: ""; position: absolute; top: 5px; left: 50%; width: 9px; height: 9px; margin-left: -4px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff9a9a, #d9534f 60%, #a33a36); box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.board .note.new { border-color: var(--rose); box-shadow: 0 0 0 2px rgba(232, 96, 122, .35), 0 3px 6px rgba(60,30,10,.25); }
+.board .note.paperish { background: var(--grain), #fffaf0 repeating-linear-gradient(0deg, transparent 0 21px, #efe1c4 21px 22px); border: 1px solid #e6d3ae; border-radius: 3px; }
+.board .note.paperish::before { width: 54px; height: 16px; top: -7px; margin-left: -27px; border-radius: 1px; background: rgba(244, 226, 170, .85); box-shadow: 0 1px 2px rgba(80,60,20,.15); }
+.board .wish { position: relative; background: var(--grain), #fffaf0; border: 1px solid #e6d3ae; border-radius: 4px 14px 4px 4px; box-shadow: 0 3px 6px rgba(60,30,10,.22); }
+.board .wish:nth-child(odd) { transform: rotate(-.5deg); }
+.board .wish:nth-child(even) { transform: rotate(.6deg); }
+.board .wish::before { content: ""; position: absolute; top: -4px; left: 14px; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe08a, #e8a33a 60%, #a8741c); box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.board .muted { color: #5e3d22; background: rgba(255, 248, 232, .85); border-radius: 8px; padding: 6px 10px; display: inline-block; }
+
+/* 小店: a wooden shop sign on top, goods on paper cards along wooden shelves */
+.shop-sheet .shop-head h2 { background: var(--woodgrain), linear-gradient(180deg, #c38e58, #a8743f); color: #fff4e2; border: 2px solid var(--wood-d); border-radius: 10px; padding: 4px 16px; text-shadow: 0 1px 0 rgba(60,30,10,.4); box-shadow: inset 0 2px 0 rgba(255,225,180,.35), 0 3px 6px rgba(60,30,10,.2); }
+.shop-sheet .shop { gap: 12px; }
+.shop-sheet .item { background: var(--grain), #fffbf2; border: 1px solid var(--paper-line); border-bottom: 0; border-radius: 12px 12px 4px 4px; position: relative; margin-bottom: 6px; box-shadow: 0 6px 0 -1px var(--wood), 0 8px 0 -1px var(--wood-d), 0 10px 8px -4px rgba(60,30,10,.3); }
+.shop-sheet .thumb { background: radial-gradient(circle at 50% 38%, #fffaf0, #f3e4c8); }
