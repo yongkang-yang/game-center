@@ -52,9 +52,11 @@ export function classify(desc: string, icon: string, rain: number | null): Weath
   if (/motregen|lichte regen|lichte bui|kans op (een )?(bui|regen)|enkele buien/.test(d)) return 'drizzle';
   if (/regen|bui/.test(d)) return 'rain';
   if (/mist|nevel/.test(d)) return 'fog';
-  if (/zwaar bewolkt|geheel bewolkt|betrokken/.test(d)) return 'cloudy';
-  if (/opklaring|half bewolkt|afwisselend|wolkenvelden|bewolkt/.test(d)) return 'partly';
-  if (/zon|helder|onbewolkt/.test(d)) return 'clear';
+  // careful: "onbewolkt" (cloudless) contains "bewolkt" (cloudy)
+  if (/opklaring|half bewolkt|licht bewolkt|afwisselend|wolkenvelden|perioden/.test(d)) return 'partly';
+  if (/onbewolkt|wolkenloos|zonnig|helder/.test(d)) return 'clear';
+  if (/zwaar bewolkt|geheel bewolkt|betrokken|bewolkt/.test(d)) return 'cloudy';
+  if (/zon/.test(d)) return 'clear';
   const letter = /\/([a-z]{1,2})\.png/i.exec(icon)?.[1]?.toLowerCase() ?? '';
   const k = ICONS[letter];
   if (k) return k;
