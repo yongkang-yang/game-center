@@ -7,7 +7,6 @@ import { createIssue, issuesByIds, linearReady } from '../../lib/linear.js';
 import { normalize, Wish, Garden } from '../../games/garden/src/sim.js';
 
 const CHECK_EVERY = 3 * 60_000;
-const PER_DAY = 5;
 
 async function member(req: Request, code: string) {
   const { id, secret } = readPlayer(req);
@@ -54,7 +53,6 @@ export async function POST(req: Request) {
     const detail = String(body.body ?? '').trim().slice(0, 2000);
     if (!title) throw new HttpError(400, '写一下想要什么功能');
     const now = Date.now();
-    if (g.wishes.filter((w) => now - w.at < 24 * 3600_000).length >= PER_DAY) throw new HttpError(429, `一天最多许 ${PER_DAY} 个愿望`);
     const nick = g.members.find((m) => m.id === id)?.nick ?? '玩家';
     const issue = await createIssue(title, [
       detail || '（没有补充说明）', '', '---',
@@ -67,7 +65,7 @@ export async function POST(req: Request) {
     const { g: g2 } = await update(sql, code, (x, now) => {
       normalize(x, now);
       x.wishes.push(wish);
-      if (x.wishes.length > 100) x.wishes.splice(0, x.wishes.length - 100);
+      if (x.wishes.length > 500) x.wishes.splice(0, x.wishes.length - 500);
       x.log.push({ by: id, kind: 'wish', at: now });
     });
     return reply(g2);
