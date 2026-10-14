@@ -1,7 +1,7 @@
 import './style.css';
 import { Renderer } from './render/renderer';
 import {
-  Factory, BType, Building, DEFS, DX, DY, MAP, LEVELS, newFactory, place, remove, canPlace, step, entityAt, cellIdx, inMap,
+  Factory, BType, Building, Entity, DEFS, DX, DY, MAP, LEVELS, newFactory, place, remove, canPlace, step, entityAt, cellIdx, inMap,
   toSave, fromSave, SaveData, tunnelKind, tunnelExit, copyArea, rotateBlueprint, BlueprintPart,
   UPGRADE_CLASSES, UPGRADE_INFO, upgradeCost, buyUpgrade, canUpgrade, speedMult, MAX_TIER, SpeedClass,
 } from './sim/factory';
@@ -231,7 +231,7 @@ async function boot() {
     if (tool === 'select') {
       title = '框选';
       body = selection
-        ? `选中了 <b>${copyArea(f, ...selection).length}</b> 个建筑。<div class="sel-actions"><button class="chip" data-sel="copy">复制</button><button class="chip" data-sel="cut">剪切</button><button class="chip danger" data-sel="delete">删除</button></div>`
+        ? `选中了 <b>${copyArea(f, ...selection).length}</b> 个建筑。<div class="sel-actions"><button class="chip" data-sel="copy">复制</button><button class="chip" data-sel="move">移动</button><button class="chip" data-sel="cut">剪切</button><button class="chip danger" data-sel="delete">删除</button></div>`
         : '拖动画一个框，选中里面的建筑。也可以在任何时候按住 Ctrl 拖动。';
     } else if (tool === 'paste') {
       title = '粘贴蓝图'; body = `${clipboard.length} 个建筑。<kbd>R</kbd> 旋转，点击放下，红色的位置放不下会被跳过。<kbd>Esc</kbd> 取消。`;
@@ -247,7 +247,7 @@ async function boot() {
       const res = f.resources[cellIdx(cx, cy)];
       if (e?.type === 'hub') { title = '枢纽'; body = '把目标形状送到这里。四面都能接收，别的形状也会收下，但不计入目标。'; }
       else if (e?.type === 'belt') { title = '传送带'; body = e.items.length ? `正在运送：<b>${describeShape2(e.items[0].item)}</b>` : '空的。'; }
-      else if (e) { title = DEFS[e.type].name; body = DEFS[e.type].desc; }
+      else if (e) { title = DEFS[e.type].name; body = `${DEFS[e.type].desc}<br><span class="move-hint">按住拖动可以挪到别处，拖动时按 <kbd>R</kbd> 旋转（手机：长按后拖动）</span>`; }
       else if (res) {
         const im = await img(res);
         title = `<img src="${im}" alt="">${res[0] === '#' ? '颜料矿' : '形状矿'}`;
@@ -288,7 +288,7 @@ async function boot() {
     $('demoToggle').textContent = demoOff ? '显示演示' : '隐藏演示';
     $('infoDemo').hidden = demoOff;
     if (demoOff) { demo?.show(null); return; }
-    demo ??= new Demo($('infoDemo'));
+    demo ??= new Demo($('infoDemo'), r);
     demo.show(scenes[demoIdx] ?? null);
   }
   $('demoTabs').addEventListener('click', (e) => {
@@ -460,7 +460,52 @@ async function boot() {
   // ---------- input ----------
   const canvas = r.app.canvas as HTMLCanvasElement;
   const pointers = new Map<number, { x: number; y: number }>();
-  let mode: 'none' | 'pan' | 'belt' | 'build' | 'delete' | 'pinch' | 'select' = 'none';
+  let mode: 'none' | 'pan' | 'belt' | 'build' | 'delete' | 'pinch' | 'select' | 'move' = 'none';
+
+  // ---------- moving a placed machine ----------
+  // Grab a machine with an empty hand and drag it somewhere else; R rotates it while held. It is lifted off the
+  // map during the drag, and dropped back where it was if the new spot is blocked.
+  let moving: { e: Entity; grab: number; rot: number } | null = null;
+  const movable = (e: Entity | null): e is Entity => !!e && e.type !== 'hub' && e.type !== 'belt';
+  const moveAnchor = (c: [number, number], rr: number, grab: number): [number, number] => {
+    const d = (rr + 1) & 3;
+    return [c[0] - DX[d] * grab, c[1] - DY[d] * grab];
+  };
+  function startMove(e: Entity, c: [number, number]) {
+    beginEdit();
+    const grab = Math.max(0, e.cells.findIndex(([x, y]) => x === c[0] && y === c[1]));
+    remove(f, e.x, e.y);
+    moving = { e, grab, rot: e.rot };
+    mode = 'move';
+    dirty = true;
+    canvas.style.cursor = 'grabbing';
+    previewMove(c);
+  }
+  function previewMove(c: [number, number]) {
+    if (!moving) return;
+    const [ax, ay] = moveAnchor(c, moving.rot, moving.grab);
+    r.previewBuilding(moving.e.type as Building, ax, ay, moving.rot);
+  }
+  function dropMove(c: [number, number] | null) {
+    if (!moving) return;
+    const { e, grab, rot: rr } = moving;
+    moving = null;
+    canvas.style.cursor = '';
+    let target: [number, number, number] = [e.x, e.y, e.rot];
+    if (c) {
+      const [ax, ay] = moveAnchor(c, rr, grab);
+      const chk = canPlace(f, e.type as Building, ax, ay, rr);
+      if (chk.ok) target = [ax, ay, rr];
+      else if (ax !== e.x || ay !== e.y || rr !== e.rot) toast(`${chk.reason || '这里放不下'}，已放回原处`, true);
+    }
+    const n = place(f, e.type as Building, ...target);
+    if (n) {
+      // keep whatever the machine was holding or working on
+      n.inBuf = e.inBuf; n.outBuf = e.outBuf; n.pending = e.pending; n.progress = e.progress; n.items = e.items; n.toggle = e.toggle;
+    }
+    dirty = true;
+    endEdit();
+  }
   let last: [number, number] = [0, 0];
   let delStart: [number, number] = [0, 0];
   let hover: [number, number] = [-1, -1];
@@ -564,12 +609,21 @@ async function boot() {
       return;
     }
     if (e.button === 0 && tool === 'paste') { pasteAt(c[0], c[1]); return; }
+    if (e.button === 0 && tool === null && e.pointerType === 'mouse' && movable(entityAt(f, c[0], c[1]))) {
+      startMove(entityAt(f, c[0], c[1])!, c);
+      return;
+    }
     if (e.button === 1 || (e.button === 0 && tool === null)) {
       mode = 'pan';
       if (e.pointerType !== 'mouse') {
         pressStart = p;
         clearTimeout(pressTimer);
-        pressTimer = window.setTimeout(() => { hover = c; refreshPreview(); showInfo(c[0], c[1]); }, 450);
+        pressTimer = window.setTimeout(() => {
+          hover = c; refreshPreview(); showInfo(c[0], c[1]);
+          // touch: long-press a machine, then keep dragging to move it
+          const m = entityAt(f, c[0], c[1]);
+          if (mode === 'pan' && movable(m)) { startMove(m, c); navigator.vibrate?.(15); }
+        }, 450);
       }
       return;
     }
@@ -601,6 +655,7 @@ async function boot() {
       r.pan(p.x - prev.x, p.y - prev.y); return;
     }
     const c = cellOf(p);
+    if (mode === 'move') { hover = c; previewMove(c); return; }
     if (mode === 'belt') {
       // Walk cell by cell toward the pointer, turning belts to follow the path.
       while (last[0] !== c[0] || last[1] !== c[1]) {
@@ -625,6 +680,7 @@ async function boot() {
       hover = c;
       refreshPreview();
       if (!tool) showInfo(c[0], c[1]);
+      canvas.style.cursor = !tool && e.pointerType === 'mouse' && movable(entityAt(f, c[0], c[1])) ? 'grab' : '';
     }
   });
 
@@ -634,6 +690,12 @@ async function boot() {
     clearTimeout(pressTimer);
     pointers.delete(e.pointerId);
     if (mode === 'pinch') { if (pointers.size === 0) mode = 'none'; return; }
+    if (mode === 'move') {
+      dropMove(e.type === 'pointercancel' ? null : cellOf(local(e)));
+      mode = 'none';
+      refreshPreview();
+      return;
+    }
     if (mode === 'delete') {
       const c = cellOf(local(e));
       beginEdit();
@@ -656,14 +718,14 @@ async function boot() {
     r.zoomAt(e.clientX - b.left, e.clientY - b.top, Math.exp(-e.deltaY * 0.0015));
   }, { passive: false });
 
-  function copySelection(cut: boolean) {
+  function copySelection(cut: boolean, quiet = false) {
     if (!selection) { toast('先用框选（B）选中一片区域'); return; }
     const parts = copyArea(f, ...selection);
     if (!parts.length) { toast('框里没有建筑'); return; }
     clipboard = parts;
     if (cut) deleteSelection(true);
     buildToolbar();
-    toast(`${cut ? '已剪切' : '已复制'} ${parts.length} 个建筑，Ctrl+V 粘贴`);
+    if (!quiet) toast(`${cut ? '已剪切' : '已复制'} ${parts.length} 个建筑，Ctrl+V 粘贴`);
   }
   function deleteSelection(quiet = false) {
     if (!selection) return;
@@ -683,6 +745,7 @@ async function boot() {
     if (!b) return;
     if (b.dataset.sel === 'copy') copySelection(false);
     else if (b.dataset.sel === 'cut') copySelection(true);
+    else if (b.dataset.sel === 'move') { copySelection(true, true); if (clipboard.length) { setTool('paste'); toast('拿起来了：点击放下，R 旋转，Ctrl+Z 可以撤销'); } }
     else deleteSelection();
   });
 
@@ -699,6 +762,8 @@ async function boot() {
     if (mod) return;
     const g = GROUPS.find((gg) => gg.key === k);
     if (g) { selectGroup(g); return; }
+    if (k === 'r' && moving) { moving.rot = (moving.rot + (e.shiftKey ? 3 : 1)) & 3; previewMove(hover); return; }
+    if (k === 'escape' && moving) { dropMove(null); mode = 'none'; refreshPreview(); return; }
     if (k === 'r') {
       if (tool === 'paste') { clipboard = rotateBlueprint(clipboard); refreshPreview(); return; }
       rot = (rot + (e.shiftKey ? 3 : 1)) & 3; updateRotBtn(); refreshPreview(); showInfo();

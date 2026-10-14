@@ -38,6 +38,12 @@ export class Renderer {
   private hubText!: Text;
   f!: Factory;
 
+  /** Set for an offscreen renderer (the info-panel demo), which shares the main app's GPU context. */
+  private view: { w: number; h: number } | null = null;
+  readonly root = new Container();
+  get viewW() { return this.view?.w ?? this.app.screen.width; }
+  get viewH() { return this.view?.h ?? this.app.screen.height; }
+
   async init(parent: HTMLElement) {
     this.app = new Application();
     await this.app.init({
@@ -46,6 +52,21 @@ export class Renderer {
     });
     parent.appendChild(this.app.canvas);
     this.app.stage.addChild(this.camera);
+    this.setupLayers();
+  }
+
+  /**
+   * A second renderer drawing into its own container with the main app's renderer. Two Pixi apps (two WebGL
+   * contexts) on one page share Pixi's global texture pool and corrupt each other, so the demo must not have its own.
+   */
+  initShared(app: Application, w: number, h: number) {
+    this.app = app;
+    this.view = { w, h };
+    this.root.addChild(this.camera);
+    this.setupLayers();
+  }
+
+  private setupLayers() {
     this.camera.addChild(this.ground, this.resIcons, this.staticLayer, this.beltFx, this.items, this.status, this.hubLayer, this.overlay, this.overlayLabels);
     this.hubText = new Text({ text: '', style: { fontFamily: 'Chakra Petch, system-ui, sans-serif', fontSize: 22, fontWeight: '700', fill: 0x1d2430 } });
     this.hubText.anchor.set(0.5);
@@ -502,7 +523,7 @@ export class Renderer {
 
   visibleRect() {
     const a = this.camera.toLocal({ x: 0, y: 0 });
-    const b = this.camera.toLocal({ x: this.app.screen.width, y: this.app.screen.height });
+    const b = this.camera.toLocal({ x: this.viewW, y: this.viewH });
     return { x0: a.x - T, y0: a.y - T, x1: b.x + T, y1: b.y + T };
   }
 
