@@ -17,6 +17,7 @@ import { TREE_BY_SEASON } from './scenery';
 import { BED, BOWL } from './dog';
 import { Dog } from './dog';
 import { Post } from './post';
+import { Waterfall, Debris } from './waterfall';
 import { WeatherFx } from './weatherfx';
 import type { WeatherKind } from '../sim';
 import { decorModel, problemModel, catModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
@@ -246,6 +247,8 @@ export class World {
     this.applyTime(true);
   }
   private post: Post;
+  private waterfall!: Waterfall;
+  private debris!: Debris;
   /** One frame: through the warm post chain in high quality, straight to screen in low. */
   private draw() {
     if (this.low) this.renderer.render(this.scene, this.camera);
@@ -316,6 +319,16 @@ export class World {
     gm.receiveShadow = true;
     this.scene.add(gm);
 
+    // a little stream from the pond spills off the edge as a waterfall
+    {
+      const a = Math.atan2(POND_C.z, POND_C.x), dx = Math.cos(a), dz = Math.sin(a);
+      const lip = R(a) * 0.985;
+      this.waterfall = new Waterfall([POND_C.x + dx * 1.22, POND_C.z + dz * 1.22], [dx * lip, dz * lip], 5.5);
+      this.scene.add(this.waterfall.group);
+      this.debris = new Debris(this.groundMat, SEASON, [a, Math.atan2(ISLET_C.z, ISLET_C.x), Math.atan2(12, 9)]);
+      this.scene.add(this.debris.group);
+    }
+
     const g = new Geo();
     // fence around the garden with a gate at the front, raised beds, leafy tufts between them
     const hx = (COLS * PITCH) / 2 + 0.55, hz = (ROWS * PITCH) / 2 + 0.55;
@@ -359,7 +372,7 @@ export class World {
     const blocked = (x: number, z: number) => (Math.abs(x) < hx + 0.5 && Math.abs(z - GARDEN_Z) < hz + 0.5) || inCottage(x, z, 0.4)
       || ((x - POND_C.x) / 2.3) ** 2 + ((z - POND_C.z) / 1.9) ** 2 < 1 || Math.hypot(x - 5.2, z + 3.5) < 1.2 || Math.hypot(x - 6.6, z + 1.2) < 0.9
       || Math.hypot(x - 2.4, z + 5.4) < 1.1 || Math.hypot(x - bush.x, z - bush.z) < 0.9 || Math.hypot(x - BED.x, z - BED.z) < 0.8 || Math.hypot(x - BOWL.x, z - BOWL.z) < 0.6
-      || Math.hypot(x - this.giftObj.position.x, z - this.giftObj.position.z) < 0.6 || Math.hypot(x - 6.9, z - 3.6) < 1.2 || Math.hypot(x + 6.9, z - 1.7) < 0.9;
+      || this.waterfall.near(x, z) || Math.hypot(x - this.giftObj.position.x, z - this.giftObj.position.z) < 0.6 || Math.hypot(x - 6.9, z - 3.6) < 1.2 || Math.hypot(x + 6.9, z - 1.7) < 0.9;
     art.groundCover(g, ar, R, 190, blocked);
 
     this.addGeo(g);
@@ -928,6 +941,7 @@ export class World {
     for (const l of this.lampLights) l.intensity = p.glow * 6;
     this.renderer.toneMappingExposure = p.exposure;
     this.lighthouseLamp.visible = p.glow > 0.3;
+    this.waterfall?.setLight(Math.max(0.15, 1 - p.glow) * (1 - 0.4 * this.overcast));
   }
 
   private t = 0;
@@ -954,6 +968,8 @@ export class World {
     }
     if (!this.low || this.frameNo % 3 === 0) { pos.needsUpdate = true; this.sea.geometry.computeVertexNormals(); }
     this.pond.update(dt);
+    this.waterfall.update(t, this.wind);
+    this.debris.update(t, dt);
     this.animateExtras(t, dt);
     for (const s of this.plantSway) {
       const gust = 1 + Math.min(2.2, this.wind / 5) * (0.7 + 0.3 * Math.sin(t * 0.4 + s.phase));
