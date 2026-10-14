@@ -1,6 +1,6 @@
 import { cottagePoint, inCottage } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
-import { landscapeItem, LANDSCAPE_SPOTS, type LandscapeItem } from './landscape.js';
+import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
 import { avatarOk } from './avatars.js';
 // Duet Garden rules, shared by the browser and the API (so the server applies exactly the same logic).
 // Time is wall-clock milliseconds; the server's clock is the one that counts.
@@ -319,6 +319,18 @@ export interface Wish {
 
 export interface Album { bloomed: Partial<Record<SpeciesId, number>>; harvested: number; fixed: number; claimed: number; notesFound: number; fishKinds: FishKind[] }
 
+/** Public cleanup facts, retained after the activity log is trimmed. IDs are unique within a garden. */
+export interface LandscapeClearEvent {
+  id: string;
+  itemId: string;
+  catalogVersion: number;
+  by: string;
+  at: number;
+}
+const landscapeClearEvent = (itemId: string, by: string, at: number): LandscapeClearEvent => ({
+  id: `clearLandscape:${itemId}`, itemId, catalogVersion: LANDSCAPE_VERSION, by, at,
+});
+
 export interface Garden {
   v: 1;
   name: string;
@@ -338,6 +350,7 @@ export interface Garden {
   inventory: Partial<Record<DecorKind, number>>;
   trees: Tree[];
   cleared: string[];           // permanent landscape catalogue IDs; each rewards the garden once
+  landscapeEvents: LandscapeClearEvent[]; // durable facts only; personal discoveries need a private store
   saplings: Partial<Record<TreeKind, number>>;
   problems: Problem[];
   happenings: Happening[];
@@ -422,6 +435,11 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.inventory ??= { pot: 1 };
   g.trees ??= [];
   g.cleared ??= [];
+  // Recover only facts still known in older saves; never invent a discoverer or replay rewards.
+  g.landscapeEvents ??= g.cleared.flatMap((id) => {
+    const entry = g.log.find((e) => e.kind === 'landscape' && e.what === id);
+    return entry ? [landscapeClearEvent(id, entry.by, entry.at)] : [];
+  });
   g.saplings ??= {};
   // sakura moved out of the beds: planted ones (and an unlocked-but-unplanted one) become saplings
   if (g.species.includes('sakura' as SpeciesId) || g.plots.some((p) => p?.species === 'sakura')) {
@@ -928,6 +946,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       const reason = landscapeClearReason(g, item);
       if (reason) throw new GardenError(reason);
       g.cleared.push(item.id);
+      g.landscapeEvents.push(landscapeClearEvent(item.id, who, now));
       g.petals += item.reward;
       pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
       break;

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { Object3D, Raycaster, Scene, Vector3 } from 'three';
 import { apply, applyAll, newGarden, normalize, join, Garden, petWalkable, petBedSpotOk, treeSpotOk, spotAvailable, partnerSummary } from '../src/sim';
-import { LANDSCAPE, landscapeItem, landscapeBlocked, grassPatchId } from '../src/landscape';
+import { LANDSCAPE, LANDSCAPE_VERSION, landscapeItem, landscapeBlocked, grassPatchId } from '../src/landscape';
 import { islandRadius } from '../src/layout';
 import { Landscape } from '../src/scene/landscape';
 import { grassField, setGrassCleared } from '../src/scene/grass';
@@ -10,27 +11,67 @@ const now = Date.UTC(2026, 9, 15, 12);
 const make = () => { const g = newGarden('整理', { id: 'a', nick: '甲' }, now); join(g, { id: 'b', nick: '乙' }, now); return g; };
 assert.equal(new Set(LANDSCAPE.map((x) => x.id)).size, LANDSCAPE.length);
 assert(LANDSCAPE.every((x) => Number.isFinite(x.x) && Number.isFinite(x.z) && x.reward > 0));
+// Persistent IDs must not silently move or change meaning when the catalogue grows.
+const v1 = LANDSCAPE.slice(0, 345).map(({ id, kind, x, y, z, size, radius, reward, seed, spot }) => ({ id, kind, x, y, z, size, radius, reward, seed, spot }));
+assert.equal(LANDSCAPE_VERSION, 1);
+assert.equal(createHash('sha256').update(JSON.stringify(v1)).digest('hex'), 'ea6b6b0bfb04c67e14aa4b0df0abb699140c0d683bb2a1538efe1ea7eb7b87e4', 'preserve the v1 catalogue; append new objects separately');
 const g = make(), flower = LANDSCAPE.find((x) => x.kind === 'flower')!, grass = LANDSCAPE.find((x) => x.kind === 'grass')!;
 const bigRock = landscapeItem('native-rock:large')!, smallRock = landscapeItem('native-rock:small')!;
 assert(bigRock.reward > smallRock.reward && smallRock.reward > flower.reward);
 assert.throws(() => apply(g, { op: 'clearLandscape', id: flower.id }, 'outsider', now), /主人/);
 assert.throws(() => apply(g, { op: 'clearLandscape', id: 'invented' }, 'a', now), /没有/);
+assert.deepEqual(g.landscapeEvents, [], 'failed actions produce no durable events');
 const before = g.petals;
 applyAll(g, [{ op: 'clearLandscape', id: flower.id }, { op: 'clearLandscape', id: grass.id }], 'a', now);
 assert.equal(g.petals, before + flower.reward + grass.reward);
+assert.deepEqual(g.landscapeEvents, [flower, grass].map((item) => ({
+  id: `clearLandscape:${item.id}`, itemId: item.id, catalogVersion: 1, by: 'a', at: now,
+})));
 const once = g.petals;
 for (const who of ['a', 'b']) assert.throws(() => apply(g, { op: 'clearLandscape', id: flower.id }, who, now), /已经整理/);
 assert.equal(g.petals, once, 'both players share each one-time reward');
+assert.equal(g.landscapeEvents.length, 2, 'duplicate actions never emit another event');
 const reopened = normalize(JSON.parse(JSON.stringify(g)) as Garden);
 assert.deepEqual(reopened.cleared, [flower.id, grass.id]);
 assert.equal(reopened.petals, once);
+assert.deepEqual(reopened.landscapeEvents, g.landscapeEvents);
 delete (reopened as Partial<Garden>).cleared;
+delete (reopened as Partial<Garden>).landscapeEvents;
 normalize(reopened); assert.deepEqual(reopened.cleared, [], 'old saves gain the removal list');
+assert.deepEqual(reopened.landscapeEvents, []);
 assert.match(partnerSummary(g, 'b', now - 1)!, /整理了 2 处花园/);
 
 // The server controls the reward, including malformed clients adding their own amount.
-apply(g, { op: 'clearLandscape', id: smallRock.id, reward: 999999 } as never, 'b', now);
+apply(g, { op: 'clearLandscape', id: smallRock.id, reward: 999999, by: 'a', at: 0, eventId: 'forged' } as never, 'b', now);
 assert.equal(g.petals, once + smallRock.reward);
+assert.deepEqual(g.landscapeEvents.at(-1), { id: `clearLandscape:${smallRock.id}`, itemId: smallRock.id, catalogVersion: 1, by: 'b', at: now });
+
+// Historical cleanup remains attributable even after other activity trims the public log.
+const history = make();
+apply(history, { op: 'clearLandscape', id: bigRock.id }, 'a', now);
+const receipt = structuredClone(history.landscapeEvents);
+apply(history, { op: 'nick', nick: '新昵称' }, 'a', now + 1);
+for (let i = 0; i < 51; i++) {
+  apply(history, { op: 'plant', plot: 0, species: 'daisy', seed: i }, 'b', now + i + 2);
+  apply(history, { op: 'clear', plot: 0 }, 'b', now + i + 2);
+}
+assert.equal(history.log.length, 100);
+assert(!history.log.some((e) => e.kind === 'landscape'));
+assert.deepEqual(normalize(JSON.parse(JSON.stringify(history))).landscapeEvents, receipt, 'stable member ID survives rename, log trimming and reload');
+
+// Earlier BD-202 saves can recover known attribution without reopening objects or paying again.
+const legacy = JSON.parse(JSON.stringify(g)) as Garden, legacyPetals = legacy.petals;
+delete (legacy as Partial<Garden>).landscapeEvents;
+normalize(legacy);
+assert.deepEqual(legacy.landscapeEvents, g.landscapeEvents);
+assert.equal(legacy.petals, legacyPetals);
+normalize(legacy); assert.equal(legacy.landscapeEvents.length, 3, 'normalization does not duplicate events');
+delete (legacy as Partial<Garden>).landscapeEvents;
+legacy.log = [];
+normalize(legacy);
+assert.deepEqual(legacy.landscapeEvents, [], 'missing historical attribution is never assigned to another member');
+assert.deepEqual(legacy.cleared, g.cleared);
+assert.throws(() => apply(legacy, { op: 'clearLandscape', id: smallRock.id }, 'a', now), /已经整理/);
 
 // Notes stay discoverable. Removed hiding spots cannot accept new notes.
 for (const item of LANDSCAPE.filter((x) => x.spot)) {

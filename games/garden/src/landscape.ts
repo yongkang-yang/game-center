@@ -1,6 +1,7 @@
 import { cottagePoint, inCottage, islandRadius } from './layout.js';
 
 export type LandscapeKind = 'flower' | 'shrub' | 'grass' | 'stone' | 'tree' | 'mushroom';
+export const LANDSCAPE_VERSION = 1;
 export interface LandscapeItem {
   id: string; kind: LandscapeKind; name: string; x: number; z: number;
   size: number; radius: number; reward: number; seed: number;
@@ -44,7 +45,7 @@ export function grassBlades(R: (a: number) => number, blocked: (x: number, z: nu
   return blades;
 }
 
-/** Versioned, finite catalogue: IDs and rewards never depend on season, device quality or a client payload. */
+/** Persisted v1 catalogue: preserve its seeded sequence; append future objects separately (see docs/garden-landscape-events.md). */
 function buildLandscape(): readonly LandscapeItem[] {
   let seed = 20261015;
   const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
