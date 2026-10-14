@@ -1,0 +1,100 @@
+import { cottagePoint, inCottage, islandRadius } from './layout.js';
+
+export type LandscapeKind = 'flower' | 'shrub' | 'grass' | 'stone' | 'tree' | 'mushroom';
+export const LANDSCAPE_VERSION = 1;
+export interface LandscapeItem {
+  id: string; kind: LandscapeKind; name: string; x: number; z: number;
+  size: number; radius: number; reward: number; seed: number;
+  y?: number;
+  spot?: 'rock' | 'tree' | 'bush' | 'pondstone' | 'islet';
+}
+export const GRASS_PATCH_SIZE = 1.5;
+export const grassPatchId = (x: number, z: number) => `grass:${Math.floor(x / GRASS_PATCH_SIZE)}:${Math.floor(z / GRASS_PATCH_SIZE)}`;
+
+/** Only scenery outside functional structures is scattered / selectable here. */
+export function landscapeBlocked(x: number, z: number) {
+  if (Math.abs(x) < 3.51 && Math.abs(z - 0.7) < 3.51 || inCottage(x, z, 0.4)) return true;
+  if (((x + 4.7) / 2.3) ** 2 + ((z - 3.7) / 1.9) ** 2 < 1) return true;
+  const points: [number, number, number][] = [
+    [5.2, -3.5, 1.2], [6.6, -1.2, 0.9], [2.4, -5.4, 1.1], [-7.6, 3.5, 0.9],
+    [6.9, 3.6, 1.2], [-6.9, 1.7, 0.9], [4.4, 2.9, 0.55], [1.15, 4.55, 0.35],
+    [...cottagePoint(-1.4, 3.55), 0.8], [...cottagePoint(-2.15, 3), 0.6],
+    [...cottagePoint(1.25, 3.4), 0.6], [...cottagePoint(-2.35, 0.8), 0.55], [...cottagePoint(2.25, -0.4), 0.55],
+  ];
+  return points.some(([sx, sz, r]) => Math.hypot(x - sx, z - sz) < r);
+}
+
+export const LANDSCAPE_GRASS_COUNT = 5000;
+/** Renderer-independent layout lets the server know which grass patches really exist. */
+export function grassBlades(R: (a: number) => number, blocked: (x: number, z: number) => boolean, count: number, seed = 7) {
+  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const uniform = (a: number, b: number) => a + (b - a) * random();
+  const blades: { x: number; y: number; z: number; width: number; height: number; depth: number; angle: number; color: number; shade: number }[] = [];
+  for (let tries = 0; blades.length < count && tries < count * 4; tries++) {
+    const a = random() * Math.PI * 2, f = Math.sqrt(random()) * 0.9, rad = R(a) * f;
+    const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+    if (blocked(x, z)) continue;
+    const clump = 1 + Math.floor(random() * 3);
+    for (let k = 0; k < clump && blades.length < count; k++) {
+      const bx = x + uniform(-0.08, 0.08), bz = z + uniform(-0.08, 0.08);
+      const height = uniform(0.11, 0.24) * (1 - f * 0.25), angle = uniform(0, Math.PI * 2);
+      const width = uniform(0.05, 0.075), depth = uniform(0.05, 0.075), color = random(), shade = uniform(0.92, 1.08);
+      blades.push({ x: bx, y: 0.012 - f * 0.012, z: bz, height, angle, width, depth, color, shade });
+    }
+  }
+  return blades;
+}
+
+/** Persisted v1 catalogue: preserve its seeded sequence; append future objects separately (see docs/garden-landscape-events.md). */
+function buildLandscape(): readonly LandscapeItem[] {
+  let seed = 20261015;
+  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const items: LandscapeItem[] = [];
+  const add = (item: Omit<LandscapeItem, 'seed'>) => items.push({ ...item, seed: Math.floor(random() * 0x7fffffff) });
+  add({ id: 'native-tree:large', kind: 'tree', name: '原来的大树', x: 5.2, z: -3.5, size: 1.1, radius: 1.1, reward: 25, spot: 'tree' });
+  add({ id: 'native-tree:small', kind: 'tree', name: '原来的小树', x: 6.6, z: -1.2, size: 0.72, radius: 0.8, reward: 18 });
+  add({ id: 'native-rock:large', kind: 'stone', name: '大石头', x: 2.4, z: -5.4, size: 0.95, radius: 0.95, reward: 12, spot: 'rock' });
+  add({ id: 'native-rock:small', kind: 'stone', name: '石头', x: 2, z: -5, size: 0.42, radius: 0.42, reward: 6 });
+  add({ id: 'native-bush', kind: 'shrub', name: '大灌木丛', x: -7.6, z: 3.5, size: 1.8, radius: 0.9, reward: 10, spot: 'bush' });
+  add({ id: 'native-tree:islet', kind: 'tree', name: '小岛原来的树', x: 12.6, z: 6.1, y: -0.75, size: 0.55, radius: 0.6, reward: 15, spot: 'islet' });
+  add({ id: 'islet-bush', kind: 'shrub', name: '小岛草丛', x: 10.5, z: 6.5, y: -0.75, size: 1, radius: 0.5, reward: 5 });
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI / 8;
+    add({ id: `pond-stone:${i}`, kind: 'stone', name: '池塘边的石头', x: -4.7 + Math.cos(a) * 1.67, z: 3.7 + Math.sin(a) * 1.32, y: 0.1, size: 0.3, radius: 0.3, reward: 3, ...(i === 5 ? { spot: 'pondstone' as const } : {}) });
+  }
+  for (let i = 0; i < 4; i++) add({ id: `path-stone:${i}`, kind: 'stone', name: '路上的石头', x: 0, z: 4.41 + i * 0.8, size: 0.3, radius: 0.3, reward: 2 });
+  for (const [i, [lx, lz]] of [[0.2, 3.5], [0.5, 4.2], [1.2, 4.7]].entries()) {
+    const [x, z] = cottagePoint(lx, lz);
+    add({ id: `cottage-stone:${i}`, kind: 'stone', name: '门前的石头', x, z, size: 0.3, radius: 0.3, reward: 2 });
+  }
+  for (let i = 0; i < 120; i++) {
+    const x = (random() - 0.5) * 5.62, z = 0.7 + (random() - 0.5) * 5.62;
+    const nearBed = Array.from({ length: 16 }, (_, k) => [((k % 4) - 1.5) * 1.23, 0.7 + (Math.floor(k / 4) - 1.5) * 1.23])
+      .some(([px, pz]) => Math.abs(x - px) < 0.66 && Math.abs(z - pz) < 0.66);
+    if (!nearBed) add({ id: `bed-tuft:${i}`, kind: 'shrub', name: '小杂草', x, z, size: 0.35, radius: 0.15, reward: 1 });
+  }
+  for (const [i, [x, z, size]] of [[5.95, -2.75, 0.14], [6.15, -2.9, 0.1], [4.55, -4.2, 0.12], [-3.4, 5.3, 0.11], [-7.2, -1.3, 0.12]].entries()) {
+    add({ id: `mushroom:${i}`, kind: 'mushroom', name: '野蘑菇', x, z, size, radius: size, reward: 1 });
+  }
+  for (let i = 0; i < 95; i++) {
+    const a = random() * Math.PI * 2, r = islandRadius(a) * (0.92 + random() * 0.07), size = 0.12 + random() * 0.23;
+    add({ id: `rim-stone:${i}`, kind: 'stone', name: size > 0.25 ? '大些的碎石' : '小碎石', x: Math.cos(a) * r, z: Math.sin(a) * r, size, radius: size, reward: size > 0.25 ? 3 : 2 });
+  }
+  for (let i = 0; i < 190; i++) {
+    const a = random() * Math.PI * 2, r = islandRadius(a) * (0.35 + random() * 0.55), x = r * Math.cos(a), z = r * Math.sin(a);
+    if (landscapeBlocked(x, z)) continue;
+    const shrub = random() < 0.38, size = shrub ? 0.7 + random() * 0.4 : 0.85 + random() * 0.3;
+    add({ id: `wild:${i}`, kind: shrub ? 'shrub' : 'flower', name: shrub ? '小草丛' : '野花', x, z, size, radius: shrub ? 0.3 * size : 0.15, reward: shrub ? 3 : 1 });
+  }
+  // Patches come from the exact same blade layout as the renderer, including thin edge fragments.
+  for (const id of new Set(grassBlades(islandRadius, landscapeBlocked, LANDSCAPE_GRASS_COUNT).map((blade) => grassPatchId(blade.x, blade.z)))) {
+    const [, ix, iz] = id.split(':');
+    const x = (Number(ix) + 0.5) * GRASS_PATCH_SIZE, z = (Number(iz) + 0.5) * GRASS_PATCH_SIZE;
+    add({ id, kind: 'grass', name: '一片草坪', x, z, size: GRASS_PATCH_SIZE, radius: GRASS_PATCH_SIZE / 2, reward: 4 });
+  }
+  return Object.freeze(items.map((item) => Object.freeze(item)));
+}
+export const LANDSCAPE = buildLandscape();
+const byId = new Map(LANDSCAPE.map((item) => [item.id, item]));
+export const landscapeItem = (id: string) => byId.get(id);
+export const LANDSCAPE_SPOTS = new Map(LANDSCAPE.filter((item) => item.spot).map((item) => [item.spot!, item.id]));

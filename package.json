@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "dev:shapeline": "vite games/shapeline",
-    "test": "tsx games/shapeline/tests/shape.test.ts && tsx games/shapeline/tests/factory.test.ts && tsx games/woodslide/tests/board.test.ts && tsx games/woodslide/tests/levels.test.ts && tsx games/defuse/tests/defuse.test.ts && tsx games/garden/tests/sim.test.ts && tsx games/garden/tests/weather.test.ts && tsx games/garden/tests/dog-animation.test.ts && tsx games/garden/tests/pet-interaction.test.ts",
+    "test": "tsx games/shapeline/tests/shape.test.ts && tsx games/shapeline/tests/factory.test.ts && tsx games/woodslide/tests/board.test.ts && tsx games/woodslide/tests/levels.test.ts && tsx games/defuse/tests/defuse.test.ts && tsx games/garden/tests/sim.test.ts && tsx games/garden/tests/weather.test.ts && tsx games/garden/tests/dog-animation.test.ts && tsx games/garden/tests/pet-interaction.test.ts && tsx games/garden/tests/landscape.test.ts",
     "typecheck": "tsc -p games/shapeline && tsc -p games/woodslide && tsc -p games/defuse && tsc -p games/garden && tsc -p api",
     "dev:woodslide": "vite games/woodslide",
     "levels:woodslide": "tsx games/woodslide/scripts/generate.ts",
