@@ -24,6 +24,7 @@ import { treeModel, treeTop } from './trees';
 import { Blackboard, Fireworks } from './blackboard';
 import { BOARD_AT } from '../sim';
 import { CottageHome, HOME_LAYER } from './home';
+import { IndoorWalk } from './indoor-walk';
 import { grassField, setGrassCleared, gpuSea, gpu } from './grass';
 import { seasonAt, blendPalette, SeasonFx } from './seasons';
 import { BASE_MAT } from './artisan';
@@ -131,7 +132,7 @@ function giftBox(): Group {
 export class World {
   home!: CottageHome;
   insideHome = false;
-  private homeRoom = 'all';
+  indoorWalk: IndoorWalk | null = null;
   onHomeChange: ((inside: boolean) => void) | null = null;
   private outdoorCamera: { position: Vector3; target: Vector3; cursor: Vector3; near: number; fov: number; min: number; max: number; radius: number; background: Scene['background']; view: CamView } | null = null;
   renderer: WebGLRenderer;
@@ -930,40 +931,34 @@ export class World {
     this.home.interactions!.setOpen(this.home.manifest!.entry,true);
     this.home.setIndoor(true);
     this.camera.layers.set(HOME_LAYER);
+    // The same garden remains visible through the real windows and balcony.
+    this.camera.layers.enable(0);
+    this.wfx.group.visible = false;
     for (const light of [this.sun,this.hemi,this.back]) light.layers.enable(HOME_LAYER);
     this.scene.background = new Color('#eee7dc');
-    this.camera.near = .03;
-    this.camera.fov = 42;
+    this.camera.near = .008;
+    this.camera.fov = 72;
     this.camera.updateProjectionMatrix();
-    this.controls.minDistance = .35;
-    this.controls.maxDistance = 12;
-    this.controls.maxTargetRadius = 4;
-    this.focusHome('all');
+    this.controls.enabled = false;
+    this.tween = null;
+    this.indoorWalk = new IndoorWalk(this.camera,this.home.navigation!,COTTAGE_AT.rot);
     this.onHomeChange?.(true);
     return true;
   }
 
-  focusHome(room: string, instant = false): void {
-    if (!this.insideHome) return;
-    const focus = this.home.focus(room);
-    if (!focus) return;
-    this.homeRoom = room;
-    const aspect = this.camera.aspect;
-    const offset = new Vector3(1.1,1.05,1.4).multiplyScalar(focus.span*Math.max(1,1/Math.pow(aspect,.65)));
-    offset.applyAxisAngle(new Vector3(0,1,0),COTTAGE_AT.rot);
-    this.controls.cursor.copy(focus.target);
-    const to = focus.target.clone().add(offset);
-    if (instant) { this.camera.position.copy(to);this.controls.target.copy(focus.target);this.tween=null;this.controls.update();return; }
-    this.tween = {t:0,dur:.8,from:this.camera.position.clone(),to,fromT:this.controls.target.clone(),toT:focus.target};
-  }
+  get currentHomeRoom(): string { return this.home.navigation?.roomAt(this.camera.position) ?? 'entry'; }
 
   exitHome(): void {
     if (!this.insideHome || !this.outdoorCamera) return;
     const saved = this.outdoorCamera;
     this.insideHome = false;
+    this.indoorWalk?.clear();
+    this.indoorWalk = null;
+    this.controls.enabled = true;
     this.home.setIndoor(false);
     this.home.interactions!.setOpen(this.home.manifest!.entry,false);
     this.camera.layers.set(0);
+    this.wfx.group.visible = true;
     this.scene.background = saved.background;
     this.camera.near = saved.near;
     this.camera.fov = saved.fov;
@@ -1113,7 +1108,7 @@ export class World {
     this.renderer.setSize(w, h);
     this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
-    if (this.insideHome) { this.camera.fov=42;this.camera.updateProjectionMatrix();this.focusHome(this.homeRoom,true);return; }
+    if (this.insideHome) { this.camera.updateProjectionMatrix();return; }
     // keep roughly the same slice of island in view on any screen shape: portrait screens move the camera back
     this.camera.fov = w < h ? 40 : 32;
     this.camera.updateProjectionMatrix();
@@ -1196,7 +1191,10 @@ export class World {
       this.controls.target.lerpVectors(tw.fromT, tw.toT, k);
       if (k >= 1) this.tween = null;
     }
-    this.controls.update();
+    if (this.insideHome) {
+      this.indoorWalk?.update(dt);
+      if (this.home.navigation!.atExit(this.camera.position) && this.home.interactions!.isOpen(this.home.manifest!.entry)) this.exitHome();
+    } else this.controls.update();
     gpu.time.value = t;
     gpu.wind.value = 0.035 + Math.min(this.wind, 20) * 0.009;
     this.pond.update(dt);
