@@ -6,7 +6,7 @@ import {
   OctahedronGeometry, SphereGeometry, Vector3, MathUtils, Object3D, Line, LineBasicMaterial, RingGeometry, MeshBasicMaterial, DoubleSide,
 } from 'three';
 import { paint, place, merge, rng, jitter } from './lowpoly';
-import { DEFAULT_PET_BED, PET_BOWL, petWalkable, Garden } from '../sim';
+import { DEFAULT_PET_BED, PET_BOWL, petWalkable, petPathClear, Garden } from '../sim';
 import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
 import { DogAnimation, DogClip, DogStage, loadDog } from './dog-animation';
 
@@ -194,6 +194,7 @@ export class Dog {
       this.obstacleKey = key;
       this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared] };
       this.grid = null;
+      this.recoverGrass();
       if (this.path.length) this.goTo(this.target.clone());
     }
     const bed = g.pet?.bed ?? DEFAULT_PET_BED;
@@ -204,6 +205,17 @@ export class Dog {
   }
 
   private walkable(x: number, z: number) { return petWalkable(this.obstacles, x, z); }
+
+  private recoverGrass() {
+    if (this.walkable(this.position.x,this.position.z)) return;
+    // A newly placed object can overlap a roaming dog. Free it at the nearest
+    // safe grass point instead of leaving every subsequent route unreachable.
+    const from=this.position.clone();
+    for(let radius=.1;radius<=2;radius+=.1) for(let i=0;i<32;i++) {
+      const x=from.x+Math.cos(i*Math.PI/16)*radius,z=from.z+Math.sin(i*Math.PI/16)*radius;
+      if(this.walkable(x,z)) { this.position.set(x,0,z);return; }
+    }
+  }
 
   previewBed(at: Vector3 | null, ok = true) {
     if (!at) { if (this.bedGhost) this.bedGhost.visible = false; return; }
@@ -235,9 +247,8 @@ export class Dog {
     this.landing!.position.copy(at).setY(0.025);
   }
 
-  canFetch(at: Vector3) {
-    return this.plan(this.position.clone(), at).length > 0 && this.plan(at, FETCH_RETURN).length > 0;
-  }
+  canReach(at: Vector3) { return this.plan(this.position.clone(),at).length>0; }
+  canFetch(at: Vector3) { return this.canReach(at) && this.plan(at,FETCH_RETURN).length>0; }
 
   // ---------- commands ----------
   happy() { this.mode = 'happy'; this.timer = 1.6; this.hop = 0; this.barkOnce(); }
@@ -304,12 +315,7 @@ export class Dog {
   }
 
   private clearPath(a: Vector3, b: Vector3) {
-    const n = Math.max(4, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25));
-    for (let k = 1; k <= n; k++) {
-      const x = a.x + ((b.x - a.x) * k) / n, z = a.z + ((b.z - a.z) * k) / n;
-      if (!this.walkable(x, z)) return false;
-    }
-    return true;
+    return petPathClear(this.obstacles,a,b);
   }
 
   // ---------- path finding: shortest route through a visibility graph over the open grass ----------
@@ -325,8 +331,9 @@ export class Dog {
     if (this.clearPath(a, b)) return [b];
     if (!this.grid) {
       const g: Vector3[] = [];
-      const roomy = (x: number, z: number) => [[0, 0], [0.18, 0], [-0.18, 0], [0, 0.18], [0, -0.18]].every(([dx, dz]) => this.walkable(x + dx, z + dz));
-      for (let x = -8; x <= 8; x += 0.5) for (let z = -7; z <= 7; z += 0.5) if (roomy(x, z)) g.push(new Vector3(x, 0, z));
+      // petWalkable already pads the pond and buildings. An extra .18 margin
+      // on a .5 grid erased the real passage from the default bed past the pond.
+      for (let x = -8; x <= 8; x += 0.25) for (let z = -7; z <= 7; z += 0.25) if (this.walkable(x, z)) g.push(new Vector3(x, 0, z));
       this.grid = g;
     }
     const nodes = [a, ...this.grid, b];
@@ -372,29 +379,26 @@ export class Dog {
   private moveToward(dt: number, speed: number): boolean {
     const p = this.group.position;
     let wp = this.path[0] ?? this.target;
-    if (this.path.length > 1 && Math.hypot(wp.x - p.x, wp.z - p.z) < 0.3) { this.path.shift(); wp = this.path[0]; }
+    if (this.path.length > 1 && Math.hypot(wp.x - p.x, wp.z - p.z) < 0.12 && this.clearPath(p,this.path[1])) { this.path.shift(); wp = this.path[0]; }
     const dx = wp.x - p.x, dz = wp.z - p.z, d = Math.hypot(dx, dz);
-    if (d < 0.12) return this.path.length <= 1;
+    if (d < 0.025 && this.path.length > 1) { this.path.shift();return false; }
+    if (d < 0.12 && this.path.length <= 1) return true;
     const want = Math.atan2(dx, dz);
     let diff = want - this.heading;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     this.heading += diff * Math.min(1, dt * 6);
     const step = Math.min(d, speed * dt * (Math.abs(diff) > 1.2 ? 0.3 : 1));
-    // steer around the fence, cottage, tree and pond: try the wanted heading, then turn a bit more each way
-    const look = Math.max(step, 0.35);
-    for (const off of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.2, -2.2]) {
-      const h = this.heading + off;
-      if (this.walkable(p.x + Math.sin(h) * step, p.z + Math.cos(h) * step)
-        && this.walkable(p.x + Math.sin(h) * look, p.z + Math.cos(h) * look)) {
-        if (off) this.heading += off * Math.min(1, dt * 8);
-        p.x += Math.sin(h) * step;
-        p.z += Math.cos(h) * step;
-        this.group.rotation.y = this.heading;
-        this.stuck = 0;
-        return false;
-      }
+    // Follow the validated segment exactly; only the displayed heading eases.
+    // Steering away from a waypoint cuts pond corners and jams in narrow gaps.
+    const next = p.clone().add(new Vector3(dx / d * step, 0, dz / d * step));
+    if (this.clearPath(p, next)) {
+      p.copy(next);
+      this.group.rotation.y = this.heading;
+      this.stuck = 0;
+      return false;
     }
+    this.path = this.plan(p.clone(), this.target.clone());
     this.stuck += dt;
     return this.stuck > 1.5; // boxed in: give up on this target
   }
