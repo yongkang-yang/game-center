@@ -291,6 +291,7 @@ export class World {
     const geo = g.toNonIndexed(); g.dispose();
     const m = new Mesh(geo, new MeshStandardMaterial({ color: '#3f8ac2', emissive: '#3f8ac2', emissiveIntensity: 0.35, flatShading: true, roughness: 0.35, metalness: 0.1 }));
     m.position.y = -17;
+    m.userData.noAO = true;
     this.scene.add(m);
     return m;
   }
