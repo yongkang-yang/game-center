@@ -10,9 +10,12 @@ export const ROWS = 4, COLS = 4;
 export const MAIN_PLOTS = ROWS * COLS;          // inside the fence
 export const ISLET_PLOTS = 4;                   // on the little island across the bridge (unlockable)
 export const PLOTS = MAIN_PLOTS + ISLET_PLOTS;
-export const WATER_HOURS = 8;
-export const DROUGHT_WATER_HOURS = 4;
-export const WATER_CAP_HOURS = 10;
+/** One watering (or rain) keeps a plant's soil wet for a third of its bloom time (half that in a heat wave),
+ *  and it can only be watered again once the soil is (nearly) dry, so every bloom takes at least 3 waterings. */
+export const WATERINGS_PER_BLOOM = 3;
+export const waterHours = (p: Plant, drought = false) => (speciesOf(p.species).hours / WATERINGS_PER_BLOOM) * (drought ? 0.5 : 1);
+/** Can this plant take water now? (dry, or less than a fifth of a watering left) */
+export const canWater = (p: Plant, now: number, drought = false) => p.wateredUntil - now <= waterHours(p, drought) * 0.2 * HOUR;
 export const FEED_HOURS = 24;
 export const START_PETALS = 30;
 export const ISLET_PRICE = 80;
@@ -169,7 +172,7 @@ export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; rew
   cat: { name: '流浪猫来访', desc: '一只橘猫来花园里晒太阳，摸摸它吧', reward: 5 },
   rain: { name: '下了一场雨', desc: '所有植物都喝饱了水', reward: 0 },
   storm: { name: '暴风雨', desc: '刮了一场暴风雨，浇透了花园，也吹倒了东西', reward: 0 },
-  drought: { name: '热浪', desc: '接下来两天很热，浇一次水只能撑 4 小时', reward: 0 },
+  drought: { name: '热浪', desc: '接下来两天很热，浇一次水只能撑平时的一半', reward: 0 },
   migrants: { name: '候鸟路过', desc: '一群候鸟在小岛上歇脚', reward: 3 },
   chase: { name: '小狗看家', desc: '小狗把来捣乱的小动物赶跑了', reward: 0 },
   dig: { name: '小狗挖到了宝贝', desc: '小狗在草地里刨出了一个小包裹，点它看看', reward: 8 },
@@ -474,7 +477,7 @@ function roll(g: Garden, t: number) {
     if (!real && !night && g.droughtUntil < t) opts.push([1, () => { g.droughtUntil = t + 48 * HOUR; addHappening('drought', 48); }]);
     if (!real) opts.push([1, () => {
       addHappening('storm', 6);
-      waterAll(g, t, 24);
+      waterAll(g, t);
       const tall = planted.filter((x) => stage(x.p) >= 2 && free(x.i));
       if (tall.length) addProblem('fallen', pick(tall).i);
     }]);
@@ -490,7 +493,7 @@ function roll(g: Garden, t: number) {
     if (!night) opts.push([1, () => { addHappening('rainbow', 3); }]);
     if (night) opts.push([3, () => addHappening('fireflies', 6)]);
     opts.push([2, () => addHappening('cat', 12)]);
-    if (!real) opts.push([2, () => { addHappening('rain', 3); waterAll(g, t, 24); }]);
+    if (!real) opts.push([2, () => { addHappening('rain', 3); waterAll(g, t); }]);
     if (g.pet && g.pet.affection >= 40 && !night) opts.push([1, () => addHappening('dig', 12)]);
     if (!night && [3, 4, 9, 10, 11].includes(month)) opts.push([1, () => addHappening('migrants', 6)]);
     pickWeighted(r, opts)?.();
@@ -504,11 +507,12 @@ function pickWeighted(r: () => number, opts: [number, () => void][]) {
   return null;
 }
 
-function waterAll(g: Garden, now: number, hours: number) {
+/** Rain: counts as one watering for every plant that is ready for water. */
+function waterAll(g: Garden, now: number) {
   for (const p of g.plots) {
-    if (!p) continue;
+    if (!p || !canWater(p, now)) continue;
     advance(p, now);
-    p.wateredUntil = Math.min(now + WATER_CAP_HOURS * HOUR, Math.max(p.wateredUntil, now) + hours * HOUR);
+    p.wateredUntil = Math.max(p.wateredUntil, now) + waterHours(p) * HOUR;
   }
 }
 
@@ -585,15 +589,14 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
     }
     case 'water': {
       const done: number[] = [];
-      const hours = g.droughtUntil > now ? DROUGHT_WATER_HOURS : WATER_HOURS;
+      const drought = g.droughtUntil > now;
       for (const i of a.plots.slice(0, PLOTS)) {
         checkPlot(g, i);
         const p = g.plots[i];
         if (!p) continue;
         advance(p, now);
-        const cap = now + WATER_CAP_HOURS * HOUR;
-        if (p.wateredUntil >= cap - HOUR) continue;
-        p.wateredUntil = Math.min(cap, Math.max(p.wateredUntil, now) + hours * HOUR);
+        if (!canWater(p, now, drought)) continue; // still wet: no stacking, so a bloom always takes several waterings
+        p.wateredUntil = Math.max(p.wateredUntil, now) + waterHours(p, drought) * HOUR;
         p.lastWateredBy = who;
         done.push(i);
       }
@@ -859,7 +862,7 @@ export function applyWeather(g: Garden, w: Weather, now: number) {
   g.weather = w;
   if (WET_WEATHER.includes(w.kind) && w.kind !== 'snow' && now - g.rainAt > 3 * HOUR) {
     g.rainAt = now;
-    waterAll(g, now, w.kind === 'drizzle' ? 8 : 16);
+    waterAll(g, now);
     g.happenings.push({ id: `realrain-${now.toString(36)}`, kind: 'realrain', at: now, until: now + 2 * HOUR, claimedBy: [] });
   }
   if (w.kind === 'thunder' && (w.gust ?? 0) >= 17 && !g.problems.some((p) => p.kind === 'fallen') && g.problems.length < 4) {

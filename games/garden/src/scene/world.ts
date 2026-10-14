@@ -154,6 +154,8 @@ export class World {
   private frost = false;
   private plantTilt: number[] = Array(PLOTS).fill(0);
   private soilMats: MeshStandardMaterial[] = [];
+  private soilTarget: Color[] = [];
+  private soilInit: boolean[] = [];
   plants: (Object3D | null)[] = Array(PLOTS).fill(null);
   private plantSway: { obj: Object3D; phase: number; amp: number }[] = [];
   private signs = new Group();
@@ -526,7 +528,10 @@ export class World {
   setSoil(i: number, state: 'dry' | 'wet' | 'empty') {
     let c = state === 'wet' ? '#553823' : state === 'dry' ? '#8c6645' : '#785338';
     if (this.frost && state !== 'empty') c = '#c9d7e4';
-    this.soilMats[i].color.set(c);
+    // the colour eases toward the new state (watering darkens the soil gradually)
+    const target = (this.soilTarget[i] ??= new Color(c));
+    if (!this.soilInit[i]) { this.soilMats[i].color.set(c); this.soilInit[i] = true; }
+    target.set(c);
     this.soilMats[i].emissive.set(i === this.hover ? '#3a2a10' : '#000000');
   }
 
@@ -546,7 +551,9 @@ export class World {
 
   setFrost(on: boolean) { this.frost = on; }
 
-  setPlant(i: number, obj: Object3D | null, height = 0.5, tilt = 0) {
+  private pops: { obj: Object3D; t0: number; from: number; base: number; dur: number }[] = [];
+  /** `pop`: 'new' springs up from the soil, 'grow' a small bounce on a new stage, 'bloom' a bigger one with a burst of petals. */
+  setPlant(i: number, obj: Object3D | null, height = 0.5, tilt = 0, pop: 'new' | 'grow' | 'bloom' | null = null, colors: string[] = []) {
     this.plantTilt[i] = tilt;
     const old = this.plants[i];
     if (old) {
@@ -562,6 +569,13 @@ export class World {
     obj.userData.plot = i;
     this.scene.add(obj);
     this.plantSway.push({ obj, phase: i * 1.7, amp: 0.02 + Math.min(0.03, height * 0.02), tilt } as never);
+    if (pop) {
+      const base = obj.scale.x;
+      this.pops.push({ obj, t0: this.t, base, from: pop === 'new' ? 0.15 : pop === 'bloom' ? 0.7 : 0.85, dur: pop === 'new' ? 0.55 : 0.45 });
+      obj.scale.setScalar(base * (pop === 'new' ? 0.15 : 0.85));
+      if (pop === 'bloom') this.burst(new Vector3(c.x, c.y + height * 0.8, c.z), colors.length ? colors : ['#ffd1dc', '#fff3c4'], 16, 0.5, 1.4);
+      if (pop === 'new') this.burst(new Vector3(c.x, c.y + 0.05, c.z), ['#6b4a32', '#8c6645', '#5a3d27'], 10, 0.25, 1.0);
+    }
   }
 
   setSigns(list: { id: string; plot: number; text: string; unread: boolean }[]) {
@@ -618,6 +632,16 @@ export class World {
     const key = list.map((p) => p.id).join(',');
     if (this.problems.userData.key === key) return;
     this.problems.userData.key = key;
+    // problems that just went away vanish with a little puff
+    const keep = new Set(list.map((p) => p.id));
+    for (const g of this.problems.children) {
+      const id = g.userData.pid as string;
+      if (id && !keep.has(id) && this.problemsReady) {
+        const b = g.children[g.children.length - 1];
+        this.burst(b.position.clone().add(new Vector3(0, -0.3, 0)), ['#dfe6c9', '#b9c79a', '#f4f1e4'], 12, 0.6, 0.9);
+      }
+    }
+    this.problemsReady = true;
     this.clearGroup(this.problems);
     for (const p of list) {
       const g = new Group();
@@ -636,6 +660,7 @@ export class World {
       b.userData.bob = pos.y;
       g.add(b);
       g.traverse((o) => { o.userData.problem = p.id; });
+      g.userData.pid = p.id;
       this.problems.add(g);
     }
   }
@@ -700,6 +725,7 @@ export class World {
 
   // ---------- trees on the grass ----------
   private trees = new Group();
+  private problemsReady = false;
   private treeShake = new Map<string, number>();
   private petalFx: { m: Mesh; v: Vector3; t: number; spin: number }[] = [];
   setTrees(list: { id: string; kind: TreeKind; x: number; z: number; stage: 0 | 1 | 2; ready: boolean }[]) {
@@ -724,6 +750,39 @@ export class World {
       this.trees.add(holder);
     }
   }
+  /** A little burst of petals/crumbs at `at` that flutter down and fade. */
+  burst(at: Vector3, colors: string[], n = 14, spread = 0.4, up = 1.2) {
+    for (let k = 0; k < n; k++) {
+      const mat = new MeshStandardMaterial({ color: colors[k % colors.length], flatShading: true, side: DoubleSide, transparent: true });
+      const m = new Mesh(new PlaneGeometry(0.075, 0.05), mat);
+      const a = Math.random() * Math.PI * 2;
+      m.position.copy(at);
+      m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+      this.scene.add(m);
+      this.petalFx.push({ m, v: new Vector3(Math.cos(a) * spread * (0.5 + Math.random()), up * (0.6 + Math.random() * 0.6), Math.sin(a) * spread * (0.5 + Math.random())), t: 1.6, spin: 3 + Math.random() * 5 });
+    }
+  }
+  private heartFx: { s: Sprite; t: number; x: number }[] = [];
+  /** Hearts floating up from `at` (petting the dog). */
+  hearts(at: Vector3, n = 3) {
+    const mat = heartMat();
+    for (let k = 0; k < n; k++) {
+      const s = new Sprite(mat.clone());
+      s.scale.setScalar(0.32);
+      s.position.copy(at).add(new Vector3((Math.random() - 0.5) * 0.4, 0.6 + k * 0.05, (Math.random() - 0.5) * 0.4));
+      s.renderOrder = 11;
+      this.scene.add(s);
+      this.heartFx.push({ s, t: -k * 0.18, x: Math.random() * 6 });
+    }
+  }
+  /** Where a world point lands on screen (CSS pixels), for flying UI effects. */
+  toScreen(p: Vector3) {
+    const v = p.clone().project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+  }
+  plantTop(i: number) { const c = plotCenter(i); return new Vector3(c.x, c.y + 0.7, c.z); }
+
   /** Shake a tree: it wobbles and petals / leaves / oranges tumble out. */
   shakeTree(id: string, kind: TreeKind) {
     this.treeShake.set(id, this.t);
@@ -741,6 +800,22 @@ export class World {
     }
   }
   private animateTrees(t: number, dt: number) {
+    for (const p of this.pops) {
+      const k = Math.min(1, (t - p.t0) / p.dur);
+      const c1 = 1.70158, c3 = c1 + 1, e = 1 + c3 * (k - 1) ** 3 + c1 * (k - 1) ** 2; // ease-out-back
+      p.obj.scale.setScalar(p.base * (p.from + (1 - p.from) * e));
+    }
+    this.pops = this.pops.filter((p) => t - p.t0 < p.dur && p.obj.parent);
+    for (const h of this.heartFx) {
+      h.t += dt;
+      const k = Math.max(0, h.t);
+      h.s.position.y += dt * 0.7 * (h.t > 0 ? 1 : 0);
+      h.s.position.x += Math.sin(t * 4 + h.x) * dt * 0.15;
+      (h.s.material as SpriteMaterial).opacity = h.t < 0 ? 0 : Math.min(1, k * 5) * Math.max(0, 1 - k / 1.4);
+    }
+    for (const h of this.heartFx.filter((x) => x.t > 1.4)) { this.scene.remove(h.s); (h.s.material as SpriteMaterial).dispose(); }
+    this.heartFx = this.heartFx.filter((x) => x.t <= 1.4);
+    this.soilMats.forEach((m, i) => { const tg = this.soilTarget[i]; if (tg) m.color.lerp(tg, Math.min(1, dt * 2.2)); });
     for (const h of this.trees.children) {
       const t0 = this.treeShake.get(h.userData.tree);
       const since = t0 === undefined ? 9 : t - t0;
@@ -1094,6 +1169,18 @@ export class World {
     if (this.giftObj.visible) { this.giftObj.position.y = Math.abs(Math.sin(t * 2.2)) * 0.12; this.giftObj.rotation.y = Math.sin(t * 0.8) * 0.4; }
     void dt; void this.spotsShown; void this.flies;
   }
+}
+
+let heartM: SpriteMaterial | null = null;
+function heartMat() {
+  if (heartM) return heartM;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#ff6f91'; g.font = '56px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.strokeStyle = '#fff3f6'; g.lineWidth = 6; g.strokeText('♥', 32, 36); g.fillText('♥', 32, 36);
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
+  heartM = new SpriteMaterial({ map: t, transparent: true, depthTest: false });
+  return heartM;
 }
 
 function glowTexture() {

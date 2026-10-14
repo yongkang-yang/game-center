@@ -21,9 +21,16 @@ assert(isThirsty(p, t0 + 10 * HOUR));
 apply(g, { op: 'water', plots: [0] }, 'b', t0 + 10 * HOUR);
 assert(isWet(p, t0 + 11 * HOUR));
 assert.equal(progress(p, t0 + 11 * HOUR).t, 0.25); // 1 of the tulip's 4 hours
-assert.equal(progress(p, t0 + 14 * HOUR).stage, 4, 'a tulip blooms within hours');
-apply(g, { op: 'water', plots: [0] }, 'a', t0 + 11 * HOUR);
-assert.equal(p.wateredUntil, t0 + 21 * HOUR); // 8 hours more, capped at 10 hours ahead
+// one watering lasts a third of the bloom time and can't be stacked while the soil is wet
+assert.equal(p.wateredUntil, t0 + 10 * HOUR + (4 / 3) * HOUR);
+const wu = p.wateredUntil;
+apply(g, { op: 'water', plots: [0] }, 'a', t0 + 10.5 * HOUR);
+assert.equal(p.wateredUntil, wu, 'still wet: no extra water');
+assert(progress(p, t0 + 30 * HOUR).stage < 4, 'one watering is not enough');
+apply(g, { op: 'water', plots: [0] }, 'a', t0 + 11.3 * HOUR);
+assert(progress(p, t0 + 30 * HOUR).stage < 4, 'two waterings are not enough');
+apply(g, { op: 'water', plots: [0] }, 'b', wu + (4 / 3) * HOUR - 0.1 * HOUR);
+assert.equal(progress(p, t0 + 14.01 * HOUR).stage, 4, 'three waterings: the tulip blooms within hours');
 
 // Problems stop growth until fixed.
 apply(g, { op: 'plant', plot: 3, species: 'lily', seed: 2 }, 'a', t0);

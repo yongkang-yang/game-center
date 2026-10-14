@@ -47,7 +47,7 @@ apply(g, { op: 'plant', plot: 0, species: 'tulip', seed: 1 }, 'a', t0);
 assert(g.loc, 'weather on by default');
 const rain: Weather = { kind: 'rain', desc: 'Regen', temp: 10, wind: 5, gust: 8, rain: 1, station: 'Rotterdam', at: t0 + HOUR, measured: '' };
 applyWeather(g, rain, t0 + HOUR);
-assert(g.plots[0]!.wateredUntil > t0 + 10 * HOUR, 'rain watered the tulip');
+assert.equal(g.plots[0]!.wateredUntil, t0 + HOUR + (4 / 3) * HOUR, 'rain counts as one watering');
 const until = g.plots[0]!.wateredUntil;
 applyWeather(g, { ...rain, at: t0 + 2 * HOUR }, t0 + 2 * HOUR);
 assert.equal(g.plots[0]!.wateredUntil, until, 'not again within 3 hours');
