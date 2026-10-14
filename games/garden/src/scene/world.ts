@@ -18,6 +18,8 @@ import { BED, BOWL } from './dog';
 import { Dog } from './dog';
 import { Post } from './post';
 import { Debris } from './debris';
+import { treeModel, treeTop } from './trees';
+import type { TreeKind } from '../sim';
 import { WeatherFx } from './weatherfx';
 import type { WeatherKind } from '../sim';
 import { decorModel, problemModel, catModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
@@ -92,7 +94,7 @@ function islandOutline(r: Rng, rx: number, rz: number) {
 
 // ---------- the world ----------
 export type CamView = 'overview' | 'garden' | 'cottage';
-export interface Pick { kind: 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
@@ -225,7 +227,7 @@ export class World {
 
     { const [gx, gz] = cottagePoint(1.25, 3.4); this.giftObj.position.set(gx, 0, gz); }
     this.buildIsland();
-    this.scene.add(this.pond.group, this.problems, this.visitors, this.decor, this.spots);
+    this.scene.add(this.pond.group, this.problems, this.visitors, this.decor, this.spots, this.trees);
     this.pond.group.traverse((o) => { o.userData.pond = true; });
     this.isletBadge.position.set(ISLET_C.x, ISLET_C.y + 1.6, ISLET_C.z);
     this.isletBadge.userData.islet = true;
@@ -696,12 +698,77 @@ export class World {
     }
   }
 
+  // ---------- trees on the grass ----------
+  private trees = new Group();
+  private treeShake = new Map<string, number>();
+  private petalFx: { m: Mesh; v: Vector3; t: number; spin: number }[] = [];
+  setTrees(list: { id: string; kind: TreeKind; x: number; z: number; stage: 0 | 1 | 2; ready: boolean }[]) {
+    const key = list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}`).join('|');
+    if (this.trees.userData.key === key) return;
+    this.trees.userData.key = key;
+    this.clearGroup(this.trees);
+    for (const t of list) {
+      const holder = new Group();
+      holder.position.set(t.x, 0, t.z);
+      const m = treeModel(t.kind, t.stage, t.id.length * 31 + t.id.charCodeAt(0), SEASON);
+      m.rotation.y = (t.id.charCodeAt(t.id.length - 1) % 12) * 0.5;
+      holder.add(m);
+      if (t.ready) {
+        const b = badge('摇', '#e88aa8', 0.5);
+        b.position.y = treeTop(t.stage) + 0.3;
+        b.userData.bob = b.position.y;
+        holder.add(b);
+      }
+      holder.traverse((o) => { o.userData.tree = t.id; });
+      holder.userData.sway = t.stage;
+      this.trees.add(holder);
+    }
+  }
+  /** Shake a tree: it wobbles and petals / leaves / oranges tumble out. */
+  shakeTree(id: string, kind: TreeKind) {
+    this.treeShake.set(id, this.t);
+    const holder = this.trees.children.find((o) => o.userData.tree === id);
+    if (!holder) return;
+    const cols = kind === 'sakura' ? ['#f9c5d5', '#f6b0c8', '#fde0ea'] : kind === 'maple' ? ['#d9682f', '#c8452e', '#e08a3a'] : ['#f39c32', '#5f8f3e', '#f7a93e'];
+    for (let k = 0; k < 26; k++) {
+      const mat = new MeshStandardMaterial({ color: cols[k % cols.length], flatShading: true, side: DoubleSide, transparent: true });
+      const m = new Mesh(new PlaneGeometry(0.09, 0.06), mat);
+      const a = Math.random() * Math.PI * 2, d = Math.random() * 0.9;
+      m.position.set(holder.position.x + Math.cos(a) * d, 1.4 + Math.random() * 1.0, holder.position.z + Math.sin(a) * d);
+      m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+      this.scene.add(m);
+      this.petalFx.push({ m, v: new Vector3(Math.cos(a) * 0.4, 0.5 + Math.random() * 0.6, Math.sin(a) * 0.4), t: 0, spin: 2 + Math.random() * 4 });
+    }
+  }
+  private animateTrees(t: number, dt: number) {
+    for (const h of this.trees.children) {
+      const t0 = this.treeShake.get(h.userData.tree);
+      const since = t0 === undefined ? 9 : t - t0;
+      const shake = since < 1.4 ? Math.sin(since * 28) * 0.07 * (1 - since / 1.4) : 0;
+      const tree = h.children[0];
+      tree.rotation.z = Math.sin(t * 0.8 + h.position.x) * 0.012 * (1 + this.wind * 0.08) + shake;
+      tree.rotation.x = Math.cos(t * 0.6 + h.position.z) * 0.008 * (1 + this.wind * 0.08) + shake * 0.6;
+      for (const c of h.children) if (typeof c.userData.bob === 'number') c.position.y = c.userData.bob + Math.sin(t * 2.6 + h.position.x) * 0.06;
+    }
+    for (const f of this.petalFx) {
+      f.t += dt;
+      f.v.y -= 1.2 * dt;
+      f.v.multiplyScalar(1 - 0.9 * dt);
+      f.m.position.addScaledVector(f.v, dt);
+      if (f.m.position.y < 0.02) { f.m.position.y = 0.02; f.v.set(0, 0, 0); }
+      f.m.rotation.x += f.spin * dt * (f.m.position.y > 0.03 ? 1 : 0);
+      (f.m.material as MeshStandardMaterial).opacity = Math.min(1, Math.max(0, 3.5 - f.t));
+    }
+    for (const f of this.petalFx.filter((x) => x.t > 3.5)) { this.scene.remove(f.m); f.m.geometry.dispose(); (f.m.material as MeshStandardMaterial).dispose(); }
+    this.petalFx = this.petalFx.filter((x) => x.t <= 3.5);
+  }
+
   private ghost: Object3D | null = null;
-  previewDecor(kind: DecorKind | null, x = 0, z = 0, rot = 0, ok = true) {
+  previewDecor(kind: DecorKind | `tree:${TreeKind}` | null, x = 0, z = 0, rot = 0, ok = true) {
     if (this.ghost && (!kind || this.ghost.userData.kind !== kind)) { this.scene.remove(this.ghost); this.ghost = null; }
     if (!kind) return;
     if (!this.ghost) {
-      this.ghost = decorModel(kind, 1, this.lanternMat);
+      this.ghost = kind.startsWith('tree:') ? treeModel(kind.slice(5) as TreeKind, 0, 1, SEASON) : decorModel(kind as DecorKind, 1, this.lanternMat);
       this.ghost.userData.kind = kind;
       this.ghost.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.material = (m.material as MeshStandardMaterial).clone(); (m.material as MeshStandardMaterial).transparent = true; (m.material as MeshStandardMaterial).opacity = 0.6; m.castShadow = false; } });
       this.scene.add(this.ghost);
@@ -844,7 +911,7 @@ export class World {
     this.setRay(clientX, clientY);
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
-      this.giftObj, ...(this.dog.visible ? [this.dog.group] : []), ...this.decor.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
+      this.giftObj, ...(this.dog.visible ? [this.dog.group] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
     for (const h of hits) {
@@ -859,6 +926,7 @@ export class World {
         if (u.sign) return { kind: 'sign', plot: u.plot, id: u.sign };
         if (u.happening) return { kind: 'happening', plot: -1, id: u.happening };
         if (u.decor) return { kind: 'decor', plot: -1, id: u.decor };
+        if (u.tree) return { kind: 'tree', plot: -1, id: u.tree };
         if (u.plot !== undefined) return { kind: 'plot', plot: u.plot };
         if (u.pond) return { kind: 'pond', plot: -1 };
         o = o.parent;
@@ -962,6 +1030,7 @@ export class World {
     this.pond.update(dt);
     this.debris.update(t, dt);
     this.animateExtras(t, dt);
+    this.animateTrees(t, dt);
     for (const s of this.plantSway) {
       const gust = 1 + Math.min(2.2, this.wind / 5) * (0.7 + 0.3 * Math.sin(t * 0.4 + s.phase));
       s.obj.rotation.z = Math.sin(t * (1.3 + this.wind * 0.08) + s.phase) * s.amp * gust + ((s as unknown as { tilt: number }).tilt ?? 0);

@@ -317,3 +317,4 @@ body[data-tool="plant"] .hint, body[data-tool="decor"] .hint { bottom: calc(216p
   .tools button { width: 38px; font-size: 10px; }
   .tools svg { width: 20px; height: 20px; }
 }
+.tabs.six { grid-template-columns: repeat(6, 1fr); }

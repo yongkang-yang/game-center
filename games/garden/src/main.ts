@@ -1,4 +1,4 @@
-import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, img } from './scene/thumbs';
+import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, img } from './scene/thumbs';
 import './style.css';
 import type { Vector3 } from 'three';
 import { World, SPOT_POS, CamView } from './scene/world';
@@ -8,6 +8,7 @@ import {
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, WeatherKind, CRITTERS,
+  TREES, treeOf, saplingName, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { api, getPlayer, ApiError } from './net';
@@ -116,6 +117,7 @@ function render() {
     night,
   );
   world.setDecor(garden.decor);
+  world.setTrees(garden.trees.map((x) => ({ id: x.id, kind: x.kind, x: x.x, z: x.z, stage: treeAge(x, t).stage, ready: treeShakeReady(garden!, x, me, t) })));
   if (tool === 'sign' && signMode === 'note') world.showSpots(freeSpots(), 'pick');
   else world.showSpots(hiddenForMe().filter((n) => t - n.at > 24 * HOUR).map((n) => n.spot), 'hint');
   world.setGift(giftReady(garden, me, t));
@@ -253,14 +255,18 @@ const TOOLS: Tool[] = ['look', 'plant', 'water', 'harvest', 'sign', 'feed', 'dec
 let tool: Tool = 'look';
 let seed: SpeciesId = 'tulip';
 let signMode: 'sign' | 'note' = 'sign';
-let decorKind: DecorKind | null = null;
+/** What the decor tool is holding: a decoration, or a tree sapling (`tree:sakura`). */
+type Placeable = DecorKind | `tree:${TreeKind}`;
+let decorKind: Placeable | null = null;
+const isTree = (k: Placeable | null): k is `tree:${TreeKind}` => !!k && k.startsWith('tree:');
+const placeName = (k: Placeable) => (isTree(k) ? saplingName(k.slice(5)) : decorOf(k).name);
 let decorRot = 0;
 let ghostAt: { x: number; z: number } | null = null;
 
 const HINTS: Record<Tool, string> = {
   look: '点地块、池塘、装饰看看；拖动旋转，滚轮或双指缩放',
   plant: '选好种子，点一块空地种下',
-  water: '点一下或按住拖过几块地来浇水，一次能管 24 小时',
+  water: '点一下或按住拖过几块地来浇水，一次能管 8 小时',
   harvest: '点开好的花采花瓣（按住能连着采），花会退回花苞再开一次',
   sign: '',
   feed: '点一下池塘撒鱼食',
@@ -298,7 +304,7 @@ function renderSeeds() {
     const locked = !owned.includes(s.id);
     return `<button class="seed${s.id === seed ? ' on' : ''}${locked ? ' locked' : ''}" data-seed="${s.id}">
       ${img(flowerThumb(s.id), s.name)}
-      <b>${s.name}</b><small>${locked ? `✿ ${s.price} 解锁` : `约 ${(s.hours / 24).toFixed(1)} 天开花`}</small>
+      <b>${s.name}</b><small>${locked ? `✿ ${s.price} 解锁` : `约 ${s.hours} 小时开花`}</small>
     </button>`;
   }).join('');
 }
@@ -320,8 +326,10 @@ function renderSignBar() {
 function renderDecorBar() {
   if (!garden) return;
   const inv = DECOR.filter((d) => (garden!.inventory[d.kind] ?? 0) > 0);
-  const html = (inv.length
-    ? inv.map((d) => `<button class="seed${decorKind === d.kind ? ' on' : ''}" data-decor="${d.kind}">${img(decorThumb(d.kind), d.name)}<b>${d.name}</b><small>仓库里 ${garden!.inventory[d.kind]} 个</small></button>`).join('')
+  const saps = TREES.filter((x) => (garden!.saplings[x.kind] ?? 0) > 0);
+  const html = (inv.length || saps.length
+    ? saps.map((x) => `<button class="seed${decorKind === `tree:${x.kind}` ? ' on' : ''}" data-decor="tree:${x.kind}">${img(treeThumb(x.kind, 0), x.name)}<b>${saplingName(x.kind)}</b><small>仓库里 ${garden!.saplings[x.kind]} 棵</small></button>`).join('')
+      + inv.map((d) => `<button class="seed${decorKind === d.kind ? ' on' : ''}" data-decor="${d.kind}">${img(decorThumb(d.kind), d.name)}<b>${d.name}</b><small>仓库里 ${garden!.inventory[d.kind]} 个</small></button>`).join('')
     : `<div class="sub-note">仓库是空的。</div>`)
     + (decorKind ? `<button class="seed slim" data-rot="1"><b>↻</b><small>旋转</small></button>` : '')
     + `<button class="seed slim" data-shopdecor="1"><b>商店</b><small>买装饰</small></button>`;
@@ -332,7 +340,7 @@ $('subBar').addEventListener('click', (e) => {
   const m = el.closest<HTMLElement>('[data-mode]');
   if (m) { signMode = m.dataset.mode as 'sign' | 'note'; renderSignBar(); updateHint(); render(); return; }
   const d = el.closest<HTMLElement>('[data-decor]');
-  if (d) { decorKind = d.dataset.decor as DecorKind; ghostAt = null; renderDecorBar(); updateHint(); return; }
+  if (d) { decorKind = d.dataset.decor as Placeable; ghostAt = null; renderDecorBar(); updateHint(); return; }
   if (el.closest('[data-rot]')) { rotateGhost(); return; }
   if (el.closest('[data-shopdecor]')) openShop('decor');
 });
@@ -340,7 +348,8 @@ function rotateGhost() {
   decorRot = (decorRot + Math.PI / 4) % (Math.PI * 2);
   if (decorKind && ghostAt) world.previewDecor(decorKind, ghostAt.x, ghostAt.z, decorRot, decorOk(ghostAt.x, ghostAt.z));
 }
-const decorOk = (x: number, z: number) => decorSpotOk(x, z) && !(garden?.decor ?? []).some((d) => Math.hypot(d.x - x, d.z - z) < 0.7);
+const decorOk = (x: number, z: number) => !garden ? false : isTree(decorKind) ? treeSpotOk(garden, x, z)
+  : decorSpotOk(x, z) && !garden.decor.some((d) => Math.hypot(d.x - x, d.z - z) < 0.7) && !garden.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 0.9);
 
 // ---------- info card ----------
 let info: (() => void) | null = null;
@@ -369,14 +378,14 @@ function showPlot(i: number) {
       const sp = speciesOf(p.species), pr = progress(p, t);
       const wet = isWet(p, t);
       const rate = p.rate ?? 1;
-      const left = (sp.hours - growthAt(p, t)) / 24 / Math.max(0.25, rate);
+      const left = (sp.hours - growthAt(p, t)) / Math.max(0.25, rate);
       const status = pr.stage === 4 ? '开花了 ✿' : `${STAGE_NAMES[pr.stage]} · ${Math.round(pr.t * 100)}%`;
       const water = wet
         ? `土壤湿润，还能保持 <b>${Math.max(1, Math.round((p.wateredUntil - t) / HOUR))} 小时</b>`
         : `<span class="warn">口渴了</span>，${pr.stage === 4 ? '浇点水让花开得更精神' : '浇水后才会继续长'}`;
       const eta = pr.stage === 4 ? `<p class="muted">可以收获 ✿ ${sp.yield} 片花瓣，收完会再开一次。</p>`
         : rate === 0 ? '<p class="warn">有麻烦没处理，现在不长了。</p>'
-        : `<p class="muted">保持每天浇水，大约还要 ${left < 1 ? '不到 1' : left.toFixed(1)} 天开花。</p>`;
+        : `<p class="muted">保持土壤湿润，大约还要 ${left < 1 ? `${Math.max(5, Math.round(left * 60))} 分钟` : `${left.toFixed(1)} 小时`}开花。</p>`;
       html = `<h3>${sp.name}<small>${status}</small></h3>
         <div class="bar"><i style="width:${Math.round(pr.t * 100)}%"></i></div>
         <p>${water}</p>${eta}
@@ -408,6 +417,29 @@ function showPond() {
   });
 }
 
+function shakeTree(id: string) {
+  const tr = garden?.trees.find((x) => x.id === id);
+  if (!tr || !garden) return;
+  const got = shakePetals(garden, tr, me, now());
+  world.shakeTree(id, tr.kind);
+  act([{ op: 'shakeTree', id }], `摇下来 ${got} 片花瓣 ✿`, sfx.coin);
+}
+function showTree(id: string) {
+  openInfo(() => {
+    const tr = garden?.trees.find((x) => x.id === id);
+    if (!tr || !garden) { setTimeout(hideInfo); return ''; }
+    const t = now(), info = treeOf(tr.kind), age = treeAge(tr, t);
+    const daysLeft = Math.max(0, info.days * (1 - age.f));
+    const stageName = ['树苗', '小树', '大树'][age.stage];
+    const shake = age.stage < 2 ? `<p class="muted">大约再过 ${daysLeft < 1 ? '不到 1' : Math.ceil(daysLeft)} 天长成大树，到时候每人每天可以摇一次，会掉下花瓣。</p>`
+      : treeShakeReady(garden, tr, me, t) ? '<div class="btns"><button class="primary small gold" data-shake="' + tr.id + '">摇一摇</button></div>'
+      : '<p class="muted">今天已经摇过了，明天再来。</p>';
+    return `<h3>${info.name}<small>${stageName}</small></h3>
+      <div class="bar"><i style="width:${Math.round(age.f * 100)}%"></i></div>
+      <p class="muted">${info.blurb}。${nickOf(tr.by)}在 ${ago(tr.plantedAt)}种下的。</p>${shake}`;
+  });
+}
+
 function showDecor(id: string) {
   openInfo(() => {
     const d = garden?.decor.find((x) => x.id === id);
@@ -422,6 +454,7 @@ $('info').addEventListener('click', (e) => {
   const el = e.target as HTMLElement;
   const b = el.closest<HTMLElement>('button');
   if (!b) return;
+  if (b.dataset.shake) { shakeTree(b.dataset.shake); setTimeout(() => showTree(b.dataset.shake!), 300); return; }
   if (b.dataset.water) waterPlots([Number(b.dataset.water)]);
   if (b.dataset.harvest) harvestPlots([Number(b.dataset.harvest)]);
   if (b.dataset.fix) fixProblem(b.dataset.fix);
@@ -437,7 +470,7 @@ function waterPlots(list: number[]) {
   const t = now();
   const todo = [...new Set(list)].filter((i) => garden!.plots[i]);
   if (!todo.length) { toast('这里还没有种东西'); return; }
-  const need = todo.filter((i) => garden!.plots[i]!.wateredUntil < t + 6 * HOUR);
+  const need = todo.filter((i) => garden!.plots[i]!.wateredUntil < t + 9 * HOUR);
   if (!need.length) { toast('土还很湿，不用再浇啦'); return; }
   need.forEach((i) => world.splash(i));
   act([{ op: 'water', plots: need }], need.length > 1 ? `浇了 ${need.length} 株` : '浇好了', sfx.water);
@@ -586,10 +619,14 @@ function tap(x: number, y: number, pointer: string) {
     const near = ghostAt && Math.hypot(ghostAt.x - g.x, ghostAt.z - g.z) < 0.6;
     if (pointer !== 'mouse' && !near) { ghostAt = { x: g.x, z: g.z }; world.previewDecor(decorKind, g.x, g.z, decorRot, decorOk(g.x, g.z)); return; }
     const at = pointer === 'mouse' || !ghostAt ? { x: g.x, z: g.z } : ghostAt;
-    if (!decorOk(at.x, at.z)) { toast('这里放不下，换个草地上的位置', 'bad'); sfx.bad(); return; }
+    if (!decorOk(at.x, at.z)) { toast(isTree(decorKind) ? '这里种不下，树要离别的树、装饰和岛边远一点' : '这里放不下，换个草地上的位置', 'bad'); sfx.bad(); return; }
     const kind = decorKind;
-    act([{ op: 'place', id: uid(), kind, x: at.x, z: at.z, rot: decorRot }], `摆好了${decorOf(kind).name}`, sfx.plant).then(() => {
-      if ((garden?.inventory[kind] ?? 0) <= 0) { decorKind = null; world.previewDecor(null); updateHint(); }
+    const tk = isTree(kind) ? (kind.slice(5) as TreeKind) : null;
+    if (tk && (garden?.trees.length ?? 0) >= MAX_TREES) { toast(`岛上最多种 ${MAX_TREES} 棵树`, 'bad'); return; }
+    const action: Action = tk ? { op: 'plantTree', id: uid(), kind: tk, x: at.x, z: at.z } : { op: 'place', id: uid(), kind: kind as DecorKind, x: at.x, z: at.z, rot: decorRot };
+    act([action], tk ? `种下了一棵${treeOf(tk).name}，过几天就长大了` : `摆好了${placeName(kind)}`, sfx.plant).then(() => {
+      const left = tk ? garden?.saplings[tk] ?? 0 : garden?.inventory[kind as DecorKind] ?? 0;
+      if (left <= 0) { decorKind = null; world.previewDecor(null); updateHint(); }
       ghostAt = null;
       renderDecorBar();
     });
@@ -632,6 +669,16 @@ function tap(x: number, y: number, pointer: string) {
       if (tool === 'dig') { act([{ op: 'pickup', id: hit.id! }], '收回仓库了', sfx.tap); return; }
       if (tool === 'look') showDecor(hit.id!);
       return;
+    case 'tree': {
+      const tr = garden.trees.find((x) => x.id === hit.id);
+      if (!tr) return;
+      if (tool === 'dig') {
+        confirmBox(`挖起${treeOf(tr.kind).name}？`, '挖起来会变回一棵树苗放回仓库，重新种下后要从头长。', '挖起来', () => act([{ op: 'moveTree', id: tr.id }], '树苗放回仓库了', sfx.tap));
+        return;
+      }
+      if (treeShakeReady(garden, tr, me, now())) shakeTree(tr.id); else showTree(tr.id);
+      return;
+    }
     case 'sign': if (tool === 'look' || tool === 'sign') { openBoard(hit.id); return; } break;
     case 'spot': return;
   }
@@ -677,7 +724,7 @@ $('digOk').addEventListener('click', () => {
 });
 
 // ---------- shop ----------
-type ShopTab = 'seeds' | 'fish' | 'decor' | 'land' | 'pet';
+type ShopTab = 'seeds' | 'fish' | 'decor' | 'tree' | 'land' | 'pet';
 let shopTab: ShopTab = 'seeds';
 function openShop(tab: ShopTab = shopTab) {
   shopTab = tab;
@@ -697,7 +744,7 @@ function renderShop() {
     case 'seeds':
       html = SPECIES.filter((s) => s.price > 0).map((s) => {
         const owned = g.species.includes(s.id);
-        return card(s.name, `${s.blurb} · 约 ${(s.hours / 24).toFixed(1)} 天开花 · 收获 ✿ ${s.yield}`, owned ? 0 : s.price, owned ? '已解锁' : '解锁', `data-unlock="${s.id}"`, owned,
+        return card(s.name, `${s.blurb} · 约 ${s.hours} 小时开花 · 收获 ✿ ${s.yield}`, owned ? 0 : s.price, owned ? '已解锁' : '解锁', `data-unlock="${s.id}"`, owned,
           img(flowerThumb(s.id), s.name));
       }).join('') + `<p class="muted small-print">基础花种（雏菊、郁金香、薰衣草、百合、绣球、玫瑰、向日葵）一直免费。</p>`;
       break;
@@ -708,6 +755,10 @@ function renderShop() {
     case 'decor':
       html = DECOR.map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`, false, img(decorThumb(d.kind), d.name))).join('')
         + `<p class="muted small-print">买来的装饰放在仓库里，用<b>装饰</b>工具摆到岛上。稻草人能防偷种子的鸟。</p>`;
+      break;
+    case 'tree':
+      html = TREES.map((x) => card(saplingName(x.kind), `${x.blurb} · 种在草地上，约 ${x.days} 天长成 · 长大后每人每天摇一次掉 ✿ ${x.shake[0]}–${x.shake[1]}${g.saplings[x.kind] ? ` · 仓库里 ${g.saplings[x.kind]} 棵` : ''}`, x.price, '买', `data-buytree="${x.kind}"`, false, img(treeThumb(x.kind, 2), x.name)))
+        .join('') + `<p class="muted small-print">树苗放在仓库里，用<b>装饰</b>工具种到草地上；岛上最多 ${MAX_TREES} 棵，现在 ${g.trees.length} 棵。</p>`;
       break;
     case 'pet':
       html = g.pet ? card(g.pet.name, `你们的金毛 · ${PET_STAGES[petAge(g.pet, now()).stage]}`, 0, '看看它', 'data-showpet="1"', false, img(dogThumb(), '金毛'))
@@ -731,6 +782,7 @@ $('shopList').addEventListener('click', async (e) => {
     if (await act([{ op: 'unlock', species: sp.id }], `解锁了${sp.name}，去种吧`, sfx.coin)) seed = sp.id;
   }
   if (b.dataset.fish) await act([{ op: 'buyFish', kind: b.dataset.fish as never, id: uid() }], `${fishOf(b.dataset.fish).name}游进了池塘`, sfx.coin);
+  if (b.dataset.buytree) await act([{ op: 'buyTree', kind: b.dataset.buytree as TreeKind }], `买了一棵${saplingName(b.dataset.buytree)}，用装饰工具种到草地上`, sfx.coin);
   if (b.dataset.buydecor) await act([{ op: 'buyDecor', kind: b.dataset.buydecor as DecorKind }], `买了${decorOf(b.dataset.buydecor).name}，用装饰工具摆出来`, sfx.coin);
   if (b.dataset.expand) { $('shopModal').hidden = true; openExpand(); }
   if (b.dataset.adopt) { $('shopModal').hidden = true; openAdopt(); return; }
@@ -785,13 +837,16 @@ function showPet() {
     if (!p || !garden) return '';
     const t = now(), age = petAge(p, t), hungry = petHungry(garden, t);
     const hearts = Math.min(5, Math.round(p.affection / 20));
-    const canPet = t - (p.petted[me] ?? 0) >= 2 * HOUR, canBall = !hungry && t - (p.played[me] ?? 0) >= 4 * HOUR;
+    const day = dayOf(garden, t);
+    const pets = p.pets?.[me]?.[0] === day ? p.pets[me][1] : 0, plays = p.plays?.[me]?.[0] === day ? p.plays[me][1] : 0;
+    const canPet = true, canBall = !hungry;
     const full = Math.max(0, Math.round((p.fedUntil - t) / HOUR));
     return `<h3>${esc(p.name)}<small>${PET_STAGES[age.stage]} · 第 ${Math.floor(age.days) + 1} 天</small></h3>
       <div class="bar"><i style="width:${Math.round(age.t * 100)}%"></i></div>
       <p class="muted">${age.stage < 2 ? `还在长个子，大约 ${Math.max(1, Math.ceil(14 - age.days))} 天后长成大狗狗` : '已经是一只大金毛了'}</p>
       <p>${hungry ? '<span class="warn">饿了</span>，趴在饭盆边上没精神，也没力气赶小动物' : `吃饱了，还能撑 <b>${full} 小时</b>，会帮你们看着花园`}</p>
       <p>亲密度 <span class="hearts">${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)}</span></p>
+      <p class="muted small-print">今天摸了 ${pets} 次${pets < PETS_COUNTED ? `（前 ${PETS_COUNTED} 次会加亲密度${pets === 0 ? '，第一次还有 2 片花瓣' : ''}）` : '，今天的亲密度加满了，想摸多少都可以'} · 玩球 ${plays} 次${plays < PLAYS_COUNTED ? `（前 ${PLAYS_COUNTED} 次加亲密度）` : ''}</p>
       <div class="btns">
         ${p.fedUntil <= t + 12 * HOUR ? '<button class="primary small" data-pet="feed">喂食</button>' : ''}
         <button class="primary small${canPet ? '' : ' off'}" data-pet="pet">摸摸</button>
@@ -811,7 +866,13 @@ $('info').addEventListener('click', (e) => {
   if (!b || !p) return;
   switch (b.dataset.pet) {
     case 'feed': feedPet(); break;
-    case 'pet': act([{ op: 'petPet' }], `${p.name}开心地摇尾巴 ♥`).then((ok) => { if (ok) world.dog.happy(); }); break;
+    case 'pet': {
+      const day = dayOf(garden!, now());
+      const n = (p.pets?.[me]?.[0] === day ? p.pets[me][1] : 0) + 1;
+      const msg = n === 1 ? `${p.name}开心地摇尾巴 ♥ +2 花瓣` : n <= PETS_COUNTED ? `${p.name}开心地摇尾巴 ♥` : ['蹭了蹭你的手', '翻过来露出肚皮', '舒服地眯起眼睛', '尾巴摇成了螺旋桨'][n % 4];
+      act([{ op: 'petPet' }], n > PETS_COUNTED ? `${p.name}${msg}` : msg).then((ok) => { if (ok) { world.dog.happy(); showPet(); } });
+      break;
+    }
     case 'ball':
       act([{ op: 'ball' }], `${p.name}冲出去追球了！`).then((ok) => {
         if (!ok) return;
