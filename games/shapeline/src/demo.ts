@@ -1,6 +1,7 @@
 // Live demos for the info panel: a tiny factory running the real simulation, drawn by a second Renderer.
 // Each building gets one or more small scenes (sources -> the building -> belts -> trash) so the panel
 // shows exactly how the machine behaves, including which port sends out what.
+import { RenderTexture } from 'pixi.js';
 import { Renderer, T } from './render/renderer';
 import { Factory, newFactory, place, step, Building, DEFS, cellIdx } from './sim/factory';
 
@@ -96,31 +97,49 @@ export class Demo {
   private r = new Renderer();
   private f: Factory | null = null;
   private acc = 0;
-  private ready: Promise<void>;
-  constructor(private el: HTMLElement) {
-    this.ready = this.r.init(el).then(() => {
-      this.r.app.ticker.add((t) => {
-        if (!this.f) return;
-        this.acc += Math.min(t.deltaMS / 1000, 0.25);
-        let n = 0;
-        while (this.acc >= STEP && n < 8) { step(this.f, STEP); this.acc -= STEP; n++; }
-        if (n === 8) this.acc = 0;
-        this.r.drawItems();
-      });
+  private frame = 0;
+  private rt: RenderTexture;
+  private ctx: CanvasRenderingContext2D;
+  private W: number;
+  private H: number;
+  /** Draws through the main renderer into a texture and copies it onto a 2D canvas in the info panel. */
+  constructor(el: HTMLElement, private main: Renderer) {
+    const canvas = document.createElement('canvas');
+    el.appendChild(canvas);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.W = el.clientWidth || 276; this.H = el.clientHeight || 150;
+    canvas.width = Math.round(this.W * dpr); canvas.height = Math.round(this.H * dpr);
+    canvas.style.width = this.W + 'px'; canvas.style.height = this.H + 'px';
+    this.ctx = canvas.getContext('2d')!;
+    this.rt = RenderTexture.create({ width: this.W, height: this.H, resolution: dpr });
+    this.r.initShared(main.app, this.W, this.H);
+    main.app.ticker.add((t) => {
+      if (!this.f) return;
+      this.acc += Math.min(t.deltaMS / 1000, 0.25);
+      let n = 0;
+      while (this.acc >= STEP && n < 8) { step(this.f, STEP); this.acc -= STEP; n++; }
+      if (n === 8) this.acc = 0;
+      if (this.frame++ % 2) return; // 30 fps is plenty for the demo and halves the pixel read-back
+      this.paint();
     });
   }
 
-  async show(scene: Scene | null) {
-    await this.ready;
-    if (!scene) { this.f = null; this.r.app.ticker.stop(); return; }
+  private paint() {
+    this.r.drawItems();
+    const renderer = this.main.app.renderer;
+    renderer.render({ container: this.r.root, target: this.rt, clear: true, clearColor: [0.114, 0.141, 0.188, 1] });
+    const src = renderer.extract.canvas(this.rt) as HTMLCanvasElement;
+    this.ctx.drawImage(src, 0, 0, this.ctx.canvas.width, this.ctx.canvas.height);
+  }
+
+  show(scene: Scene | null) {
+    if (!scene) { this.f = null; return; }
     this.f = build(scene);
     this.r.setFactory(this.f);
-    const W = this.r.app.screen.width, H = this.r.app.screen.height;
-    const s = Math.min((W - 12) / (scene.w * T), (H - 12) / (scene.h * T), 1.1);
+    const s = Math.min((this.W - 12) / (scene.w * T), (this.H - 12) / (scene.h * T), 1.1);
     this.r.camera.scale.set(s);
-    this.r.camera.position.set((W - scene.w * T * s) / 2 - OX * T * s, (H - scene.h * T * s) / 2 - OY * T * s);
+    this.r.camera.position.set((this.W - scene.w * T * s) / 2 - OX * T * s, (this.H - scene.h * T * s) / 2 - OY * T * s);
     this.r.redrawStatic();
-    this.r.drawItems();
-    this.r.app.ticker.start();
+    this.paint();
   }
 }
