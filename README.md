@@ -5,6 +5,7 @@ Browser games I build and play, deployed as one Vercel project. The hub at `/` l
 | Game | Path | Database |
 |---|---|---|
 | Shapeline — automation factory puzzle | `/shapeline/` | `shapeline` |
+| Woodslide — sliding-block puzzle, 200 levels | `/woodslide/` | `woodslide` |
 
 ## Layout
 
@@ -43,6 +44,8 @@ There is no login yet. Each browser gets an anonymous player id plus a secret (s
 ```bash
 npm install
 npm run dev:shapeline   # play one game locally (API calls fall back to local-only saves)
+npm run dev:woodslide
+npm run levels:woodslide -- 3   # regenerate Woodslide chapter 3 into scripts/out/, then `-- merge`
 npm test                # game logic tests
 npm run typecheck
 npm run build           # → dist/

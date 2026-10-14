@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e1813">
+<title>Woodslide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+</head>
+<body data-skin="pine">
+<div id="app">
+  <header class="topbar">
+    <a id="btnHome" class="chip" href="/" hidden title="返回游戏中心">←<span class="long">&nbsp;游戏中心</span></a>
+    <button id="btnBack" class="chip" hidden>← 返回</button>
+    <div class="spacer"></div>
+    <button id="btnCloud" class="chip cloud" data-state="checking" title="云存档与同步码"><i></i><span id="cloudLabel" class="long">云存档…</span></button>
+    <button id="btnShop" class="chip" title="木料铺：换皮肤">木料铺</button>
+    <span class="chip stat" title="星星"><b class="star">★</b><span id="starCount">0</span></span>
+    <span class="chip stat" title="金币"><b class="coin"></b><span id="coinCount">0</span></span>
+  </header>
+
+  <!-- Home: chapters -->
+  <main id="home" class="screen">
+    <div class="hero">
+      <h1>Woodslide</h1>
+      <p>把红色木块滑出右边的出口。一次滑动算一步，步数越少星星越多。</p>
+      <button id="btnContinue" class="primary big">继续 · 第 1 关</button>
+    </div>
+    <div id="chapterList" class="chapters"></div>
+  </main>
+
+  <!-- One chapter's levels -->
+  <main id="chapter" class="screen" hidden>
+    <div class="chapter-head">
+      <h2 id="chTitle"></h2>
+      <p id="chSub"></p>
+    </div>
+    <div id="levelGrid" class="levels"></div>
+  </main>
+
+  <!-- Playing -->
+  <main id="play" class="screen" hidden>
+    <div class="play-head">
+      <div>
+        <div id="lvTitle" class="lv-title">第 1 关</div>
+        <div id="lvSub" class="lv-sub"></div>
+      </div>
+      <div class="counter">
+        <div class="moves"><span id="moveCount">0</span><small>步</small></div>
+        <div id="starLine" class="star-line"></div>
+      </div>
+    </div>
+    <div class="board-wrap">
+      <div id="board" class="board" aria-label="棋盘"></div>
+    </div>
+    <div class="play-actions">
+      <button id="btnUndo" class="tool" title="撤销（Z）"><span>↶</span>撤销</button>
+      <button id="btnRestart" class="tool" title="重来（R）"><span>⟲</span>重来</button>
+      <button id="btnHint" class="tool" title="提示（H）"><span>💡</span>提示<small id="hintCost"></small></button>
+    </div>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <div class="modal" id="winModal" hidden>
+    <div class="sheet">
+      <div class="eyebrow" id="winEyebrow">第 1 关</div>
+      <div id="winStars" class="win-stars"></div>
+      <h2 id="winTitle">漂亮！</h2>
+      <p id="winText"></p>
+      <ul id="winRewards" class="rewards"></ul>
+      <div class="row">
+        <button id="winRetry" class="chip">再来一次</button>
+        <button id="winNext" class="primary">下一关</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="shopModal" hidden>
+    <div class="sheet wide">
+      <h2>木料铺</h2>
+      <p>用过关攒下的金币换木料。买过的随时可以换回来。</p>
+      <div id="skinList" class="skins"></div>
+      <div class="row"><button id="shopClose" class="chip">关闭</button></div>
+    </div>
+  </div>
+
+  <div class="modal" id="cloudModal" hidden>
+    <div class="sheet">
+      <h2>云存档</h2>
+      <p id="cloudStatus">正在连接云存档…</p>
+      <label class="field-label" for="syncCode">本机的同步码（游戏中心通用）</label>
+      <div class="code-row">
+        <input id="syncCode" class="code" readonly spellcheck="false">
+        <button id="copyCode" class="chip">复制</button>
+      </div>
+      <p class="small">同步码就是你的存档钥匙，谁拿到它都能读写这份进度，别公开分享。</p>
+      <label class="field-label" for="syncInput">在另一台设备上接着玩：粘贴那边的同步码</label>
+      <div class="code-row">
+        <input id="syncInput" class="code" placeholder="XXXX-XXXX-…" spellcheck="false" autocomplete="off">
+        <button id="useCode" class="primary">使用</button>
+      </div>
+      <p id="syncError" class="error" hidden></p>
+      <div class="row"><button id="cloudClose" class="chip">关闭</button></div>
+    </div>
+  </div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

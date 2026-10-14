@@ -7,5 +7,14 @@
     "accent": "#f2b134",
     "database": "shapeline",
     "added": "2026-10-14"
+  },
+  {
+    "slug": "woodslide",
+    "name": "Woodslide",
+    "tagline": "把红色木块从一堆木块里滑出去。200 关，棋盘越来越大，木块越来越多。",
+    "genre": "滑块解谜",
+    "accent": "#e0553f",
+    "database": "woodslide",
+    "added": "2026-10-14"
   }
 ]
