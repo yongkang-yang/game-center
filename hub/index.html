@@ -35,12 +35,14 @@
     content: ""; position: fixed; inset: 0; pointer-events: none;
     background: radial-gradient(ellipse at 50% 0%, transparent 0%, var(--bg) 70%);
   }
-  main { position: relative; max-width: 1040px; margin: 0 auto; padding: 72px 20px 64px; }
+  main { position: relative; max-width: 1280px; margin: 0 auto; padding: 72px 20px 64px; }
   header { display: grid; gap: 10px; margin-bottom: 44px; }
   .eyebrow { font: 600 13px var(--display); letter-spacing: 0.22em; color: var(--amber); text-transform: uppercase; }
   h1 { font: 700 clamp(40px, 7vw, 64px)/1 var(--display); letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
   header p { margin: 4px 0 0; color: var(--muted); max-width: 52ch; }
-  .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 20px; }
+  .shelf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+  @media (max-width: 1100px) { .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .shelf { grid-template-columns: 1fr; } }
   .card {
     display: grid; grid-template-rows: auto 1fr; text-decoration: none; color: inherit;
     background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
@@ -51,7 +53,7 @@
   .cover svg { display: block; width: 100%; height: 100%; }
   .meta { padding: 16px 18px 18px; display: grid; gap: 6px; align-content: start; }
   .genre { font: 600 12px var(--display); letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; }
-  .meta h2 { margin: 0; font: 700 26px/1.1 var(--display); }
+  .meta h2 { margin: 0; font: 700 24px/1.1 var(--display); }
   .meta p { margin: 0; color: var(--muted); font-size: 14px; }
   .play { margin-top: 8px; font: 700 14px var(--display); color: var(--accent); }
   footer { margin-top: 56px; color: var(--muted); font-size: 13px; }
