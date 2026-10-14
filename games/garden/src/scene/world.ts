@@ -5,7 +5,7 @@ import {
   BoxGeometry, CylinderGeometry, Shape, ExtrudeGeometry, ConeGeometry, IcosahedronGeometry, DodecahedronGeometry, PlaneGeometry, SphereGeometry,
   OctahedronGeometry, BufferGeometry, Color, Vector3, DirectionalLight, HemisphereLight, PointLight, Fog,
   ShaderMaterial, BackSide, Points, PointsMaterial, Float32BufferAttribute, Raycaster, Vector2, DoubleSide,
-  ACESFilmicToneMapping, VSMShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
+  MOUSE, TOUCH, ACESFilmicToneMapping, VSMShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { paint, jitter, place, merge, rng, Rng } from './lowpoly';
@@ -217,8 +217,12 @@ export class World {
     // free look: zoom toward whatever is under the cursor / pinch, pan with right-drag or two fingers,
     // but keep the focus point near the island so you can't lose it
     this.controls.enablePan = true;
-    this.controls.screenSpacePanning = true;
-    this.controls.panSpeed = 0.8;
+    // drag to move the view across the island like a map; right-drag (or two fingers) turns it around
+    // whatever you're looking at, scroll / pinch zooms toward the pointer
+    this.controls.screenSpacePanning = false;
+    this.controls.mouseButtons = { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE };
+    this.controls.touches = { ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_ROTATE };
+    this.controls.panSpeed = 1;
     this.controls.zoomToCursor = true;
     this.controls.cursor.set(0.6, 0.2, 0.8);
     this.controls.maxTargetRadius = 13.5;
