@@ -2,6 +2,7 @@ import 'pixi.js/unsafe-eval'; // CSP-safe: no new Function() at runtime
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import {
   Factory, Entity, BType, DEFS, DX, DY, MAP, HUB_SIZE, opp, sideDir, entityAt, cellIdx, inMap, entityCells, canPlace,
+  tunnelExit, machineProgress, beltSpeed, BlueprintPart,
 } from '../sim/factory';
 import { drawItem, COLOR_HEX } from './shapes';
 import { Color } from '../sim/shape';
@@ -45,7 +46,7 @@ export class Renderer {
     });
     parent.appendChild(this.app.canvas);
     this.app.stage.addChild(this.camera);
-    this.camera.addChild(this.ground, this.resIcons, this.belts, this.buildings, this.labels, this.items, this.status, this.hubLayer, this.overlay, this.overlayLabels);
+    this.camera.addChild(this.ground, this.resIcons, this.belts, this.beltFx, this.buildings, this.labels, this.items, this.status, this.hubLayer, this.overlay, this.overlayLabels);
     this.hubText = new Text({ text: '', style: { fontFamily: 'Chakra Petch, system-ui, sans-serif', fontSize: 22, fontWeight: '700', fill: 0x1d2430 } });
     this.hubText.anchor.set(0.5);
     this.hubIcon.anchor.set(0.5);
@@ -109,28 +110,52 @@ export class Renderer {
     this.belts.clear();
     this.buildings.clear();
     this.clearLabels(this.labels);
+    this.entryCache.clear();
     for (const e of f.entities.values()) {
-      if (e.type === 'belt') this.drawBelt(this.belts, e);
+      if (e.type === 'belt') this.entryCache.set(e.id, this.beltEntry(e));
+      if (e.type === 'belt') this.drawBelt(this.belts, e, 1, this.entryCache.get(e.id), !this.animate);
       else if (e.type === 'hub') this.drawHub(this.buildings, e);
       else this.drawBuilding(this.buildings, e.type, e.x, e.y, e.rot, 1, false, this.labels);
+      if (e.type === 'tunnelIn') {
+        // faint dashed line showing where the tunnel runs underground
+        const pair = tunnelExit(f, e);
+        if (pair) {
+          for (let d = 1; d < pair.dist; d++) {
+            const x = (e.x + DX[e.rot] * d) * T + T / 2, y = (e.y + DY[e.rot] * d) * T + T / 2;
+            this.belts.moveTo(x - DX[e.rot] * 8, y - DY[e.rot] * 8).lineTo(x + DX[e.rot] * 8, y + DY[e.rot] * 8);
+          }
+          this.belts.stroke({ width: 3, color: 0x55657c, alpha: 0.7 });
+        }
+      }
     }
   }
 
+  /** Belt arrows move unless the viewer prefers reduced motion. */
+  animate = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  beltFx = new Graphics();
+
   private clearLabels(c: Container) { c.removeChildren().forEach((s) => s.destroy()); }
 
-  /** Shape-agnostic "which half" mark: a 2x2 grid with the west (W) or east (E) half filled. */
-  private halfTexture(side: 'W' | 'E'): Texture {
-    const key = 'half:' + side;
-    let t = this.texCache.get(key);
+  /**
+   * Shape-agnostic port marks: a 2x2 grid with the part that leaves through this port filled.
+   * "half:W" / "half:E" fill a half; "quad:0".."quad:3" fill one quadrant (TR, BR, BL, TL).
+   */
+  private markTexture(label: string): Texture {
+    let t = this.texCache.get(label);
     if (!t) {
       const g = new Graphics();
       const s = 7; // half size
-      g.rect(side === 'W' ? -s : 0, -s, s, s * 2).fill(0x1d2430);
+      const [kind, arg] = label.split(':');
+      if (kind === 'half') g.rect(arg === 'W' ? -s : 0, -s, s, s * 2).fill(0x1d2430);
+      else {
+        const q = Number(arg);
+        g.rect(q === 0 || q === 1 ? 0 : -s, q === 0 || q === 3 ? -s : 0, s, s).fill(0x1d2430);
+      }
       g.rect(-s, -s, s * 2, s * 2).stroke({ width: 1.6, color: 0x1d2430 });
-      g.moveTo(0, -s).lineTo(0, s).moveTo(-s, 0).lineTo(s, 0).stroke({ width: 1, color: side === 'W' ? 0x8794a6 : 0x8794a6 });
+      g.moveTo(0, -s).lineTo(0, s).moveTo(-s, 0).lineTo(s, 0).stroke({ width: 1, color: 0x8794a6 });
       t = this.app.renderer.generateTexture({ target: g, resolution: 3 });
       g.destroy();
-      this.texCache.set(key, t);
+      this.texCache.set(label, t);
     }
     return t;
   }
@@ -169,13 +194,14 @@ export class Renderer {
     return back;
   }
 
-  private drawBelt(g: Graphics, e: Entity, alpha = 1, entry?: number) {
+  private drawBelt(g: Graphics, e: Entity, alpha = 1, entry?: number, chevron = true) {
     const x0 = e.x * T, y0 = e.y * T, cx = x0 + T / 2, cy = y0 + T / 2;
     const ent = entry ?? this.beltEntry(e);
     g.rect(x0 + 1, y0 + 1, T - 2, T - 2).fill({ color: PAL.beltBed, alpha });
     const ex = cx + DX[ent] * T / 2, ey = cy + DY[ent] * T / 2;
     const ox = cx + DX[e.rot] * T / 2, oy = cy + DY[e.rot] * T / 2;
     g.moveTo(ex, ey).lineTo(cx, cy).lineTo(ox, oy).stroke({ width: T * 0.56, color: PAL.beltTrack, alpha, cap: 'butt', join: 'round' });
+    if (!chevron) return;
     // chevron
     const ax = DX[e.rot], ay = DY[e.rot], px = -ay, py = ax;
     const tipX = cx + ax * T * 0.16, tipY = cy + ay * T * 0.16;
@@ -212,8 +238,8 @@ export class Renderer {
       if (!p.label) continue;
       const [cx, cy] = cells[p.cell];
       const d = sideDir(rot, p.side);
-      const isHalf = p.label.startsWith('half:');
-      const s = new Sprite(isHalf ? this.halfTexture(p.label.slice(5) as 'W' | 'E') : this.labelTexture(p.label));
+      const isMark = p.label.startsWith('half:') || p.label.startsWith('quad:');
+      const s = new Sprite(isMark ? this.markTexture(p.label) : this.labelTexture(p.label));
       s.anchor.set(0.5);
       s.alpha = alpha;
       s.position.set(cx * T + T / 2 + DX[d] * T * 0.16, cy * T + T / 2 + DY[d] * T * 0.16);
@@ -240,24 +266,59 @@ export class Renderer {
         g.circle(cx, cy, 9).fill({ color: 0x4a5870, alpha });
         g.circle(cx, cy, 4).fill({ color: PAL.accent, alpha });
         break;
-      case 'cutter': {
-        // dashed cut line between the two cells
-        const [c0, c1] = cells;
-        const mx = (c0[0] + c1[0] + 1) / 2 * T, my = (c0[1] + c1[1] + 1) / 2 * T;
-        const horiz = c0[1] !== c1[1];
-        for (let k = -2; k <= 1; k++) {
-          if (horiz) g.moveTo(mx - T * 0.38 + (k + 2) * T * 0.2, my).lineTo(mx - T * 0.38 + (k + 2) * T * 0.2 + T * 0.1, my);
-          else g.moveTo(mx, my - T * 0.38 + (k + 2) * T * 0.2).lineTo(mx, my - T * 0.38 + (k + 2) * T * 0.2 + T * 0.1);
+      case 'cutter': case 'cutterQuad': {
+        // dashed cut lines on every boundary between neighbouring cells
+        for (let i = 0; i + 1 < cells.length; i++) {
+          const [c0, c1] = [cells[i], cells[i + 1]];
+          const mx = (c0[0] + c1[0] + 1) / 2 * T, my = (c0[1] + c1[1] + 1) / 2 * T;
+          const horiz = c0[1] !== c1[1];
+          for (let k = 0; k < 4; k++) {
+            const o = -T * 0.38 + k * T * 0.2;
+            if (horiz) g.moveTo(mx + o, my).lineTo(mx + o + T * 0.1, my);
+            else g.moveTo(mx, my + o).lineTo(mx, my + o + T * 0.1);
+          }
         }
         g.stroke({ width: 2.5, color: 0xd9534f, alpha });
         break;
       }
-      case 'rotator':
+      case 'rotator': case 'rotatorCCW': {
         // moveTo first: otherwise the arc joins the previous path with a stray line
-        g.moveTo(cx + Math.cos(-Math.PI * 0.9) * 9, cy + Math.sin(-Math.PI * 0.9) * 9)
-          .arc(cx, cy, 9, -Math.PI * 0.9, Math.PI * 0.55).stroke(ink);
-        g.poly([cx - 3, cy + 7, cx + 3, cy + 12, cx + 4, cy + 4]).fill({ color: 0x2c3646, alpha });
+        const ccw = type === 'rotatorCCW';
+        const a0 = ccw ? Math.PI * 0.45 : -Math.PI * 0.9, a1 = ccw ? Math.PI * 1.9 : Math.PI * 0.55;
+        g.moveTo(cx + Math.cos(a0) * 9, cy + Math.sin(a0) * 9).arc(cx, cy, 9, a0, a1).stroke(ink);
+        if (ccw) g.poly([cx + 3, cy + 7, cx - 3, cy + 12, cx - 4, cy + 4]).fill({ color: 0x2c3646, alpha });
+        else g.poly([cx - 3, cy + 7, cx + 3, cy + 12, cx + 4, cy + 4]).fill({ color: 0x2c3646, alpha });
         break;
+      }
+      case 'rotator180':
+        g.moveTo(cx - 9, cy).arc(cx, cy, 9, Math.PI, Math.PI * 2).stroke(ink);
+        g.poly([cx + 5, cy - 1, cx + 13, cy - 1, cx + 9, cy + 5]).fill({ color: 0x2c3646, alpha });
+        g.moveTo(cx + 9, cy + 6).arc(cx, cy + 6, 9, 0, Math.PI).stroke({ ...ink, width: 1.6 });
+        break;
+      case 'mixer':
+        g.circle(cx - 6, cy - 2, 5).fill({ color: 0xff6b6b, alpha });
+        g.circle(cx + 6, cy - 2, 5).fill({ color: 0x5da8ff, alpha });
+        g.circle(cx, cy + 5, 5).fill({ color: 0xc98bff, alpha });
+        break;
+      case 'painterDouble': {
+        const cols = [0xff6b6b, 0x74d67a, 0x5da8ff, 0xffd84a];
+        cols.forEach((c, i) => g.circle(cx - 13.5 + i * 9, cy, 4.2).fill({ color: c, alpha }));
+        break;
+      }
+      case 'balancer':
+        g.moveTo(cx, cy + 9).lineTo(cx, cy).lineTo(cx - 8, cy - 8).moveTo(cx, cy).lineTo(cx + 8, cy - 8).stroke(ink);
+        break;
+      case 'tunnelIn': case 'tunnelOut': {
+        g.roundRect(cx - 11, cy - 11, 22, 22, 5).fill({ color: 0x2b3545, alpha });
+        const ax = DX[rot], ay = DY[rot];
+        // Both ends point along the flow; the bar marks the side that goes underground.
+        g.moveTo(cx - ax * 5 - ay * 6, cy - ay * 5 + ax * 6).lineTo(cx + ax * 3, cy + ay * 3)
+          .lineTo(cx - ax * 5 + ay * 6, cy - ay * 5 - ax * 6).stroke({ width: 2.4, color: 0xaebbd0, alpha, cap: 'round', join: 'round' });
+        const k = type === 'tunnelIn' ? 1 : -1;
+        g.moveTo(cx + ax * 9 * k - ay * 8, cy + ay * 9 * k + ax * 8).lineTo(cx + ax * 9 * k + ay * 8, cy + ay * 9 * k - ax * 8)
+          .stroke({ width: 3, color: 0xf2b134, alpha, cap: 'round' });
+        break;
+      }
       case 'stacker':
         g.roundRect(cx - 9, cy - 1, 18, 8, 2).fill({ color: 0x8796ab, alpha });
         g.roundRect(cx - 7, cy - 9, 14, 7, 2).fill({ color: 0x5c6c84, alpha });
@@ -317,9 +378,26 @@ export class Renderer {
       s.scale.set(scale);
       n++;
     };
+    const fx = this.beltFx;
+    fx.clear();
+    // Arrows slide along belts at belt speed; two per tile.
+    const phase = this.animate ? ((now / 1000) * beltSpeed(f)) % 0.5 : 0.25;
+    const pathPoint = (cx: number, cy: number, from: number, to: number, s: number): [number, number, number] => {
+      if (s < 0.5) { const t = s / 0.5; return [cx + DX[from] * T / 2 * (1 - t), cy + DY[from] * T / 2 * (1 - t), opp(from)]; }
+      const t = (s - 0.5) / 0.5; return [cx + DX[to] * T / 2 * t, cy + DY[to] * T / 2 * t, to];
+    };
     for (const e of f.entities.values()) {
       if (e.type === 'belt') {
         const cx = e.x * T + T / 2, cy = e.y * T + T / 2;
+        if (cx < view.x0 || cx > view.x1 || cy < view.y0 || cy > view.y1) continue;
+        if (this.animate) {
+          const from = this.entryCache.get(e.id) ?? opp(e.rot);
+          for (const s0 of [phase, phase + 0.5]) {
+            const [px, py, d] = pathPoint(cx, cy, from, e.rot, s0);
+            const ax = DX[d], ay = DY[d], qx = -ay, qy = ax;
+            fx.moveTo(px - ax * 5 + qx * 5, py - ay * 5 + qy * 5).lineTo(px, py).lineTo(px - ax * 5 - qx * 5, py - ay * 5 - qy * 5);
+          }
+        }
         for (const it of e.items) {
           const from = it.from;
           let x: number, y: number;
@@ -343,13 +421,24 @@ export class Renderer {
         });
         if (e.pending && e.type !== 'extractor') {
           const [cx, cy] = e.cells[0];
-          const shown = e.pending.find((p) => p) ?? null;
-          if (shown) put(shown, cx * T + T / 2, cy * T + T / 2, 0.45 + 0.15 * (e.progress / def.time));
+          const p = machineProgress(f, e);
+          const shown = e.pending.find((q) => q) ?? null;
+          if (shown) put(shown, cx * T + T / 2, cy * T + T / 2, 0.45 + 0.15 * p);
+          // progress bar along the machine's body
+          const xs = e.cells.map((c) => c[0]), ys = e.cells.map((c) => c[1]);
+          const bx = Math.min(...xs) * T + 8, by = (Math.max(...ys) + 1) * T - 9;
+          const bw = (Math.max(...xs) - Math.min(...xs) + 1) * T - 16;
+          st.rect(bx, by, bw, 3).fill({ color: 0x1d2430, alpha: 0.25 });
+          st.rect(bx, by, bw * p, 3).fill(0xf2b134);
         }
       }
     }
+    if (this.animate) fx.stroke({ width: 2.2, color: 0x7d91ae, cap: 'round', join: 'round' });
     for (let k = n; k < this.pool.length; k++) this.pool[k].visible = false;
   }
+
+  /** Which side each belt is fed from, refreshed whenever the layout changes. */
+  private entryCache = new Map<number, number>();
 
   visibleRect() {
     const a = this.camera.toLocal({ x: 0, y: 0 });
@@ -372,6 +461,31 @@ export class Renderer {
     const g = this.overlay;
     this.clearOverlay();
     for (const [x, y] of cells) g.rect(x * T + 2, y * T + 2, T - 4, T - 4).fill({ color: PAL.bad, alpha: 0.35 }).stroke({ width: 2, color: PAL.bad });
+  }
+
+  /** Selection rectangle: blue frame, with the buildings that will be copied tinted. */
+  previewSelection(x0: number, y0: number, x1: number, y1: number) {
+    const g = this.overlay;
+    this.clearOverlay();
+    const ax = Math.min(x0, x1), bx = Math.max(x0, x1), ay = Math.min(y0, y1), by = Math.max(y0, y1);
+    for (const e of this.f.entities.values()) {
+      if (e.type === 'hub' || e.x < ax || e.x > bx || e.y < ay || e.y > by) continue;
+      for (const [cx, cy] of e.cells) g.rect(cx * T + 2, cy * T + 2, T - 4, T - 4).fill({ color: 0x5da8ff, alpha: 0.25 });
+    }
+    g.rect(ax * T, ay * T, (bx - ax + 1) * T, (by - ay + 1) * T).fill({ color: 0x5da8ff, alpha: 0.08 }).stroke({ width: 2, color: 0x5da8ff });
+  }
+
+  /** Ghost of a blueprint about to be pasted at (ox, oy). Returns how many parts fit. */
+  previewBlueprint(parts: BlueprintPart[], ox: number, oy: number): number {
+    const g = this.overlay;
+    this.clearOverlay();
+    let ok = 0;
+    for (const [t, dx, dy, r] of parts) {
+      const fits = canPlace(this.f, t, ox + dx, oy + dy, r).ok;
+      if (fits) ok++;
+      this.drawBuilding(g, t, ox + dx, oy + dy, r, 0.55, !fits);
+    }
+    return ok;
   }
 
   hoverCell(x: number, y: number) {

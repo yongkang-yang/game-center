@@ -52,6 +52,28 @@ export function rotateCW(s: Shape): Shape {
   return clone(s).map((l) => [l[3], l[0], l[1], l[2]] as Layer);
 }
 
+/** Rotate 90° counter-clockwise. */
+export function rotateCCW(s: Shape): Shape {
+  return clone(s).map((l) => [l[1], l[2], l[3], l[0]] as Layer);
+}
+
+/** Rotate 180°. */
+export function rotate180(s: Shape): Shape {
+  return clone(s).map((l) => [l[2], l[3], l[0], l[1]] as Layer);
+}
+
+/** Cut into four quarters. Returns the quarter at quadrant 0..3 (TR, BR, BL, TL); any may be null. */
+export function cutQuad(s: Shape): (Shape | null)[] {
+  return [0, 1, 2, 3].map((k) => normalize(clone(s).map((l) => l.map((q, i) => (i === k ? q : null)) as Layer)));
+}
+
+// Colour mixing works on sets of primaries: r, g, b; y = r+g, p = r+b, c = g+b, w = all three.
+const PRIMARIES: Record<string, number> = { r: 1, g: 2, b: 4, y: 3, p: 5, c: 6, w: 7 };
+const FROM_BITS: Record<number, Color> = { 1: 'r', 2: 'g', 4: 'b', 3: 'y', 5: 'p', 6: 'c', 7: 'w' };
+export function mixColors(a: Color, b: Color): Color {
+  return FROM_BITS[(PRIMARIES[a] ?? 0) | (PRIMARIES[b] ?? 0)] ?? 'u';
+}
+
 const overlaps = (a: Layer, b: Layer) => a.some((q, i) => q !== null && b[i] !== null);
 
 /** Put `top` on `bottom`. The lowest layer of `top` merges into bottom's highest layer when they don't overlap. */

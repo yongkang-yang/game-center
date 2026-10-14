@@ -30,3 +30,17 @@ assert.equal(stack(P('Cu--------:Cu------:Cu------'.replace('Cu--------', 'Cu---
 assert.equal(k(paint(P('CuCu----:RuRuRuRu'), 'r')), 'CrCr----:RrRrRrRr');
 
 console.log('shape tests passed');
+
+// --- P1 operations ---
+import { rotateCCW, rotate180, cutQuad, mixColors } from '../src/sim/shape';
+assert.equal(k(rotateCCW(P('Cu----Cu'))), '----CuCu');
+assert.equal(k(rotate180(P('CuCu----'))), '----CuCu');
+assert.equal(k(rotateCCW(rotateCW(P('CrRgSbWu')))), 'CrRgSbWu');
+assert.deepEqual(cutQuad(P('CrRgSbWu')).map(k), ['Cr------', '--Rg----', '----Sb--', '------Wu']);
+assert.deepEqual(cutQuad(P('CuCu----')).map(k), ['Cu------', '--Cu----', null, null]);
+assert.equal(mixColors('r', 'g'), 'y');
+assert.equal(mixColors('r', 'b'), 'p');
+assert.equal(mixColors('g', 'b'), 'c');
+assert.equal(mixColors('y', 'b'), 'w');
+assert.equal(mixColors('r', 'r'), 'r');
+console.log('P1 shape tests passed');

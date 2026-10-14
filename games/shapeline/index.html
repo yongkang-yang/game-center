@@ -25,6 +25,7 @@
   <div class="top-right">
     <a id="btnHome" class="chip" href="/" hidden>← 游戏中心</a>
     <button id="btnCloud" class="chip cloud" data-state="checking" title="云存档与同步码"><i></i><span id="cloudLabel">云存档…</span></button>
+    <button id="btnUpgrade" class="chip upg" title="升级（U）">升级</button>
     <button id="btnHelp" class="chip" title="玩法说明">帮助</button>
     <button id="btnSave" class="chip">保存</button>
     <button id="btnReset" class="chip">重新开始</button>
@@ -53,13 +54,24 @@
       <h1>Shapeline</h1>
       <p class="lede">采集形状，切开、旋转、上色、叠起来，用传送带把枢纽要的东西送过去。</p>
       <ul class="keys">
-        <li><kbd>1</kbd>–<kbd>7</kbd> 选择建筑，<kbd>R</kbd> 旋转方向</li>
+        <li><kbd>1</kbd>–<kbd>0</kbd> 选择建筑，<kbd>R</kbd> 旋转方向，<kbd>T</kbd> 切换样式（如逆时针旋转器）</li>
+        <li><kbd>B</kbd> 或按住 <kbd>Ctrl</kbd> 拖动框选，<kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd> 复制粘贴整段产线，<kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销</li>
+        <li><kbd>U</kbd> 打开升级：用存下的形状提高各类机器速度</li>
         <li>左键放置；选中传送带时按住拖动，会沿路径自动铺设并转弯</li>
         <li>右键删除（拖动可框选删除），或用 <kbd>X</kbd> 拆除工具</li>
         <li><kbd>Esc</kbd> 取消选择；空手拖动或 <kbd>WASD</kbd> 移动地图，滚轮缩放</li>
         <li>机器上的<b class="amber">黄色三角</b>是出口，灰色凹口是入口，<b class="pink">粉色</b>入口只收颜料。口旁边的小图标或字（涂黑一半的小方块、底/上、形/色）说明这个口是干什么的，机器怎么转都一样</li>
       </ul>
       <button id="helpClose" class="primary">开始</button>
+    </div>
+  </div>
+
+  <div class="modal" id="upgradeModal" hidden>
+    <div class="sheet panel wide">
+      <h2>升级</h2>
+      <p>送进枢纽的所有形状都会存起来，可以拿来升级。每升一级速度 +40%。</p>
+      <div id="upgradeList" class="upg-list"></div>
+      <div class="row"><button id="upgradeClose" class="chip">关闭</button></div>
     </div>
   </div>
 
