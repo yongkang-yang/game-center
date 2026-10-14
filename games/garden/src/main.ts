@@ -1,7 +1,7 @@
 import { AVATARS, avatarSvg } from './avatars';
 import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, img } from './scene/thumbs';
 import './style.css';
-import type { Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { World, SPOT_POS, CamView } from './scene/world';
 import { buildPlant } from './scene/plants';
 import {
@@ -9,6 +9,7 @@ import {
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, WeatherKind, CRITTERS,
+  petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED,
@@ -154,6 +155,7 @@ function render() {
 
   // the dog
   const pet = garden.pet;
+  world.dog.setGarden(garden);
   world.dog.setState({ visible: !!pet, age: pet ? petAge(pet, t).t : 0, hungry: petHungry(garden, t), night });
   for (const h of garden.happenings) {
     if (h.kind !== 'chase' || seenChase.has(h.id)) continue;
@@ -163,6 +165,7 @@ function render() {
 
   renderHud();
   if (tool === 'decor') renderDecorBar();
+  if (petInteraction) renderPetInteraction();
   if (info) info();
 }
 
@@ -297,6 +300,7 @@ const HINTS: Record<Tool, string> = {
   dig: '点一株植物把它铲掉；点装饰把它收回仓库',
 };
 function setTool(t: Tool) {
+  cancelPetInteraction();
   tool = t;
   document.querySelectorAll<HTMLButtonElement>('.tools button[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
   $('seedBar').hidden = t !== 'plant';
@@ -372,7 +376,8 @@ function rotateGhost() {
   if (decorKind && ghostAt) world.previewDecor(decorKind, ghostAt.x, ghostAt.z, decorRot, decorOk(ghostAt.x, ghostAt.z));
 }
 const decorOk = (x: number, z: number) => !garden ? false : isTree(decorKind) ? treeSpotOk(garden, x, z)
-  : decorSpotOk(x, z) && !garden.decor.some((d) => Math.hypot(d.x - x, d.z - z) < 0.7) && !garden.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 0.9);
+  : decorSpotOk(x, z) && petPropsClear(garden, x, z, petDecorRadius(decorKind as DecorKind))
+    && !garden.decor.some((d) => Math.hypot(d.x - x, d.z - z) < 0.7) && !garden.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 0.9);
 
 // ---------- info card ----------
 let info: (() => void) | null = null;
@@ -637,6 +642,8 @@ $('noteOk').addEventListener('click', () => {
 const canvas = world.renderer.domElement;
 let down: { x: number; y: number; id: number; painting: boolean; plots: number[] } | null = null;
 canvas.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary) { down = null; world.controls.enabled = true; return; }
+  if (e.button !== 0) return;
   unlockAudio();
   const hit = world.pick(e.clientX, e.clientY);
   // dragging across plots with the watering can (or while harvesting) does them all, instead of rotating the view
@@ -645,6 +652,10 @@ canvas.addEventListener('pointerdown', (e) => {
   if (painting) { world.controls.enabled = false; world.highlight(hit!.plot); }
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (petInteraction && e.pointerType === 'mouse' && !down) {
+    if (!petInteraction.at) previewPetAt(world.pickGround(e.clientX, e.clientY));
+    return;
+  }
   if (down?.painting && e.pointerId === down.id) {
     const hit = world.pick(e.clientX, e.clientY);
     if (hit?.kind === 'plot' && !down.plots.includes(hit.plot)) { down.plots.push(hit.plot); world.highlight(hit.plot); }
@@ -670,10 +681,16 @@ const up = (e: PointerEvent) => {
   tap(e.clientX, e.clientY, e.pointerType);
 };
 canvas.addEventListener('pointerup', up);
-canvas.addEventListener('pointercancel', up);
+canvas.addEventListener('pointercancel', () => { down = null; world.controls.enabled = true; world.highlight(-1); });
 
 function tap(x: number, y: number, pointer: string) {
   if (!garden) return;
+  if (petInteraction) {
+    if (petInteraction.pending) return;
+    petInteraction.at = world.pickGround(x, y);
+    renderPetInteraction();
+    return;
+  }
   // decorations: first tap (touch) shows where it goes, the next tap there places it
   if (tool === 'decor') {
     const hit = world.pick(x, y);
@@ -724,6 +741,7 @@ function tap(x: number, y: number, pointer: string) {
   }
   switch (hit.kind) {
     case 'gift': openGift(); return;
+    case 'petBed': startPetInteraction('bed'); return;
     case 'dog':
       if (tool === 'feed') feedPet(); else showPet();
       return;
@@ -877,6 +895,70 @@ function openExpand() {
     () => act([{ op: 'expand' }], '小岛开垦好了！', sfx.harvest));
 }
 
+// ---------- pet placement and aiming (the same select / confirm flow for touch and mouse) ----------
+let petInteraction: { kind: 'bed' | 'ball'; at: Vector3 | null; pending: boolean } | null = null;
+
+function cancelPetInteraction() {
+  if (!petInteraction) return;
+  petInteraction = null;
+  delete document.body.dataset.petInteraction;
+  world.dog.previewBed(null);
+  world.dog.previewBall(null);
+  $('subBar').hidden = true;
+  canvas.style.cursor = '';
+  updateHint();
+}
+
+function startPetInteraction(kind: 'bed' | 'ball') {
+  if (!garden?.pet || busy) return;
+  if (kind === 'ball' && petHungry(garden, now())) { toast('小狗饿得没力气玩了，先喂点吃的', 'bad'); return; }
+  setTool('look');
+  hideInfo();
+  petInteraction = { kind, at: null, pending: false };
+  document.body.dataset.petInteraction = kind;
+  canvas.style.cursor = 'crosshair';
+  renderPetInteraction();
+}
+
+function previewPetAt(at: Vector3 | null) {
+  if (!petInteraction || !garden) return false;
+  const ok = !!at && (petInteraction.kind === 'bed' ? petBedSpotOk(garden, at.x, at.z) : ballSpotOk(garden, at.x, at.z));
+  if (petInteraction.kind === 'bed') world.dog.previewBed(at, ok);
+  else world.dog.previewBall(at, ok);
+  return ok;
+}
+
+function renderPetInteraction() {
+  if (!petInteraction) return;
+  const { kind, at, pending } = petInteraction;
+  const ok = previewPetAt(at);
+  $('hint').textContent = kind === 'bed' ? '点草地选择狗窝的新位置，绿色可以放；选好后点「放在这里」'
+    : '点草地选择球的落点，弧线就是飞行轨迹；选好后点「扔到这里」';
+  $('subBar').hidden = false;
+  const html = `<div class="sub-note"><div>${kind === 'bed' ? '点草地预览狗窝的位置，绿色可以放。' : '点草地选择落点，弧线就是球的飞行轨迹。'}</div>
+    <div role="status">${pending ? '正在保存…' : !at ? '选好位置后，再点下面的按钮确认。' : ok ? '位置已选好，可以确认或点别处调整。' : '这里不合适，请选空旷的草地。'}</div></div>
+    <button class="pill" data-pet-confirm ${!ok || pending ? 'disabled' : ''}>${kind === 'bed' ? '放在这里' : '扔到这里'}</button>
+    <button class="pill" data-pet-cancel>取消</button>`;
+  if ($('subBar').innerHTML !== html) $('subBar').innerHTML = html;
+}
+
+$('subBar').addEventListener('click', async (e) => {
+  const el = e.target as HTMLElement;
+  if (el.closest('[data-pet-cancel]')) { cancelPetInteraction(); return; }
+  if (!el.closest('[data-pet-confirm]') || !petInteraction?.at || petInteraction.pending || busy || !garden?.pet) return;
+  const interaction = petInteraction, { kind, at } = interaction;
+  if (!previewPetAt(at)) return;
+  if (!world.dog.canFetch(at!)) { toast('小狗走不到这里，换个更空旷的位置吧', 'bad'); return; }
+  interaction.pending = true;
+  renderPetInteraction();
+  const action: Action = { op: kind === 'bed' ? 'movePetBed' : 'ball', x: at!.x, z: at!.z };
+  const ok = await act([action], kind === 'bed' ? '狗窝搬好了，晚上小狗会在这里睡觉' : `${garden.pet.name}冲出去追球了！`, kind === 'bed' ? sfx.plant : undefined);
+  if (ok && kind === 'ball') world.dog.throwBall(at!);
+  if (petInteraction !== interaction) return;
+  interaction.pending = false;
+  if (ok) cancelPetInteraction(); else renderPetInteraction();
+});
+
 // ---------- the dog ----------
 function openAdopt() {
   if (!garden || garden.pet) return;
@@ -921,6 +1003,7 @@ function showPet() {
         ${p.fedUntil <= t + 12 * HOUR ? '<button class="primary small" data-pet="feed">喂食</button>' : ''}
         <button class="primary small${canPet ? '' : ' off'}" data-pet="pet">摸摸</button>
         <button class="primary small gold${canBall ? '' : ' off'}" data-pet="ball">扔球</button>
+        <button class="pill small" data-pet="bed">移动狗窝</button>
         <button class="pill small" data-pet="rename">改名</button>
       </div>`;
   });
@@ -944,15 +1027,8 @@ $('info').addEventListener('click', (e) => {
       act([{ op: 'petPet' }], n > PETS_COUNTED ? `${p.name}${msg}` : msg).then((ok) => { if (ok) { world.dog.pet(); showPet(); } });
       break;
     }
-    case 'ball':
-      act([{ op: 'ball' }], `${p.name}冲出去追球了！`).then((ok) => {
-        if (!ok) return;
-        const at = world.dog.position.clone();
-        at.x = -3 + Math.random() * 8; at.z = 4.6 + Math.random() * 1.2;
-        if (Math.random() < 0.5) { at.x = 4.2 + Math.random() * 2; at.z = -1 + Math.random() * 4; }
-        world.dog.throwBall(at);
-      });
-      break;
+    case 'ball': startPetInteraction('ball'); break;
+    case 'bed': startPetInteraction('bed'); break;
     case 'rename': openRename(); break;
   }
 });
@@ -1463,6 +1539,7 @@ addEventListener('keydown', (e) => {
   if ((e.key === 'r' || e.key === 'R') && tool === 'decor') rotateGhost();
   if (e.key === 'Escape' && document.body.classList.contains('clean')) { document.body.classList.remove('clean'); return; }
   if (e.key === 'Escape') {
+    cancelPetInteraction();
     closePops();
     document.querySelectorAll<HTMLElement>('.modal:not(#welcome)').forEach((m) => { m.hidden = true; });
     hideInfo();

@@ -144,6 +144,10 @@ body[data-tool="sign"] .hint, body[data-tool="decor"] .hint { bottom: calc(176px
 .seed.wide { width: 170px; }
 .seed.slim { width: 64px; }
 .sub-note { align-self: center; font-size: 12.5px; color: var(--muted); padding: 0 8px; max-width: 220px; }
+body[data-pet-interaction] .hint { display: none; }
+body[data-pet-interaction] #subBar { flex-wrap: wrap; width: min(440px, calc(100vw - 24px)); }
+body[data-pet-interaction] #subBar .sub-note { flex-basis: 100%; max-width: none; padding: 4px 8px; line-height: 1.5; }
+body[data-pet-interaction] #subBar .pill { flex: 1; min-height: 44px; }
 
 .btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .primary.gold { background: #e8a33a; box-shadow: 0 3px 0 #b07820; }
@@ -417,6 +421,7 @@ input, textarea, .loc-select { background: #fffdf7; border-color: var(--paper-li
 .reset-view svg { width: 18px; height: 18px; fill: none; }
 @keyframes rise2 { from { opacity: 0; transform: translateY(6px); } }
 @media (max-width: 560px) { .reset-view { bottom: calc(84px + env(safe-area-inset-bottom)); right: 10px; height: 34px; } }
+body[data-pet-interaction] .reset-view { bottom: calc(220px + env(safe-area-inset-bottom)); }
 .memos { display: flex; flex-direction: column; gap: 6px; }
 .memo-edit { display: grid; grid-template-columns: 1fr 140px 84px 30px; gap: 6px; align-items: center; }
 .memo-edit input, .memo-edit select { min-width: 0; font-size: 14px; padding: 7px 9px; border-radius: 10px; border: 1.5px solid var(--paper-line); background: #fffdf7; font-family: inherit; color: var(--ink); }
