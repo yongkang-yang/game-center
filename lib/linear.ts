@@ -50,3 +50,27 @@ export async function issuesByIds(ids: string[]): Promise<LinearIssue[]> {
     `query($ids: [ID!]) { issues(first: 100, filter: { id: { in: $ids } }) { nodes { ${FIELDS} } } }`, { ids });
   return r.issues?.nodes ?? [];
 }
+
+/**
+ * Linear issues that point at any of these URLs (in their description, or as a link attachment). Used to
+ * find which planned work covers which GitHub wish. Returns url -> state types of the linked issues.
+ */
+export async function linearStatesFor(urls: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!urls.length || !linearReady()) return out;
+  const add = (url: string, type: string) => { const l = out.get(url) ?? []; l.push(type); out.set(url, l); };
+  // exact match: ".../issues/1" must not match ".../issues/12"
+  const mentions = (text: string, url: string) => new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\d)').test(text);
+  try {
+    const r = await gql<{ issues: { nodes: { description: string | null; state: { type: string } }[] } }>(
+      `query($f: IssueFilter) { issues(first: 100, filter: $f) { nodes { description state { type } } } }`,
+      { f: { or: urls.map((u) => ({ description: { contains: u } })) } });
+    for (const i of r.issues?.nodes ?? []) for (const u of urls) if (i.description && mentions(i.description, u)) add(u, i.state.type);
+  } catch { /* fall through to attachments */ }
+  try {
+    const r = await gql<{ attachments: { nodes: { url: string; issue: { state: { type: string } } | null }[] } }>(
+      `query($urls: [String!]) { attachments(first: 100, filter: { url: { in: $urls } }) { nodes { url issue { state { type } } } } }`, { urls });
+    for (const a of r.attachments?.nodes ?? []) if (a.issue) add(a.url, a.issue.state.type);
+  } catch { /* ignore */ }
+  return out;
+}
