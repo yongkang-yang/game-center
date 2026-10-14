@@ -390,3 +390,23 @@ input, textarea, .loc-select { background: #fffdf7; border-color: var(--paper-li
 .shop-sheet .shop { gap: 12px; }
 .shop-sheet .item { background: var(--grain), #fffbf2; border: 1px solid var(--paper-line); border-bottom: 0; border-radius: 12px 12px 4px 4px; position: relative; margin-bottom: 6px; box-shadow: 0 6px 0 -1px var(--wood), 0 8px 0 -1px var(--wood-d), 0 10px 8px -4px rgba(60,30,10,.3); }
 .shop-sheet .thumb { background: radial-gradient(circle at 50% 38%, #fffaf0, #f3e4c8); }
+
+/* ---------- 花园设置 ---------- */
+.av.pic { padding: 0; overflow: hidden; background: #fff; }
+.av.pic svg { width: 100%; height: 100%; display: block; }
+.set-row { margin-top: 0; }
+.set-row input { font-size: 15px; }
+.members { display: flex; flex-direction: column; gap: 8px; }
+.member { display: flex; align-items: center; gap: 12px; background: var(--grain), #fffbf2; border: 1px solid var(--paper-line); border-radius: 14px; padding: 8px 12px; }
+.member .av { width: 44px; height: 44px; font-size: 18px; flex: none; }
+.member.empty { border-style: dashed; background: transparent; }
+.m-t { display: flex; flex-direction: column; min-width: 0; }
+.m-t b { font-size: 15px; color: var(--wood-ink); }
+.m-t small { font-size: 12.5px; color: var(--muted); }
+.me-tag { margin-left: 6px; font-size: 11px; font-weight: 800; color: #fff; background: var(--green); border-radius: 999px; padding: 1px 7px; vertical-align: 2px; }
+.av-pick small { display: block; font-size: 12px; font-weight: 800; color: var(--muted); margin: 6px 0 4px; }
+.av-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.av-opt { aspect-ratio: 1; border-radius: 50%; padding: 0; overflow: hidden; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(60,30,10,.18); background: #fff; transition: transform .15s; }
+.av-opt:hover { transform: translateY(-2px); }
+.av-opt.on { border-color: var(--green); box-shadow: 0 0 0 3px rgba(95,166,70,.3); }
+.av-opt svg { width: 100%; height: 100%; display: block; }

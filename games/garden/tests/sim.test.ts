@@ -166,3 +166,20 @@ console.log('garden sim tests passed');
   assert.equal(d.saplings.sakura, 1, 'migrates only once');
 }
 console.log('pacing, pets and trees tests passed');
+
+// Garden settings: rename, nickname, avatar — members only, validated.
+{
+  const d = newGarden('旧名', { id: 'a', nick: 'A' }, t0, 0);
+  apply(d, { op: 'rename', name: '  鱼和康的岛  ' }, 'a', t0);
+  assert.equal(d.name, '鱼和康的岛');
+  assert.throws(() => apply(d, { op: 'rename', name: '   ' }, 'a', t0), /不能是空/);
+  assert.throws(() => apply(d, { op: 'rename', name: '一'.repeat(21) }, 'a', t0), /20/);
+  assert.throws(() => apply(d, { op: 'rename', name: 'x' }, 'z', t0), /主人/);
+  apply(d, { op: 'nick', nick: '康宝' }, 'a', t0);
+  assert.equal(d.members[0].nick, '康宝');
+  assert.throws(() => apply(d, { op: 'nick', nick: '' }, 'a', t0), /不能是空/);
+  apply(d, { op: 'avatar', avatar: 'g3' }, 'a', t0);
+  assert.equal(d.members[0].avatar, 'g3');
+  assert.throws(() => apply(d, { op: 'avatar', avatar: 'zz' }, 'a', t0), /头像/);
+}
+console.log('settings tests passed');

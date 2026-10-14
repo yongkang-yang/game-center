@@ -1,3 +1,4 @@
+import { AVATARS, avatarSvg } from './avatars';
 import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, img } from './scene/thumbs';
 import './style.css';
 import type { Vector3 } from 'three';
@@ -156,9 +157,8 @@ function renderHud() {
   $('gName').textContent = garden.name;
   const p = partner();
   const mine = garden.members.find((m) => m.id === me);
-  const initial = (n?: string) => esc([...(n || '?').trim()][0] ?? '?');
-  const sub = `<span class="twosome"><span class="av me" title="${esc(mine?.nick ?? '你')}">${initial(mine?.nick)}</span><span class="heart">♥</span>${
-    p ? `<span class="av ta" title="${esc(p.nick)}">${initial(p.nick)}</span>` : '<span class="av empty" data-pair="1" title="邀请 TA">+</span>'}</span>${
+  const sub = `<span class="twosome">${avatarChip(mine, 'me')}<span class="heart">♥</span>${
+    p ? avatarChip(p, 'ta') : '<span class="av empty" data-pair="1" title="邀请 TA">+</span>'}</span>${
     p ? `<span>和 <b>${esc(p.nick)}</b> 一起 · TA ${ago(p.lastSeen)}来过</span>` : '<span>等 TA 加入 · 点 + 邀请</span>'}`;
   if ($('gSub').innerHTML !== sub) $('gSub').innerHTML = sub;
   $('codeTag').textContent = code;
@@ -1074,6 +1074,53 @@ $('btnAlbum').addEventListener('click', openAlbum);
 $('btnSound').addEventListener('click', () => { const on = toggleSound(); $('soundTag').textContent = on ? '开' : '关'; toast(on ? '声音开了' : '声音关了'); });
 $('btnLoc').addEventListener('click', () => openLoc());
 $('gSub').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-pair]')) $('btnCode').click(); });
+
+// ---------- 花园设置: name, members, nickname, avatar ----------
+/** A member's little round portrait: their preset avatar, or the first character of their nickname. */
+function avatarChip(m: { nick: string; avatar?: string } | null | undefined, cls: string) {
+  if (!m) return '';
+  return m.avatar ? `<span class="av pic" title="${esc(m.nick)}">${avatarSvg(m.avatar)}</span>`
+    : `<span class="av ${cls}" title="${esc(m.nick)}">${esc([...(m.nick || '?').trim()][0] ?? '?')}</span>`;
+}
+const fmtDate = (t: number) => new Date(t).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
+function renderSettings() {
+  if (!garden) return;
+  const mine = garden.members.find((m) => m.id === me);
+  const rows = garden.members.map((m) => `<div class="member">${avatarChip(m, m.id === me ? 'me' : 'ta')}
+    <div class="m-t"><b>${esc(m.nick)}${m.id === me ? '<span class="me-tag">我</span>' : ''}</b>
+    <small>${fmtDate(m.joinedAt)}加入 · ${m.id === me ? '现在在这里' : `上次来是${ago(m.lastSeen)}`}</small></div></div>`);
+  if (garden.members.length < 2) rows.push(`<div class="member empty"><span class="av empty">+</span><div class="m-t"><b>还空着</b><small>把配对码 <b class="mono">${code}</b> 发给 TA，加入后会出现在这里</small></div></div>`);
+  $('setMembers').innerHTML = rows.join('');
+  const pick = (g: 'boy' | 'girl') => AVATARS.filter((a) => a.group === g).map((a) =>
+    `<button type="button" class="av-opt${mine?.avatar === a.id ? ' on' : ''}" data-av="${a.id}" title="${a.name}">${avatarSvg(a.id)}</button>`).join('');
+  $('avBoys').innerHTML = pick('boy');
+  $('avGirls').innerHTML = pick('girl');
+}
+function openSettings() {
+  if (!garden) return;
+  ($('setName') as HTMLInputElement).value = garden.name;
+  ($('setNick') as HTMLInputElement).value = garden.members.find((m) => m.id === me)?.nick ?? '';
+  renderSettings();
+  $('setModal').hidden = false;
+}
+$('btnSettings').addEventListener('click', openSettings);
+$('setNameForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = ($('setName') as HTMLInputElement).value.trim();
+  if (await act([{ op: 'rename', name }], `花园改名为「${name}」`)) renderSettings();
+  else if (garden) ($('setName') as HTMLInputElement).value = garden.name;
+});
+$('setNickForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const nick = ($('setNick') as HTMLInputElement).value.trim();
+  if (await act([{ op: 'nick', nick }], `昵称改成「${nick}」了`)) renderSettings();
+  else if (garden) ($('setNick') as HTMLInputElement).value = garden.members.find((m) => m.id === me)?.nick ?? '';
+});
+$('setModal').addEventListener('click', async (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-av]');
+  if (!b) return;
+  if (await act([{ op: 'avatar', avatar: b.dataset.av! }], '头像换好了', sfx.tap)) renderSettings();
+});
 
 // ---------- glass popovers: ⋯ menu (top-right) and 镜头 (bottom dock) ----------
 function setPop(btn: string, pop: string, open: boolean) {

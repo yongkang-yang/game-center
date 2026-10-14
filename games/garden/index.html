@@ -29,6 +29,7 @@
       <button id="btnBoard" class="gbtn" title="留言板 · 许愿板">留言<b id="unread" class="badge" hidden>0</b></button>
       <button id="btnMore" class="gbtn icon" title="更多" aria-label="更多" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
       <div id="moreMenu" class="glass-menu" hidden>
+        <button id="btnSettings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>花园设置</button>
         <button id="btnAlbum"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>图鉴</button>
         <button id="btnCode"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>配对<span id="codeTag" class="tag mono"></span></button>
         <button id="btnLoc"><svg viewBox="0 0 24 24"><path d="M7 17h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 17z"/></svg>天气地点<span id="locTag" class="tag"></span></button>
@@ -138,6 +139,21 @@
     <h2>今日小惊喜</h2>
     <p id="giftText"></p>
     <div class="row end"><button id="giftOk" class="primary">收下</button></div>
+  </div>
+</div>
+
+<div class="modal" id="setModal" hidden>
+  <div class="sheet">
+    <h2>花园设置</h2>
+    <h3 class="sec">花园名字</h3>
+    <form class="row set-row" id="setNameForm"><input id="setName" maxlength="20" placeholder="我们的花园"><button class="primary small">保存</button></form>
+    <h3 class="sec">成员</h3>
+    <div id="setMembers" class="members"></div>
+    <h3 class="sec">我的昵称</h3>
+    <form class="row set-row" id="setNickForm"><input id="setNick" maxlength="12" placeholder="你的昵称"><button class="primary small">保存</button></form>
+    <h3 class="sec">我的头像</h3>
+    <div class="av-pick"><small>男生</small><div id="avBoys" class="av-grid"></div><small>女生</small><div id="avGirls" class="av-grid"></div></div>
+    <div class="row end"><button class="pill" data-close>关闭</button></div>
   </div>
 </div>
 
