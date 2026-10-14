@@ -1,6 +1,6 @@
 // Builds every game listed in games.json into dist/<slug>/ and renders the hub page into dist/.
 import { build } from 'vite';
-import { readFileSync, writeFileSync, mkdirSync, rmSync, copyFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, rmSync, copyFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -11,11 +11,14 @@ mkdirSync(dist, { recursive: true });
 
 for (const g of games) {
   console.log(`\n▶ building ${g.slug}`);
+  // every .html file in the game folder is a page (most games have just index.html)
+  const gameRoot = resolve(root, 'games', g.slug);
+  const input = Object.fromEntries(readdirSync(gameRoot).filter((f) => f.endsWith('.html')).map((f) => [f.replace(/\.html$/, ''), resolve(gameRoot, f)]));
   await build({
-    root: resolve(root, 'games', g.slug),
+    root: gameRoot,
     base: `/${g.slug}/`,
     logLevel: 'warn',
-    build: { outDir: resolve(dist, g.slug), emptyOutDir: true, chunkSizeWarningLimit: 2000 },
+    build: { outDir: resolve(dist, g.slug), emptyOutDir: true, chunkSizeWarningLimit: 2000, rollupOptions: { input } },
   });
 }
 

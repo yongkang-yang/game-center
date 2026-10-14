@@ -16,5 +16,14 @@
     "accent": "#e0553f",
     "database": "woodslide",
     "added": "2026-10-14"
+  },
+  {
+    "slug": "defuse",
+    "name": "Defuse Duo",
+    "tagline": "两人拆一颗炸弹：一个看炸弹，一个看说明书，只能靠说话配合。",
+    "genre": "双人合作 · 解谜",
+    "accent": "#ff5a3c",
+    "database": "defuse",
+    "added": "2026-10-14"
   }
 ]
