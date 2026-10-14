@@ -42,7 +42,7 @@ export const DEFS: Record<Building, BDef> = {
   painterDouble: { w: 3, inputs: [{ cell: 0, side: 'back', kind: 'shape', label: '形' }, { cell: 1, side: 'back', kind: 'shape', label: '形' }, { cell: 2, side: 'back', kind: 'color', label: '色' }], outputs: [{ cell: 0, side: 'front' }, { cell: 1, side: 'front' }], time: 1.0, speed: 'paint', name: '双上色机', desc: '一份颜料同时给两个形状上色，各自从正前方送出。' },
   mixer: { w: 2, inputs: [{ cell: 0, side: 'back', kind: 'color', label: '色' }, { cell: 1, side: 'back', kind: 'color', label: '色' }], outputs: [{ cell: 0, side: 'front' }], time: 0.8, speed: 'paint', name: '混色机', desc: '两种颜料混成一种：红+绿=黄，红+蓝=紫，绿+蓝=青，三原色凑齐就是白。' },
   balancer: { w: 2, inputs: [{ cell: 0, side: 'back' }, { cell: 1, side: 'back' }], outputs: [{ cell: 0, side: 'front' }, { cell: 1, side: 'front' }], time: 0, name: '分流器', desc: '进来的东西轮流分到两个出口。一条线进、两条线出就是分流；两条线进、只接一个出口就是合流。' },
-  tunnelIn: { w: 1, inputs: [{ cell: 0, side: 'back' }], outputs: [], time: 0, name: '隧道', desc: '先放入口，再沿同一方向往前最多 5 格放出口，东西从地下穿过去，可以从别的产线下面经过。' },
+  tunnelIn: { w: 1, inputs: [{ cell: 0, side: 'back' }], outputs: [], time: 0, name: '隧道', desc: '先放入口，再沿箭头方向往前 1–5 格放出口（第二次放下会自动变成出口），东西从地下穿过去，可以从别的产线下面经过。入口只从箭头后方进货，放在传送带上会自动顺着传送带的方向。只有入口没有出口时会显示红色感叹号。' },
   tunnelOut: { w: 1, inputs: [], outputs: [{ cell: 0, side: 'front' }], time: 0, name: '隧道出口', desc: '隧道的出口，东西从这里冒出来。' },
   trash: { w: 1, inputs: [], outputs: [], time: 0, name: '垃圾桶', desc: '四面都能接收，销毁一切物品。' },
 };
