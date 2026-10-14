@@ -1,3 +1,4 @@
+import { avatarOk } from './avatars.js';
 // Duet Garden rules, shared by the browser and the API (so the server applies exactly the same logic).
 // Time is wall-clock milliseconds; the server's clock is the one that counts.
 //
@@ -140,7 +141,7 @@ export interface Plant {
 }
 export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[] }
 export interface Note { id: string; spot: string; text: string; hint: string; by: string; at: number; foundAt?: number; foundBy?: string }
-export interface Member { id: string; nick: string; joinedAt: number; lastSeen: number }
+export interface Member { id: string; nick: string; joinedAt: number; lastSeen: number; avatar?: string }
 export interface Fish { id: string; kind: FishKind; at: number; by: string }
 export interface Decor { id: string; kind: DecorKind; x: number; z: number; rot: number; by: string; at: number }
 
@@ -287,7 +288,9 @@ export type Action =
   | { op: 'renamePet'; name: string }
   | { op: 'setLoc'; loc: Loc | null }
   | { op: 'seen' }
-  | { op: 'nick'; nick: string };
+  | { op: 'nick'; nick: string }
+  | { op: 'avatar'; avatar: string }
+  | { op: 'rename'; name: string };
 
 export class GardenError extends Error {}
 
@@ -852,9 +855,24 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
     case 'seen':
       me.lastSeen = now;
       break;
-    case 'nick':
-      me.nick = a.nick.trim().slice(0, 12) || me.nick;
+    case 'nick': {
+      const nick = String(a.nick ?? '').trim();
+      if (!nick) throw new GardenError('昵称不能是空的');
+      if ([...nick].length > 12) throw new GardenError('昵称最多 12 个字');
+      me.nick = nick;
       break;
+    }
+    case 'avatar':
+      if (!avatarOk(String(a.avatar))) throw new GardenError('没有这个头像');
+      me.avatar = a.avatar;
+      break;
+    case 'rename': {
+      const name = String(a.name ?? '').trim();
+      if (!name) throw new GardenError('花园名字不能是空的');
+      if ([...name].length > 20) throw new GardenError('花园名字最多 20 个字');
+      g.name = name;
+      break;
+    }
   }
 }
 
