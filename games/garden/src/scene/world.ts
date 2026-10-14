@@ -20,6 +20,8 @@ import { Post } from './post';
 import { Debris } from './debris';
 import { treeModel, treeTop } from './trees';
 import { grassField, gpuSea, gpu } from './grass';
+import { seasonAt, blendPalette, SeasonFx } from './seasons';
+import { BASE_MAT } from './artisan';
 import { GRASS_BY_SEASON } from './scenery';
 import type { TreeKind } from '../sim';
 import { WeatherFx } from './weatherfx';
@@ -51,8 +53,9 @@ export const SPOT_POS: Record<string, { p: Vector3; r: number }> = {
 };
 
 /** Season from the viewer's month: tree colours, grass tint, snow. */
-const MONTH = new Date().getMonth() + 1;
-export const SEASON: 'spring' | 'summer' | 'autumn' | 'winter' = MONTH <= 2 || MONTH === 12 ? 'winter' : MONTH <= 5 ? 'spring' : MONTH <= 8 ? 'summer' : 'autumn';
+export const SEASON: 'spring' | 'summer' | 'autumn' | 'winter' = seasonAt().season;
+/** Leaves turn gradually: over a season's last weeks part of the canopy takes the next season's colours. */
+const LEAVES_NOW = (() => { const s = seasonAt(); return blendPalette(TREE_BY_SEASON[s.season], TREE_BY_SEASON[s.next], s.w); })();
 
 const flat = (opts: Record<string, unknown> = {}) => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0, ...opts });
 
@@ -179,7 +182,12 @@ export class World {
   /** 0..1: how much snow lies on upward-facing ground (lit like the grass, so it never glows at night). */
   private snowU = { value: 0 };
   private initSnow() {
-    this.groundMat.onBeforeCompile = (sh) => {
+    BASE_MAT.onBeforeCompile = this.groundMatSnow;
+    BASE_MAT.needsUpdate = true;
+    this.groundMat.onBeforeCompile = this.groundMatSnow;
+  }
+  private groundMatSnow = (sh: { uniforms: Record<string, unknown>; fragmentShader: string }) => {
+    {
       sh.uniforms.uSnow = this.snowU;
       sh.fragmentShader = 'uniform float uSnow;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         float snowUp = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
@@ -245,12 +253,15 @@ export class World {
     this.dog.addTo(this.scene);
     this.scene.add(this.wfx.group);
     this.initSnow();
+    this.seasonFx = new SeasonFx(SEASON, SPOT_POS.chimney.p.clone(), [{ x: 5.2, y: 3.4, z: -3.5, r: 1.1, kind: 'tree' }, { x: 6.6, y: 2.2, z: -1.2, r: 0.7, kind: 'tree' }]);
+    this.scene.add(this.seasonFx.group);
     this.post = new Post(this.renderer, this.scene, this.camera);
     this.resize();
     addEventListener('resize', () => this.resize());
     this.applyTime(true);
   }
   private post: Post;
+  private seasonFx!: SeasonFx;
   private grass!: import('three').InstancedMesh;
   private grassFull = 0;
   private debris!: Debris;
@@ -317,7 +328,7 @@ export class World {
     const r = rng(2026);
     const ar = new Rand(2026);
     const R = islandOutline(rng(2026), 9.2, 8.0);
-    const leaves = TREE_BY_SEASON[SEASON];
+    const leaves = LEAVES_NOW;
 
     // the island itself (its own material so snow can settle on it)
     const ground = new Geo();
@@ -426,7 +437,7 @@ export class World {
     const islet = new Geo();
     const ir = new Rand(5);
     art.island(islet, (a) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0.25 * Math.abs(Math.cos(a)), ISLET_C.x, ISLET_C.z, ISLET_C.y, 2.6, 990, SEASON, { vines: 10, pillars: 9, stones: 28 });
-    art.tree(islet, ir, 12.6, 6.1, 0.55, TREE_BY_SEASON[SEASON], SEASON === 'winter', ISLET_C.y);
+    art.tree(islet, ir, 12.6, 6.1, 0.55, LEAVES_NOW, SEASON === 'winter', ISLET_C.y);
     art.shrub(islet, ir, 10.5, 6.5, 1.0, ISLET_C.y);
     const m = new Mesh(islet.geometry('all')!, this.groundMat);
     m.castShadow = true; m.receiveShadow = true;
@@ -742,6 +753,7 @@ export class World {
     const key = list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}`).join('|');
     if (this.trees.userData.key === key) return;
     this.trees.userData.key = key;
+    this.seasonFx?.setTrees(list.map((t) => ({ x: t.x, z: t.z, stage: t.stage, kind: t.kind })));
     this.clearGroup(this.trees);
     for (const t of list) {
       const holder = new Group();
@@ -1088,6 +1100,10 @@ export class World {
     for (const l of this.lampLights) l.intensity = p.glow * 6;
     this.renderer.toneMappingExposure = p.exposure;
     this.lighthouseLamp.visible = p.glow > 0.3;
+    // a fire in the hearth on winter days and autumn evenings: smoke, and warmer windows
+    const cosy = SEASON === 'winter' || (SEASON === 'autumn' && (hour >= 16.5 || hour < 9)) || ['snow', 'sleet', 'hail'].includes(this.weatherKind ?? '');
+    this.seasonFx?.setSmoke(cosy);
+    if (cosy) this.windowMat.emissiveIntensity += 0.25;
   }
 
   private t = 0;
@@ -1110,6 +1126,7 @@ export class World {
     this.debris.update(t, dt);
     this.animateExtras(t, dt);
     this.animateTrees(t, dt);
+    this.seasonFx.update(t, dt, this.night, this.wind);
     for (const s of this.plantSway) {
       const gust = 1 + Math.min(2.2, this.wind / 5) * (0.7 + 0.3 * Math.sin(t * 0.4 + s.phase));
       s.obj.rotation.z = Math.sin(t * (1.3 + this.wind * 0.08) + s.phase) * s.amp * gust + ((s as unknown as { tilt: number }).tilt ?? 0);

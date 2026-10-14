@@ -5,6 +5,7 @@ import { Geo, P, Rand } from './artisan';
 import * as art from './scenery';
 import type { Season } from './scenery';
 import type { TreeKind } from '../sim';
+import { seasonAt, blendPalette } from './seasons';
 
 const LEAVES: Record<TreeKind, Record<Season, string[]>> = {
   sakura: {
@@ -31,7 +32,8 @@ const SIZE = [0, 0.36, 0.6];
 
 export function treeModel(kind: TreeKind, stage: 0 | 1 | 2, seed: number, season: Season) {
   const g = new Geo(), r = new Rand(seed);
-  const leaves = LEAVES[kind][season];
+  const sa = seasonAt();
+  const leaves = sa.season === season ? blendPalette(LEAVES[kind][season], LEAVES[kind][sa.next], sa.w) : LEAVES[kind][season];
   if (stage === 0) {
     // a sapling: a thin stake-supported stem with a few leaves, in a ring of turned soil
     g.ell(0, 0.01, 0, 0.32, 0.04, 0.32, P.soil, 8, 2);
