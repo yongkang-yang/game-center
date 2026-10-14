@@ -1,3 +1,4 @@
+import { setupMysteries, collectionHtml } from './mysteries-ui';
 import { landscapeItem } from './landscape';
 import { AVATARS, avatarSvg } from './avatars';
 import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, img } from './scene/thumbs';
@@ -25,7 +26,15 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 /** This browser's player id. Re-read before acting: another tab may have set it after this one loaded. */
 let me = getPlayer().id;
 const syncMe = () => { me = getPlayer().id; };
-addEventListener('storage', syncMe);
+addEventListener('storage', (e) => {
+  if (e.key !== 'gamecenter:player' && e.key !== 'garden:code' && e.key !== null) return;
+  if (e.key === 'garden:code') code = e.newValue ?? '';
+  syncMe(); garden = null; mysteriesUI.reset();
+  document.querySelectorAll<HTMLElement>('.modal').forEach((el) => { el.hidden = true; });
+  document.querySelectorAll('.mystery-discovery').forEach((el) => el.remove());
+  $('albumBody').innerHTML = '';
+  $('hud').hidden = true; void refresh(false);
+});
 const CODE_KEY = 'garden:code';
 
 // ---------- 3D ----------
@@ -86,8 +95,11 @@ const hiddenForMe = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by
 const mineHidden = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by === me);
 const freeSpots = () => SPOTS.filter((s) => (!garden || spotAvailable(garden, s.id)) && !garden?.notes.some((n) => n.spot === s.id && !n.foundAt)).map((s) => s.id);
 
+const mysteriesUI = setupMysteries({ state: () => ({ garden, me }), act: (actions) => act(actions), place: () => setTool('decor'), toast });
+
 function render() {
   if (!garden) return;
+  mysteriesUI.render();
   const t = now();
   normalize(garden, t);
   tick(garden, t);
@@ -236,10 +248,14 @@ $('chips').addEventListener('click', (e) => {
 
 // ---------- server sync ----------
 let busy = false;
+let mutationRevision = 0;
+let actionQueue: Promise<void> = Promise.resolve();
 let firstAdopt = true;
 function adopt(reply: { garden: Garden; now: number }) {
   syncMe();
   if (firstAdopt) { firstAdopt = false; for (const h of reply.garden.happenings ?? []) if (h.kind === 'chase' && reply.now - h.at > 30 * 60_000) seenChase.add(h.id); }
+  if (!reply.garden.members.some((m) => m.id === me)) return;
+  $('hud').hidden = false;
   garden = reply.garden;
   offset = reply.now - Date.now();
   render();
@@ -247,17 +263,31 @@ function adopt(reply: { garden: Garden; now: number }) {
 
 async function refresh(quiet = true) {
   if (!code || busy) return;
-  try { adopt(await api.get(code)); }
+  const playerId = getPlayer().id, gardenCode = code, revision = mutationRevision;
+  try { const reply = await api.get(gardenCode); if (getPlayer().id === playerId && code === gardenCode && revision === mutationRevision) adopt(reply); }
   catch (e) {
+    if (getPlayer().id !== playerId || code !== gardenCode) return;
     if (e instanceof ApiError && (e.status === 403 || e.status === 404)) { forget(); openWelcome(e.message); }
     else if (!quiet) toast((e as Error).message, 'bad');
   }
 }
 
 /** Apply locally right away, then on the server (whose answer wins). Returns false if the action was refused. */
-async function act(actions: Action[], ok?: string, sound?: () => void): Promise<boolean> {
+function act(actions: Action[], ok?: string, sound?: () => void): Promise<boolean> {
+  const playerId = getPlayer().id, gardenCode = code;
+  const result = actionQueue.then(() => {
+    if (getPlayer().id !== playerId || code !== gardenCode) return false;
+    return performAct(actions, ok, sound);
+  });
+  actionQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+async function performAct(actions: Action[], ok?: string, sound?: () => void): Promise<boolean> {
   if (!garden) return false;
+  mutationRevision++;
   syncMe();
+  const before = structuredClone(garden);
+  const playerId = me, gardenCode = code;
   const copy = structuredClone(garden);
   try { for (const a of actions) apply(copy, a, me, now()); }
   catch (e) { if (e instanceof GardenError) { toast(e.message, 'bad'); sfx.bad(); return false; } throw e; }
@@ -266,14 +296,23 @@ async function act(actions: Action[], ok?: string, sound?: () => void): Promise<
   if (ok) toast(ok);
   sound?.();
   busy = true;
-  try { adopt(await api.act(code, actions)); }
+  try {
+    const reply = await api.act(gardenCode, actions);
+    if (getPlayer().id !== playerId || code !== gardenCode) return false;
+    adopt(reply);
+    const action = actions.find((a) => a.op === 'clearLandscape' || a.op === 'plant' || a.op === 'water');
+    let at: { x: number; y: number } | undefined;
+    if (action?.op === 'clearLandscape') { const item = landscapeItem(action.id); if (item) at = world.toScreen(new Vector3(item.x, .8, item.z)); }
+    if (action?.op === 'plant' || action?.op === 'water') at = world.toScreen(world.plantTop(action.op === 'plant' ? action.plot : action.plots[0]));
+    mysteriesUI.discovery(before, reply.garden, at);
+  }
   catch (e) { toast((e as Error).message, 'bad'); busy = false; await refresh(false); return false; }
-  finally { busy = false; }
+  finally { busy = false; if (!garden && code) void refresh(false); }
   return true;
 }
 
 function forget() {
-  code = ''; garden = null;
+  code = ''; garden = null; mysteriesUI.reset();
   try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
 }
 
@@ -900,7 +939,7 @@ function renderShop() {
         .join('') + `<p class="muted small-print">池塘最多 ${MAX_FISH} 条，现在 ${g.fish.length} 条。鱼要每天喂，不喂会不动，但不会死。</p>`;
       break;
     case 'decor':
-      html = DECOR.map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`, false, img(decorThumb(d.kind), d.name))).join('')
+      html = DECOR.filter((d) => !d.questOnly).map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`, false, img(decorThumb(d.kind), d.name))).join('')
         + `<p class="muted small-print">买来的装饰放在仓库里，用<b>装饰</b>工具摆到岛上。稻草人能防偷种子的鸟。</p>`;
       break;
     case 'tree':
@@ -1239,7 +1278,7 @@ function openAlbum() {
       <div><b>${a.fixed}</b><small>个麻烦</small></div><div><b>${a.notesFound}</b><small>张纸条</small></div><div><b>${a.claimed}</b><small>次奇遇</small></div>
     </div>
     <h3 class="sec">花 · ${SPECIES.filter((s) => a.bloomed[s.id]).length} / ${SPECIES.length}</h3><div class="album">${flowers}</div>
-    <h3 class="sec">鱼 · ${a.fishKinds.length} / ${FISH.length}</h3><div class="album">${fish}</div>`;
+    <h3 class="sec">鱼 · ${a.fishKinds.length} / ${FISH.length}</h3><div class="album">${fish}</div>${collectionHtml(garden)}`;
   $('albumModal').hidden = false;
 }
 $('btnAlbum').addEventListener('click', openAlbum);
