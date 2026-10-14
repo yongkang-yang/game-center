@@ -2,7 +2,7 @@ import './style.css';
 import { Renderer } from './render/renderer';
 import {
   Factory, BType, Building, DEFS, DX, DY, MAP, LEVELS, newFactory, place, remove, canPlace, step, entityAt, cellIdx, inMap,
-  toSave, fromSave, SaveData, tunnelKind, copyArea, rotateBlueprint, BlueprintPart,
+  toSave, fromSave, SaveData, tunnelKind, tunnelExit, copyArea, rotateBlueprint, BlueprintPart,
   UPGRADE_CLASSES, UPGRADE_INFO, upgradeCost, buyUpgrade, canUpgrade, speedMult, MAX_TIER, SpeedClass,
 } from './sim/factory';
 import { describeShape } from './sim/shape';
@@ -460,15 +460,24 @@ async function boot() {
     return out;
   };
 
+  /** A tunnel dropped onto a belt takes the belt's direction, so it never cuts the line by facing sideways. */
+  const toolRot = (t: Building, x: number, y: number, d: number) => {
+    if (t !== 'tunnelIn') return d;
+    const e = entityAt(f, x, y);
+    return e && e.type === 'belt' ? e.rot : d;
+  };
   /** The tunnel tool decides by itself whether this spot becomes an entrance or an exit. */
   const resolve = (t: Building, x: number, y: number, d: number): Building => (t === 'tunnelIn' ? tunnelKind(f, x, y, d) : t);
 
-  function tryPlace(t0: Building, x: number, y: number, d: number, quiet = false) {
+  function tryPlace(t0: Building, x: number, y: number, d0: number, quiet = false) {
+    const d = quiet ? d0 : toolRot(t0, x, y, d0);
     const t = resolve(t0, x, y, d);
     const chk = canPlace(f, t, x, y, d);
     if (!chk.ok) { if (!quiet && chk.reason) toast(chk.reason, true); return false; }
-    place(f, t, x, y, d);
+    const e = place(f, t, x, y, d);
     dirty = true;
+    if (!quiet && e && t === 'tunnelIn') toast('隧道入口已放下：沿箭头方向往前 1–5 格再放一次，就是出口');
+    if (!quiet && e && t === 'tunnelOut') { const pr = [...f.entities.values()].find((q) => q.type === 'tunnelIn' && tunnelExit(f, q)?.exit === e); if (pr) toast(`隧道接通了，地下走 ${tunnelExit(f, pr)!.dist} 格`); }
     return true;
   }
 
@@ -485,7 +494,7 @@ async function boot() {
     if (mode === 'delete' || mode === 'select') return;
     if (tool === 'paste') r.previewBlueprint(clipboard, x, y);
     else if (tool === 'select') { if (selection) r.previewSelection(...selection); else r.hoverCell(x, y); }
-    else if (tool && tool !== 'delete') r.previewBuilding(resolve(tool, x, y, rot), x, y, rot);
+    else if (tool && tool !== 'delete') { const d = toolRot(tool, x, y, rot); r.previewBuilding(resolve(tool, x, y, d), x, y, d); }
     else if (tool === 'delete') r.previewDelete(entityAt(f, x, y)?.cells ?? (inMap(x, y) ? [[x, y]] : []));
     else r.hoverCell(x, y);
   }

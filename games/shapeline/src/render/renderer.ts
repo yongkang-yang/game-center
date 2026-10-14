@@ -470,6 +470,8 @@ export class Renderer {
         }
       } else if (e.type !== 'hub' && e.type !== 'trash') {
         const def = DEFS[e.type];
+        // An entrance without an exit in front of it swallows the line: flag it on its front edge.
+        if (e.type === 'tunnelIn' && !tunnelExit(f, e)) blocked(`${e.id}:tunnel`, true, e.x * T + T / 2 + DX[e.rot] * T * 0.5, e.y * T + T / 2 + DY[e.rot] * T * 0.5);
         e.outBuf.forEach((it, k) => {
           const [cx, cy] = e.cells[def.outputs[k].cell];
           const d = sideDir(e.rot, def.outputs[k].side);
