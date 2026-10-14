@@ -5,16 +5,48 @@ import {
   BoxGeometry, CylinderGeometry, Shape, ExtrudeGeometry, ConeGeometry, IcosahedronGeometry, DodecahedronGeometry, PlaneGeometry, SphereGeometry,
   OctahedronGeometry, BufferGeometry, Color, Vector3, DirectionalLight, HemisphereLight, PointLight, Fog,
   ShaderMaterial, BackSide, Points, PointsMaterial, Float32BufferAttribute, Raycaster, Vector2, DoubleSide,
-  ACESFilmicToneMapping, PCFSoftShadowMap, SRGBColorSpace, CanvasTexture, MathUtils,
+  ACESFilmicToneMapping, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { paint, jitter, place, merge, rng, Rng } from './lowpoly';
-import { ROWS, COLS, PLOTS } from '../sim';
+import { ROWS, COLS, PLOTS, MAIN_PLOTS, DecorKind, ProblemKind, HappeningKind, FishKind, POND, ALL } from '../sim';
+import { Pond, POND_C } from './pond';
+import { decorModel, problemModel, catModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
 
 export const PITCH = 1.23;             // distance between plot centres
 export const PLOT = 1.05;              // plot size
 export const GARDEN_Z = 0.7;           // garden centre z
-export const plotCenter = (i: number) => new Vector3(((i % COLS) - (COLS - 1) / 2) * PITCH, 0.2, GARDEN_Z + (Math.floor(i / COLS) - (ROWS - 1) / 2) * PITCH);
+export const ISLET_C = new Vector3(11.7, -0.75, 7.2);
+export const plotCenter = (i: number) => i < MAIN_PLOTS
+  ? new Vector3(((i % COLS) - (COLS - 1) / 2) * PITCH, 0.2, GARDEN_Z + (Math.floor(i / COLS) - (ROWS - 1) / 2) * PITCH)
+  : new Vector3(ISLET_C.x + ((i - MAIN_PLOTS) % 2 - 0.5) * 0.98, ISLET_C.y + 0.2, ISLET_C.z + (Math.floor((i - MAIN_PLOTS) / 2) - 0.5) * 0.9);
+export const plotSize = (i: number) => (i < MAIN_PLOTS ? PLOT : 0.8);
+
+/** Where hidden notes can be tucked away (see SPOTS in sim.ts), with how close a click must land. */
+export const SPOT_POS: Record<string, { p: Vector3; r: number }> = {
+  rock: { p: new Vector3(2.4, 0.3, -5.4), r: 1.0 },
+  tree: { p: new Vector3(5.2, 2.7, -3.5), r: 1.7 },
+  pot: { p: new Vector3(-5.25, 0.45, -0.75), r: 0.7 },
+  chimney: { p: new Vector3(-4.95, 3.9, -4.1), r: 0.8 },
+  lantern: { p: new Vector3(-3.31, 1.6, -2.61), r: 0.7 },
+  bush: { p: new Vector3(-6.9, 0.35, 0.8), r: 0.9 },
+  bridge: { p: new Vector3(8.65, -0.85, 4.85), r: 1.0 },
+  islet: { p: new Vector3(12.5, -0.3, 6.3), r: 1.2 },
+  pondstone: { p: new Vector3(-4.7 + Math.cos(2.0) * 1.67, 0.15, 3.7 + Math.sin(2.0) * 1.32), r: 0.6 },
+  fence: { p: new Vector3(-3.31, 0.55, 3.5), r: 0.6 },
+  lighthouse: { p: new Vector3(-33, 0.6, -30.5), r: 3.5 },
+};
+
+/** Season from the viewer's month: tree colours, grass tint, snow. */
+const MONTH = new Date().getMonth() + 1;
+export const SEASON: 'spring' | 'summer' | 'autumn' | 'winter' = MONTH <= 2 || MONTH === 12 ? 'winter' : MONTH <= 5 ? 'spring' : MONTH <= 8 ? 'summer' : 'autumn';
+const LEAVES: Record<typeof SEASON, string[]> = {
+  spring: ['#5aa846', '#f4b6c8', '#64b04c', '#f7c6d4'],
+  summer: ['#4f9a3f', '#5aa846', '#468a38', '#64b04c'],
+  autumn: ['#d9822b', '#e8a33a', '#c4542a', '#7f9a38', '#e0b040'],
+  winter: ['#4c7a52', '#5a8a5e', '#466e4a'],
+};
+const GRASS = { spring: '#80c454', summer: '#7fbf54', autumn: '#97b84e', winter: '#a9c49a' }[SEASON];
 
 const flat = (opts: Record<string, unknown> = {}) => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0, ...opts });
 
@@ -72,7 +104,7 @@ function islandOutline(r: Rng, rx: number, rz: number) {
 function islandGeometry(r: Rng, rx: number, rz: number, depth: number): BufferGeometry {
   const R = islandOutline(r, rx, rz);
   const parts: BufferGeometry[] = [];
-  parts.push(paint(blobRing(R, 1, 1, -0.32, 0.32, 22), '#7fbf54', 0.05, r));                    // grass cap
+  parts.push(paint(blobRing(R, 1, 1, -0.32, 0.32, 22), GRASS, 0.05, r));                    // grass cap
   parts.push(paint(blobRing((a) => R(a) * 1.0, 1.0, 0.985, -0.42, 0.1, 22), '#6aa646', 0.05, r)); // grass lip
   parts.push(paint(jitter(blobRing(R, 0.985, 0.95, -1.0, 0.58, 20), 0.08, r, true), '#8b6a46', 0.08, r)); // soil band
   parts.push(paint(jitter(blobRing(R, 0.95, 0.8, -1.0 - depth * 0.45, depth * 0.45, 16, 2), 0.25, r), '#b3a892', 0.1, r)); // cliff
@@ -95,12 +127,13 @@ function tree(r: Rng, scale = 1): BufferGeometry {
   const parts: BufferGeometry[] = [];
   const trunk = place(jitter(new CylinderGeometry(0.16, 0.26, 2.0, 6, 2), 0.04, r), [0, 1.0, 0]);
   parts.push(paint(trunk, '#7a5434', 0.08, r));
-  const greens = ['#4f9a3f', '#5aa846', '#468a38', '#64b04c'];
+  const greens = LEAVES[SEASON];
   for (let k = 0; k < 6; k++) {
     const a = r() * Math.PI * 2, d = k === 0 ? 0 : 0.5 + r() * 0.45;
     const blob = jitter(new IcosahedronGeometry(0.75 + r() * 0.35, 0), 0.08, r);
     place(blob, [Math.cos(a) * d, 2.2 + r() * 0.7 + (k === 0 ? 0.45 : 0), Math.sin(a) * d], [r(), r(), r()]);
     parts.push(paint(blob, greens[k % greens.length], 0.08, r));
+    if (SEASON === 'winter' && k < 3) parts.push(paint(place(new IcosahedronGeometry(0.5, 0), [Math.cos(a) * d, 2.75 + r() * 0.5 + (k === 0 ? 0.45 : 0), Math.sin(a) * d], [r(), r(), r()], [1, 0.45, 1]), '#f4f7fb', 0.03, r));
   }
   const g = merge(parts);
   g.scale(scale, scale, scale);
@@ -118,7 +151,23 @@ function bush(r: Rng, s = 1, col = '#5aa846'): BufferGeometry {
 }
 
 // ---------- the world ----------
-export interface Pick { kind: 'plot' | 'sign'; plot: number; id?: string }
+export interface Pick { kind: 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift'; plot: number; id?: string }
+
+function giftBox(): Group {
+  const g = new Group();
+  const box = new Mesh(new BoxGeometry(0.42, 0.34, 0.42), new MeshStandardMaterial({ color: '#e8607a', flatShading: true, roughness: 0.6 }));
+  box.position.y = 0.17;
+  const lid = new Mesh(new BoxGeometry(0.48, 0.1, 0.48), new MeshStandardMaterial({ color: '#f07a92', flatShading: true, roughness: 0.6 }));
+  lid.position.y = 0.38;
+  const ribbonMat = new MeshStandardMaterial({ color: '#ffd54f', emissive: '#a07a10', emissiveIntensity: 0.3, flatShading: true });
+  const r1 = new Mesh(new BoxGeometry(0.08, 0.45, 0.44), ribbonMat); r1.position.y = 0.22;
+  const r2 = new Mesh(new BoxGeometry(0.44, 0.45, 0.08), ribbonMat); r2.position.y = 0.22;
+  const bow1 = new Mesh(new OctahedronGeometry(0.09, 0), ribbonMat); bow1.position.set(-0.08, 0.47, 0); bow1.scale.set(1, 0.6, 0.6);
+  const bow2 = bow1.clone(); bow2.position.x = 0.08;
+  g.add(box, lid, r1, r2, bow1, bow2);
+  g.traverse((o) => { o.castShadow = true; o.userData.gift = true; });
+  return g;
+}
 
 export class World {
   renderer: WebGLRenderer;
@@ -136,6 +185,16 @@ export class World {
   private seaBase: Float32Array;
   private clouds = new Group();
   private soil: Mesh[] = [];
+  pond = new Pond();
+  private problems = new Group();
+  private visitors = new Group();
+  private decor = new Group();
+  private spots = new Group();
+  private flies: { obj: Group; from: Vector3; to: Vector3; t: number; dur: number }[] = [];
+  private spotsShown = false;
+  private isletBadge = badge('扩', '#e8a33a', 0.7);
+  private frost = false;
+  private plantTilt: number[] = Array(PLOTS).fill(0);
   private soilMats: MeshStandardMaterial[] = [];
   plants: (Object3D | null)[] = Array(PLOTS).fill(null);
   private plantSway: { obj: Object3D; phase: number; amp: number }[] = [];
@@ -145,6 +204,8 @@ export class World {
   private lighthouseLamp!: Mesh;
   private fx: { obj: Object3D; t: number; life: number; vy: number[] }[] = [];
   hourOverride: number | null = null;
+  private giftObj = giftBox();
+  private low = false;
 
   constructor(private canvasParent: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -180,6 +241,14 @@ export class World {
     this.sun.shadow.normalBias = 0.03;
 
     this.buildIsland();
+    this.scene.add(this.pond.group, this.problems, this.visitors, this.decor, this.spots);
+    this.pond.group.traverse((o) => { o.userData.pond = true; });
+    this.isletBadge.position.set(ISLET_C.x, ISLET_C.y + 1.6, ISLET_C.z);
+    this.isletBadge.userData.islet = true;
+    this.giftObj.position.set(-3.95, 0, -0.35);
+    this.giftObj.visible = false;
+    this.scene.add(this.giftObj);
+    this.scene.add(this.isletBadge);
     this.sea = this.makeSea();
     this.seaBase = (this.sea.geometry.getAttribute('position').array as Float32Array).slice();
     this.buildDistant();
@@ -287,7 +356,7 @@ export class World {
       for (let k = 0; k < n; k++) {
         const a = r() * Math.PI * 2, d = minR + r() * (maxR - minR), x = Math.cos(a) * d * 1.1, z = Math.sin(a) * d * 0.95;
         if (Math.abs(x) < hx + 0.6 && Math.abs(z - GARDEN_Z) < hz + 0.6) continue;
-        if (Math.hypot(x + 5.4, z + 3.3) < 2.6 || Math.hypot(x - 5.0, z + 3.6) < 1.2) continue;
+        if (Math.hypot(x + 5.4, z + 3.3) < 2.6 || Math.hypot(x - 5.0, z + 3.6) < 1.2 || Math.hypot(x - POND_C.x, z - POND_C.z) < 2.3) continue;
         fn(x, z);
       }
     };
@@ -318,6 +387,9 @@ export class World {
       parts.push(paint(place(st, [Math.cos(a) * d, -0.05, Math.sin(a) * d], [r() * 0.2, -a, r() * 0.2]), ['#b8b0a0', '#a8a090', '#c4bcab'][k % 3], 0.07, r));
     }
     // Tree, back right
+    // a big rock and a bush that hide notes
+    parts.push(paint(place(jitter(new DodecahedronGeometry(0.7, 0), 0.08, r), [2.4, 0.25, -5.4], [0.3, 0.6, 0], [1.2, 0.7, 1]), '#b8b0a0', 0.07, r));
+    parts.push(place(bush(r, 1.4, '#4f9a3f'), [-6.9, 0, 0.8]));
     parts.push(place(tree(r, 1.15), [5.2, 0, -3.5]));
     parts.push(place(tree(r, 0.8), [6.6, 0, -1.4]));
     this.add(merge(parts));
@@ -416,8 +488,8 @@ export class World {
     const islet = islandGeometry(r, 1.9, 1.6, 2.0);
     islet.translate(11.7, -0.75, 7.2);
     parts.push(islet);
-    parts.push(place(tree(r, 0.55), [12.2, -0.75, 7.4]));
-    parts.push(place(bush(r, 0.8), [11.1, -0.75, 7.9]));
+    parts.push(place(tree(r, 0.55), [12.6, -0.75, 6.1]));
+    parts.push(place(bush(r, 0.7), [10.4, -0.75, 6.6]));
     const m = new Mesh(merge(parts), flat());
     m.castShadow = true; m.receiveShadow = true;
     this.scene.add(m);
@@ -467,10 +539,12 @@ export class World {
   private buildPlots() {
     for (let i = 0; i < PLOTS; i++) {
       const mat = new MeshStandardMaterial({ color: '#7a5a40', flatShading: true, roughness: 1 });
-      const g = jitter(new BoxGeometry(PLOT, 0.2, PLOT, 2, 1, 2), 0.02, rng(i + 1), true);
+      const sz = plotSize(i);
+      const g = jitter(new BoxGeometry(sz, 0.2, sz, 2, 1, 2), 0.02, rng(i + 1), true);
       const m = new Mesh(g, mat);
       const c = plotCenter(i);
-      m.position.set(c.x, 0.1, c.z);
+      m.position.set(c.x, c.y - 0.1, c.z);
+      if (i >= MAIN_PLOTS) m.visible = false;
       m.receiveShadow = true;
       m.userData.plot = i;
       this.scene.add(m);
@@ -481,7 +555,8 @@ export class World {
 
   // ---------- plots, plants, signs ----------
   setSoil(i: number, state: 'dry' | 'wet' | 'empty') {
-    const c = state === 'wet' ? '#4f3726' : state === 'dry' ? '#87664a' : '#7a5a40';
+    let c = state === 'wet' ? '#4f3726' : state === 'dry' ? '#87664a' : '#7a5a40';
+    if (this.frost && state !== 'empty') c = '#c9d7e4';
     this.soilMats[i].color.set(c);
     this.soilMats[i].emissive.set(i === this.hover ? '#3a2a10' : '#000000');
   }
@@ -494,7 +569,15 @@ export class World {
     if (i >= 0) this.soilMats[i].emissive.set('#4a3510');
   }
 
-  setPlant(i: number, obj: Object3D | null, height = 0.5) {
+  setIsletOpen(open: boolean) {
+    for (let i = MAIN_PLOTS; i < PLOTS; i++) this.soil[i].visible = open;
+    this.isletBadge.visible = !open;
+  }
+
+  setFrost(on: boolean) { this.frost = on; }
+
+  setPlant(i: number, obj: Object3D | null, height = 0.5, tilt = 0) {
+    this.plantTilt[i] = tilt;
     const old = this.plants[i];
     if (old) {
       this.scene.remove(old);
@@ -504,9 +587,11 @@ export class World {
     this.plants[i] = obj;
     if (!obj) return;
     const c = plotCenter(i);
-    obj.position.set(c.x, 0.2, c.z);
+    obj.position.set(c.x, c.y, c.z);
+    if (i >= MAIN_PLOTS) obj.scale.multiplyScalar(0.8);
+    obj.userData.plot = i;
     this.scene.add(obj);
-    this.plantSway.push({ obj, phase: i * 1.7, amp: 0.02 + Math.min(0.03, height * 0.02) });
+    this.plantSway.push({ obj, phase: i * 1.7, amp: 0.02 + Math.min(0.03, height * 0.02), tilt } as never);
   }
 
   setSigns(list: { id: string; plot: number; text: string; unread: boolean }[]) {
@@ -528,8 +613,8 @@ export class World {
         heart.userData.bob = true;
         g.add(heart);
       }
-      const c = plotCenter(s.plot);
-      g.position.set(c.x + PLOT * 0.42, 0.2, c.z + PLOT * 0.42);
+      const c = plotCenter(s.plot), sz = plotSize(s.plot);
+      g.position.set(c.x + sz * 0.42, c.y, c.z + sz * 0.42);
       g.rotation.y = -0.35;
       g.userData.sign = s.id; g.userData.plot = s.plot;
       g.traverse((o) => { o.userData.sign = s.id; o.userData.plot = s.plot; });
@@ -548,23 +633,211 @@ export class World {
       vy.push(-1.5 - Math.random() * 2);
       g.add(d);
     }
-    g.position.set(c.x, 0.2, c.z);
+    g.position.set(c.x, c.y, c.z);
     this.scene.add(g);
     this.fx.push({ obj: g, t: 0, life: 0.9, vy });
   }
 
-  pick(clientX: number, clientY: number): Pick | null {
+  // ---------- pond, problems, visitors, decorations, hiding spots ----------
+  setFish(list: { id: string; kind: FishKind; at: number }[], now: number, hungry: boolean, dirty: boolean, algae: boolean) {
+    this.pond.setFish(list, now);
+    this.pond.setState(hungry, dirty, algae);
+  }
+
+  setProblems(list: { id: string; kind: ProblemKind; target: number }[], plantHeight: (i: number) => number) {
+    const key = list.map((p) => p.id).join(',');
+    if (this.problems.userData.key === key) return;
+    this.problems.userData.key = key;
+    this.clearGroup(this.problems);
+    for (const p of list) {
+      const g = new Group();
+      let pos: Vector3;
+      if (p.target === POND) pos = POND_C.clone().setY(0.9);
+      else if (p.target === ALL) pos = new Vector3(0, 2.6, GARDEN_Z);
+      else {
+        const c = plotCenter(p.target);
+        const m = problemModel(p.kind, p.id.length * 31 + p.target);
+        m.position.copy(c);
+        g.add(m);
+        pos = c.clone().setY(c.y + Math.max(0.7, plantHeight(p.target) + 0.25));
+      }
+      const b = badge(({ aphids: '虫', weeds: '草', snail: '蜗', mildew: '病', bird: '鸟', frost: '霜', fallen: '倒', dirty: '浊', algae: '藻' } as Record<string, string>)[p.kind], '#e0613f');
+      b.position.copy(pos);
+      b.userData.bob = pos.y;
+      g.add(b);
+      g.traverse((o) => { o.userData.problem = p.id; });
+      this.problems.add(g);
+    }
+  }
+
+  setHappenings(list: { id: string; kind: HappeningKind; claimable: boolean }[], bloomPlots: number[], night: boolean) {
+    const key = list.map((h) => h.id + (h.claimable ? '+' : '')).join(',') + '|' + bloomPlots.join('.') + (night ? 'n' : 'd');
+    if (this.visitors.userData.key === key) return;
+    this.visitors.userData.key = key;
+    this.clearGroup(this.visitors);
+    for (const h of list) {
+      let o: Object3D | null = null;
+      switch (h.kind) {
+        case 'cat': {
+          const spots = [[2.6, 5.4], [-6.3, -0.3], [4.4, -1.2], [-2.2, 5.6]];
+          const [x, z] = spots[h.id.length % spots.length];
+          o = catModel(); o.position.set(x, 0, z); o.rotation.y = 2.4;
+          if (h.claimable) { const b = badge('猫', '#e8a33a', 0.45); b.position.set(0, 1.0, 0); o.add(b); }
+          break;
+        }
+        case 'rainbow': o = rainbow(); o.position.set(-4, -6, -38); o.rotation.y = 0.25; break;
+        case 'fireflies': if (night) o = fireflies(); break;
+        case 'migrants': o = flock(7); o.userData.orbit = 9; break;
+        case 'bees': o = bees(); o.userData.bees = true; break;
+        case 'rain': case 'storm': o = rain(h.kind === 'storm' ? 900 : 450); o.userData.rain = true; break;
+      }
+      if (!o) continue;
+      o.traverse((c) => { c.userData.happening = h.id; });
+      this.visitors.add(o);
+    }
+    // butterflies dance over open flowers during the day
+    if (!night) {
+      const cols = ['#ffd24a', '#ffffff', '#ff9ac0', '#9fd0ff'];
+      bloomPlots.slice(0, 5).forEach((i, k) => {
+        const b = butterfly(cols[k % cols.length]);
+        b.userData.flutter = i;
+        b.userData.phase = k * 1.9;
+        this.visitors.add(b);
+      });
+    }
+  }
+
+  setDecor(list: { id: string; kind: DecorKind; x: number; z: number; rot: number }[]) {
+    const key = list.map((d) => `${d.id}${d.x}${d.z}${d.rot}`).join(',');
+    if (this.decor.userData.key === key) return;
+    this.decor.userData.key = key;
+    this.clearGroup(this.decor);
+    for (const d of list) {
+      const m = decorModel(d.kind, d.id.length * 13 + 1, this.glowMat);
+      m.position.set(d.x, 0, d.z);
+      m.rotation.y = d.rot;
+      m.traverse((o) => { o.userData.decor = d.id; });
+      this.decor.add(m);
+    }
+  }
+
+  private ghost: Object3D | null = null;
+  previewDecor(kind: DecorKind | null, x = 0, z = 0, rot = 0, ok = true) {
+    if (this.ghost && (!kind || this.ghost.userData.kind !== kind)) { this.scene.remove(this.ghost); this.ghost = null; }
+    if (!kind) return;
+    if (!this.ghost) {
+      this.ghost = decorModel(kind, 1, this.glowMat);
+      this.ghost.userData.kind = kind;
+      this.ghost.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.material = (m.material as MeshStandardMaterial).clone(); (m.material as MeshStandardMaterial).transparent = true; (m.material as MeshStandardMaterial).opacity = 0.6; m.castShadow = false; } });
+      this.scene.add(this.ghost);
+    }
+    this.ghost.position.set(x, 0, z);
+    this.ghost.rotation.y = rot;
+    this.ghost.traverse((o) => { const m = o as Mesh; if (m.isMesh) (m.material as MeshStandardMaterial).emissive?.set(ok ? '#1a4010' : '#601010'); });
+  }
+
+  /** Hiding spots: markers to pick from (when hiding), or faint sparkles as hints for notes nobody has found. */
+  showSpots(ids: string[], mode: 'pick' | 'hint') {
+    const key = mode + ids.join(',');
+    if (this.spots.userData.key === key) return;
+    this.spots.userData.key = key;
+    this.clearGroup(this.spots);
+    this.spotsShown = mode === 'pick';
+    for (const id of ids) {
+      const sp = SPOT_POS[id];
+      if (!sp) continue;
+      const o = mode === 'pick' ? badge('纸', '#5fa646', id === 'lighthouse' ? 1.6 : 0.5) : sparkle();
+      o.position.copy(sp.p).add(new Vector3(0, mode === 'pick' ? 0.35 : 0, 0));
+      o.userData.spot = id;
+      o.userData.bob = o.position.y;
+      o.userData.hint = mode === 'hint';
+      this.spots.add(o);
+    }
+  }
+
+  /** The spot a click landed on (within its radius), if any. */
+  spotAt(clientX: number, clientY: number, among: string[]): string | null {
+    const pt = this.pickPoint(clientX, clientY);
+    if (!pt) return null;
+    let best: string | null = null, bestD = Infinity;
+    for (const id of among) {
+      const sp = SPOT_POS[id];
+      if (!sp) continue;
+      const d = pt.distanceTo(sp.p);
+      if (d <= sp.r && d < bestD) { best = id; bestD = d; }
+    }
+    return best;
+  }
+
+  private setRay(clientX: number, clientY: number) {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const v = new Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.ray.setFromCamera(v, this.camera);
-    const targets: Object3D[] = [...this.signs.children, ...this.soil, ...this.plants.filter(Boolean) as Object3D[]];
-    const hits = this.ray.intersectObjects(targets, true);
+  }
+
+  /** First solid surface under the pointer. */
+  pickPoint(clientX: number, clientY: number): Vector3 | null {
+    this.setRay(clientX, clientY);
+    const hits = this.ray.intersectObjects(this.scene.children, true).filter((h) => (h.object as Mesh).isMesh && !(h.object as Mesh).material.hasOwnProperty('uniforms') && h.object !== this.sea && !h.object.userData.spot);
+    return hits[0]?.point ?? null;
+  }
+
+  /** Where the pointer meets the island's grass level. */
+  pickGround(clientX: number, clientY: number): Vector3 | null {
+    this.setRay(clientX, clientY);
+    const o = this.ray.ray.origin, d = this.ray.ray.direction;
+    if (Math.abs(d.y) < 1e-4) return null;
+    const t = -o.y / d.y;
+    return t > 0 ? o.clone().addScaledVector(d, t) : null;
+  }
+
+  feedFx(at?: Vector3) { this.pond.feed(at); }
+
+  setGift(on: boolean) { this.giftObj.visible = on; }
+
+  /** Local hour of day as shown (respects ?h= override). */
+  get hour() { const d = new Date(); return this.hourOverride ?? d.getHours() + d.getMinutes() / 60; }
+  get night() { const h = this.hour; return h >= 20 || h < 6; }
+
+  /** Low-end mode: lower resolution, smaller shadows, cheaper sea. */
+  setQuality(low: boolean) {
+    if (this.low === low) return;
+    this.low = low;
+    this.renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.type = low ? PCFShadowMap : PCFSoftShadowMap;
+    this.sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);
+    this.sun.shadow.map?.dispose();
+    (this.sun.shadow as { map: unknown }).map = null;
+    this.resize();
+  }
+  get lowQuality() { return this.low; }
+
+  private clearGroup(g: Group) {
+    for (const c of [...g.children]) { g.remove(c); c.traverse((o) => { const m = o as Mesh; if (m.geometry && !(o as unknown as { isSprite?: boolean }).isSprite) m.geometry.dispose(); }); }
+  }
+
+  pick(clientX: number, clientY: number): Pick | null {
+    this.setRay(clientX, clientY);
+    const targets: Object3D[] = [
+      ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
+      this.giftObj, ...this.decor.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
+    ];
+    const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
     for (const h of hits) {
       let o: Object3D | null = h.object;
-      while (o && o.userData.plot === undefined && o.userData.sign === undefined) o = o.parent;
-      if (!o) continue;
-      if (o.userData.sign) return { kind: 'sign', plot: o.userData.plot, id: o.userData.sign };
-      return { kind: 'plot', plot: o.userData.plot };
+      while (o) {
+        const u = o.userData;
+        if (u.gift) return { kind: 'gift', plot: -1 };
+        if (u.problem) return { kind: 'problem', plot: -1, id: u.problem };
+        if (u.spot && !u.hint) return { kind: 'spot', plot: -1, id: u.spot };
+        if (u.islet) return { kind: 'islet', plot: -1 };
+        if (u.sign) return { kind: 'sign', plot: u.plot, id: u.sign };
+        if (u.happening) return { kind: 'happening', plot: -1, id: u.happening };
+        if (u.decor) return { kind: 'decor', plot: -1, id: u.decor };
+        if (u.plot !== undefined) return { kind: 'plot', plot: u.plot };
+        if (u.pond) return { kind: 'pond', plot: -1 };
+        o = o.parent;
+      }
     }
     return null;
   }
@@ -622,6 +895,7 @@ export class World {
   }
 
   private t = 0;
+  private frameNo = 0;
   update(dt: number) {
     this.t += dt;
     const t = this.t;
@@ -629,14 +903,16 @@ export class World {
     // sea waves
     const pos = this.sea.geometry.getAttribute('position');
     const base = this.seaBase;
-    for (let i = 0; i < pos.count; i++) {
+    this.frameNo++;
+    if (!this.low || this.frameNo % 3 === 0) for (let i = 0; i < pos.count; i++) {
       const x = base[i * 3], z = base[i * 3 + 2];
       pos.setY(i, Math.sin(x * 0.045 + t * 0.6) * 0.9 + Math.cos(z * 0.05 + t * 0.45) * 0.8);
     }
-    pos.needsUpdate = true;
-    this.sea.geometry.computeVertexNormals();
+    if (!this.low || this.frameNo % 3 === 0) { pos.needsUpdate = true; this.sea.geometry.computeVertexNormals(); }
+    this.pond.update(dt);
+    this.animateExtras(t, dt);
     for (const s of this.plantSway) {
-      s.obj.rotation.z = Math.sin(t * 1.3 + s.phase) * s.amp;
+      s.obj.rotation.z = Math.sin(t * 1.3 + s.phase) * s.amp + ((s as unknown as { tilt: number }).tilt ?? 0);
       s.obj.rotation.x = Math.cos(t * 1.05 + s.phase * 0.7) * s.amp * 0.6;
     }
     this.clouds.rotation.y = t * 0.004;
@@ -652,6 +928,40 @@ export class World {
     this.fx = this.fx.filter((x) => x.t < x.life);
     if (Math.floor(t) !== Math.floor(t - dt)) this.applyTime();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private animateExtras(t: number, dt: number) {
+    const bob = (o: Object3D) => { if (typeof o.userData.bob === 'number') o.position.y = o.userData.bob + Math.sin(t * 2.6 + o.position.x) * 0.06; };
+    this.problems.traverse(bob);
+    this.spots.children.forEach((o) => {
+      bob(o);
+      if (o.userData.hint) { o.rotation.y = t * 2; ((o as Mesh).material as MeshBasicMaterial).opacity = 0.25 + 0.65 * Math.max(0, Math.sin(t * 1.7 + o.position.x)); }
+    });
+    for (const o of this.visitors.children) {
+      const u = o.userData;
+      if (u.orbit) { const a = t * 0.12; o.position.set(Math.cos(a) * u.orbit, 7 + Math.sin(t * 0.5), Math.sin(a) * u.orbit); o.rotation.y = -a - Math.PI / 2; o.children.forEach((b) => { b.scale.y = 0.6 + 0.4 * Math.abs(Math.sin(t * 6 + b.userData.flap)); }); }
+      if (u.rain) { o.position.y = -((t * 14) % 7); }
+      if (u.bees) o.children.forEach((b, k) => { const c = plotCenter(k % 6); b.position.set(c.x + Math.cos(t * 3 + b.userData.phase) * b.userData.rad, 0.9 + Math.sin(t * 5 + k) * 0.2, c.z + Math.sin(t * 2.4 + b.userData.phase) * b.userData.rad); });
+      if (u.flutter !== undefined) {
+        const c = plotCenter(u.flutter);
+        o.position.set(c.x + Math.sin(t * 0.7 + u.phase) * 0.6, c.y + 1.3 + Math.sin(t * 1.9 + u.phase) * 0.25, c.z + Math.cos(t * 0.5 + u.phase) * 0.5);
+        o.rotation.y = t * 0.7 + u.phase;
+        o.children.forEach((w) => { if (w.userData.wing) w.rotation.z = w.userData.wing * (0.2 + Math.abs(Math.sin(t * 14 + u.phase)) * 1.0); });
+      }
+      if ((o as Points).isPoints && o.userData.base) {
+        const pos = (o as Points).geometry.getAttribute('position'), base = o.userData.base as number[];
+        for (let i = 0; i < pos.count; i++) pos.setXYZ(i, base[i * 3] + Math.sin(t * 0.6 + i) * 0.4, base[i * 3 + 1] + Math.sin(t * 0.9 + i * 1.3) * 0.25, base[i * 3 + 2] + Math.cos(t * 0.5 + i) * 0.4);
+        pos.needsUpdate = true;
+        ((o as Points).material as PointsMaterial).opacity = 0.5 + 0.5 * Math.abs(Math.sin(t * 2));
+      }
+    }
+    this.decor.traverse((o) => {
+      if (o.userData.spin) o.rotation.z = t * 0.9;
+      if (o.userData.swing) o.rotation.x = Math.sin(t * 1.4) * 0.25;
+    });
+    this.isletBadge.position.y = ISLET_C.y + 1.6 + Math.sin(t * 2) * 0.08;
+    if (this.giftObj.visible) { this.giftObj.position.y = Math.abs(Math.sin(t * 2.2)) * 0.12; this.giftObj.rotation.y = Math.sin(t * 0.8) * 0.4; }
+    void dt; void this.spotsShown; void this.flies;
   }
 }
 

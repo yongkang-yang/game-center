@@ -1,11 +1,15 @@
 import './style.css';
-import { World } from './scene/world';
+import type { Vector3 } from 'three';
+import { World, SPOT_POS } from './scene/world';
 import { buildPlant } from './scene/plants';
 import {
-  Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, Stage, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty,
-  partnerSummary, growthAt, GardenError,
+  Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty,
+  partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
+  FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
+  Note, Problem,
 } from './sim';
 import { api, getPlayer, ApiError } from './net';
+import { sfx, unlockAudio, toggleSound, soundOn, setNight } from './sound';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const me = getPlayer().id;
@@ -15,6 +19,8 @@ const CODE_KEY = 'garden:code';
 const world = new World($('stage'));
 const q = new URLSearchParams(location.search);
 if (q.has('h')) { world.hourOverride = Number(q.get('h')); world.applyTime(true); }
+const nav = navigator as Navigator & { deviceMemory?: number };
+if (q.has('low') || (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 3) world.setQuality(true);
 
 // ---------- state ----------
 let code = '';
@@ -28,6 +34,7 @@ function toast(msg: string, kind: '' | 'bad' | 'love' = '', ms = 3200) {
   el.className = `toast ${kind}`;
   el.textContent = msg;
   $('toasts').appendChild(el);
+  while ($('toasts').children.length > 4) $('toasts').firstElementChild!.remove();
   setTimeout(() => el.classList.add('out'), ms);
   setTimeout(() => el.remove(), ms + 400);
 }
@@ -42,41 +49,76 @@ const ago = (t: number) => {
 const nickOf = (id: string) => (id === me ? '你' : garden?.members.find((m) => m.id === id)?.nick ?? 'TA');
 const partner = () => garden?.members.find((m) => m.id !== me) ?? null;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const uid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+const spotName = (id: string) => SPOTS.find((s) => s.id === id)?.name ?? '某个地方';
+const plotName = (i: number) => (i >= MAIN_PLOTS ? '小岛花圃' : '这块地');
 
 // ---------- rendering the garden ----------
 const shown: string[] = Array(PLOTS).fill('');
-function plantKey(p: Plant | null, t: number) {
+const heights: number[] = Array(PLOTS).fill(0);
+function plantKey(p: Plant | null, t: number, fallen: boolean) {
   if (!p) return '';
   const pr = progress(p, t);
-  // rebuild the model only when it visibly changes (stage, ~3% growth steps, thirst)
-  return `${p.species}:${p.seed}:${pr.stage}:${Math.round(pr.t * 32)}:${isThirsty(p, t) ? 1 : 0}`;
+  // rebuild the model only when it visibly changes (stage, ~3% growth steps, thirst, knocked over)
+  return `${p.species}:${p.seed}:${pr.stage}:${Math.round(pr.t * 32)}:${isThirsty(p, t) ? 1 : 0}:${fallen ? 1 : 0}`;
 }
+
+/** Partner's notes that are still hidden, and those that have been waiting long enough to sparkle. */
+const hiddenForMe = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by !== me);
+const mineHidden = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by === me);
+const freeSpots = () => SPOTS.filter((s) => !garden?.notes.some((n) => n.spot === s.id && !n.foundAt)).map((s) => s.id);
 
 function render() {
   if (!garden) return;
   const t = now();
+  normalize(garden, t);
+  tick(garden, t);
+  const night = world.night;
+  setNight(night);
+
+  world.setIsletOpen(garden.isletOpen);
+  world.setFrost(garden.problems.some((p) => p.kind === 'frost'));
   garden.plots.forEach((p, i) => {
-    const key = plantKey(p, t);
+    const fallen = !!p && problemsAt(garden!, i).some((x) => x.kind === 'fallen');
+    const key = plantKey(p, t, fallen);
     if (key !== shown[i]) {
       shown[i] = key;
       if (p) {
         const pr = progress(p, t);
         const { mesh, height } = buildPlant({ species: p.species, seed: p.seed, t: pr.t, stage: pr.stage, thirsty: isThirsty(p, t) });
-        world.setPlant(i, mesh, height);
-      } else world.setPlant(i, null);
+        heights[i] = height;
+        world.setPlant(i, mesh, height, fallen ? 0.85 : 0);
+      } else { heights[i] = 0; world.setPlant(i, null); }
     }
     world.setSoil(i, !p ? 'empty' : isWet(p, t) ? 'wet' : 'dry');
   });
-  // one sign per plot: the newest
+
+  // a sign stays out until both of you have read it; one per plot (the newest)
   const latest = new Map<number, Garden['signs'][number]>();
-  for (const s of garden.signs) latest.set(s.plot, s);
-  world.setSigns([...latest.values()].slice(-10).map((s) => ({ id: s.id, plot: s.plot, text: s.text, unread: !s.readBy.includes(me) })));
+  for (const s of garden.signs) if (signVisible(garden, s)) latest.set(s.plot, s);
+  world.setSigns([...latest.values()].slice(-12).map((s) => ({ id: s.id, plot: s.plot, text: s.text, unread: !s.readBy.includes(me) })));
+
+  world.setFish(garden.fish, t, fishHungry(garden, t), garden.problems.some((p) => p.kind === 'dirty'), garden.problems.some((p) => p.kind === 'algae'));
+  world.setProblems(garden.problems, (i) => heights[i] ?? 0);
+  const active = garden.happenings.filter((h) => h.at <= t && h.until > t);
+  world.setHappenings(
+    active.map((h) => ({ id: h.id, kind: h.kind, claimable: HAPPENINGS[h.kind].reward > 0 && !(h.claimedBy ?? []).includes(me) })),
+    garden.plots.map((p, i) => (p && progress(p, t).stage === 4 ? i : -1)).filter((i) => i >= 0),
+    night,
+  );
+  world.setDecor(garden.decor);
+  if (tool === 'sign' && signMode === 'note') world.showSpots(freeSpots(), 'pick');
+  else world.showSpots(hiddenForMe().filter((n) => t - n.at > 24 * HOUR).map((n) => n.spot), 'hint');
+  world.setGift(giftReady(garden, me, t));
+
   renderHud();
-  if (infoPlot >= 0) showInfo(infoPlot);
+  if (tool === 'decor') renderDecorBar();
+  if (info) info();
 }
 
 function renderHud() {
   if (!garden) return;
+  const t = now();
   $('gName').textContent = garden.name;
   const p = partner();
   $('gSub').innerHTML = p
@@ -85,7 +127,38 @@ function renderHud() {
   const unread = garden.signs.filter((s) => !s.readBy.includes(me)).length;
   $('unread').hidden = !unread;
   $('unread').textContent = String(unread);
+  $('petals').textContent = String(garden.petals);
+  $('btnSound').classList.toggle('off', !soundOn());
+
+  // status chips: hidden notes, problems, fish, gift
+  const chips: string[] = [];
+  const notes = hiddenForMe();
+  if (notes.length) chips.push(`<button class="chip love" data-chip="note">✉ TA 藏了 ${notes.length} 张纸条</button>`);
+  if (garden.problems.length) chips.push(`<button class="chip warn" data-chip="problem">! ${garden.problems.length} 个小麻烦</button>`);
+  if (garden.fish.length && fishHungry(garden, t)) chips.push(`<button class="chip" data-chip="fish">鱼饿了</button>`);
+  if (giftReady(garden, me, t)) chips.push(`<button class="chip gold" data-chip="gift">🎁 今日小惊喜</button>`);
+  const html = chips.join('');
+  if ($('chips').innerHTML !== html) $('chips').innerHTML = html;
 }
+
+$('chips').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-chip]');
+  if (!b || !garden) return;
+  switch (b.dataset.chip) {
+    case 'note': {
+      const hints = hiddenForMe().map((n) => n.hint).filter(Boolean);
+      toast(hints.length ? `提示：${hints.join(' / ')}` : 'TA 没留提示，在岛上到处点点看吧（石头下、树叶里、花盆里……）', 'love', 5000);
+      break;
+    }
+    case 'problem': {
+      const pr = garden.problems[0];
+      toast(`${PROBLEMS[pr.kind].name}：${PROBLEMS[pr.kind].desc}。点一下花园里的红色标记来处理`, '', 5000);
+      break;
+    }
+    case 'fish': setTool('feed'); break;
+    case 'gift': openGift(); break;
+  }
+});
 
 // ---------- server sync ----------
 let busy = false;
@@ -104,19 +177,21 @@ async function refresh(quiet = true) {
   }
 }
 
-/** Apply locally right away, then on the server (whose answer wins). */
-async function act(actions: Action[], ok?: string) {
-  if (!garden) return;
+/** Apply locally right away, then on the server (whose answer wins). Returns false if the action was refused. */
+async function act(actions: Action[], ok?: string, sound?: () => void): Promise<boolean> {
+  if (!garden) return false;
   const copy = structuredClone(garden);
   try { for (const a of actions) apply(copy, a, me, now()); }
-  catch (e) { if (e instanceof GardenError) { toast(e.message, 'bad'); return; } throw e; }
+  catch (e) { if (e instanceof GardenError) { toast(e.message, 'bad'); sfx.bad(); return false; } throw e; }
   garden = copy;
   render();
   if (ok) toast(ok);
+  sound?.();
   busy = true;
   try { adopt(await api.act(code, actions)); }
-  catch (e) { toast((e as Error).message, 'bad'); busy = false; await refresh(false); }
-  busy = false;
+  catch (e) { toast((e as Error).message, 'bad'); busy = false; await refresh(false); return false; }
+  finally { busy = false; }
+  return true;
 }
 
 function forget() {
@@ -125,83 +200,190 @@ function forget() {
 }
 
 // ---------- tools ----------
-type Tool = 'look' | 'plant' | 'water' | 'sign' | 'dig';
+type Tool = 'look' | 'plant' | 'water' | 'harvest' | 'sign' | 'feed' | 'decor' | 'dig';
+const TOOLS: Tool[] = ['look', 'plant', 'water', 'harvest', 'sign', 'feed', 'decor', 'dig'];
 let tool: Tool = 'look';
 let seed: SpeciesId = 'tulip';
+let signMode: 'sign' | 'note' = 'sign';
+let decorKind: DecorKind | null = null;
+let decorRot = 0;
+let ghostAt: { x: number; z: number } | null = null;
+
 const HINTS: Record<Tool, string> = {
-  look: '点一块地看看它的情况；拖动旋转小岛，滚轮或双指缩放',
+  look: '点地块、池塘、装饰看看；拖动旋转，滚轮或双指缩放',
   plant: '选好种子，点一块空地种下',
   water: '点一下或按住拖过几块地来浇水，一次能管 24 小时',
-  sign: '点一块地，在旁边插一块留言木牌',
-  dig: '点一株植物把它铲掉',
+  harvest: '点开好的花采花瓣（按住能连着采），花会退回花苞再开一次',
+  sign: '',
+  feed: '点一下池塘撒鱼食',
+  decor: '',
+  dig: '点一株植物把它铲掉；点装饰把它收回仓库',
 };
 function setTool(t: Tool) {
   tool = t;
   document.querySelectorAll<HTMLButtonElement>('.tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
   $('seedBar').hidden = t !== 'plant';
-  $('hint').textContent = HINTS[t];
+  $('subBar').hidden = t !== 'sign' && t !== 'decor';
   document.body.dataset.tool = t;
+  if (t !== 'decor') { decorKind = null; ghostAt = null; world.previewDecor(null); }
+  if (t === 'sign') renderSignBar();
+  if (t === 'decor') renderDecorBar();
+  if (t === 'plant') renderSeeds();
   if (t !== 'look') hideInfo();
+  updateHint();
+  render();
+}
+function updateHint() {
+  let h = HINTS[tool];
+  if (tool === 'sign') h = signMode === 'sign' ? '点一块地，在旁边插一块留言木牌' : '点一个绿色的「纸」标记，把纸条藏在那里';
+  if (tool === 'decor') h = decorKind ? '移动到想放的位置，点一下放下（手机上点两次）；按 R 或「旋转」转方向' : '选一件仓库里的装饰；在商店买更多';
+  $('hint').textContent = h;
 }
 document.querySelector('.tools')!.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-tool]');
-  if (b) setTool(b.dataset.tool as Tool);
+  if (b) { setTool(b.dataset.tool as Tool); sfx.tap(); }
 });
 
 function renderSeeds() {
-  $('seedBar').innerHTML = SPECIES.map((s) => `
-    <button class="seed${s.id === seed ? ' on' : ''}" data-seed="${s.id}">
+  const owned = garden?.species ?? [];
+  $('seedBar').innerHTML = SPECIES.map((s) => {
+    const locked = !owned.includes(s.id);
+    return `<button class="seed${s.id === seed ? ' on' : ''}${locked ? ' locked' : ''}" data-seed="${s.id}">
       <span class="sw">${s.colors.slice(0, 3).map((c) => `<i style="background:${c}"></i>`).join('')}</span>
-      <b>${s.name}</b><small>约 ${(s.hours / 24).toFixed(1)} 天开花</small>
-    </button>`).join('');
+      <b>${s.name}</b><small>${locked ? `✿ ${s.price} 解锁` : `约 ${(s.hours / 24).toFixed(1)} 天开花`}</small>
+    </button>`;
+  }).join('');
 }
 $('seedBar').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-seed]');
-  if (!b) return;
-  seed = b.dataset.seed as SpeciesId;
+  if (!b || !garden) return;
+  const id = b.dataset.seed as SpeciesId;
+  if (!garden.species.includes(id)) { openShop('seeds'); return; }
+  seed = id;
   renderSeeds();
 });
-renderSeeds();
 
-// ---------- plot info ----------
-let infoPlot = -1;
-function showInfo(i: number) {
+function renderSignBar() {
+  $('subBar').innerHTML = `
+    <button class="seed wide${signMode === 'sign' ? ' on' : ''}" data-mode="sign"><b>插木牌</b><small>大家都看得到，读过后收起</small></button>
+    <button class="seed wide${signMode === 'note' ? ' on' : ''}" data-mode="note"><b>藏纸条</b><small>藏在岛上某处，等 TA 找到</small></button>
+    ${mineHidden().length ? `<div class="sub-note">你藏的 ${mineHidden().length} 张纸条还没被找到：${mineHidden().map((n) => esc(spotName(n.spot))).join('、')}</div>` : ''}`;
+}
+function renderDecorBar() {
   if (!garden) return;
-  infoPlot = i;
-  const p = garden.plots[i], t = now();
-  let html = '';
-  if (!p) {
-    html = `<h3>空地</h3><p>这块地还空着。用<b>种花</b>工具种点什么吧。</p>`;
-  } else {
-    const sp = speciesOf(p.species), pr = progress(p, t);
-    const wet = isWet(p, t);
-    const left = (sp.hours - growthAt(p, t)) / 24;
-    const status = pr.stage === 4 ? '开花了 ✿' : `${STAGE_NAMES[pr.stage]} · ${Math.round(pr.t * 100)}%`;
-    const water = wet
-      ? `土壤湿润，还能保持 <b>${Math.max(1, Math.round((p.wateredUntil - t) / HOUR))} 小时</b>`
-      : `<span class="warn">口渴了</span>，${pr.stage === 4 ? '浇点水让花开得更精神' : '浇水后才会继续长'}`;
-    const eta = pr.stage === 4 ? '' : `<p class="muted">保持每天浇水，大约还要 ${left < 1 ? '不到 1' : left.toFixed(1)} 天开花。</p>`;
-    html = `<h3>${sp.name}<small>${status}</small></h3>
-      <div class="bar"><i style="width:${Math.round(pr.t * 100)}%"></i></div>
-      <p>${water}</p>${eta}
-      <p class="muted">${nickOf(p.plantedBy)}在 ${ago(p.plantedAt)}种下${p.lastWateredBy ? `，上次是${nickOf(p.lastWateredBy)}浇的水` : ''}。</p>
-      ${!wet ? `<button class="primary small" data-water="${i}">浇水</button>` : ''}`;
-  }
-  const signs = garden.signs.filter((s) => s.plot === i).slice(-3).reverse();
-  if (signs.length) html += `<div class="mini-signs">${signs.map((s) => `<div class="note"><b>${esc(nickOf(s.by))}</b> · ${ago(s.at)}<div>${esc(s.text)}</div></div>`).join('')}</div>`;
-  $('infoBody').innerHTML = html;
+  const inv = DECOR.filter((d) => (garden!.inventory[d.kind] ?? 0) > 0);
+  const html = (inv.length
+    ? inv.map((d) => `<button class="seed${decorKind === d.kind ? ' on' : ''}" data-decor="${d.kind}"><b>${d.name}</b><small>仓库里 ${garden!.inventory[d.kind]} 个</small></button>`).join('')
+    : `<div class="sub-note">仓库是空的。</div>`)
+    + (decorKind ? `<button class="seed slim" data-rot="1"><b>↻</b><small>旋转</small></button>` : '')
+    + `<button class="seed slim" data-shopdecor="1"><b>商店</b><small>买装饰</small></button>`;
+  if ($('subBar').innerHTML !== html) $('subBar').innerHTML = html;
+}
+$('subBar').addEventListener('click', (e) => {
+  const el = e.target as HTMLElement;
+  const m = el.closest<HTMLElement>('[data-mode]');
+  if (m) { signMode = m.dataset.mode as 'sign' | 'note'; renderSignBar(); updateHint(); render(); return; }
+  const d = el.closest<HTMLElement>('[data-decor]');
+  if (d) { decorKind = d.dataset.decor as DecorKind; ghostAt = null; renderDecorBar(); updateHint(); return; }
+  if (el.closest('[data-rot]')) { rotateGhost(); return; }
+  if (el.closest('[data-shopdecor]')) openShop('decor');
+});
+function rotateGhost() {
+  decorRot = (decorRot + Math.PI / 4) % (Math.PI * 2);
+  if (decorKind && ghostAt) world.previewDecor(decorKind, ghostAt.x, ghostAt.z, decorRot, decorOk(ghostAt.x, ghostAt.z));
+}
+const decorOk = (x: number, z: number) => decorSpotOk(x, z) && !(garden?.decor ?? []).some((d) => Math.hypot(d.x - x, d.z - z) < 0.7);
+
+// ---------- info card ----------
+let info: (() => void) | null = null;
+function openInfo(fn: () => string) {
+  info = () => { $('infoBody').innerHTML = fn(); };
+  info();
   $('info').hidden = false;
-  const unread = signs.filter((s) => !s.readBy.includes(me)).map((s) => s.id);
+}
+function hideInfo() { info = null; $('info').hidden = true; }
+$('infoClose').addEventListener('click', hideInfo);
+
+const problemRows = (list: Problem[]) => list.map((pr) => `
+  <div class="problem"><b>${PROBLEMS[pr.kind].name}</b><span>${PROBLEMS[pr.kind].desc}</span>
+  <button class="primary small" data-fix="${pr.id}">${PROBLEMS[pr.kind].fix}</button></div>`).join('');
+
+function showPlot(i: number) {
+  openInfo(() => {
+    if (!garden) return '';
+    if (!plotOpen(garden, i)) return `<h3>小岛</h3><p>桥那边的小岛还没开垦。</p><button class="primary small" data-expand="1">花 ✿ ${ISLET_PRICE} 开垦</button>`;
+    const p = garden.plots[i], t = now();
+    const probs = problemsAt(garden, i);
+    let html = '';
+    if (!p) {
+      html = `<h3>空地</h3><p>${plotName(i)}还空着。用<b>种花</b>工具种点什么吧。</p>`;
+    } else {
+      const sp = speciesOf(p.species), pr = progress(p, t);
+      const wet = isWet(p, t);
+      const rate = p.rate ?? 1;
+      const left = (sp.hours - growthAt(p, t)) / 24 / Math.max(0.25, rate);
+      const status = pr.stage === 4 ? '开花了 ✿' : `${STAGE_NAMES[pr.stage]} · ${Math.round(pr.t * 100)}%`;
+      const water = wet
+        ? `土壤湿润，还能保持 <b>${Math.max(1, Math.round((p.wateredUntil - t) / HOUR))} 小时</b>`
+        : `<span class="warn">口渴了</span>，${pr.stage === 4 ? '浇点水让花开得更精神' : '浇水后才会继续长'}`;
+      const eta = pr.stage === 4 ? `<p class="muted">可以收获 ✿ ${sp.yield} 片花瓣，收完会再开一次。</p>`
+        : rate === 0 ? '<p class="warn">有麻烦没处理，现在不长了。</p>'
+        : `<p class="muted">保持每天浇水，大约还要 ${left < 1 ? '不到 1' : left.toFixed(1)} 天开花。</p>`;
+      html = `<h3>${sp.name}<small>${status}</small></h3>
+        <div class="bar"><i style="width:${Math.round(pr.t * 100)}%"></i></div>
+        <p>${water}</p>${eta}
+        <p class="muted">${nickOf(p.plantedBy)}在 ${ago(p.plantedAt)}种下${p.lastWateredBy ? `，上次是${nickOf(p.lastWateredBy)}浇的水` : ''}。</p>
+        <div class="btns">${!wet ? `<button class="primary small" data-water="${i}">浇水</button>` : ''}${pr.stage === 4 ? `<button class="primary small gold" data-harvest="${i}">收获</button>` : ''}</div>`;
+    }
+    html += problemRows(probs);
+    const signs = garden.signs.filter((s) => s.plot === i).slice(-3).reverse();
+    if (signs.length) html += `<div class="mini-signs">${signs.map((s) => `<div class="note"><b>${esc(nickOf(s.by))}</b> · ${ago(s.at)}<div>${esc(s.text)}</div></div>`).join('')}</div>`;
+    return html;
+  });
+  if (!garden) return;
+  const unread = garden.signs.filter((s) => s.plot === i && !s.readBy.includes(me)).map((s) => s.id);
   if (unread.length) act([{ op: 'read', ids: unread }]);
 }
-function hideInfo() { infoPlot = -1; $('info').hidden = true; }
-$('infoClose').addEventListener('click', hideInfo);
+
+function showPond() {
+  openInfo(() => {
+    if (!garden) return '';
+    const t = now(), hungry = fishHungry(garden, t);
+    const counts = new Map<string, number>();
+    for (const f of garden.fish) counts.set(f.kind, (counts.get(f.kind) ?? 0) + 1);
+    const fed = hungry ? '<span class="warn">鱼饿了</span>，都沉在水底不动' : `刚喂过，还能饱 <b>${Math.max(1, Math.round((garden.fedUntil - t) / HOUR))} 小时</b>`;
+    return `<h3>小池塘<small>${garden.fish.length} / ${MAX_FISH} 条</small></h3>
+      <p>${fed}</p>
+      <p class="muted">${[...counts].map(([k, n]) => `${fishOf(k).name}${n > 1 ? ` ×${n}` : ''}`).join('、') || '还没有鱼'}</p>
+      <div class="btns">${garden.fedUntil <= t + 12 * HOUR && garden.fish.length ? '<button class="primary small" data-feed="1">喂鱼</button>' : ''}<button class="pill small" data-shopfish="1">买鱼</button></div>
+      ${problemRows(garden.problems.filter((p) => p.target === POND))}`;
+  });
+}
+
+function showDecor(id: string) {
+  openInfo(() => {
+    const d = garden?.decor.find((x) => x.id === id);
+    if (!d) { setTimeout(hideInfo); return ''; }
+    const info = decorOf(d.kind);
+    return `<h3>${info.name}</h3><p class="muted">${info.blurb}。${nickOf(d.by)}在 ${ago(d.at)}摆的。</p>
+      <div class="btns"><button class="pill small" data-pickup="${d.id}">收回仓库</button></div>`;
+  });
+}
+
 $('info').addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-water]');
-  if (b) waterPlots([Number(b.dataset.water)]);
+  const el = e.target as HTMLElement;
+  const b = el.closest<HTMLElement>('button');
+  if (!b) return;
+  if (b.dataset.water) waterPlots([Number(b.dataset.water)]);
+  if (b.dataset.harvest) harvestPlots([Number(b.dataset.harvest)]);
+  if (b.dataset.fix) fixProblem(b.dataset.fix);
+  if (b.dataset.feed) feedFish();
+  if (b.dataset.shopfish) openShop('fish');
+  if (b.dataset.expand) openExpand();
+  if (b.dataset.pickup) { act([{ op: 'pickup', id: b.dataset.pickup }], '收回仓库了', sfx.tap); hideInfo(); }
 });
 
-// ---------- interacting with the island ----------
+// ---------- actions ----------
 function waterPlots(list: number[]) {
   if (!garden) return;
   const t = now();
@@ -210,28 +392,73 @@ function waterPlots(list: number[]) {
   const need = todo.filter((i) => garden!.plots[i]!.wateredUntil < t + 6 * HOUR);
   if (!need.length) { toast('土还很湿，不用再浇啦'); return; }
   need.forEach((i) => world.splash(i));
-  act([{ op: 'water', plots: need }], need.length > 1 ? `浇了 ${need.length} 株` : '浇好了');
+  act([{ op: 'water', plots: need }], need.length > 1 ? `浇了 ${need.length} 株` : '浇好了', sfx.water);
 }
 
-let signPlot = -1, digPlot = -1;
+function harvestPlots(list: number[]) {
+  if (!garden) return;
+  const t = now();
+  const ready = [...new Set(list)].filter((i) => { const p = garden!.plots[i]; return p && progress(p, t).stage === 4; });
+  if (!ready.length) { toast('还没有开好的花可以收获'); return; }
+  const got = ready.reduce((s, i) => s + speciesOf(garden!.plots[i]!.species).yield, 0);
+  act([{ op: 'harvest', plots: ready }], `收获了 ${ready.length} 株，✿ +${got}`, sfx.harvest);
+}
+
+function fixProblem(id: string) {
+  const pr = garden?.problems.find((p) => p.id === id);
+  if (!pr) return;
+  act([{ op: 'fix', id }], `${PROBLEMS[pr.kind].fix}，搞定！✿ +3`, sfx.fix);
+}
+
+function feedFish(at?: Vector3) {
+  if (!garden) return;
+  if (!garden.fish.length) { toast('池塘里还没有鱼，去商店买几条吧'); return; }
+  act([{ op: 'feed' }], '鱼儿们游过来吃东西了').then((ok) => { if (ok) { world.feedFx(at); sfx.feed(); } });
+}
+
+function claim(id: string) {
+  const h = garden?.happenings.find((x) => x.id === id);
+  if (!h) return;
+  const info = HAPPENINGS[h.kind];
+  if (!info.reward) { toast(`${info.name}：${info.desc}`); return; }
+  if ((h.claimedBy ?? []).includes(me)) { toast(`${info.name}：你已经${h.kind === 'cat' ? '摸过它了' : '来过了'}`); return; }
+  act([{ op: 'claim', id }], h.kind === 'cat' ? `摸了摸橘猫，它咕噜咕噜的 ✿ +${info.reward}` : h.kind === 'rainbow' ? `对着彩虹许了个愿 ✿ +${info.reward}` : `${info.name} ✿ +${info.reward}`,
+    h.kind === 'cat' ? sfx.meow : sfx.coin);
+}
+
+function findNote(n: Note) {
+  act([{ op: 'find', id: n.id }], undefined, sfx.paper).then((ok) => {
+    if (!ok) return;
+    $('foundMeta').textContent = `${nickOf(n.by)} ${ago(n.at)}藏在${spotName(n.spot)}的纸条 · ✿ +5`;
+    $('foundText').textContent = n.text;
+    $('foundModal').hidden = false;
+  });
+}
+
+let signPlot = -1, digPlot = -1, hideSpot = '';
 function plotAction(i: number) {
   if (!garden) return;
+  if (!plotOpen(garden, i)) { openExpand(); return; }
   const p = garden.plots[i];
   switch (tool) {
-    case 'look': showInfo(i); break;
+    case 'look': showPlot(i); break;
     case 'plant':
       if (p) { toast('这里已经种了东西'); return; }
-      act([{ op: 'plant', plot: i, species: seed, seed: Math.floor(Math.random() * 1e9) }], `种下了${speciesOf(seed).name}，记得浇水`);
+      act([{ op: 'plant', plot: i, species: seed, seed: Math.floor(Math.random() * 1e9) }], `种下了${speciesOf(seed).name}，记得浇水`, sfx.plant);
       break;
     case 'water': waterPlots([i]); break;
+    case 'harvest': harvestPlots([i]); break;
     case 'sign':
+      if (signMode === 'note') { toast('藏纸条要点绿色的「纸」标记'); return; }
       signPlot = i;
-      $('signWhere').textContent = p ? `插在这株${speciesOf(p.species).name}旁边` : '插在这块空地旁边';
+      $('signWhere').textContent = p ? `插在这株${speciesOf(p.species).name}旁边` : `插在${plotName(i)}旁边`;
       ($('signText') as HTMLTextAreaElement).value = '';
       $('signCount').textContent = '0 / 80';
       $('signModal').hidden = false;
       setTimeout(() => $('signText').focus(), 50);
       break;
+    case 'feed': toast('点池塘喂鱼'); break;
+    case 'decor': break;
     case 'dig':
       if (!p) { toast('这里本来就是空的'); return; }
       digPlot = i;
@@ -241,12 +468,30 @@ function plotAction(i: number) {
   }
 }
 
+function openHide(spot: string) {
+  hideSpot = spot;
+  $('noteWhere').textContent = `藏在${spotName(spot)}`;
+  ($('noteText') as HTMLTextAreaElement).value = '';
+  ($('noteHint') as HTMLInputElement).value = '';
+  $('noteModal').hidden = false;
+  setTimeout(() => $('noteText').focus(), 50);
+}
+$('noteOk').addEventListener('click', () => {
+  const text = ($('noteText') as HTMLTextAreaElement).value.trim();
+  if (!text) { toast('写点什么吧', 'bad'); return; }
+  $('noteModal').hidden = true;
+  act([{ op: 'hide', id: uid(), spot: hideSpot, text, hint: ($('noteHint') as HTMLInputElement).value }], `藏好了，${spotName(hideSpot)}`, sfx.paper)
+    .then(() => { if (tool === 'sign') renderSignBar(); });
+});
+
+// ---------- pointer on the island ----------
 const canvas = world.renderer.domElement;
 let down: { x: number; y: number; id: number; painting: boolean; plots: number[] } | null = null;
 canvas.addEventListener('pointerdown', (e) => {
+  unlockAudio();
   const hit = world.pick(e.clientX, e.clientY);
-  // dragging across plots with the watering can waters them all, instead of rotating the view
-  const painting = tool === 'water' && hit?.kind === 'plot';
+  // dragging across plots with the watering can (or while harvesting) does them all, instead of rotating the view
+  const painting = (tool === 'water' || tool === 'harvest') && hit?.kind === 'plot';
   down = { x: e.clientX, y: e.clientY, id: e.pointerId, painting, plots: painting ? [hit!.plot] : [] };
   if (painting) { world.controls.enabled = false; world.highlight(hit!.plot); }
 });
@@ -256,9 +501,14 @@ canvas.addEventListener('pointermove', (e) => {
     if (hit?.kind === 'plot' && !down.plots.includes(hit.plot)) { down.plots.push(hit.plot); world.highlight(hit.plot); }
     return;
   }
+  if (tool === 'decor' && decorKind && e.pointerType === 'mouse' && !down) {
+    const g = world.pickGround(e.clientX, e.clientY);
+    if (g) { ghostAt = { x: g.x, z: g.z }; world.previewDecor(decorKind, g.x, g.z, decorRot, decorOk(g.x, g.z)); }
+    return;
+  }
   if (!down && e.pointerType === 'mouse') {
     const hit = world.pick(e.clientX, e.clientY);
-    world.highlight(tool !== 'look' || hit ? hit?.plot ?? -1 : -1);
+    world.highlight(hit?.kind === 'plot' && (tool !== 'look' || hit) ? hit.plot : -1);
     canvas.style.cursor = hit ? 'pointer' : '';
   }
 });
@@ -266,15 +516,76 @@ const up = (e: PointerEvent) => {
   if (!down || e.pointerId !== down.id) return;
   const d = down; down = null;
   world.controls.enabled = true;
-  if (d.painting) { waterPlots(d.plots); return; }
+  if (d.painting) { world.highlight(-1); if (tool === 'water') waterPlots(d.plots); else harvestPlots(d.plots); return; }
   if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) return; // that was a drag to rotate
-  const hit = world.pick(e.clientX, e.clientY);
-  if (!hit) { hideInfo(); return; }
-  if (hit.kind === 'sign' && (tool === 'look' || tool === 'sign')) { openBoard(hit.id); return; }
-  plotAction(hit.plot);
+  tap(e.clientX, e.clientY, e.pointerType);
 };
 canvas.addEventListener('pointerup', up);
 canvas.addEventListener('pointercancel', up);
+
+function tap(x: number, y: number, pointer: string) {
+  if (!garden) return;
+  // decorations: first tap (touch) shows where it goes, the next tap there places it
+  if (tool === 'decor') {
+    const hit = world.pick(x, y);
+    if (!decorKind) {
+      if (hit?.kind === 'decor') showDecor(hit.id!);
+      else toast('先在下面选一件装饰');
+      return;
+    }
+    const g = world.pickGround(x, y);
+    if (!g) return;
+    const near = ghostAt && Math.hypot(ghostAt.x - g.x, ghostAt.z - g.z) < 0.6;
+    if (pointer !== 'mouse' && !near) { ghostAt = { x: g.x, z: g.z }; world.previewDecor(decorKind, g.x, g.z, decorRot, decorOk(g.x, g.z)); return; }
+    const at = pointer === 'mouse' || !ghostAt ? { x: g.x, z: g.z } : ghostAt;
+    if (!decorOk(at.x, at.z)) { toast('这里放不下，换个草地上的位置', 'bad'); sfx.bad(); return; }
+    const kind = decorKind;
+    act([{ op: 'place', id: uid(), kind, x: at.x, z: at.z, rot: decorRot }], `摆好了${decorOf(kind).name}`, sfx.plant).then(() => {
+      if ((garden?.inventory[kind] ?? 0) <= 0) { decorKind = null; world.previewDecor(null); updateHint(); }
+      ghostAt = null;
+      renderDecorBar();
+    });
+    return;
+  }
+
+  // hiding a note: pick one of the free spots
+  if (tool === 'sign' && signMode === 'note') {
+    const hit = world.pick(x, y);
+    const spot = hit?.kind === 'spot' ? hit.id! : world.spotAt(x, y, freeSpots());
+    if (spot) openHide(spot); else toast('点绿色的「纸」标记选一个藏的地方');
+    return;
+  }
+
+  // finding a note: clicking where the partner hid one
+  const hidden = hiddenForMe();
+  if (hidden.length && (tool === 'look' || tool === 'sign')) {
+    const spot = world.spotAt(x, y, hidden.map((n) => n.spot));
+    if (spot) { findNote(hidden.find((n) => n.spot === spot)!); return; }
+  }
+
+  const hit = world.pick(x, y);
+  if (!hit) {
+    // looking around under stones etc.: a gentle nudge when nothing is there
+    if (tool === 'look' && hidden.length && world.spotAt(x, y, Object.keys(SPOT_POS))) toast('这里什么也没有……');
+    hideInfo(); return;
+  }
+  switch (hit.kind) {
+    case 'gift': openGift(); return;
+    case 'problem': if (tool !== 'dig') fixProblem(hit.id!); return;
+    case 'happening': claim(hit.id!); return;
+    case 'islet': openExpand(); return;
+    case 'pond':
+      if (tool === 'feed') feedFish(world.pickPoint(x, y) ?? undefined); else if (tool === 'look') showPond();
+      return;
+    case 'decor':
+      if (tool === 'dig') { act([{ op: 'pickup', id: hit.id! }], '收回仓库了', sfx.tap); return; }
+      if (tool === 'look') showDecor(hit.id!);
+      return;
+    case 'sign': if (tool === 'look' || tool === 'sign') { openBoard(hit.id); return; } break;
+    case 'spot': return;
+  }
+  if (hit.plot >= 0) plotAction(hit.plot);
+}
 
 // ---------- signs & message board ----------
 $('signText').addEventListener('input', () => { $('signCount').textContent = `${($('signText') as HTMLTextAreaElement).value.length} / 80`; });
@@ -282,17 +593,25 @@ $('signOk').addEventListener('click', () => {
   const text = ($('signText') as HTMLTextAreaElement).value.trim();
   if (!text) { toast('写点什么吧', 'bad'); return; }
   $('signModal').hidden = true;
-  act([{ op: 'sign', plot: signPlot, text, id: crypto.randomUUID().slice(0, 12) }], 'TA 下次打开就能看到', );
+  act([{ op: 'sign', plot: signPlot, text, id: uid() }], 'TA 下次打开就能看到', sfx.plant);
 });
 
 function openBoard(focus?: string) {
   if (!garden) return;
-  const list = [...garden.signs].reverse();
-  $('boardList').innerHTML = list.length
-    ? list.map((s) => `<div class="note${s.readBy.includes(me) ? '' : ' new'}${s.id === focus ? ' focus' : ''}">
-        <div class="meta"><b>${esc(nickOf(s.by))}</b> · ${ago(s.at)}${garden!.plots[s.plot] ? ` · ${speciesOf(garden!.plots[s.plot]!.species).name}旁` : ''}</div>
-        <div class="text">${esc(s.text)}</div></div>`).join('')
-    : '<p class="muted">还没有留言。用<b>留言</b>工具在花园里插一块小木牌吧。</p>';
+  type Item = { at: number; html: string };
+  const items: Item[] = garden.signs.map((s) => ({
+    at: s.at,
+    html: `<div class="note${s.readBy.includes(me) ? '' : ' new'}${s.id === focus ? ' focus' : ''}">
+      <div class="meta"><b>${esc(nickOf(s.by))}</b> · ${ago(s.at)} · 木牌${signVisible(garden!, s) ? '' : '（已收起）'}</div>
+      <div class="text">${esc(s.text)}</div></div>`,
+  }));
+  for (const n of garden.notes) {
+    if (n.foundAt) items.push({ at: n.foundAt, html: `<div class="note paperish"><div class="meta"><b>${esc(nickOf(n.by))}</b> 藏在${esc(spotName(n.spot))}的纸条 · ${nickOf(n.foundBy!)}${ago(n.foundAt)}找到</div><div class="text">${esc(n.text)}</div></div>` });
+    else if (n.by === me) items.push({ at: n.at, html: `<div class="note paperish pending"><div class="meta">你藏在${esc(spotName(n.spot))}的纸条 · ${ago(n.at)} · TA 还没找到</div><div class="text">${esc(n.text)}</div></div>` });
+  }
+  items.sort((a, b) => b.at - a.at);
+  $('boardList').innerHTML = items.length ? items.map((x) => x.html).join('')
+    : '<p class="muted">还没有留言。用<b>留言</b>工具插一块小木牌，或者藏一张纸条吧。</p>';
   $('boardModal').hidden = false;
   const unread = garden.signs.filter((s) => !s.readBy.includes(me)).map((s) => s.id);
   if (unread.length) act([{ op: 'read', ids: unread }]);
@@ -304,6 +623,113 @@ $('digOk').addEventListener('click', () => {
   $('digModal').hidden = true;
   act([{ op: 'clear', plot: digPlot }], '铲掉了');
 });
+
+// ---------- shop ----------
+type ShopTab = 'seeds' | 'fish' | 'decor' | 'land';
+let shopTab: ShopTab = 'seeds';
+function openShop(tab: ShopTab = shopTab) {
+  shopTab = tab;
+  renderShop();
+  $('shopModal').hidden = false;
+}
+function renderShop() {
+  if (!garden) return;
+  const g = garden;
+  $('shopPetals').textContent = String(g.petals);
+  document.querySelectorAll<HTMLButtonElement>('#shopTabs button').forEach((b) => b.classList.toggle('on', b.dataset.shop === shopTab));
+  const card = (title: string, sub: string, price: number, btn: string, attrs: string, disabled = false, swatch = '') => `
+    <div class="item">${swatch}<div class="item-t"><b>${title}</b><small>${sub}</small></div>
+    <button class="primary small${disabled ? ' off' : ''}" ${attrs} ${disabled ? 'disabled' : ''}>${btn}${price ? ` ✿ ${price}` : ''}</button></div>`;
+  let html = '';
+  switch (shopTab) {
+    case 'seeds':
+      html = SPECIES.filter((s) => s.price > 0).map((s) => {
+        const owned = g.species.includes(s.id);
+        return card(s.name, `${s.blurb} · 约 ${(s.hours / 24).toFixed(1)} 天开花 · 收获 ✿ ${s.yield}`, owned ? 0 : s.price, owned ? '已解锁' : '解锁', `data-unlock="${s.id}"`, owned,
+          `<span class="sw big">${s.colors.slice(0, 3).map((c) => `<i style="background:${c}"></i>`).join('')}</span>`);
+      }).join('') + `<p class="muted small-print">基础花种（郁金香、薰衣草、百合、绣球、玫瑰、向日葵）一直免费。</p>`;
+      break;
+    case 'fish':
+      html = FISH.map((f) => card(f.name, `${f.blurb}${g.fish.some((x) => x.kind === f.kind) ? ' · 池塘里有' : ''}`, f.price, f.price ? '买一条' : '领一条', `data-fish="${f.kind}"`, g.fish.length >= MAX_FISH))
+        .join('') + `<p class="muted small-print">池塘最多 ${MAX_FISH} 条，现在 ${g.fish.length} 条。鱼要每天喂，不喂会不动，但不会死。</p>`;
+      break;
+    case 'decor':
+      html = DECOR.map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`)).join('')
+        + `<p class="muted small-print">买来的装饰放在仓库里，用<b>装饰</b>工具摆到岛上。稻草人能防偷种子的鸟。</p>`;
+      break;
+    case 'land':
+      html = card('小岛花圃', '吊桥那边的小岛，多 4 块地', g.isletOpen ? 0 : ISLET_PRICE, g.isletOpen ? '已开垦' : '开垦', 'data-expand="1"', g.isletOpen);
+      break;
+  }
+  $('shopList').innerHTML = html;
+}
+$('shopTabs').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-shop]');
+  if (b) { shopTab = b.dataset.shop as ShopTab; renderShop(); }
+});
+$('shopList').addEventListener('click', async (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+  if (!b || b.disabled || !garden) return;
+  if (b.dataset.unlock) {
+    const sp = speciesOf(b.dataset.unlock);
+    if (await act([{ op: 'unlock', species: sp.id }], `解锁了${sp.name}，去种吧`, sfx.coin)) seed = sp.id;
+  }
+  if (b.dataset.fish) await act([{ op: 'buyFish', kind: b.dataset.fish as never, id: uid() }], `${fishOf(b.dataset.fish).name}游进了池塘`, sfx.coin);
+  if (b.dataset.buydecor) await act([{ op: 'buyDecor', kind: b.dataset.buydecor as DecorKind }], `买了${decorOf(b.dataset.buydecor).name}，用装饰工具摆出来`, sfx.coin);
+  if (b.dataset.expand) { $('shopModal').hidden = true; openExpand(); }
+  renderShop();
+  if (tool === 'plant') renderSeeds();
+});
+$('btnShop').addEventListener('click', () => openShop());
+
+let confirmFn: (() => void) | null = null;
+function confirmBox(title: string, text: string, ok: string, fn: () => void) {
+  $('confirmTitle').textContent = title;
+  $('confirmText').textContent = text;
+  $('confirmOk').textContent = ok;
+  confirmFn = fn;
+  $('confirmModal').hidden = false;
+}
+$('confirmOk').addEventListener('click', () => { $('confirmModal').hidden = true; confirmFn?.(); confirmFn = null; });
+function openExpand() {
+  if (!garden || garden.isletOpen) return;
+  confirmBox('开垦小岛花圃', `吊桥那边的小岛可以再种 4 株花。要花 ✿ ${ISLET_PRICE}（现在有 ${garden.petals}）。`, `开垦 ✿ ${ISLET_PRICE}`,
+    () => act([{ op: 'expand' }], '小岛开垦好了！', sfx.harvest));
+}
+
+// ---------- daily surprise ----------
+function openGift() {
+  if (!garden) return;
+  if (!giftReady(garden, me, now())) { toast('今天的惊喜已经拆过啦，明天再来'); return; }
+  $('giftText').textContent = '是什么呢……';
+  $('giftModal').hidden = false;
+  sfx.gift();
+  const gift = dailyGift(garden, me, dayOf(garden, now()));
+  setTimeout(() => { $('giftText').textContent = gift.text; }, 450);
+}
+$('giftOk').addEventListener('click', () => { $('giftModal').hidden = true; act([{ op: 'daily' }], undefined, sfx.coin); });
+
+// ---------- album ----------
+function openAlbum() {
+  if (!garden) return;
+  const a = garden.album;
+  const flowers = SPECIES.map((s) => {
+    const n = a.bloomed[s.id] ?? 0;
+    return `<div class="al${n ? '' : ' none'}"><span class="sw big">${s.colors.slice(0, 3).map((c) => `<i style="background:${n ? c : '#d8cbb4'}"></i>`).join('')}</span><b>${s.name}</b><small>${n ? `开过 ${n} 次` : garden!.species.includes(s.id) ? '还没开过' : '未解锁'}</small></div>`;
+  }).join('');
+  const fish = FISH.map((f) => { const has = a.fishKinds.includes(f.kind); return `<div class="al${has ? '' : ' none'}"><b>${has ? f.name : '？？？'}</b><small>${has ? f.blurb : '还没养过'}</small></div>`; }).join('');
+  const days = Math.max(1, Math.ceil((now() - garden.createdAt) / (24 * HOUR)));
+  $('albumBody').innerHTML = `
+    <div class="stats">
+      <div><b>${days}</b><small>天</small></div><div><b>${a.harvested}</b><small>次收获</small></div>
+      <div><b>${a.fixed}</b><small>个麻烦</small></div><div><b>${a.notesFound}</b><small>张纸条</small></div><div><b>${a.claimed}</b><small>次奇遇</small></div>
+    </div>
+    <h3 class="sec">花 · ${SPECIES.filter((s) => a.bloomed[s.id]).length} / ${SPECIES.length}</h3><div class="album">${flowers}</div>
+    <h3 class="sec">鱼 · ${a.fishKinds.length} / ${FISH.length}</h3><div class="album">${fish}</div>`;
+  $('albumModal').hidden = false;
+}
+$('btnAlbum').addEventListener('click', openAlbum);
+$('btnSound').addEventListener('click', () => { const on = toggleSound(); $('btnSound').classList.toggle('off', !on); toast(on ? '声音开了' : '声音关了'); });
 
 // ---------- pairing ----------
 const joinLink = () => new URL(`?join=${code}`, location.href.split('?')[0]).href;
@@ -325,14 +751,24 @@ function openWelcome(err?: string, joinCode?: string) {
   if (joinCode) { switchTab('join'); ($('jCode') as HTMLInputElement).value = joinCode; }
 }
 function switchTab(t: 'create' | 'join') {
-  document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll<HTMLButtonElement>('.tabs button[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   $('createForm').hidden = t !== 'create';
   $('joinForm').hidden = t !== 'join';
 }
-document.querySelector('.tabs')!.addEventListener('click', (e) => {
+document.querySelector('#welcome .tabs')!.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tab]');
   if (b) switchTab(b.dataset.tab as 'create' | 'join');
 });
+
+/** What happened while you were away (besides the partner): events and problems. */
+function awaySummary(since: number): string | null {
+  if (!garden) return null;
+  const parts: string[] = [];
+  for (const h of garden.happenings) if (h.at > since) parts.push(HAPPENINGS[h.kind].name);
+  const probs = garden.problems.filter((p) => p.at > since);
+  if (probs.length) parts.push(`出现了${[...new Set(probs.map((p) => PROBLEMS[p.kind].name))].join('、')}`);
+  return parts.length ? `你不在的时候：${[...new Set(parts)].slice(0, 4).join('，')}` : null;
+}
 
 async function enter(reply: { garden: Garden; now: number; code?: string }, fresh: 'created' | 'joined' | null) {
   if (reply.code) code = reply.code;
@@ -342,12 +778,18 @@ async function enter(reply: { garden: Garden; now: number; code?: string }, fres
   $('hud').hidden = false;
   adopt(reply);
   const mine = garden!.members.find((m) => m.id === me);
-  const summary = mine ? partnerSummary(garden!, me, mine.lastSeen) : null;
+  const since = mine?.lastSeen ?? now();
+  const summary = mine ? partnerSummary(garden!, me, since) : null;
   if (fresh === 'created') { $('btnCode').click(); }
   else if (fresh === 'joined') toast(`欢迎来到「${garden!.name}」`, 'love', 4500);
-  else if (summary) toast(summary, 'love', 6000);
+  else {
+    if (summary) toast(summary, 'love', 6000);
+    const away = awaySummary(since);
+    if (away && now() - since > HOUR) setTimeout(() => toast(away, '', 5500), 700);
+  }
   const unread = garden!.signs.filter((s) => !s.readBy.includes(me)).length;
-  if (unread && !fresh) setTimeout(() => toast(`有 ${unread} 条新留言，点右上角的留言板看看`, 'love', 5000), 900);
+  if (unread && !fresh) setTimeout(() => toast(`有 ${unread} 条新留言，点右上角的留言看看`, 'love', 5000), 1400);
+  if (hiddenForMe().length && !fresh) setTimeout(() => toast('TA 在岛上藏了纸条，去找找看 ✉', 'love', 5000), 2100);
   act([{ op: 'seen' }]);
 }
 
@@ -374,21 +816,37 @@ for (const m of document.querySelectorAll<HTMLElement>('.modal')) {
 }
 addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).matches('input, textarea')) return;
-  const keys: Record<string, Tool> = { '1': 'look', '2': 'plant', '3': 'water', '4': 'sign', '5': 'dig' };
-  if (keys[e.key]) setTool(keys[e.key]);
-  if (e.key === 'Escape') { document.querySelectorAll<HTMLElement>('.modal:not(#welcome)').forEach((m) => { m.hidden = true; }); hideInfo(); }
+  unlockAudio();
+  const n = Number(e.key);
+  if (n >= 1 && n <= TOOLS.length) setTool(TOOLS[n - 1]);
+  if ((e.key === 'r' || e.key === 'R') && tool === 'decor') rotateGhost();
+  if (e.key === 'Escape') {
+    document.querySelectorAll<HTMLElement>('.modal:not(#welcome)').forEach((m) => { m.hidden = true; });
+    hideInfo();
+    if (tool === 'decor' && decorKind) { decorKind = null; world.previewDecor(null); renderDecorBar(); updateHint(); }
+  }
 });
 
-// ---------- loop ----------
+// ---------- loop (with automatic low-quality fallback on slow devices) ----------
 let last = performance.now();
+let slowFrames = 0, sampled = 0;
 function frame(t: number) {
-  world.update(Math.min(0.1, (t - last) / 1000));
+  const dt = (t - last) / 1000;
   last = t;
+  world.update(Math.min(0.1, dt));
+  if (!world.lowQuality && document.visibilityState === 'visible' && dt < 1) {
+    sampled++;
+    if (dt > 1 / 28) slowFrames++;
+    if (sampled >= 240) {
+      if (slowFrames > 150) { world.setQuality(true); console.info('[garden] switched to low quality'); }
+      sampled = 0; slowFrames = 0;
+    }
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 20_000);
-setInterval(render, 60_000); // growth and thirst move with the clock
+setInterval(render, 60_000); // growth, thirst and events move with the clock
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 
 // ---------- boot ----------
@@ -408,5 +866,5 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   }
 })();
 
-(window as unknown as { garden: unknown }).garden = { world, get state() { return garden; }, act, setTool, plotAction, refresh };
-void (0 as unknown as Stage);
+(window as unknown as { garden: unknown }).garden = { world, get state() { return garden; }, act, setTool, plotAction, refresh, tap, openShop, openAlbum, openBoard };
+void ALL;

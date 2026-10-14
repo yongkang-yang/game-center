@@ -21,6 +21,7 @@ interface Ctx {
   droop: number;       // extra downward tilt when thirsty
   col: (c: string | Color) => Color;
   flower: Color;       // this plant's flower colour
+  multi: Color[] | null; // per-petal colours (rainbow varieties)
 }
 
 function stem(c: Ctx, h: number, r: number, bx = 0, bz = 0, color = '#5f9a3e', x = 0, z = 0) {
@@ -36,10 +37,10 @@ function leaf(c: Ctx, at: [number, number, number], yaw: number, pitch: number, 
   c.parts.push(paint(place(g, at, [pitch + c.droop, yaw, 0]), c.col(color), 0.08, c.r));
 }
 
-function petalRing(c: Ctx, at: [number, number, number], n: number, len: number, w: number, open: number, color: Color, curl = 0, yaw0 = 0, widest = 0.5) {
+function petalRing(c: Ctx, at: [number, number, number], n: number, len: number, w: number, open: number, color: Color, curl = 0, yaw0 = 0, widest = 0.5, multi: Color[] | null = null) {
   for (let k = 0; k < n; k++) {
     const g = blade(len, w, curl, 0.12, widest);
-    c.parts.push(paint(place(g, at, [open, yaw0 + (k / n) * Math.PI * 2, 0]), color, 0.07, c.r));
+    c.parts.push(paint(place(g, at, [open, yaw0 + (k / n) * Math.PI * 2, 0]), multi ? multi[k % multi.length] : color, 0.07, c.r));
   }
 }
 
@@ -70,8 +71,9 @@ function tulip(c: Ctx) {
     const open = c.bloom ? 0.32 : 0.06;
     const s = c.bloom ? 1 : 0.55 + 0.45 * c.bud;
     const col = c.bloom ? c.flower : c.flower.clone().lerp(new Color('#7cb35a'), 0.55 - 0.4 * c.bud);
-    petalRing(c, top, 3, 0.21 * s, 0.12 * s, open, col, -0.04, 0, 0.55);
-    petalRing(c, top, 3, 0.2 * s, 0.11 * s, open * 0.75, col.clone().multiplyScalar(0.9), -0.03, Math.PI / 3, 0.55);
+    const m = c.bloom && c.multi ? c.multi : null;
+    petalRing(c, top, 3, 0.21 * s, 0.12 * s, open, col, -0.04, 0, 0.55, m && [m[0], m[2], m[4 % m.length]]);
+    petalRing(c, top, 3, 0.2 * s, 0.11 * s, open * 0.75, col.clone().multiplyScalar(0.9), -0.03, Math.PI / 3, 0.55, m && [m[1], m[3 % m.length], m[0]].map((x) => x.clone().multiplyScalar(0.92)));
   }
 }
 
@@ -226,7 +228,45 @@ function sunflower(c: Ctx) {
   }
 }
 
-const BUILDERS: Record<SpeciesId, (c: Ctx) => void> = { tulip, lavender, lily, hydrangea, rose, sunflower };
+function sakura(c: Ctx) {
+  // a small tree: trunk that forks into a few branches, each ending in a cloud of blossom (or leaves)
+  const H = (0.75 + c.r() * 0.15) * c.veg;
+  const trunk = new CylinderGeometry(0.03 * (0.5 + c.veg * 0.5), 0.05 * (0.5 + c.veg * 0.5), H, 6, 3);
+  trunk.translate(0, H / 2, 0);
+  bend(trunk, H, (c.r() - 0.5) * 0.08, c.droop * H * 0.15);
+  c.parts.push(paint(trunk, c.col('#6b4a36'), 0.08, c.r));
+  const n = 4 + Math.floor(c.r() * 2);
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2 + c.r() * 0.5;
+    const y0 = H * (0.55 + c.r() * 0.3), len = (0.28 + c.r() * 0.12) * c.veg;
+    const br = new CylinderGeometry(0.012, 0.022, len, 4); br.translate(0, len / 2, 0);
+    const tilt = 0.75 + c.r() * 0.3;
+    c.parts.push(paint(place(br, [0, y0, 0], [tilt, a, 0]), c.col('#71503b'), 0.08, c.r));
+    const tip: [number, number, number] = [Math.sin(a) * Math.sin(tilt) * len, y0 + Math.cos(tilt) * len, Math.cos(a) * Math.sin(tilt) * len];
+    const blossom = c.bloom || c.bud > 0;
+    const R = (0.13 + c.r() * 0.05) * (0.4 + 0.6 * c.veg);
+    for (let j = 0; j < (blossom ? 9 : 5); j++) {
+      const off: [number, number, number] = [tip[0] + (c.r() - 0.5) * R * 1.6, tip[1] + (c.r() - 0.3) * R, tip[2] + (c.r() - 0.5) * R * 1.6];
+      let col: Color;
+      if (c.bloom) col = c.flower.clone().offsetHSL(0, 0, (c.r() - 0.5) * 0.1);
+      else if (c.bud > 0) col = new Color('#7fae5a').lerp(c.flower, 0.25 + 0.6 * c.bud);
+      else col = c.col('#6fa84c');
+      const g = jitter(new IcosahedronGeometry(R * (0.55 + c.r() * 0.3), 0), R * 0.12, c.r);
+      c.parts.push(paint(place(g, off, [c.r(), c.r(), 0], [1, 0.75, 1]), col, 0.08, c.r));
+    }
+  }
+  if (c.bloom) {
+    // a few fallen petals on the soil
+    for (let k = 0; k < 8; k++) {
+      const g = blade(0.035, 0.03, 0, 0.05, 0.5);
+      const a = c.r() * Math.PI * 2, d = 0.12 + c.r() * 0.25;
+      c.parts.push(paint(place(g, [Math.cos(a) * d, 0.012, Math.sin(a) * d], [Math.PI / 2, c.r() * 6, 0]), c.flower, 0.05, c.r));
+    }
+  }
+}
+
+type LookId = 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'sakura';
+const BUILDERS: Record<LookId, (c: Ctx) => void> = { tulip, lavender, lily, hydrangea, rose, sunflower, sakura };
 
 /** Returns a mesh standing at the origin (soil level) and its approximate height. */
 export function buildPlant(look: Look): { mesh: Mesh; height: number } {
@@ -241,12 +281,13 @@ export function buildPlant(look: Look): { mesh: Mesh; height: number } {
     bloom: look.stage === 4,
     droop: look.thirsty ? 0.45 : 0,
     col: (x) => { const k = new Color(x); return look.thirsty ? k.lerp(DRY, 0.45) : k; },
+    multi: look.species === 'rainbow' ? [...sp.colors].sort(() => r() - 0.5).map((x) => new Color(x)) : null,
   };
   if (look.thirsty) c.flower = c.flower.clone().lerp(DRY, 0.3);
   mound(c);
   if (look.stage === 0) { /* just the seed */ }
   else if (look.stage === 1) sprout(c, 0.05 + 0.1 * smooth((look.t - 0.06) / 0.24));
-  else BUILDERS[look.species](c);
+  else BUILDERS[(sp.look in BUILDERS ? sp.look : 'tulip') as LookId](c);
   const geo = merge(parts);
   geo.computeBoundingBox();
   const mesh = new Mesh(geo, plantMaterial);
