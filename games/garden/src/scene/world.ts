@@ -20,6 +20,7 @@ import { Post } from './post';
 import { Debris } from './debris';
 import { treeModel, treeTop } from './trees';
 import { Blackboard, Fireworks } from './blackboard';
+import { BOARD_AT } from '../sim';
 import { grassField, gpuSea, gpu } from './grass';
 import { seasonAt, blendPalette, SeasonFx } from './seasons';
 import { BASE_MAT } from './artisan';
@@ -246,7 +247,7 @@ export class World {
 
     { const [gx, gz] = cottagePoint(1.25, 3.4); this.giftObj.position.set(gx, 0, gz); }
     // the chalkboard by the door, angled toward the garden path
-    { const [bx, bz] = cottagePoint(2.35, 3.0); this.board.group.position.set(bx, 0, bz); this.board.group.rotation.y = COTTAGE_AT.rot + 0.35; }
+    { const [bx, bz] = BOARD_AT; this.board.group.position.set(bx, 0, bz); this.board.group.rotation.y = Math.atan2(12 - bx, 17 - bz); this.board.group.scale.setScalar(1.3); }
     this.scene.add(this.board.group, this.fireworks.group);
     this.buildIsland();
     this.scene.add(this.pond.group, this.problems, this.visitors, this.decor, this.spots, this.trees);
