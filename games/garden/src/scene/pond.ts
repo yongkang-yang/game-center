@@ -86,6 +86,7 @@ export class Pond {
     for (let k = 0; k < N; k++) {
       const a = (k / N) * Math.PI * 2;
       const s = jitter(new DodecahedronGeometry(0.26 + r() * 0.08, 0), 0.04, r);
+      if (k === 6 || k === 7) { r(); r(); r(); r(); continue; } // gap where the stream runs out to the waterfall
       parts.push(paint(place(s, [Math.cos(a) * (POND_RX + 0.12), 0.1, Math.sin(a) * (POND_RZ + 0.12)], [r(), r(), r()], [1.1, 0.75, 1]), ['#c2bbad', '#aea697', '#d0c9bb'][k % 3], 0.08, r));
     }
     // reeds at the back edge
