@@ -11,6 +11,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { paint, jitter, place, merge, rng, Rng } from './lowpoly';
 import { ROWS, COLS, PLOTS, MAIN_PLOTS, DecorKind, ProblemKind, HappeningKind, FishKind, POND, ALL } from '../sim';
 import { Pond, POND_C } from './pond';
+import { Dog } from './dog';
+import { WeatherFx } from './weatherfx';
+import type { WeatherKind } from '../sim';
 import { decorModel, problemModel, catModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
 
 export const PITCH = 1.23;             // distance between plot centres
@@ -151,7 +154,19 @@ function bush(r: Rng, s = 1, col = '#5aa846'): BufferGeometry {
 }
 
 // ---------- the world ----------
-export interface Pick { kind: 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift'; plot: number; id?: string }
+export interface Pick { kind: 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+
+/** How grey the sky gets, 0 clear .. 1 storm. */
+const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
+const FOG: Partial<Record<WeatherKind, [number, number]>> = { fog: [10, 70], heavy: [40, 220], thunder: [45, 240], snow: [28, 190], sleet: [45, 240], rain: [70, 330], hail: [50, 260] };
+function weatherPal(p: Pal, o: number, night: boolean): Pal {
+  if (o <= 0.001) return p;
+  const mix = (a: string, b: string, k: number) => '#' + new Color(a).lerp(new Color(b), k).getHexString();
+  const grey = night ? '#1c212c' : '#8a939e', greyH = night ? '#2c3240' : '#b4bcc4';
+  return { ...p, skyTop: mix(p.skyTop, grey, o * 0.85), skyHorizon: mix(p.skyHorizon, greyH, o * 0.8), sun: mix(p.sun, '#e6e9ee', o * 0.6),
+    sunI: p.sunI * (1 - 0.72 * o), hemiSky: mix(p.hemiSky, '#c4cad2', o * 0.5), hemiI: p.hemiI * (1 - 0.1 * o), sea: mix(p.sea, night ? '#141b26' : '#4f6474', o * 0.7),
+    stars: p.stars * (1 - o), exposure: p.exposure * (1 - 0.06 * o), glow: Math.max(p.glow, o > 0.7 && !night ? 0.25 : 0) };
+}
 
 function giftBox(): Group {
   const g = new Group();
@@ -205,6 +220,16 @@ export class World {
   private fx: { obj: Object3D; t: number; life: number; vy: number[] }[] = [];
   hourOverride: number | null = null;
   private giftObj = giftBox();
+  dog = new Dog();
+  wfx = new WeatherFx();
+  private weatherKind: WeatherKind | null = null;
+  private wind = 0;
+  private overcast = 0;          // smoothed toward OVERCAST[weatherKind]
+  private stormClouds = new Group();
+  private stormMat = new MeshStandardMaterial({ color: '#9aa1aa', flatShading: true, roughness: 1, transparent: true, opacity: 0 });
+  private groundMat = flat();
+  private snowCover = 0;
+  private hemiBase = 1;
   private low = false;
 
   constructor(private canvasParent: HTMLElement) {
@@ -245,7 +270,7 @@ export class World {
     this.pond.group.traverse((o) => { o.userData.pond = true; });
     this.isletBadge.position.set(ISLET_C.x, ISLET_C.y + 1.6, ISLET_C.z);
     this.isletBadge.userData.islet = true;
-    this.giftObj.position.set(-3.95, 0, -0.35);
+    this.giftObj.position.set(-4.0, 0, 0.6);
     this.giftObj.visible = false;
     this.scene.add(this.giftObj);
     this.scene.add(this.isletBadge);
@@ -254,6 +279,9 @@ export class World {
     this.buildDistant();
     this.scene.add(this.clouds, this.signs);
     this.buildClouds();
+    this.buildStormClouds();
+    this.dog.addTo(this.scene);
+    this.scene.add(this.wfx.group);
     this.resize();
     addEventListener('resize', () => this.resize());
     this.applyTime(true);
@@ -312,7 +340,7 @@ export class World {
   private buildIsland() {
     const r = rng(2026);
     const ground = islandGeometry(r, 9.2, 8.0, 5.5);
-    this.add(ground, flat(), false, true);
+    this.add(ground, this.groundMat, false, true);
 
     const parts: BufferGeometry[] = [];
     // Garden bed: a tan dirt yard under the plots
@@ -521,6 +549,37 @@ export class World {
     this.scene.add(this.lighthouseLamp);
   }
 
+  private buildStormClouds() {
+    const r = rng(77);
+    for (let k = 0; k < 16; k++) {
+      const parts: BufferGeometry[] = [];
+      for (let b = 0; b < 5; b++) parts.push(place(new IcosahedronGeometry(1.6 + r() * 1.6, 0), [b * 1.8 + r(), r() * 0.7, r() * 1.6], [0, 0, 0], [1, 0.6, 1]));
+      const c = new Mesh(merge(parts.map((g) => paint(g, '#ffffff', 0.05, r))), this.stormMat);
+      const a = (k / 16) * Math.PI * 2 + r() * 0.3, d = 13 + r() * 22;
+      c.position.set(Math.cos(a) * d, 12 + r() * 5, Math.sin(a) * d);
+      c.scale.setScalar(1 + r() * 0.8);
+      this.stormClouds.add(c);
+    }
+    this.stormClouds.visible = false;
+    this.scene.add(this.stormClouds);
+  }
+
+  /** Real weather (or null for none): particles, sky, fog, wind. */
+  private weatherSet = false;
+  setWeather(kind: WeatherKind | null, wind = 0) {
+    this.weatherKind = kind;
+    if (!this.weatherSet) {
+      // first weather after opening the page: show it right away instead of fading in
+      this.weatherSet = true;
+      this.overcast = kind ? OVERCAST[kind] : 0;
+      this.snowCover = kind === 'snow' ? 0.42 : 0;
+    }
+    this.wind = wind;
+    this.wfx.set(kind, wind, this.low);
+    this.applyTime(true);
+  }
+  get weather() { return this.weatherKind; }
+
   private buildClouds() {
     const r = rng(5);
     const mat = new MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 1, transparent: true, opacity: 0.92 });
@@ -661,7 +720,7 @@ export class World {
         g.add(m);
         pos = c.clone().setY(c.y + Math.max(0.7, plantHeight(p.target) + 0.25));
       }
-      const b = badge(({ aphids: '虫', weeds: '草', snail: '蜗', mildew: '病', bird: '鸟', frost: '霜', fallen: '倒', dirty: '浊', algae: '藻' } as Record<string, string>)[p.kind], '#e0613f');
+      const b = badge(({ aphids: '虫', weeds: '草', snail: '蜗', mildew: '病', bird: '鸟', rabbit: '兔', squirrel: '鼠', frost: '霜', fallen: '倒', dirty: '浊', algae: '藻' } as Record<string, string>)[p.kind], '#e0613f');
       b.position.copy(pos);
       b.userData.bob = pos.y;
       g.add(b);
@@ -689,6 +748,13 @@ export class World {
         case 'fireflies': if (night) o = fireflies(); break;
         case 'migrants': o = flock(7); o.userData.orbit = 9; break;
         case 'bees': o = bees(); o.userData.bees = true; break;
+        case 'dig': if (h.claimable) {
+          o = giftBox(); o.scale.setScalar(0.6); o.traverse((c) => { delete c.userData.gift; });
+          const spots = [[5.4, 1.6], [-1.8, 5.8], [3.6, -4.6], [-6.2, 1.8]];
+          const [x, z] = spots[h.id.length % spots.length];
+          o.position.set(x, 0, z);
+          const b = badge('宝', '#e8a33a', 0.4); b.position.set(0, 0.95, 0); o.add(b);
+        } break;
         case 'rain': case 'storm': o = rain(h.kind === 'storm' ? 900 : 450); o.userData.rain = true; break;
       }
       if (!o) continue;
@@ -808,6 +874,7 @@ export class World {
     this.sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);
     this.sun.shadow.map?.dispose();
     (this.sun.shadow as { map: unknown }).map = null;
+    this.wfx.set(this.weatherKind, this.wind, low);
     this.resize();
   }
   get lowQuality() { return this.low; }
@@ -820,7 +887,7 @@ export class World {
     this.setRay(clientX, clientY);
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
-      this.giftObj, ...this.decor.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
+      this.giftObj, ...(this.dog.visible ? [this.dog.group] : []), ...this.decor.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
     for (const h of hits) {
@@ -828,6 +895,7 @@ export class World {
       while (o) {
         const u = o.userData;
         if (u.gift) return { kind: 'gift', plot: -1 };
+        if (u.dog) return { kind: 'dog', plot: -1 };
         if (u.problem) return { kind: 'problem', plot: -1, id: u.problem };
         if (u.spot && !u.hint) return { kind: 'spot', plot: -1, id: u.spot };
         if (u.islet) return { kind: 'islet', plot: -1 };
@@ -864,7 +932,16 @@ export class World {
     const hour = this.hourOverride ?? d.getHours() + d.getMinutes() / 60;
     if (!force && Math.abs(hour - this.lastPal) < 0.02) return;
     this.lastPal = hour;
-    const p = palette(hour);
+    const night = hour >= 20 || hour < 6;
+    const p = weatherPal(palette(hour), this.overcast, night);
+    const fog = this.weatherKind ? FOG[this.weatherKind] : undefined;
+    const fogTo: [number, number] = fog ? [fog[0] + (110 - fog[0]) * (1 - this.overcast / Math.max(0.01, OVERCAST[this.weatherKind!])), fog[1]] : [110, 480];
+    (this.scene.fog as Fog).near = fogTo[0]; (this.scene.fog as Fog).far = fogTo[1];
+    this.stormMat.color.set(night ? '#3a404c' : '#9aa1aa').lerp(new Color(night ? '#22262e' : '#6b727c'), Math.max(0, this.overcast - 0.6) * 2);
+    this.stormMat.opacity = Math.min(0.95, this.overcast * 1.15);
+    this.stormClouds.visible = this.overcast > 0.15;
+    const wet = this.weatherKind && ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'].includes(this.weatherKind);
+    this.groundMat.roughness = wet ? 0.62 : 0.92;
     this.skyMat.uniforms.top.value.set(p.skyTop);
     this.skyMat.uniforms.horizon.value.set(p.skyHorizon);
     (this.scene.fog as Fog).color.set(p.skyHorizon);
@@ -884,6 +961,7 @@ export class World {
     this.hemi.color.set(p.hemiSky);
     this.hemi.groundColor.set(p.hemiGround);
     this.hemi.intensity = p.hemiI;
+    this.hemiBase = p.hemiI;
     (this.sea.material as MeshStandardMaterial).color.set(p.sea);
     (this.sea.material as MeshStandardMaterial).emissive.set(p.sea);
     (this.stars.material as PointsMaterial).opacity = p.stars;
@@ -912,10 +990,21 @@ export class World {
     this.pond.update(dt);
     this.animateExtras(t, dt);
     for (const s of this.plantSway) {
-      s.obj.rotation.z = Math.sin(t * 1.3 + s.phase) * s.amp + ((s as unknown as { tilt: number }).tilt ?? 0);
+      const gust = 1 + Math.min(2.2, this.wind / 5) * (0.7 + 0.3 * Math.sin(t * 0.4 + s.phase));
+      s.obj.rotation.z = Math.sin(t * (1.3 + this.wind * 0.08) + s.phase) * s.amp * gust + ((s as unknown as { tilt: number }).tilt ?? 0);
       s.obj.rotation.x = Math.cos(t * 1.05 + s.phase * 0.7) * s.amp * 0.6;
     }
-    this.clouds.rotation.y = t * 0.004;
+    this.clouds.rotation.y = t * (0.004 + this.wind * 0.0008);
+    this.stormClouds.rotation.y = t * (0.006 + this.wind * 0.001);
+    // weather: smooth sky changes, particles, lightning flash, snow settling on the ground
+    const wantO = this.weatherKind ? OVERCAST[this.weatherKind] : 0;
+    if (Math.abs(wantO - this.overcast) > 0.002) { this.overcast += (wantO - this.overcast) * Math.min(1, dt * 0.6); if (Math.floor(t * 4) !== Math.floor((t - dt) * 4)) this.applyTime(true); }
+    this.wfx.update(dt, t);
+    this.hemi.intensity = this.hemiBase + this.wfx.flash * 2.5;
+    const wantSnow = this.weatherKind === 'snow' ? 0.42 : this.weatherKind === 'sleet' || this.weatherKind === 'hail' ? 0.12 : 0;
+    this.snowCover += (wantSnow - this.snowCover) * Math.min(1, dt * (wantSnow > this.snowCover ? 0.03 : 0.08));
+    this.groundMat.emissive.setScalar(this.snowCover);
+    this.dog.update(dt, t);
     this.signs.traverse((o) => { if (o.userData.bob) { o.position.y = 0.98 + Math.sin(t * 3) * 0.05; o.rotation.y = t * 2; } });
     this.glowMat.emissiveIntensity *= 0.98 + Math.random() * 0.04;
     if (this.lighthouseLamp.visible) (this.lighthouseLamp.material as MeshBasicMaterial).color.setScalar(0.6 + 0.4 * Math.max(0, Math.sin(t * 2)));

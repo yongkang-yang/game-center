@@ -101,7 +101,9 @@ export interface Member { id: string; nick: string; joinedAt: number; lastSeen: 
 export interface Fish { id: string; kind: FishKind; at: number; by: string }
 export interface Decor { id: string; kind: DecorKind; x: number; z: number; rot: number; by: string; at: number }
 
-export type ProblemKind = 'aphids' | 'weeds' | 'snail' | 'mildew' | 'bird' | 'frost' | 'fallen' | 'dirty' | 'algae';
+export type ProblemKind = 'aphids' | 'weeds' | 'snail' | 'mildew' | 'bird' | 'rabbit' | 'squirrel' | 'frost' | 'fallen' | 'dirty' | 'algae';
+/** Small animals the dog chases off. */
+export const CRITTERS: ProblemKind[] = ['bird', 'rabbit', 'squirrel'];
 export const POND = -1, ALL = -2;
 export interface Problem { id: string; kind: ProblemKind; target: number; at: number }
 export const PROBLEMS: Record<ProblemKind, { name: string; icon: string; desc: string; fix: string; rate: number }> = {
@@ -110,14 +112,16 @@ export const PROBLEMS: Record<ProblemKind, { name: string; icon: string; desc: s
   snail: { name: '蜗牛', icon: '蜗', desc: '夜里爬来一只蜗牛，正在啃叶子', fix: '把蜗牛请走', rate: 0 },
   mildew: { name: '白粉病', icon: '病', desc: '叶子上长了一层白粉，需要修剪', fix: '修剪病叶', rate: 0 },
   bird: { name: '偷种子的鸟', icon: '鸟', desc: '一只小鸟蹲在地里找种子吃', fix: '把鸟赶走', rate: 0 },
+  rabbit: { name: '偷吃的兔子', icon: '兔', desc: '一只野兔在啃叶子', fix: '把兔子赶走', rate: 0 },
+  squirrel: { name: '刨土的松鼠', icon: '鼠', desc: '一只松鼠在这里刨坑藏坚果，把苗刨松了', fix: '把松鼠赶走', rate: 0.3 },
   frost: { name: '霜冻', icon: '霜', desc: '夜里结霜了，所有植物都冻得不长了', fix: '给植物盖上布', rate: 0 },
   fallen: { name: '被风吹倒', icon: '倒', desc: '暴风雨把这株吹倒了', fix: '扶起来', rate: 0 },
   dirty: { name: '水质变差', icon: '浊', desc: '池水变浑了，鱼都不爱动', fix: '换水', rate: 1 },
   algae: { name: '藻类爆发', icon: '藻', desc: '池面长满了绿藻', fix: '捞掉绿藻', rate: 1 },
 };
 
-export type HappeningKind = 'bees' | 'rainbow' | 'fireflies' | 'cat' | 'rain' | 'storm' | 'drought' | 'migrants';
-export interface Happening { id: string; kind: HappeningKind; at: number; until: number; claimedBy?: string[] }
+export type HappeningKind = 'bees' | 'rainbow' | 'fireflies' | 'cat' | 'rain' | 'storm' | 'drought' | 'migrants' | 'chase' | 'dig' | 'realrain';
+export interface Happening { id: string; kind: HappeningKind; at: number; until: number; claimedBy?: string[]; what?: string }
 export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; reward: number }> = {
   bees: { name: '蜜蜂来授粉', desc: '一群蜜蜂来过，几株花苞长得更快了', reward: 0 },
   rainbow: { name: '彩虹', desc: '雨后出了彩虹，点一下彩虹许个愿吧', reward: 10 },
@@ -127,10 +131,36 @@ export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; rew
   storm: { name: '暴风雨', desc: '刮了一场暴风雨，浇透了花园，也吹倒了东西', reward: 0 },
   drought: { name: '热浪', desc: '接下来两天很热，浇一次水只能撑 12 小时', reward: 0 },
   migrants: { name: '候鸟路过', desc: '一群候鸟在小岛上歇脚', reward: 3 },
+  chase: { name: '小狗看家', desc: '小狗把来捣乱的小动物赶跑了', reward: 0 },
+  dig: { name: '小狗挖到了宝贝', desc: '小狗在草地里刨出了一个小包裹，点它看看', reward: 8 },
+  realrain: { name: '下雨了', desc: '外面真的下雨了，花园里的植物都喝饱了水', reward: 0 },
 };
 
-export type LogKind = 'gift' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
+export type LogKind = 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
 export interface LogEntry { by: string; kind: LogKind; at: number; plot?: number; species?: SpeciesId; what?: string }
+
+// ---------- pet ----------
+export interface Pet { name: string; bornAt: number; fedUntil: number; affection: number; petted: Record<string, number>; played: Record<string, number>; by: string }
+export const PET_STAGES = ['小奶狗', '少年犬', '大狗狗'];
+/** 0 puppy (first 5 days), 1 young (until day 14), 2 grown. `t` is 0..1 growth for model scaling. */
+export function petAge(p: Pet, now: number) {
+  const days = Math.max(0, (now - p.bornAt) / (24 * HOUR));
+  const stage = days < 5 ? 0 : days < 14 ? 1 : 2;
+  return { days, stage, t: Math.min(1, days / 14) };
+}
+export const petHungry = (g: Garden, now: number) => !!g.pet && now > g.pet.fedUntil;
+/** A fed dog keeps critters away. */
+export const petGuards = (g: Garden, now: number) => !!g.pet && now <= g.pet.fedUntil;
+
+// ---------- real weather (written by the server from Buienradar) ----------
+export type WeatherKind = 'clear' | 'partly' | 'cloudy' | 'fog' | 'drizzle' | 'rain' | 'heavy' | 'thunder' | 'snow' | 'sleet' | 'hail';
+export interface Weather { kind: WeatherKind; desc: string; temp: number | null; wind: number | null; gust: number | null; rain: number | null; station: string; at: number; measured: string }
+export interface Loc { lat: number; lon: number; name: string }
+export const DEFAULT_LOC: Loc = { lat: 51.92, lon: 4.48, name: 'Rotterdam' };
+export const WET_WEATHER: WeatherKind[] = ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail', 'snow'];
+
+// ---------- wishes (feature requests mirrored in Linear) ----------
+export interface Wish { id: string; title: string; body: string; by: string; at: number; issueId: string; identifier: string; url: string; state: string; stateType: string; checkedAt: number }
 
 export interface Album { bloomed: Partial<Record<SpeciesId, number>>; harvested: number; fixed: number; claimed: number; notesFound: number; fishKinds: FishKind[] }
 
@@ -157,6 +187,11 @@ export interface Garden {
   lastTick: number;
   album: Album;
   daily: Record<string, number>; // member id -> local day number of the last opened daily surprise
+  pet: Pet | null;
+  loc: Loc | null;              // where the weather comes from (null = weather off)
+  weather: Weather | null;
+  rainAt: number;               // last time real rain watered the garden
+  wishes: Wish[];
 }
 
 export type Action =
@@ -178,6 +213,12 @@ export type Action =
   | { op: 'pickup'; id: string }
   | { op: 'expand' }
   | { op: 'daily' }
+  | { op: 'adopt'; name: string }
+  | { op: 'feedPet' }
+  | { op: 'petPet' }
+  | { op: 'ball' }
+  | { op: 'renamePet'; name: string }
+  | { op: 'setLoc'; loc: Loc | null }
   | { op: 'seen' }
   | { op: 'nick'; nick: string };
 
@@ -214,6 +255,11 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.lastTick ??= Math.max(g.createdAt, now - 2 * WINDOW);
   g.album ??= emptyAlbum();
   g.daily ??= {};
+  if (g.pet === undefined) g.pet = null;
+  if (g.loc === undefined) g.loc = { ...DEFAULT_LOC };
+  g.weather ??= null;
+  g.rainAt ??= 0;
+  g.wishes ??= [];
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   return g;
 }
@@ -316,29 +362,48 @@ function roll(g: Garden, t: number) {
     g.problems.push({ id: `${kind}-${id}`, kind, target, at: t });
     if (target === ALL) rerateAll(g, t); else if (target >= 0) rerate(g, target, t);
   };
-  const addHappening = (kind: HappeningKind, hours: number) => g.happenings.push({ id: `${kind}-${id}`, kind, at: t, until: t + hours * HOUR, claimedBy: [] });
+  const addHappening = (kind: HappeningKind, hours: number, what?: string) => g.happenings.push({ id: `${kind}-${id}`, kind, at: t, until: t + hours * HOUR, claimedBy: [], ...(what ? { what } : {}) });
   const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
   const roll1 = r();
+  const real = !!g.loc; // with real weather on, rain/storms/heat come from Buienradar instead of the dice
+
+  // the dog (when fed) chases off any critter that got in while it was hungry
+  if (petGuards(g, t)) {
+    const caught = g.problems.filter((p) => CRITTERS.includes(p.kind));
+    if (caught.length) {
+      g.problems = g.problems.filter((p) => !caught.includes(p));
+      for (const c of caught) if (c.target >= 0) rerate(g, c.target, t);
+      addHappening('chase', 4, caught[0].kind);
+    }
+  }
 
   if (roll1 < 0.22) {
     // something to take care of
     const opts: [number, () => void][] = [];
     const growing = planted.filter((x) => stage(x.p) >= 1 && stage(x.p) < 4 && free(x.i));
+    const leafy = planted.filter((x) => stage(x.p) >= 2 && stage(x.p) < 4 && free(x.i));
     if (growing.length) opts.push([3, () => addProblem('aphids', pick(growing).i)]);
     const weedable = g.plots.map((_, i) => i).filter((i) => plotOpen(g, i) && free(i));
     if (weedable.length) opts.push([2, () => addProblem('weeds', pick(weedable))]);
     if (night && growing.length) opts.push([2, () => addProblem('snail', pick(growing).i)]);
-    const leafy = planted.filter((x) => stage(x.p) >= 2 && stage(x.p) < 4 && free(x.i));
     if (leafy.length) opts.push([1, () => addProblem('mildew', pick(leafy).i)]);
-    const seeds = planted.filter((x) => stage(x.p) === 0 && free(x.i));
-    if (seeds.length && !g.decor.some((d) => d.kind === 'scarecrow')) opts.push([3, () => addProblem('bird', pick(seeds).i)]);
-    if (night && cold && growing.length && !g.problems.some((p) => p.kind === 'frost')) opts.push([1, () => addProblem('frost', ALL)]);
+    const seeds = planted.filter((x) => stage(x.p) <= 1 && free(x.i));
+    const guarded = petGuards(g, t);
+    const critter = (kind: ProblemKind, i: number) => {
+      // a fed dog chases the animal off before it does any harm
+      if (guarded) addHappening('chase', 4, kind); else addProblem(kind, i);
+    };
+    if (seeds.length && !g.decor.some((d) => d.kind === 'scarecrow')) opts.push([3, () => critter('bird', pick(seeds).i)]);
+    if (leafy.length || growing.length) opts.push([2, () => critter('rabbit', pick(leafy.length ? leafy : growing).i)]);
+    if (seeds.length) opts.push([1, () => critter('squirrel', pick(seeds).i)]);
+    const freezing = g.weather && g.weather.at > t - 12 * HOUR ? (g.weather.temp ?? 5) <= 1 : cold;
+    if (night && freezing && growing.length && !g.problems.some((p) => p.kind === 'frost')) opts.push([1, () => addProblem('frost', ALL)]);
     if (g.fish.length && !g.problems.some((p) => p.target === POND)) {
       opts.push([2, () => addProblem('dirty', POND)]);
       if (!night) opts.push([1, () => addProblem('algae', POND)]);
     }
-    if (!night && g.droughtUntil < t) opts.push([1, () => { g.droughtUntil = t + 48 * HOUR; addHappening('drought', 48); }]);
-    opts.push([1, () => {
+    if (!real && !night && g.droughtUntil < t) opts.push([1, () => { g.droughtUntil = t + 48 * HOUR; addHappening('drought', 48); }]);
+    if (!real) opts.push([1, () => {
       addHappening('storm', 6);
       waterAll(g, t, 24);
       const tall = planted.filter((x) => stage(x.p) >= 2 && free(x.i));
@@ -356,7 +421,8 @@ function roll(g: Garden, t: number) {
     if (!night) opts.push([1, () => { addHappening('rainbow', 3); }]);
     if (night) opts.push([3, () => addHappening('fireflies', 6)]);
     opts.push([2, () => addHappening('cat', 12)]);
-    opts.push([2, () => { addHappening('rain', 3); waterAll(g, t, 24); }]);
+    if (!real) opts.push([2, () => { addHappening('rain', 3); waterAll(g, t, 24); }]);
+    if (g.pet && g.pet.affection >= 40 && !night) opts.push([1, () => addHappening('dig', 12)]);
     if (!night && [3, 4, 9, 10, 11].includes(month)) opts.push([1, () => addHappening('migrants', 6)]);
     pickWeighted(r, opts)?.();
   }
@@ -600,12 +666,79 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       pushLog(g, { by: who, kind: 'gift', at: now });
       break;
     }
+    case 'adopt': {
+      if (g.pet) throw new GardenError('已经有一只小狗了');
+      const name = a.name.trim().slice(0, 10);
+      if (!name) throw new GardenError('给小狗起个名字吧');
+      g.pet = { name, bornAt: now, fedUntil: now + 24 * HOUR, affection: 10, petted: {}, played: {}, by: who };
+      pushLog(g, { by: who, kind: 'pet', at: now, what: 'adopt' });
+      break;
+    }
+    case 'feedPet': {
+      const p = needPet(g);
+      if (p.fedUntil > now + 12 * HOUR) throw new GardenError(`${p.name}还饱着，晚点再喂`);
+      p.fedUntil = Math.min(now + 36 * HOUR, Math.max(p.fedUntil, now) + FEED_HOURS * HOUR);
+      p.affection = Math.min(100, p.affection + 2);
+      pushLog(g, { by: who, kind: 'pet', at: now, what: 'feed' });
+      break;
+    }
+    case 'petPet': {
+      const p = needPet(g);
+      if (now - (p.petted[who] ?? 0) < 2 * HOUR) throw new GardenError(`${p.name}刚被摸过，正舒服地打滚呢`);
+      const firstToday = dayOf(g, p.petted[who] ?? 0) !== dayOf(g, now);
+      p.petted[who] = now;
+      p.affection = Math.min(100, p.affection + 3);
+      if (firstToday) g.petals += 2;
+      pushLog(g, { by: who, kind: 'pet', at: now, what: 'pet' });
+      break;
+    }
+    case 'ball': {
+      const p = needPet(g);
+      if (petHungry(g, now)) throw new GardenError(`${p.name}饿得没力气玩了，先喂点吃的`);
+      if (now - (p.played[who] ?? 0) < 4 * HOUR) throw new GardenError(`${p.name}刚玩累了，过一会儿再玩`);
+      p.played[who] = now;
+      p.affection = Math.min(100, p.affection + 5);
+      pushLog(g, { by: who, kind: 'pet', at: now, what: 'ball' });
+      break;
+    }
+    case 'renamePet': {
+      const p = needPet(g);
+      p.name = a.name.trim().slice(0, 10) || p.name;
+      break;
+    }
+    case 'setLoc':
+      if (a.loc) {
+        const lat = Number(a.loc.lat), lon = Number(a.loc.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new GardenError('位置不对');
+        g.loc = { lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100, name: String(a.loc.name ?? '').slice(0, 30) };
+      } else g.loc = null;
+      g.weather = null;
+      break;
     case 'seen':
       me.lastSeen = now;
       break;
     case 'nick':
       me.nick = a.nick.trim().slice(0, 12) || me.nick;
       break;
+  }
+}
+
+function needPet(g: Garden) {
+  if (!g.pet) throw new GardenError('还没有小狗');
+  return g.pet;
+}
+
+/** Server only: records the latest real weather; rain and snow water the garden (at most every 3 hours). */
+export function applyWeather(g: Garden, w: Weather, now: number) {
+  g.weather = w;
+  if (WET_WEATHER.includes(w.kind) && w.kind !== 'snow' && now - g.rainAt > 3 * HOUR) {
+    g.rainAt = now;
+    waterAll(g, now, w.kind === 'drizzle' ? 8 : 16);
+    g.happenings.push({ id: `realrain-${now.toString(36)}`, kind: 'realrain', at: now, until: now + 2 * HOUR, claimedBy: [] });
+  }
+  if (w.kind === 'thunder' && (w.gust ?? 0) >= 17 && !g.problems.some((p) => p.kind === 'fallen') && g.problems.length < 4) {
+    const tall = g.plots.map((p, i) => ({ p, i })).filter((x) => x.p && progress(x.p, now).stage >= 2 && !g.problems.some((pr) => pr.target === x.i));
+    if (tall.length) { const x = tall[now % tall.length]; g.problems.push({ id: `fallen-${now.toString(36)}`, kind: 'fallen', target: x.i, at: now }); rerate(g, x.i, now); }
   }
 }
 
@@ -639,6 +772,10 @@ export function partnerSummary(g: Garden, me: string, since: number): string | n
   if (n('note')) parts.push('偷偷藏了纸条');
   if (n('found')) parts.push('找到了你藏的纸条');
   if (n('decor')) parts.push('摆了新装饰');
+  const petLog = mine.filter((e) => e.kind === 'pet').map((e) => e.what);
+  if (petLog.includes('adopt')) parts.push('领养了一只小金毛');
+  else if (petLog.length) parts.push(`陪${g.pet?.name ?? '小狗'}玩了`);
+  if (n('wish')) parts.push('在许愿板上许了愿');
   if (n('clear')) parts.push(`铲掉了 ${n('clear')} 株`);
   return parts.length ? `${other.nick} 来过：${parts.join('，')}` : null;
 }

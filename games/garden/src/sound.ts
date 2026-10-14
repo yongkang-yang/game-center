@@ -43,6 +43,7 @@ function startAmbient() {
   src.start(); lfo.start();
   const tick = () => {
     if (!enabled) return;
+    if (weatherLevel > 0.3) return; // birds and crickets keep quiet in the rain
     if (isNight) cricket(); else if (Math.random() < 0.7) chirp();
   };
   chirpTimer = window.setInterval(tick, 3800);
@@ -80,7 +81,58 @@ function cricket() {
   for (let k = 0; k < 2; k++) for (let i = 0; i < 4; i++) tone(4300, 0.025, 'triangle', 0.02, k * 0.5 + i * 0.045);
 }
 
+// ---------- weather bed ----------
+let rainNode: { gain: GainNode; filter: BiquadFilterNode } | null = null;
+let weatherLevel = 0;
+function ensureRain() {
+  const c = ensure();
+  if (!c || !master || rainNode) return rainNode;
+  const src = c.createBufferSource();
+  const b = c.createBuffer(1, c.sampleRate * 4, c.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; // white noise = rain hiss
+  src.buffer = b; src.loop = true;
+  const filter = c.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.value = 1400; filter.Q.value = 0.5;
+  const gain = c.createGain(); gain.gain.value = 0;
+  src.connect(filter).connect(gain).connect(master);
+  src.start();
+  rainNode = { gain, filter };
+  return rainNode;
+}
+/** 0 none .. 1 downpour; snow is quiet. */
+export function setRain(level: number) {
+  weatherLevel = level;
+  const c = ctx;
+  if (!c || !enabled) return;
+  const n = ensureRain();
+  if (n) n.gain.gain.setTargetAtTime(level * 0.12, c.currentTime, 1.5);
+}
+function thunder(delay: number, near: number) {
+  const c = ensure();
+  if (!c || !master || !enabled) return;
+  const t = c.currentTime + delay;
+  const s = c.createBufferSource(); s.buffer = noiseBuffer(c, 4);
+  const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(400 * near + 100, t); f.frequency.exponentialRampToValueAtTime(70, t + 3);
+  const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5 * near + 0.15, t + 0.08); g.gain.exponentialRampToValueAtTime(0.001, t + 3.6);
+  s.connect(f).connect(g).connect(master);
+  s.start(t); s.stop(t + 4);
+}
+
 export const sfx = {
+  /** Thunder after a flash `distance` units away (sound travels a bit slower than light, for drama). */
+  thunder(distance: number) { thunder(Math.min(4, distance / 25), Math.max(0, 1 - distance / 80)); },
+  bark() {
+    const c = ensure();
+    if (!c || !master || !enabled) return;
+    for (const at of [0, 0.22]) {
+      const t = c.currentTime + at;
+      const o = c.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(300, t + 0.12);
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 2;
+      const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + 0.16);
+    }
+  },
+  whine() { tone(900, 0.5, 'sine', 0.05, 0, 300); },
   water() { noise(0.5, 1800, 0.25, 0, 0.8); noise(0.35, 3200, 0.12, 0.08, 1.2); },
   plant() { tone(320, 0.12, 'sine', 0.18, 0, -120); tone(520, 0.1, 'triangle', 0.08, 0.06); },
   harvest() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.35, 'sine', 0.1, i * 0.07)); },
@@ -99,7 +151,7 @@ export function unlockAudio() {
   const c = ensure();
   if (!c) return;
   if (c.state === 'suspended') c.resume();
-  if (enabled) startAmbient();
+  if (enabled) { startAmbient(); if (weatherLevel) setRain(weatherLevel); }
 }
 
 export function setNight(n: boolean) { isNight = n; }
@@ -108,6 +160,7 @@ export function toggleSound() {
   enabled = !enabled;
   try { localStorage.setItem(KEY, enabled ? 'on' : 'off'); } catch { /* ignore */ }
   if (master && ctx) master.gain.setTargetAtTime(enabled ? 0.7 : 0, ctx.currentTime, 0.1);
+  if (enabled && weatherLevel) setRain(weatherLevel);
   if (enabled) unlockAudio();
   return enabled;
 }
