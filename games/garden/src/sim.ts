@@ -8,6 +8,10 @@ import {
   alongLink, linkDeckY, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
 } from './islands.js';
 export * from './islands.js';
+import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
+import { emptyExpansion, settleExpansion, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
+export * from './materials.js';
+export * from './expansion.js';
 /** World x/z of something stored on an island (older objects without an island are on the main island). */
 export const wxz = (p: { island?: IslandId; x: number; z: number }) => (!p.island || p.island === HOME ? { x: p.x, z: p.z } : toWorld(p.island, p.x, p.z));
 /** Which island an old world-space point belongs to, and its local x/z there (exact on the main island). */
@@ -213,7 +217,7 @@ export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; rew
   realrain: { name: '下雨了', desc: '外面真的下雨了，花园里的植物都喝饱了水', reward: 0 },
 };
 
-export type LogKind = 'landscape' | 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
+export type LogKind = 'build' | 'landscape' | 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
 export interface LogEntry { by: string; kind: LogKind; at: number; plot?: number; species?: SpeciesId; what?: string }
 
 // ---------- pet ----------
@@ -378,7 +382,7 @@ function onDay(m: { mo: number; da: number }, y: number, mo: number, da: number)
   if (m.mo === 2 && m.da === 29 && !isLeap(y)) return mo === 2 && da === 28;
   return m.mo === mo && m.da === da;
 }
-export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary';
+export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary' | 'build';
 export interface BoardToday {
   small: string; big: string; sub: string; theme: BoardTheme; fireworks: boolean; together: number | null;
   events: { title: string; line: string; kind: MemoKind }[];
@@ -410,6 +414,12 @@ export function boardToday(g: Garden, now: number): BoardToday {
     events.push({ title: m.title, line, kind: m.kind });
   }
   const ms = dayMilestone(together);
+  // the manor grew today: the board says so all day, with fireworks (birthdays and anniversaries still come first)
+  const built = (g.expansion?.built ?? []).filter((b) => localDate(g, b.at).day === today.day).at(-1);
+  if (built && !events.length) {
+    const p = projectOf(built.project);
+    return { small: '庄园扩建完成', big: p?.name ?? '新地方', sub: built.names.filter(Boolean).join(' & ') + (countLine ? ` · ${countLine}` : ''), theme: 'build', fireworks: true, together, events };
+  }
   if (events.length) {
     const e = events[0];
     return { small: events.length > 1 ? events.slice(1).map((x) => x.line).join(' · ') : '今天是', big: e.line, sub: ms ? `${countLine} · ${ms.label}` : countLine,
@@ -498,6 +508,10 @@ export interface Garden {
   memos: Memo[];               // dates on the little blackboard by the door
   mysteries?: Mysteries;
   chalk: Chalk | null;          // what you drew on it in chalk
+  /** The shared warehouse of building materials (BD-211). */
+  warehouse: Warehouse;
+  /** The manor's building plan: the current site and everything built so far. */
+  expansion: Expansion;
 }
 
 export type Action =
@@ -542,7 +556,9 @@ export type Action =
   | { op: 'avatar'; avatar: string }
   | { op: 'rename'; name: string }
   | { op: 'setMemos'; memos: Memo[] }
-  | { op: 'chalk'; strokes: ChalkStroke[] };
+  | { op: 'chalk'; strokes: ChalkStroke[] }
+  | { op: 'layStone'; project: ProjectId }
+  | { op: 'deliver'; what: MaterialId | 'petals'; n: number };
 
 export class GardenError extends Error {}
 
@@ -607,6 +623,9 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   // the mysteries were redesigned (in-garden steps): older progress starts over
   if (g.mysteries && g.mysteries.version !== MYSTERIES_VERSION) g.mysteries = emptyMysteries();
   g.chalk ??= null;
+  g.warehouse ??= emptyWarehouse();
+  g.warehouse.stock ??= {};
+  g.expansion ??= emptyExpansion();
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   return g;
 }
@@ -699,6 +718,8 @@ export function tick(g: Garden, now: number) {
   g.happenings = g.happenings.filter((h) => h.until > now - 3 * 24 * HOUR).slice(-30);
   settle(g, now);
   settlePet(g, now);
+  const built = settleExpansion(g, now);
+  if (built) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
 }
 
 function roll(g: Garden, t: number) {
@@ -800,7 +821,7 @@ function waterAll(g: Garden, now: number) {
 }
 
 // ---------- daily surprise ----------
-export interface Gift { petals: number; decor?: DecorKind; text: string }
+export interface Gift { petals: number; decor?: DecorKind; text: string; materials?: Stock }
 const GIFT_LINES = ['花园里捡到一个小布袋', '门口放着一个系着丝带的小盒子', '信箱里多了一个信封', '树下有一个小包裹', '风吹来一个小纸包'];
 /** Today's surprise for `who`: deterministic per person and day, so the preview matches the server. */
 export function dailyGift(g: Garden, who: string, day: number): Gift {
@@ -809,13 +830,18 @@ export function dailyGift(g: Garden, who: string, day: number): Gift {
   const r = rngFor((h ^ Math.imul(day, 2654435761) ^ (g.createdAt % 2147483647)) >>> 0);
   const line = GIFT_LINES[Math.floor(r() * GIFT_LINES.length)];
   const x = r();
+  // a little wood or stone for building, from its own dice so the petals and decorations stay as they were
+  const rm = rngFor((h ^ Math.imul(day, 2246822519) ^ 0x5bd1e995) >>> 0);
+  const materials: Stock = { wood: 1, stone: 1 };
+  if (rm() < 0.5) { const k = rm() < 0.55 ? 'wood' : 'stone'; materials[k] = materials[k]! + 1; }
+  const extra = `，还有 ${stockText(materials)}`;
   if (x < 0.2) {
     const cheap = DECOR.filter((d) => !d.questOnly && d.price <= 25);
     const d = cheap[Math.floor(r() * cheap.length)];
-    return { petals: 3, decor: d.kind, text: `${line}，里面是一个${d.name}和 3 片花瓣` };
+    return { petals: 3, decor: d.kind, materials, text: `${line}，里面是一个${d.name}和 3 片花瓣${extra}` };
   }
   const petals = x > 0.95 ? 30 : 5 + Math.floor(r() * 11);
-  return { petals, text: `${line}，里面有 ${petals} 片花瓣${petals >= 30 ? '，大丰收！' : ''}` };
+  return { petals, materials, text: `${line}，里面有 ${petals} 片花瓣${petals >= 30 ? '，大丰收！' : ''}${extra}` };
 }
 export const giftReady = (g: Garden, who: string, now: number) => g.daily[who] !== dayOf(g, now);
 
@@ -1215,6 +1241,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.cleared.push(item.id);
       g.landscapeEvents.push(landscapeClearEvent(item.id, who, now));
       g.petals += item.reward;
+      storeAll(g.warehouse, landscapeMaterials(item));
       mysteryEvent(g, 'cleanup', who, now, { objectId: item.id });
       pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
       break;
@@ -1235,9 +1262,18 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       const got = shakePetals(g, t, who, now);
       t.shaken[who] = dayOf(g, now);
       g.petals += got;
+      store(g.warehouse, 'wood', 1); // a twig or two falls with the petals
       pushLog(g, { by: who, kind: 'tree', at: now, what: `shake:${got}` });
       break;
     }
+    case 'layStone':
+      layStone(g, who, a.project, now);
+      pushLog(g, { by: who, kind: 'build', at: now, what: `stone:${a.project}` });
+      break;
+    case 'deliver':
+      if (a.what !== 'petals' && !isMaterial(a.what)) throw new GardenError('没有这种材料');
+      deliver(g, a.what, a.n, now);
+      break;
     case 'expand':
       if (g.isletOpen) return;
       spend(g, ISLET_PRICE);
@@ -1251,6 +1287,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.daily[who] = day;
       g.petals += gift.petals;
       if (gift.decor) g.inventory[gift.decor] = (g.inventory[gift.decor] ?? 0) + 1;
+      if (gift.materials) storeAll(g.warehouse, gift.materials);
       pushLog(g, { by: who, kind: 'gift', at: now });
       break;
     }

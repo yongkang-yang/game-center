@@ -28,16 +28,21 @@ export interface IslandPoint { island: IslandId; x: number; z: number }
 
 export const HOME: IslandId = 'home';
 export const FLOWER_ISLET: IslandId = 'flower-islet';
-export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 1, factory: 1, mine: 1, runway: 1 };
+export const FARM: IslandId = 'farm';
+/** The farm grows by projects: 1 the chicken coop, 2 the pig pen, 3 the cow barn. */
+export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 3, factory: 1, mine: 1, runway: 1 };
 
 /** The design: where each island sits. A save lists the ones that exist (see `normalizeIslands`). */
 export const ISLAND_DESIGN: Record<IslandId, Omit<Island, 'level'>> = {
   [HOME]: { id: HOME, theme: 'home', region: 'manor', at: { x: 0, y: 0, z: 0 }, rot: 0 },
   [FLOWER_ISLET]: { id: FLOWER_ISLET, theme: 'flower-islet', region: 'manor', at: { x: 11.7, y: -0.75, z: 7.2 }, rot: 0 },
+  /** Built through the expansion plan (BD-201 / BD-211); off the main island's back-right edge. */
+  [FARM]: { id: FARM, theme: 'farm', region: 'manor', at: { x: 16.5, y: -0.6, z: -5.5 }, rot: 0 },
 };
 /** The rope bridge off the main island's front-right edge, landing on the islet's north-west rim. */
 export const LINKS: Link[] = [
   { id: 'home-islet', kind: 'bridge', a: { island: HOME, x: 6.85, y: -0.05, z: 3.55 }, b: { island: FLOWER_ISLET, x: -1.35, y: 0.03, z: -1.15 }, sag: 0.45 },
+  { id: 'home-farm', kind: 'bridge', a: { island: HOME, x: 8.25, y: -0.05, z: -2.45 }, b: { island: FARM, x: -3.15, y: 0.03, z: 1.0 }, sag: 0.5 },
 ];
 
 export const defaultIslands = (): Island[] => [HOME, FLOWER_ISLET].map((id) => ({ ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: 1 }));
@@ -79,18 +84,22 @@ export const isletOutline = (a: number) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0
 /** Rough size of an island for framing the camera and picking: centre (world) and radius. */
 export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level'>) {
   const at = pose(i.id).at;
-  const r = i.theme === 'home' ? 9.6 * (1 + 0.16 * (i.level - 1)) : i.theme === 'flower-islet' ? 2.3 : 6;
+  const r = i.theme === 'home' ? 9.6 * (1 + 0.16 * (i.level - 1)) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : 6;
   return { x: at.x, y: at.y, z: at.z, r };
 }
 
 // ---------- where the dog can stand on each island (island-local) ----------
 /** The islet's grass: a disc inside its rocky rim around the block of four beds. */
 export const ISLET_R = 1.7, ISLET_BEDS = { hx: 0.93, hz: 0.89 };
+/** The farm island's grass radius (its outline wobbles a little outside this). */
+export const FARM_R = 3.6;
+export const farmOutline = (a: number) => FARM_R + 0.18 * Math.sin(a * 3 + 0.7) + 0.12 * Math.sin(a * 5 + 2);
 /** Inside the island's walkable outline (ignoring what stands on it). Convex shapes let segments skip sampling. */
 export function insideIsland(island: Pick<Island, 'id' | 'theme' | 'level'>, x: number, z: number) {
   const l = toLocal(island.id, x, z);
   if (island.theme === 'home') { const g = 1 + 0.16 * (island.level - 1); return (l.x / (8.2 * g)) ** 2 + (l.z / (7 * g)) ** 2 <= 1; }
   if (island.theme === 'flower-islet') return Math.hypot(l.x, l.z) < ISLET_R;
+  if (island.theme === 'farm') return Math.hypot(l.x, l.z) < FARM_R - 0.35;
   return false;
 }
 /** The island a world point stands on, if any. */
