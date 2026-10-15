@@ -77,7 +77,8 @@ export class Post {
   grade: ShaderPass;
   constructor(private renderer: WebGLRenderer, scene: Scene, camera: Camera) {
     const size = renderer.getDrawingBufferSize(new Vector2());
-    const rt = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples: 4 });
+    // stencil: the pond cuts its hole in the island with it
+    const rt = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples: 4, stencilBuffer: true });
     this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
     this.ao = new SoftAO(scene, camera, size.x / 2, size.y / 2);

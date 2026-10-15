@@ -47,18 +47,6 @@
     "license": "CC0-1.0",
     "approximation": false
   },
-  "ranchu": {
-    "file": "ranchu.glb",
-    "source": "Goldfish",
-    "modified": true,
-    "animations": [
-      "swim_fast",
-      "swim"
-    ],
-    "length": 0.3,
-    "license": "CC0-1.0",
-    "approximation": true
-  },
   "guppy": {
     "file": "guppy.glb",
     "source": "BlueGoldfish",
