@@ -4,6 +4,14 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-15-growth', date: '2026-10-15', title: '花长得更自然了',
+    items: [
+      '三次浇水各对应一个阶段：第一次发芽，第二次长出叶子和茎，第三次结花苞再开花',
+      '高度会一路慢慢长，开花前才长到最高，不会刚浇水就窜得很高',
+      '收获后会剪回一小丛，再浇 3 次水又会开',
+    ],
+  },
+  {
     id: '2026-10-15-mysteries', date: '2026-10-15', title: '花园秘境 · 岛上的秘密',
     items: [
       '整理大石头、种花和浇水时，可能发现旧钥匙、星光种子或藏宝图碎片',

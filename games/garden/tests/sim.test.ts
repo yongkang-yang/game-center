@@ -52,7 +52,8 @@ assert.equal(progress(p, now).stage, 4, 'tulip in bloom');
 const before = g.petals;
 apply(g, { op: 'harvest', plots: [0] }, 'b', now);
 assert.equal(g.petals, before + speciesOf('tulip').yield);
-assert.equal(progress(p, now).stage, 3);
+assert.equal(progress(p, now).stage, 0, 'cut back after the harvest');
+assert.equal(p.cut, 1);
 assert.throws(() => apply(g, { op: 'harvest', plots: [0] }, 'b', now), GardenError);
 
 // Shop: unlock, fish, decor, islet.

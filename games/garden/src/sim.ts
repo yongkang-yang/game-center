@@ -145,6 +145,7 @@ export interface Plant {
   wateredUntil: number;
   rate?: number;         // growth multiplier right now (problems slow or stop it); default 1
   bloomed?: boolean;     // counted in the album for the current bloom
+  cut?: number;          // times it has been harvested (it regrows from a trimmed clump, not a seed)
   lastWateredBy?: string;
 }
 export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[] }
@@ -495,9 +496,12 @@ export function growthAt(p: Plant, now: number) {
 
 export type Stage = 0 | 1 | 2 | 3 | 4; // seed, sprout, leafy, bud, bloom
 export const STAGE_NAMES = ['种子', '发芽', '长叶', '花苞', '开花'];
+/** Where each stage starts (fraction of the bloom time). A bloom takes 3 waterings and each one moves the plant
+ *  into the next look: 1st sprouts it, 2nd grows the leafy stem, 3rd brings the bud and then the flower. */
+export const STAGE_AT = [0, 0.05, 0.3, 0.62, 1] as const;
 export function progress(p: Plant, now: number) {
   const t = Math.min(1, growthAt(p, now) / speciesOf(p.species).hours);
-  const stage: Stage = t >= 1 ? 4 : t >= 0.72 ? 3 : t >= 0.3 ? 2 : t >= 0.06 ? 1 : 0;
+  const stage: Stage = t >= 1 ? 4 : t >= STAGE_AT[3] ? 3 : t >= STAGE_AT[2] ? 2 : t >= STAGE_AT[1] ? 1 : 0;
   return { t, stage };
 }
 export const isWet = (p: Plant, now: number) => p.wateredUntil > now;
@@ -848,7 +852,8 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         if (!p || progress(p, now).stage !== 4) continue;
         const sp = speciesOf(p.species);
         advance(p, now);
-        p.growth = sp.hours * 0.72; // back to a bud; it blooms again after a bit more watering
+        p.growth = 0; // cut back to a short leafy clump; the next bloom takes another 3 waterings
+        p.cut = (p.cut ?? 0) + 1;
         p.bloomed = false;
         got += sp.yield; n++;
       }
