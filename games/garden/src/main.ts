@@ -1178,7 +1178,7 @@ function showPet() {
 function petCareLine(p: NonNullable<Garden['pet']>, t: number) {
   const g = garden!, hp = petHealth(p), sick = petSick(p, t), wait = petWaiting(g, t);
   const fit = sick ? '感冒了，歇两天' : hp >= 80 ? '结实得很' : hp >= 50 ? '挺健康' : '还可以多运动';
-  const lines = [`<p>体质 <span class="hearts">${'●'.repeat(Math.round(hp / 20))}${'○'.repeat(5 - Math.round(hp / 20))}</span> <span class="muted">${fit} · 每天玩球会越来越结实，越结实越不容易感冒</span></p>`];
+  const lines = [`<p>体质 <span class="hearts">${'●'.repeat(Math.round(hp / 20))}${'○'.repeat(5 - Math.round(hp / 20))}</span> <span class="muted">${fit} · 多玩球更结实</span></p>`];
   if (sick) lines.push(`<p><span class="warn">🤒 有点感冒</span>，没精神玩球，大约 ${Math.max(1, Math.ceil((p.sickUntil! - t) / HOUR))} 小时后自己会好，也可以带它看医生马上好</p><div class="btns"><button class="primary small" data-pet="vet">看医生 ✿ ${VET_PRICE}</button></div>`);
   else if (petLonely(p, t)) lines.push('<p>🥺 好久没人摸它了，有点闹情绪，摸一摸就好</p>');
   if (wait) {
@@ -1196,12 +1196,15 @@ function petFoodSection(p: NonNullable<Garden['pet']>, t: number) {
     `<button class="pill small food${!canEat || g.petals < f.price ? ' off' : ''}" data-food="${f.id}" title="${esc(f.blurb)}">${f.icon} ${f.name} ${f.price ? `✿${f.price}` : '免费'}</button>`).join('');
   const stock = PET_FOODS.filter((f) => f.treat && p.pantry?.[f.id]);
   const treats = stock.map((f) => `<button class="pill small food${treatsLeft ? '' : ' off'}" data-food="${f.id}" title="${esc(f.blurb)}">${f.icon} ${f.name} ×${p.pantry![f.id]}</button>`).join('');
-  return `<div class="pet-food">
-      <p><b>🍽️ 吃饭</b> <span class="muted">${canEat ? '你今天还可以喂一顿' : '你今天已经喂过了'}</span>${meal ? `<br><span class="muted small-print">上一顿：${meal.icon} ${meal.name}，${esc(who!)}喂的，${ago(p.meal!.at)}</span>` : ''}</p>
-      <div class="btns">${meals}</div>
-      <p><b>🦴 零食</b> <span class="muted">不算一顿饭，随时能给，加亲密度 · 你今天还能给 ${treatsLeft} 次</span></p>
-      <div class="btns">${treats || '<span class="muted small-print">储物柜里没有零食了</span>'}<button class="pill small" data-shoptreats="1">去商店买零食</button></div>
-      <p class="muted small-print">吃一顿饱 ${FEED_HOURS} 小时，每人每天都能喂一顿，谁方便谁喂；好吃的亲密度涨得多。</p>
+  // one header line per card (title left, status right), chips below, nothing in between
+  return `<div class="pet-card">
+      <div class="sec-h"><b>🍽️ 吃饭</b><span>${canEat ? '今天还能喂 1 顿' : '今天喂过了'} · 饱 ${FEED_HOURS} 小时</span></div>
+      <div class="food-chips">${meals}</div>
+      ${meal ? `<div class="sec-foot">上一顿 ${meal.icon} ${meal.name} · ${esc(who!)} · ${ago(p.meal!.at)}</div>` : ''}
+    </div>
+    <div class="pet-card">
+      <div class="sec-h"><b>🦴 零食</b><span>不算正餐 · 今天还能给 ${treatsLeft} 次</span></div>
+      <div class="food-chips">${treats}<button class="pill small food add" data-shoptreats="1">＋ 买零食</button></div>
     </div>`;
 }
 const hhmm = (m: number | null | undefined) => m == null ? '' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -1212,17 +1215,17 @@ function commuteSection(p: NonNullable<Garden['pet']>) {
   const days = mine?.days ?? WORKDAYS;
   const others = Object.entries(p.commute ?? {}).filter(([id]) => id !== me).map(([id, c]) => {
     const nick = g.members.find((m) => m.id === id)?.nick;
-    return nick ? `<p class="muted small-print">${esc(nick)}：${c.leave != null ? `${hhmm(c.leave)} 出门` : ''}${c.leave != null && c.back != null ? '，' : ''}${c.back != null ? `${hhmm(c.back)} 回家` : ''} · 周${c.days.map((d) => WEEK[d]).join('、')}</p>` : '';
+    return nick ? `<div>${esc(nick)}：${c.leave != null ? `${hhmm(c.leave)} 出门` : ''}${c.leave != null && c.back != null ? '，' : ''}${c.back != null ? `${hhmm(c.back)} 回家` : ''} · 周${c.days.map((d) => WEEK[d]).join('、')}</div>` : '';
   }).join('');
-  return `<div class="pet-food commute">
-      <p><b>🚪 上下班</b> <span class="muted">${esc(p.name)}会在你出门前到门口送你，快到家时在门口等你</span></p>
+  return `<div class="pet-card commute">
+      <div class="sec-h"><b>🚪 上下班</b><span>到点${esc(p.name)}会在门口送你、等你</span></div>
       <div class="commute-row">
         <label>出门 <input type="time" id="commuteLeave" value="${hhmm(mine?.leave)}"></label>
         <label>回家 <input type="time" id="commuteBack" value="${hhmm(mine?.back)}"></label>
       </div>
       <div class="commute-days">${WEEK.map((w, d) => `<label><input type="checkbox" data-commuteday="${d}"${days.includes(d) ? ' checked' : ''}>${w}</label>`).join('')}</div>
       <div class="btns"><button class="primary small" data-pet="commute">保存</button>${mine ? '<button class="pill small" data-pet="commuteOff">不用等我</button>' : ''}</div>
-      ${others}
+      ${others ? `<div class="sec-foot">${others}</div>` : ''}
     </div>`;
 }
 const parseHHMM = (v: string) => { const m = /^(\d{2}):(\d{2})$/.exec(v); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
