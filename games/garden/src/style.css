@@ -336,7 +336,7 @@ body.clean .unclean { display: block; position: fixed; right: 16px; bottom: calc
 @media (max-width: 380px) {
   .seg button { padding: 0 9px; }
 }
-.campop:not([hidden]) ~ .hint { display: none; }
+.campop:not([hidden]) ~ .hint, .campop:not([hidden]) ~ .reset-view { display: none; }
 body[data-tool="plant"] .hint, body[data-tool="decor"] .hint { bottom: calc(216px + env(safe-area-inset-bottom)); }
 @media (max-width: 560px) {
   body[data-tool="plant"] .hint, body[data-tool="decor"] .hint { bottom: calc(200px + env(safe-area-inset-bottom)); }
