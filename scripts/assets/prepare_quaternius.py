@@ -8,7 +8,6 @@ import argparse
 import bpy
 import bmesh
 import json
-import math
 import re
 import sys
 from pathlib import Path
@@ -126,7 +125,7 @@ def root_model(name,height=None,length=None,fish=False):
     # Always uniform: squashing a parent of a skinned rig distorts the silhouette (fish fins).
     axis.scale=(scale,)*3
     if fish:
-        axis.rotation_euler.z=math.pi/2 # native -Y -> +X after glTF conversion
+        # the packs' fish already face Blender -Y, which is glTF +Z (forward, like every other model)
         axis.location=(0,0,-(hi.z+lo.z)*.5*scale) # origin at the body centre
     else:
         axis.location=(-(hi.x+lo.x)*.5*scale,-(hi.y+lo.y)*.5*scale,-lo.z*scale) # feet on y=0, centred
@@ -210,7 +209,7 @@ def fish():
         entries.append({'id':'fish-variants/'+kind,
             'source':str((SOURCE/PACKS['fish']/'Blends'/(item['source']+'.blend')).relative_to(SOURCE)),
             'file':str((outdir/item['file']).relative_to(REPO)).replace('\\','/'),
-            'license':'CC0-1.0','status':'candidate','approximation':item['approximation'],'forward':'+X','length':item['length']})
+            'license':'CC0-1.0','status':'candidate','approximation':item['approximation'],'forward':'+Z','length':item['length']})
     path.write_text(json.dumps(entries,indent=2)+'\n')
 
 def fish_candidates():
@@ -230,7 +229,7 @@ def fish_candidates():
         out=ART/'library/fish'/(slug(name)+'.glb');export(out)
         catalog.append({'id':'fish/'+slug(name),'source':str(source.relative_to(SOURCE)),
             'file':str(out.relative_to(REPO)).replace('\\','/'),'license':'CC0-1.0',
-            'status':'candidate; price and rarity pending','forward':'+X','length':.30,'bytes':out.stat().st_size})
+            'status':'candidate; price and rarity pending','forward':'+Z','length':.30,'bytes':out.stat().st_size})
     path.write_text(json.dumps(catalog,indent=2))
 
 if args.only in ['fish','all']:fish()

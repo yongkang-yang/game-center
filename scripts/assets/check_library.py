@@ -184,8 +184,9 @@ def main():
         metadata = inspect(model)
         lo, hi = last_bounds
         if entry['id'].startswith(('fish/', 'fish-variants/')):
-            # +X forward, origin at the body centre, length as in pond.ts
-            assert abs((hi[0] - lo[0]) - entry['length']) < .02 * entry['length'], (model, hi[0] - lo[0])
+            # +Z forward, origin at the body centre, length as in pond.ts
+            assert abs((hi[2] - lo[2]) - entry['length']) < .02 * entry['length'], (model, hi[2] - lo[2])
+            assert hi[2] - lo[2] > hi[0] - lo[0], (model, 'fish is not facing +Z')
             assert abs(hi[1] + lo[1]) < .01, (model, 'not centred', lo[1], hi[1])
             # Must fit games/garden/src/scene/pond.ts at full growth (x1.4): fins 0.03 under the surface
             # (0.17), sinking 0.06 when lazy plus 0.016 bob, and still above the bottom (-0.45).
@@ -196,7 +197,7 @@ def main():
             assert abs((hi[1] - lo[1]) - entry['game_height']) < .02 * entry['game_height'], (model, hi[1] - lo[1])
         if args.update_catalog:
             entry.update(metadata)
-            entry['coordinates'] = 'Y-up, ' + ('+X-forward' if entry['id'].startswith(('fish/', 'fish-variants/')) else '+Z-forward')
+            entry['coordinates'] = 'Y-up, +Z-forward'
         else:
             assert all(entry.get(key) == value for key, value in metadata.items()), model
         total += metadata['bytes']
