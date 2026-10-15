@@ -26,6 +26,7 @@ step(g, 'stone_secret', 'clue'); step(g, 'stone_secret', 'open');
 assert.equal(quest(g, 'stone_secret').status, 'claimable');
 step(g, 'stone_secret', 'claim'); step(g, 'stone_secret', 'claim');
 assert.equal(g.inventory.ancient_chest, 1);
+assert.equal(memberView(g, 'a').mysteries!.grants.find((x) => x.itemId === 'ancient_chest')!.sourceInstanceId, privateId, 'the owner retains their own reward attribution');
 assert.equal(g.mysteries!.grants.filter((x) => x.itemId === 'old_key_record').length, 1);
 assert(!memberView(g, 'b').mysteries!.grants.some((x) => x.itemId === 'old_key_record'));
 assert(!JSON.stringify(memberView(g, 'b')).includes(privateId), 'shared decor must not leak its personal source instance');
