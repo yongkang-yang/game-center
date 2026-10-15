@@ -1,11 +1,11 @@
 {
-  "format": "Duet Garden animated golden retrievers v5",
+  "format": "Duet Garden animated golden retrievers v6 (AI mesh, skinned)",
   "forward": "+Z",
   "up": "+Y",
-  "game_scale": 2.5,
+  "game_scale": 1.8,
   "normalized_assets": true,
   "animation_fps": 24,
-  "animation_source": "assets/garden/blender/golden-retriever-animated.blend",
+  "animation_source": "assets/garden/blender/golden-clips/ (clips) + assets/garden/blender/golden-retriever-ai.glb (mesh); rebuild with games/garden/scripts/build-golden.sh",
   "clips": {
     "idle": {
       "duration": 8,
@@ -107,18 +107,7 @@
     "puppy": {
       "file": "golden-puppy.glb",
       "preview_scale": 0.550000011920929,
-      "triangles": 3804,
-      "parts": {
-        "body": "puppy_body",
-        "head": "puppy_head",
-        "earL": "puppy_earL",
-        "earR": "puppy_earR",
-        "legFL": "puppy_legFL",
-        "legFR": "puppy_legFR",
-        "legHL": "puppy_legHL",
-        "legHR": "puppy_legHR",
-        "tail": "puppy_tail"
-      },
+      "triangles": 8979,
       "animations": [
         "idle",
         "walk",
@@ -141,28 +130,13 @@
         "pant"
       ],
       "carry_socket": "puppy_carry_socket",
-      "morph_targets": [
-        "squint"
-      ],
-      "face_rig": "puppy_face_rig",
       "jaw_bone": "jaw",
       "head_scale_baked": true
     },
     "young": {
       "file": "golden-young.glb",
       "preview_scale": 0.7799999713897705,
-      "triangles": 3740,
-      "parts": {
-        "body": "young_body",
-        "head": "young_head",
-        "earL": "young_earL",
-        "earR": "young_earR",
-        "legFL": "young_legFL",
-        "legFR": "young_legFR",
-        "legHL": "young_legHL",
-        "legHR": "young_legHR",
-        "tail": "young_tail"
-      },
+      "triangles": 8979,
       "animations": [
         "idle",
         "walk",
@@ -185,28 +159,13 @@
         "pant"
       ],
       "carry_socket": "young_carry_socket",
-      "morph_targets": [
-        "squint"
-      ],
-      "face_rig": "young_face_rig",
       "jaw_bone": "jaw",
       "head_scale_baked": true
     },
     "adult": {
       "file": "golden-adult.glb",
       "preview_scale": 1.0,
-      "triangles": 3740,
-      "parts": {
-        "body": "adult_body",
-        "head": "adult_head",
-        "earL": "adult_earL",
-        "earR": "adult_earR",
-        "legFL": "adult_legFL",
-        "legFR": "adult_legFR",
-        "legHL": "adult_legHL",
-        "legHR": "adult_legHR",
-        "tail": "adult_tail"
-      },
+      "triangles": 8979,
       "animations": [
         "idle",
         "walk",
@@ -229,10 +188,6 @@
         "pant"
       ],
       "carry_socket": "adult_carry_socket",
-      "morph_targets": [
-        "squint"
-      ],
-      "face_rig": "adult_face_rig",
       "jaw_bone": "jaw",
       "head_scale_baked": true
     }

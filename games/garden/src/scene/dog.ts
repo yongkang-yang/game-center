@@ -21,7 +21,7 @@ function part(geos: BufferGeometry[]): Mesh {
 
 export const BED = new Vector3(DEFAULT_PET_BED.x, 0, DEFAULT_PET_BED.z);
 export const BOWL = new Vector3(PET_BOWL.x, 0, PET_BOWL.z);
-const SCALE = 2.5;
+const SCALE = 1.8; // model units → world (the golden is 0.724 tall in its file)
 
 type Mode = 'idle' | 'walk' | 'sit' | 'sniff' | 'sleep' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy' | 'eat' | 'pet' | 'shake' | 'roll_over';
 const SPECIAL: Mode[] = ['chase', 'fetch', 'bring', 'happy', 'eat', 'pet', 'shake', 'roll_over'];
@@ -264,7 +264,7 @@ export class Dog {
     this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30;
   }
 
-  private bowlSpot() { return BOWL.clone().add(new Vector3(0, 0, 1.05 * this.size)); }
+  private bowlSpot() { return BOWL.clone().add(new Vector3(0, 0, 0.3 * SCALE * this.size)); } // snout over the bowl when eating
 
   private pickUpBall() {
     const socket = this.animation?.socket ?? this.head;
