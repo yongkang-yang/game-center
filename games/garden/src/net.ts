@@ -37,6 +37,7 @@ async function call<T = Reply>(method: 'GET' | 'POST', body?: unknown, query = '
   } catch { throw new ApiError(0, '连不上服务器，检查一下网络'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.error ?? `出错了（${res.status}）`);
+  if (getPlayer().id !== p.id || getPlayer().secret !== p.secret) throw new ApiError(409, '玩家已切换，请重新加载花园');
   return data;
 }
 
@@ -44,7 +45,7 @@ export const api = {
   get: (code: string) => call('GET', undefined, `?code=${encodeURIComponent(code)}`),
   create: (name: string, nick: string) => call('POST', { op: 'create', name, nick, tz: -new Date().getTimezoneOffset() }),
   join: (code: string, nick: string) => call('POST', { op: 'join', code, nick }),
-  act: (code: string, actions: Action[]) => call('POST', { op: 'act', code, actions }),
+  act: (code: string, actions: Action[]) => call('POST', { op: 'act', code, actions, requestId: crypto.randomUUID() }),
   stations: () => call<{ stations: Station[] }>('GET', undefined, '', '/weather'),
   preview: (lat: number, lon: number) => call<{ weather: Weather | null }>('GET', undefined, `?lat=${lat}&lon=${lon}`, '/weather'),
   wishes: (code: string) => call<{ wishes: Wish[]; linked: boolean }>('GET', undefined, `?code=${encodeURIComponent(code)}`, '/wishes'),

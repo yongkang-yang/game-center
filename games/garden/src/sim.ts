@@ -1,3 +1,4 @@
+import { mysteryEvent, questAction, syncMysteryPlacement, emptyMysteries, type Mysteries, type QuestVerb } from './mysteries.js';
 import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
@@ -60,9 +61,12 @@ export const FISH: FishInfo[] = [
 export const fishOf = (k: string) => FISH.find((f) => f.kind === k)!;
 export const MAX_FISH = 10;
 
-export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom' | 'barrel' | 'can' | 'wheelbarrow';
-export interface DecorInfo { kind: DecorKind; name: string; price: number; blurb: string }
+export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom' | 'barrel' | 'can' | 'wheelbarrow' | 'ancient_chest' | 'twin_star_lamp' | 'crystal_tree';
+export interface DecorInfo { kind: DecorKind; name: string; price: number; blurb: string; questOnly?: boolean }
 export const DECOR: DecorInfo[] = [
+  { kind: 'ancient_chest', name: '古老宝箱', price: 0, blurb: '旧钥匙开启的青铜木箱', questOnly: true },
+  { kind: 'twin_star_lamp', name: '双星花灯', price: 0, blurb: '两颗星星一起亮起', questOnly: true },
+  { kind: 'crystal_tree', name: '发光水晶树', price: 0, blurb: '藏宝图尽头的晶体树', questOnly: true },
   { kind: 'pot', name: '花盆', price: 10, blurb: '一盆小花' },
   { kind: 'mushroom', name: '蘑菇', price: 8, blurb: '红顶白点的小蘑菇' },
   { kind: 'lamp', name: '花园灯', price: 15, blurb: '晚上会亮' },
@@ -350,7 +354,7 @@ export interface Garden {
   inventory: Partial<Record<DecorKind, number>>;
   trees: Tree[];
   cleared: string[];           // permanent landscape catalogue IDs; each rewards the garden once
-  landscapeEvents: LandscapeClearEvent[]; // durable facts only; personal discoveries need a private store
+  landscapeEvents: LandscapeClearEvent[]; // durable public facts; discoveries live in member-filtered mysteries
   saplings: Partial<Record<TreeKind, number>>;
   problems: Problem[];
   happenings: Happening[];
@@ -364,10 +368,13 @@ export interface Garden {
   rainAt: number;               // last time real rain watered the garden
   wishes: Wish[];
   memos: Memo[];               // dates on the little blackboard by the door
+  mysteries?: Mysteries;
   chalk: Chalk | null;          // what you drew on it in chalk
 }
 
 export type Action =
+  | { op: 'quest'; instanceId: string; verb: QuestVerb }
+  | { op: 'questRead'; at: number }
   | { op: 'plant'; plot: number; species: SpeciesId; seed: number }
   | { op: 'water'; plots: number[] }
   | { op: 'clear'; plot: number }
@@ -658,7 +665,7 @@ export function dailyGift(g: Garden, who: string, day: number): Gift {
   const line = GIFT_LINES[Math.floor(r() * GIFT_LINES.length)];
   const x = r();
   if (x < 0.2) {
-    const cheap = DECOR.filter((d) => d.price <= 25);
+    const cheap = DECOR.filter((d) => !d.questOnly && d.price <= 25);
     const d = cheap[Math.floor(r() * cheap.length)];
     return { petals: 3, decor: d.kind, text: `${line}，里面是一个${d.name}和 3 片花瓣` };
   }
@@ -791,6 +798,12 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
   const me = g.members.find((m) => m.id === who);
   if (!me) throw new GardenError('你不是这个花园的主人');
   switch (a.op) {
+    case 'quest': questAction(g, a.instanceId, a.verb, who, now); break;
+    case 'questRead': {
+      const m = g.mysteries ??= emptyMysteries();
+      if (!Number.isFinite(a.at)) throw new GardenError('无效的阅读时间');
+      m.seen[who] = Math.max(m.seen[who] ?? 0, Math.min(now, a.at)); break;
+    }
     case 'plant': {
       checkPlot(g, a.plot);
       if (g.plots[a.plot]) throw new GardenError('这里已经种了东西');
@@ -798,6 +811,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.plots[a.plot] = { species: a.species, seed: a.seed >>> 0, plantedAt: now, plantedBy: who, growth: 0, updatedAt: now, wateredUntil: now };
       rerate(g, a.plot, now);
       pushLog(g, { by: who, kind: 'plant', at: now, plot: a.plot, species: a.species });
+      mysteryEvent(g, 'plant', who, now);
       break;
     }
     case 'water': {
@@ -813,6 +827,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         p.lastWateredBy = who;
         done.push(i);
       }
+      if (done.length) mysteryEvent(g, 'water', who, now);
       if (done.length) pushLog(g, { by: who, kind: 'water', at: now, plot: done.length === 1 ? done[0] : undefined });
       break;
     }
@@ -924,7 +939,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
     }
     case 'buyDecor': {
       const d = DECOR.find((x) => x.kind === a.kind);
-      if (!d) throw new GardenError('没有这种装饰');
+      if (!d || d.questOnly) throw new GardenError('这种装饰只能通过探索获得');
       spend(g, d.price);
       g.inventory[d.kind] = (g.inventory[d.kind] ?? 0) + 1;
       pushLog(g, { by: who, kind: 'buy', at: now, what: d.name });
@@ -939,6 +954,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       if (g.trees.some((t) => Math.hypot(t.x - a.x, t.z - a.z) < 0.9)) throw new GardenError('离树太近了');
       g.inventory[a.kind] = (g.inventory[a.kind] ?? 0) - 1;
       g.decor.push({ id: String(a.id).slice(0, 24), kind: a.kind, x: Math.round(a.x * 100) / 100, z: Math.round(a.z * 100) / 100, rot: Math.round((a.rot || 0) * 100) / 100, by: who, at: now });
+      syncMysteryPlacement(g);
       pushLog(g, { by: who, kind: 'decor', at: now, what: decorOf(a.kind).name });
       break;
     }
@@ -947,6 +963,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       if (!d) return;
       g.decor = g.decor.filter((x) => x !== d);
       g.inventory[d.kind] = (g.inventory[d.kind] ?? 0) + 1;
+      syncMysteryPlacement(g);
       break;
     }
     case 'buyTree': {
@@ -976,6 +993,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.cleared.push(item.id);
       g.landscapeEvents.push(landscapeClearEvent(item.id, who, now));
       g.petals += item.reward;
+      mysteryEvent(g, 'cleanup', who, now, item.id);
       pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
       break;
     }

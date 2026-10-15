@@ -470,3 +470,42 @@ body[data-pet-interaction] .reset-view { bottom: calc(220px + env(safe-area-inse
 .chalk-size.on { box-shadow: 0 0 0 3px var(--green, #6aa35a); }
 .chalk-tools .pill.on { background: var(--green, #6aa35a); color: #fff; }
 .chalk-tools .pill:disabled { opacity: .45; }
+
+/* Garden Mysteries: independent flag, parchment task cards and keepsakes. */
+#btnQuests { position: relative; }
+#btnQuests[aria-expanded="true"] { background: #e4edd4; color: #476c35; }
+#btnQuests svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.quest-sheet { width: min(640px, 100%); }
+.quest-sheet h2 { font-size: 20px; }
+.quest-card { margin: 12px 0; padding: 16px; border: 1px solid #cfbb92; border-radius: 16px; background: #fbf1dc; background-image: repeating-linear-gradient(0deg, transparent, transparent 23px, #bfa16b0b 24px); }
+.quest-heading { display: flex; gap: 12px; align-items: center; }
+.quest-heading h3 { margin: 0; font-size: 19px; }
+.quest-heading small, .mystery-item small { display: block; color: #756348; }
+.mystery-icon { object-fit: contain; flex: none; }
+.quest-steps { list-style: none; padding: 0; font-size: 14px; }
+.quest-steps li { margin: 7px 0; }
+.quest-steps .done, .quest-done { color: #3f742c; }
+.quest-rewards { display: flex; flex-wrap: wrap; gap: 8px; }
+.quest-rewards > span { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 0 8px; padding: 8px; border: 1px solid #d3c3a3; border-radius: 12px; background: #fff9ed; }
+.quest-rewards img { grid-row: span 2; }
+.quest-rewards small { color: #756348; }
+.quest-rewards .rare, .mystery-item.rare { border-color: #91b0b6; }
+.quest-rewards .legendary, .mystery-item.legendary { border-color: #b39ac8; background: #f6effa; }
+.quest-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.quest-controls p { width: 100%; }
+.quest-clue { padding: 12px; background: #f2e3bf; border-radius: 10px; }
+.map-pieces { display: flex; gap: 4px; width: 100%; }
+.map-pieces .missing { opacity: .22; filter: grayscale(1); }
+.restored-map { width: min(230px, 100%); height: 160px; object-fit: contain; }
+.mystery-collection { display: grid; gap: 8px; margin-bottom: 14px; }
+.mystery-item { display: flex; gap: 10px; padding: 12px; background: #fff8eb; border: 1px solid var(--line); border-radius: 12px; }
+.mystery-item p { font-size: 13px; }
+.mystery-discovery { position: fixed; z-index: 35; display: flex; align-items: center; gap: 8px; padding: 8px 14px; transform: translate(-50%, -50%); border-radius: 18px; background: #fff4dceF; box-shadow: 0 0 28px #ffdf9a; pointer-events: none; animation: mystery-find .8s ease-out; }
+@keyframes mystery-find { from { opacity: 0; transform: translate(-50%, -20%) scale(.8); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@media (max-width: 600px) { .top .pills { flex-shrink: 0; gap: 5px; } .top .leftcol { min-width: 0; flex: 1 1 0; } .top > .spacer { display: none; } .top .brandmark { max-width: 100%; } .top .g-sub { width: max-content; max-width: calc(100vw - 28px); } .top .chips { width: max-content; max-width: calc(100vw - 28px); } .top .twosome { flex-shrink: 0; } .top .g-name { overflow-wrap: anywhere; font-size: 22px; } .quest-sheet { padding: 16px; } .quest-sheet h2 { font-size: 17px; } .quest-card { padding: 12px; } }
+@media (prefers-reduced-motion: reduce) { .mystery-discovery, .quest-sheet { animation: none; } }
+
+.quest-reward-receipt { position: sticky; top: 0; z-index: 2; padding: 12px; border: 2px solid #b4c795; border-radius: 16px; background: #f6f5df; box-shadow: 0 8px 24px #56452330; }
+.quest-reward-receipt h3 { margin: 0; font-size: 17px; }
+
+@media (max-width: 380px) { .tools button { flex: none; width: 32px; font-size: 9px; } .tools .divider { margin: 8px 0; } }
