@@ -5,7 +5,7 @@ import { resolve, join } from 'node:path';
 import { statSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { meshopt } from '@gltf-transform/functions';
+import { meshopt, prune } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
 
 const root = resolve(import.meta.dirname, '..');
@@ -28,6 +28,44 @@ for (const g of games) {
     build: { outDir: resolve(dist, g.slug), emptyOutDir: true, chunkSizeWarningLimit: 2000, rollupOptions: { input } },
   });
 }
+
+// The cottage: split its furniture into a second file, so the first screen only downloads the shell
+// (walls, roof, porch, doors, windows) and the furniture follows in the background / on going inside.
+async function splitFurniture(manifestPath) {
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  if (!manifest.model || !manifest.furniture_groups?.length || manifest.furniture_model) return;
+  const dir = resolve(manifestPath, '..'), src = join(dir, manifest.model);
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+  const furn = new Set(manifest.furniture_groups);
+  const subtree = (n, out = new Set()) => { out.add(n); for (const c of n.listChildren()) subtree(c, out); return out; };
+  // shell: everything but the furniture
+  const shell = await io.read(src);
+  for (const n of shell.getRoot().listNodes()) if (furn.has(n.getName())) for (const d of subtree(n)) d.dispose();
+  await shell.transform(prune({ keepLeaves: true })); // keep emptied rooms: the furniture hangs back on them
+  // furniture: the furniture subtrees plus their (mesh-less) ancestors, so each piece knows where it hangs
+  const fdoc = await io.read(src);
+  const keep = new Set(), ancestors = new Set();
+  for (const n of fdoc.getRoot().listNodes()) if (furn.has(n.getName())) {
+    subtree(n, keep);
+    for (let p = n.getParentNode(); p; p = p.getParentNode()) ancestors.add(p);
+  }
+  for (const n of fdoc.getRoot().listNodes()) {
+    if (keep.has(n)) continue;
+    if (ancestors.has(n)) { n.setMesh(null); continue; }
+    n.dispose();
+  }
+  await fdoc.transform(prune({ keepLeaves: true }));
+  const furnName = manifest.model.replace(/\.glb$/, '.furniture.glb');
+  await io.write(src, shell);
+  await io.write(join(dir, furnName), fdoc);
+  manifest.furniture_model = furnName;
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+  console.log(`  split ${manifest.model}: shell + ${furnName}`);
+}
+const manifests = [];
+const findManifests = (dir) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) findManifests(p); else if (f === 'home-manifest.json') manifests.push(p); } };
+findManifests(dist);
+for (const m of manifests) await splitFurniture(m);
 
 // Models: meshopt-compress every .glb in the output (sources in the repo stay as exported from Blender).
 // Geometry-only low-poly models shrink ~3-4x; the game's GLTFLoader has the matching decoder.
