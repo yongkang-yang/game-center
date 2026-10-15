@@ -4,6 +4,13 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-15-quest-next-step', date: '2026-10-15', title: '探索任务会告诉你下一步',
+    items: [
+      '探索任务做到一半时，「花园需要你」里会出现下一步该做什么，比如「藏宝图还差一片：去喂喂鱼」，点一下就拿好对应的工具',
+      '岛上只有一块大石头：如果 TA 先把它搬走了，你搬开别的石头也能找到那把旧钥匙',
+    ],
+  },
+  {
     id: '2026-10-15-deep-pond', date: '2026-10-15', title: '池塘变深了',
     items: [
       '池塘往下挖深了，能看到池壁一点点变暗，芦苇从池底长上来',
