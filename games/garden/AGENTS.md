@@ -36,16 +36,98 @@ npm run dev:garden:local # 本地完整服务器 http://localhost:4321（内存�
 
 ## 2. 美术流程（固定步骤）
 
-### 2.1 先出参考图，再动手
+### 2.1 先做概念图，再做建模四视图
 
-任何新物件、新动物、新区域，先做参考板，再建模：
+任何新物件、新动物、新区域，先确定概念设计，再制作可用于 3D 建模的参考图。**概念图**和**建模参考图**是不同用途，不能互相替代。
 
-1. agent 写好图像生成提示词交给用户（每个主题 2–4 条，覆盖不同角度或方案），提示词里带上本项目风格：
-   *low-poly, flat shading, soft pastel vertex colours, cozy, rounded silhouettes, no textures, isometric 3/4 view*，
-   并写清物件的尺寸感、所在位置和需要的细节。
-2. 用户用自己的工具（Image 2.5 或其他）生成设计图，挑好后提供给 agent。
-3. agent 把用户提供的图存到 `assets/garden/reference/<主题>/`，文件名写清用途（如 `farm-cow-front.png`），
-   以这些图为准开始建模。参考图只用于找感觉，不要直接贴进游戏。
+#### A. 概念图：决定外观和氛围
+
+1. agent 为每个主题写 **2–4 条概念图提示词**，覆盖不同设计方案或展示角度；说明物件的尺寸感、所在位置、颜色、轮廓和关键细节。
+2. 每条提示词都包含项目风格：
+   *low-poly, flat shading, soft pastel vertex colours, cozy, rounded silhouettes, no textures, isometric 3/4 view*。
+3. 用户使用自己选择的图像生成工具（Image 2.5 或其他）生成概念图，并选定设计。**概念图可以使用 3/4 视角，但不能直接代替建模四视图。**
+
+概念图提示词模板（按实际资产替换方括号）：
+
+```text
+Concept art of [subject] for Duet Garden, a cozy low-poly 3D floating-island
+garden game. [Approximate size and placement in the scene].
+[Shape, proportions, colours, material feel, and distinctive details].
+Low-poly, flat shading, soft pastel vertex colours, cozy,
+rounded silhouettes, no textures, isometric 3/4 view.
+Original design, no logos or real-world brand marks.
+```
+
+#### B. 建模参考图：前、后、左、右分别生成四张
+
+**每个要建模的资产，必须有四个独立的图片文件：正面（front）、背面（back）、左侧（left）、右侧（right）。每个方向单独调用图像生成工具、单独保存。禁止用一张四宫格、拼图、接触表或单张图片代替这四张图。**
+
+四张图的共同约束：
+
+- 基于**同一个已经选定的概念设计**；四张图的造型、颜色、身体或物体比例、部件位置与细节必须一致。不要把左右视图简单镜像后当作两个不同视角。
+- **正交投影（orthographic projection）**，镜头与对应观察面垂直，不使用透视、广角、等距或 3/4 视角。镜头高度和物体在画面中的比例尽量一致。
+- 完整显示资产（包括耳朵、尾巴、叶片、屋顶等），不要裁切；主体居中；使用干净的纯色背景、均匀光照；不要添加文字、箭头、尺寸线、其他物体或遮挡。
+- 四张图保持**相同的中性姿势**。四足动物使用自然站立姿势；人形角色可按建模需要使用 T-pose 或 A-pose。行走、睡觉、翻滚等动作另外做动作参考图，不混进基础四视图。
+- 模型坐标约定见第 2.5 节：Y 轴朝上，模型正面朝 +Z，原点在脚底中心。前、后、左、右是**物体自己的方向**，不是随意旋转或改变头部朝向。
+- 如果生成的四张图相互矛盾（如左右腿、尾巴、门窗、花瓣数量不一致），先由用户选定或纠正，不让建模 agent 猜测结构。
+
+agent 必须**分别提交以下四条提示词**，每条只生成一个方向的一张图片；把 [subject] 和 [approved design details] 替换为选定设计中的具体信息：
+
+```text
+FRONT — Create exactly ONE standalone orthographic FRONT-view reference
+image of [subject], matching [approved design details] exactly.
+Camera directly in front, looking at the object's face/front.
+Full object visible, centered, neutral pose, plain background,
+even lighting, no perspective, no other views, no collage, no text.
+Cozy low-poly design, flat shading, soft pastel solid colours, no textures.
+```
+
+```text
+BACK — Create exactly ONE standalone orthographic BACK-view reference
+image of the SAME [subject], matching [approved design details] exactly.
+Camera directly behind the object. Preserve the exact proportions,
+colours, pose and part placement from the approved FRONT reference.
+Full object visible, centered, plain background, even lighting,
+no perspective, no other views, no collage, no text.
+Cozy low-poly design, flat shading, soft pastel solid colours, no textures.
+```
+
+```text
+LEFT — Create exactly ONE standalone orthographic LEFT-side reference
+image of the SAME [subject], matching [approved design details] exactly.
+Camera directly at the object's own left side, at 90 degrees to the
+front direction. Preserve the exact proportions, colours, pose and
+part placement from the approved references. Full object visible,
+centered, plain background, even lighting, no perspective,
+no other views, no collage, no text.
+Cozy low-poly design, flat shading, soft pastel solid colours, no textures.
+```
+
+```text
+RIGHT — Create exactly ONE standalone orthographic RIGHT-side reference
+image of the SAME [subject], matching [approved design details] exactly.
+Camera directly at the object's own right side, at 90 degrees to the
+front direction. Preserve the exact proportions, colours, pose and
+part placement from the approved references. Full object visible,
+centered, plain background, even lighting, no perspective,
+no other views, no collage, no text.
+Cozy low-poly design, flat shading, soft pastel solid colours, no textures.
+```
+
+资产类型的补充要求：
+
+| 类型 | 四视图需特别明确的细节 |
+| --- | --- |
+| 动物 / 角色 | 身体比例、耳朵、尾巴、四肢、面部标记；统一站姿；动作另出图 |
+| 植物 | 茎、叶、花瓣的数量与分布、根部位置；不同生长阶段另外出图 |
+| 建筑 / 区域构件 | 门窗、屋顶、入口、正反面布局、与地面连接的位置；必要时另补俯视图 |
+| 小道具 / 装饰 | 把手、开口、连接件、前后左右可见的装饰；必要时另补细节图 |
+
+#### C. 保存和交接
+
+1. 用户生成并确认概念图，以及 **front / back / left / right 四张独立建模参考图**。需要时可以补充俯视、底视或细节图，但不能用它们替代基础四视图。
+2. agent 将用户提供的参考图存到 `assets/garden/reference/<主题>/`，分别命名为 `<资产>-concept.png`、`<资产>-front.png`、`<资产>-back.png`、`<资产>-left.png`、`<资产>-right.png`。
+3. 在 Linear issue 中记录已确认的设计、四个文件路径和仍有歧义的地方，再按第 2.2 节选择建模路线。参考图只用于制作依据，**不要直接贴进游戏**。
 
 不要使用真实品牌的名字、Logo、涂装（例如航空公司），一律做原创设计。
 
@@ -58,7 +140,9 @@ npm run dev:garden:local # 本地完整服务器 http://localhost:4321（内存�
 | **C. AI 生成 3D** | 形状复杂但不需要精细动画的物件 | 用户用自己选的 3D 生成工具出初模 → agent 用无界面 Blender 清理 |
 | **D. Blender 手工** | 主角动物、小屋室内、需要骨骼动画的东西 | **用户本人**；agent 只做检查、减面、导出 |
 
-选路线的原则：能用 A 就不用 B，能用 B 就不用 C。主角级别（小狗、未来的农场动物、小屋）走 D。
+选路线的原则：能用 A 就不用 B，能用 B 就不用 C。
+路线 C 的初模一律由用户在自己电脑上用 AI 3D 工具生成；agent 不要照着参考图在 Blender 里自己建 3D 模型，
+无界面 Blender 只用来检查、清理、减面、统一风格和导出。主角级别（小狗、未来的农场动物、小屋）走 D。
 在 Linear issue 里写明选了哪条路线。
 
 ### 2.3 风格规则
@@ -72,11 +156,15 @@ npm run dev:garden:local # 本地完整服务器 http://localhost:4321（内存�
 
 | 类型 | 三角面 | 压缩后 .glb |
 | --- | --- | --- |
-| 小装饰 / 道具 | ≤ 2k | ≤ 100 KB |
-| 动物（含骨骼动画）| ≤ 5k | ≤ 300 KB |
-| 建筑外壳 | ≤ 15k | ≤ 500 KB |
-| 首屏总下载（页面 + 小屋 + 小狗）| — | ≤ 2 MB |
+| 小零件（图标、灯、风向袋、食物）| ≤ 5k | ≤ 60 KB |
+| 小装饰 / 道具 | ≤ 20k | ≤ 250 KB |
+| 小型建筑（工厂、站台、栏舍）| ≤ 50k | ≤ 600 KB |
+| 动物（含骨骼动画）| ≤ 50k | ≤ 800 KB |
+| 鱼、远景简化版（LOD）| ≤ 10k | ≤ 150 KB |
+| 建筑外壳（小屋级）| ≤ 150k | ≤ 1.5 MB |
+| 首屏总下载（页面 + 小屋 + 小狗）| — | ≤ 5 MB |
 
+同屏会出现很多只的（农场动物、鱼）共用一份模型；远处的岛一律换 LOD。
 超出就先减面或拆分（参考小屋：外壳先加载，家具 `cottage-home.furniture.glb` 延后加载）。
 非首屏的东西一律延迟加载，不要加进 `loading.ts` 的启动等待。
 
@@ -101,6 +189,10 @@ bash games/garden/scripts/blender/setup.sh   # 一次性安装到 .blender-venv/
 并渲染正面 / 侧面 / 3/4 / 俯视四张预览图（Workbench 渲染，不需要显卡；EGL 警告可以忽略）。
 新的处理步骤（减面、改材质为纯色、重命名节点、统一缩放）都写成 `scripts/blender/` 下的脚本，
 不要在对话里临时拼一次性命令，这样下次能重复用。
+
+现成的例子是小金毛：`scripts/blender/golden_from_ai.py` 把 AI 初模清理成静态网格（`assets/garden/blender/golden-retriever-ai.glb`），
+`bash games/garden/scripts/build-golden.sh` 绑骨骼、迁移 `assets/garden/blender/golden-clips/` 里的全部动作、自动抬尾巴和身体防穿地，
+输出三个年龄段的 `public/models/dog/golden-*.glb`。换新的狗模型时照这个流程走。
 
 ### 2.7 接入游戏
 

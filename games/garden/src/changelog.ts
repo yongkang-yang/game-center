@@ -4,6 +4,14 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-15-new-golden', date: '2026-10-15', title: '小金毛换新模样',
+    items: [
+      '小金毛换成了新的模型：毛茸茸的身体、垂耳朵和蓬松的大尾巴',
+      '走路、奔跑、坐下、叼球、被摸这些动作都保留了；翻肚皮和睡觉重新做了：躺下、翻过来露出肚皮扭一扭，睡觉时侧躺蜷着',
+      '体型比以前小了一些，在小屋门口看着更合适',
+    ],
+  },
+  {
     id: '2026-10-15-needs', date: '2026-10-15', title: '一打开就知道要做什么',
     items: [
       '左上角会列出花园现在需要你的事：浇水、收获、小麻烦、喂狗、喂鱼、纸条、探索奖励……点一下就能直接完成',
