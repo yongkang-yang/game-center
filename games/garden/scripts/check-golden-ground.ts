@@ -14,11 +14,11 @@ const dir = new URL('../public/models/dog/', import.meta.url);
 const data = existsSync(out) ? JSON.parse(await readFile(out, 'utf8')) : {};
 const CLEAR = 0.004;
 
-for (const stage of ['puppy', 'young', 'adult']) {
-  const bytes = await readFile(new URL(`golden-${stage}.glb`, dir));
+{
+  const bytes = await readFile(new URL('golden.glb', dir));
   const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
   let mesh!: SkinnedMesh; gltf.scene.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) mesh = o as SkinnedMesh; });
-  const tailBone = mesh.skeleton.bones.find((b) => b.name === `${stage}_tail`) as Bone;
+  const tailBone = mesh.skeleton.bones.find((b) => b.name === 'golden_tail') as Bone;
   const tailIdx = mesh.skeleton.bones.indexOf(tailBone);
   const idx = mesh.geometry.getAttribute('skinIndex'), wt = mesh.geometry.getAttribute('skinWeight');
   const tailVerts: number[] = [];
@@ -30,9 +30,9 @@ for (const stage of ['puppy', 'young', 'adult']) {
     let m = Infinity; for (const i of verts) { mesh.getVertexPosition(i, v); v.applyMatrix4(mesh.matrixWorld); m = Math.min(m, v.y); }
     return m;
   };
-  data[pass] ??= {}; data[pass][stage] = {};
+  data[pass] = {};
   for (const clip of gltf.animations) {
-    const track = clip.tracks.find((t) => t.name === (pass === 'tail' ? `${stage}_tail.quaternion` : `${stage}_body.position`));
+    const track = clip.tracks.find((t) => t.name === (pass === 'tail' ? 'golden_tail.quaternion' : 'golden_body.position'));
     if (!track) continue;
     const mixer = new AnimationMixer(gltf.scene), action = mixer.clipAction(clip).play();
     const need = [...track.times].map((t) => {
@@ -50,8 +50,8 @@ for (const stage of ['puppy', 'young', 'adult']) {
     });
     mixer.stopAllAction(); mixer.uncacheRoot(gltf.scene);
     if (need.some((x) => x > 0)) {
-      data[pass][stage][clip.name] = need;
-      console.log(pass, stage, clip.name, 'max', Math.max(...need).toFixed(3));
+      data[pass][clip.name] = need;
+      console.log(pass, clip.name, 'max', Math.max(...need).toFixed(3));
     }
   }
 }
