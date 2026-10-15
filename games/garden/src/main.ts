@@ -1,4 +1,5 @@
 import { setupMysteries, collectionHtml } from './mysteries-ui';
+import { digTarget, digNear, starlightSeedFor } from './mysteries';
 import { landscapeItem } from './landscape';
 import { AVATARS, avatarSvg } from './avatars';
 import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, img } from './scene/thumbs';
@@ -141,6 +142,8 @@ function render() {
     night,
   );
   world.setDecor(garden.decor);
+  { const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me && x.status === 'active');
+    world.setQuestMarks({ mound: !!q?.progress.key && !q.progress.dig, chest: !!q?.progress.dig && !q.progress.open }); }
   world.setLandscape(garden.cleared);
   { // the chalkboard by the door, and fireworks on birthdays / anniversaries
     const bt = boardToday(garden, t);
@@ -334,7 +337,7 @@ const HINTS: Record<Tool, string> = {
   look: '点地块、池塘、装饰看看；拖动挪动视图，右键（手机双指）旋转，滚轮或捏合在指着的地方缩放',
   plant: '选好种子，点一块空地种下',
   water: '点一下或按住拖过几块地来浇水；每次够长 1/3，一轮开花要浇 3 次（下雨也算）',
-  harvest: '点开好的花采花瓣（按住能连着采），花会退回花苞再开一次',
+  harvest: '点开好的花采花瓣（按住能连着采），收完会剪回一小丛，再浇 3 次水又会开',
   sign: '',
   feed: '点一下池塘撒鱼食',
   decor: '',
@@ -369,7 +372,9 @@ document.querySelector('.tools')!.addEventListener('click', (e) => {
 
 function renderSeeds() {
   const owned = garden?.species ?? [];
-  $('seedBar').innerHTML = SPECIES.map((s) => {
+  const star = garden && starlightSeedFor(garden, me)
+    ? `<button class="seed starlight${seed === 'starlight' ? ' on' : ''}" data-seed="starlight">${img(flowerThumb('starlight'), '星光种子')}<b>星光种子</b><small>探索任务 · 只能你亲手浇</small></button>` : '';
+  $('seedBar').innerHTML = star + SPECIES.map((s) => {
     const locked = !owned.includes(s.id);
     return `<button class="seed${s.id === seed ? ' on' : ''}${locked ? ' locked' : ''}" data-seed="${s.id}">
       ${img(flowerThumb(s.id), s.name)}
@@ -381,7 +386,7 @@ $('seedBar').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-seed]');
   if (!b || !garden) return;
   const id = b.dataset.seed as SpeciesId;
-  if (!garden.species.includes(id)) { openShop('seeds'); return; }
+  if (id !== 'starlight' && !garden.species.includes(id)) { openShop('seeds'); return; }
   seed = id;
   renderSeeds();
 });
@@ -642,7 +647,9 @@ function plotAction(i: number) {
     case 'look': showPlot(i); break;
     case 'plant':
       if (p) { toast('这里已经种了东西'); return; }
-      act([{ op: 'plant', plot: i, species: seed, seed: Math.floor(Math.random() * 1e9) }], `种下了${speciesOf(seed).name}，记得浇水`, sfx.plant);
+      if (seed === 'starlight' && !starlightSeedFor(garden, me)) seed = 'tulip';
+      act([{ op: 'plant', plot: i, species: seed, seed: Math.floor(Math.random() * 1e9) }], seed === 'starlight' ? '星光种下了。要你亲手浇水，它才会开' : `种下了${speciesOf(seed).name}，记得浇水`, sfx.plant)
+        .then((ok) => { if (ok && seed === 'starlight') { seed = 'tulip'; renderSeeds(); } });
       break;
     case 'water': waterPlots([i]); break;
     case 'harvest': harvestPlots([i]); break;
@@ -797,8 +804,21 @@ function tap(x: number, y: number, pointer: string) {
     if (spot) { findNote(hidden.find((n) => n.spot === spot)!); return; }
   }
 
+  // digging for a mystery: the buried chest, the treasure map's X
+  if (tool === 'dig' && garden) {
+    const ground = world.pickGround(x, y);
+    if (ground && digTarget(garden, me, ground.x, ground.z)) {
+      act([{ op: 'questDig', x: ground.x, z: ground.z }], '挖到了！✨ 右上角旗帜里看看', sfx.harvest);
+      return;
+    }
+  }
+
   const hit = world.pick(x, y);
   if (!hit) {
+    if (tool === 'dig' && garden) {
+      const ground = world.pickGround(x, y);
+      if (ground && digNear(garden, me, ground.x, ground.z) < 2.2) { toast('铲子碰到了什么……好像就在附近，再找找'); return; }
+    }
     if (tool === 'dig') {
       const ground = world.pickGround(x, y);
       const id = ground && world.landscape.grassAt(ground.x, ground.z);
@@ -827,6 +847,11 @@ function tap(x: number, y: number, pointer: string) {
       if (tool === 'dig') { act([{ op: 'pickup', id: hit.id! }], '收回仓库了', sfx.tap); return; }
       if (tool === 'look') showDecor(hit.id!);
       return;
+    case 'questChest': {
+      const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me);
+      if (q) act([{ op: 'quest', instanceId: q.id, verb: 'open' }], '咔哒，叶子钥匙转动了！箱子打开了 ✨ 去右上角旗帜领取奖励', sfx.harvest);
+      return;
+    }
     case 'chalk': openChalk(); return;
     case 'board': showBoardCard(); return;
     case 'tree': {

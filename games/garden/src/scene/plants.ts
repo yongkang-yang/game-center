@@ -2,7 +2,7 @@
 // Each plant is one vertex-coloured mesh built from its species, its own seed (count, height, lean,
 // colour) and how far it has grown, so every bed looks a little different and changes as it grows:
 // seed → sprout → leafy → bud → bloom. Thirsty plants droop and fade.
-import { Color, Mesh, MeshStandardMaterial, DoubleSide } from 'three';
+import { Color, Mesh, MeshStandardMaterial, DoubleSide, IcosahedronGeometry, MeshBasicMaterial } from 'three';
 import { Geo, Rand, P, foliage, V3 } from './artisan';
 import { SpeciesId, Stage, speciesOf, STAGE_AT } from '../sim';
 
@@ -12,6 +12,8 @@ export const plantMaterial = new MeshStandardMaterial({ vertexColors: true, flat
 
 export interface Look { species: SpeciesId; seed: number; t: number; stage: Stage; thirsty: boolean; cut?: boolean }
 
+const STAR_HEART = new IcosahedronGeometry(0.03, 1);
+const STAR_GLOW = new MeshBasicMaterial({ color: '#fff4c8' });
 const smooth = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
 const DRY = new Color('#b9a76a');
 const GREEN = new Color(P.leaf3);
@@ -26,6 +28,7 @@ interface Ctx {
   bloom: boolean;
   cols: string[];       // this species' flower colours
   pick: () => string;   // one of them, chosen by the plant's seed
+  glow?: V3[];          // little lights to add on top (the starlight's star hearts)
 }
 
 const LEAVES = [P.leaf, P.leaf2, P.leaf3] as const;
@@ -279,11 +282,48 @@ function sakura(c: Ctx) {
   }
 }
 
-type LookId = 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'sakura' | 'daisy';
+/** The quest's starlight: slender silver-green stems, each topped with a five-pointed star flower
+ *  (pale blue tips, a warm gold heart) that keeps a soft light of its own. */
+function starlight(c: Ctx) {
+  c.glow = [];
+  // a rosette of slender silver-teal blades at the foot
+  const nb = 4 + Math.round(5 * c.veg);
+  for (let k = 0; k < nb; k++) {
+    const a = k * 2.3999 + c.r.random() * 0.3, len = 0.22 + 0.16 * c.veg;
+    c.g.leaf([0, 0.02, 0], [Math.cos(a) * len, 0.12 + 0.12 * c.veg, Math.sin(a) * len], 0.035, k % 2 ? '#8fbfae' : '#a9d1c2', '#6f9a8a', '#d6ece4');
+  }
+  const star = (cx: number, cy: number, cz: number, R: number, rot: number) => {
+    const r = R * 0.42, up = R * 0.18;
+    const P5 = (k: number, rad: number, lift: number): V3 => [cx + Math.cos(rot + k * Math.PI / 5) * rad, cy + lift, cz + Math.sin(rot + k * Math.PI / 5) * rad];
+    for (let k = 0; k < 10; k += 2) {
+      const tip = P5(k, R, up + 0.025), l = P5(k - 1, r, up * 0.35), rr = P5(k + 1, r, up * 0.35), mid = P5(k, R * 0.5, up * 0.7), ctr: V3 = [cx, cy + 0.005, cz];
+      for (const [p1, p2, p3, col] of [[ctr, l, mid, '#ffd978'], [ctr, mid, rr, '#ffcf5c'], [l, tip, mid, '#e4f1ff'], [mid, tip, rr, '#b9d8ff']] as [V3, V3, V3, string][]) {
+        c.g.tri(p1, p2, p3, col); c.g.tri(p1, p3, p2, col);
+      }
+    }
+    c.g.ell(cx, cy + 0.02, cz, R * 0.2, R * 0.14, R * 0.2, '#ffe9a0', 7, 3);
+    c.glow!.push([cx, cy + 0.035, cz]);
+  };
+  for (const [x, z] of spots(c, 3, 0.15)) {
+    const H = c.r.uniform(0.62, 0.9), h = H * c.veg, top: V3 = [x + c.r.uniform(-0.05, 0.05), h, z + c.r.uniform(-0.05, 0.05)];
+    c.g.cyl([x, 0, z], top, 0.02, '#7fa79a', 6, 0.014);
+    for (const f of [0.35, 0.6]) { const y = h * f, a = c.r.random() * 6; c.g.leaf([x, y, z], [x + Math.cos(a) * 0.14, y + 0.08, z + Math.sin(a) * 0.14], 0.03, '#a9d1c2', '#6f9a8a', '#d6ece4'); }
+    if (!(c.bud > 0 || c.bloom)) continue;
+    const [cx, cy, cz] = top;
+    if (!c.bloom) { const s2 = 0.5 + 0.5 * c.bud; c.g.ell(cx, cy + 0.05 * s2, cz, 0.05 * s2, 0.08 * s2, 0.05 * s2, budCol('#ffe9a0', c.bud), 7, 4); continue; }
+    star(cx, cy, cz, 0.2, c.r.random() * Math.PI);
+    // a little side sprig with a smaller star
+    const a = c.r.random() * Math.PI * 2, sx = x + (cx - x) * 0.6, sy = h * 0.62, sz = z + (cz - z) * 0.6, ex = sx + Math.cos(a) * 0.13, ez = sz + Math.sin(a) * 0.13;
+    c.g.cyl([sx, sy, sz], [ex, sy + 0.1, ez], 0.009, '#7fa79a', 4);
+    star(ex, sy + 0.1, ez, 0.09, c.r.random() * Math.PI);
+  }
+}
+
+type LookId = 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'sakura' | 'daisy' | 'starlight';
 const BUILDERS: Record<LookId, (c: Ctx, sp: SpeciesId) => void> = {
   tulip: (c, sp) => tulip(c, sp === 'rainbow' ? c.cols : null),
   lavender: (c) => lavender(c), lily: (c) => lily(c), hydrangea: (c) => hydrangea(c),
-  rose: (c, sp) => rose(c, sp === 'bluerose'), sunflower: (c) => sunflower(c), sakura: (c) => sakura(c), daisy: (c) => daisy(c),
+  rose: (c, sp) => rose(c, sp === 'bluerose'), sunflower: (c) => sunflower(c), sakura: (c) => sakura(c), daisy: (c) => daisy(c), starlight: (c) => starlight(c),
 };
 
 /** Returns a mesh standing at the origin (soil level) and its approximate height. */
@@ -323,5 +363,12 @@ export function buildPlant(look: Look): { mesh: Mesh; height: number } {
   mesh.scale.setScalar(PLANT_SCALE);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  // starlight hearts: tiny unlit lights the bloom pass turns into a soft glow at dusk
+  for (const p of c.glow ?? []) {
+    const light = new Mesh(STAR_HEART, STAR_GLOW);
+    light.position.set(p[0], p[1], p[2]);
+    light.userData.noAO = true;
+    mesh.add(light);
+  }
   return { mesh, height: geo.boundingBox!.max.y * PLANT_SCALE };
 }

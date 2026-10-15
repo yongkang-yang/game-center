@@ -8,6 +8,7 @@ import {
 import { paint, place, merge, rng, Rng, jitter } from './lowpoly';
 import { Geo, Rand, P as AP, pottery, mushroom as amushroom, lantern, wateringCan, wheelbarrow } from './artisan';
 import { plantedBarrel } from './scenery';
+import { ancientChest, twinStarLamp, crystalTree, roseArch } from './decor-fancy';
 import type { DecorKind, ProblemKind } from '../sim';
 
 const flat = (o: Record<string, unknown> = {}) => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, ...o });
@@ -46,36 +47,10 @@ export function decorModel(kind: DecorKind, seed = 1, glow?: MeshStandardMateria
   const wood = '#a8743f', dark = '#7a5230';
   const P: BufferGeometry[] = [];
   switch (kind) {
-    case 'ancient_chest': {
-      P.push(paint(place(new BoxGeometry(.7, .38, .46), [0, .22, 0]), '#795139', .04, r));
-      P.push(paint(place(new CylinderGeometry(.24, .24, .7, 8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), [0, .42, 0]), '#986943', .04, r));
-      for (const x of [-.25, .25]) P.push(paint(place(new BoxGeometry(.055, .42, .49), [x, .24, 0]), '#b99c67', .02, r));
-      P.push(paint(place(new OctahedronGeometry(.075), [0, .35, .25], [0, 0, .3]), '#d1b277', .01, r));
-      break;
-    }
-    case 'twin_star_lamp': {
-      P.push(paint(place(new CylinderGeometry(.27, .32, .12, 10), [0, .06, 0]), '#a5b391', .02, r));
-      for (const side of [-1, 1]) {
-        P.push(paint(place(new CylinderGeometry(.025, .04, .8, 6), [side * .13, .45, 0], [0, 0, -side * .25]), '#6f8b57', .02, r));
-        const star = new Group();
-        const mat = new MeshStandardMaterial({ color: side < 0 ? '#ffe0a1' : '#bddfeb', emissive: side < 0 ? '#ffc766' : '#9bc6e0', emissiveIntensity: .35, roughness: .7 });
-        for (let i = 0; i < 5; i++) {
-          const a = i * Math.PI * 2 / 5, point = new Mesh(new ConeGeometry(.07, .19, 4), mat);
-          point.position.set(Math.sin(a) * .1, Math.cos(a) * .1, 0); point.rotation.z = -a; star.add(point);
-        }
-        star.position.set(side * .24, .91, 0); g.add(star);
-      }
-      break;
-    }
-    case 'crystal_tree': {
-      P.push(paint(place(new CylinderGeometry(.055, .1, 1.2, 6), [0, .6, 0]), '#b18a68', .03, r));
-      for (const [x, y, z, size] of [[-.32, 1.1, 0, .35], [.24, 1.3, .08, .38], [0, 1.6, -.06, .4]]) {
-        P.push(paint(place(new CylinderGeometry(.025, .04, .5, 5), [x / 2, y - .3, z], [0, 0, -x]), '#b18a68', .02, r));
-        const crystal = new Mesh(new OctahedronGeometry(size), new MeshStandardMaterial({ color: x < 0 ? '#b7a0da' : '#a6d7cd', emissive: '#b5b2d8', emissiveIntensity: .18, transparent: true, opacity: .87, flatShading: true, roughness: .45 }));
-        crystal.position.set(x, y, z); crystal.scale.y = 1.35; crystal.castShadow = true; crystal.receiveShadow = true; g.add(crystal);
-      }
-      for (const x of [-.34, .35]) P.push(paint(place(new OctahedronGeometry(.045), [x, 1.55, .12]), '#fae8ac', 0, r));
-      break;
+    case 'ancient_chest': case 'twin_star_lamp': case 'crystal_tree': case 'arch': {
+      const fn = { ancient_chest: ancientChest, twin_star_lamp: twinStarLamp, crystal_tree: crystalTree, arch: roseArch }[kind];
+      g.add(...fn(seed, glow).children);
+      return g;
     }
     case 'pot': case 'mushroom': case 'lamp': case 'barrel': case 'can': case 'wheelbarrow': {
       // pieces from the artisan prop kit
@@ -118,20 +93,6 @@ export function decorModel(kind: DecorKind, seed = 1, glow?: MeshStandardMateria
       P.push(paint(place(new ConeGeometry(0.26, 0.24, 7), [0, 1.62, 0]), '#c9a352', 0.08, r));
       for (const x of [-0.45, 0.45]) P.push(paint(place(new ConeGeometry(0.06, 0.16, 4), [x, 1.1, 0], [0, 0, x > 0 ? -Math.PI / 2 : Math.PI / 2]), '#e3c56a', 0.1, r));
       break;
-    case 'arch': {
-      for (const x of [-0.6, 0.6]) P.push(paint(place(new BoxGeometry(0.09, 1.3, 0.09), [x, 0.65, 0]), '#efe6d6', 0.04, r));
-      const N = 9;
-      for (let k = 0; k < N; k++) {
-        const a = Math.PI * (k / (N - 1));
-        P.push(paint(place(new BoxGeometry(0.18, 0.09, 0.09), [Math.cos(a) * 0.6, 1.3 + Math.sin(a) * 0.45, 0], [0, 0, a + Math.PI / 2]), '#efe6d6', 0.04, r));
-      }
-      for (let k = 0; k < 26; k++) {
-        const a = r() * Math.PI, side = r() < 0.4;
-        const x = side ? (r() < 0.5 ? -0.6 : 0.6) : Math.cos(a) * 0.6, y = side ? 0.3 + r() * 1.0 : 1.3 + Math.sin(a) * 0.45;
-        P.push(paint(place(new IcosahedronGeometry(0.06, 0), [x + (r() - 0.5) * 0.08, y, (r() - 0.5) * 0.12]), r() < 0.55 ? '#5aa846' : ['#ff8fb1', '#ffffff', '#f6c1d6'][k % 3], 0.08, r));
-      }
-      break;
-    }
     case 'swing': {
       for (const x of [-0.65, 0.65]) for (const z of [-0.3, 0.3]) P.push(paint(place(new BoxGeometry(0.08, 1.6, 0.08), [x, 0.78, z * 0.5], [z > 0 ? -0.2 : 0.2, 0, 0]), dark, 0.05, r));
       P.push(paint(place(new BoxGeometry(1.45, 0.09, 0.09), [0, 1.55, 0]), dark, 0.05, r));

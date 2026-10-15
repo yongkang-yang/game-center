@@ -23,6 +23,7 @@ import { Debris } from './debris';
 import { treeModel, treeTop } from './trees';
 import { Blackboard, Fireworks } from './blackboard';
 import { BOARD_AT, ISLET_AT } from '../sim';
+import { CHEST_AT } from '../mysteries';
 import { CottageHome, HOME_LAYER } from './home';
 import { IndoorWalk } from './indoor-walk';
 import { grassField, setGrassCleared, gpuSea, gpu } from './grass';
@@ -98,7 +99,7 @@ function palette(hour: number): Pal {
 // ---------- terrain helpers ----------
 // ---------- the world ----------
 export type CamView = 'overview' | 'garden' | 'cottage';
-export interface Pick { kind: 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
@@ -155,6 +156,9 @@ export class World {
   private problems = new Group();
   private visitors = new Group();
   private decor = new Group();
+  /** Mystery marks: the glinting mound over the buried chest, then the dug-up chest itself. */
+  private questMarks = new Group();
+  private questKey = '';
   private spots = new Group();
   private flies: { obj: Group; from: Vector3; to: Vector3; t: number; dur: number }[] = [];
   private spotsShown = false;
@@ -735,6 +739,36 @@ export class World {
     }
   }
 
+  setQuestMarks(m: { mound: boolean; chest: boolean }) {
+    const key = `${m.mound}${m.chest}`;
+    if (key === this.questKey) return;
+    this.questKey = key;
+    if (!this.questMarks.parent) this.scene.add(this.questMarks);
+    this.clearGroup(this.questMarks);
+    const [x, z] = [CHEST_AT.x, CHEST_AT.z];
+    if (m.mound) {
+      // a little heap of fresh earth with a corner of old wood showing, and a slow glint above it
+      const g = new Geo(), r = new Rand(17);
+      g.ell(x, 0.01, z, 0.36, 0.09, 0.3, P.soil2, 9, 3);
+      for (let k = 0; k < 7; k++) g.ell(x + r.uniform(-0.3, 0.3), 0.04, z + r.uniform(-0.25, 0.25), r.uniform(0.04, 0.08), 0.035, r.uniform(0.04, 0.07), r.choice([P.soil, P.soil2, '#8a6a45']), 6, 3);
+      g.box(x + 0.08, 0.04, z - 0.04, 0.22, 0.07, 0.05, P.wooddark, 0.5);
+      g.box(x + 0.17, 0.05, z - 0.03, 0.03, 0.06, 0.055, '#b0864a', 0.5);
+      const heap = g.toGroup({ glow: this.lanternMat, cast: true, receive: true });
+      this.questMarks.add(heap);
+      heap.traverse((o) => { o.userData.questMound = true; });
+      const glint = sparkle('#ffe59a'); glint.position.set(x + 0.1, 0.35, z); glint.scale.setScalar(0.55); glint.userData.glint = 0.35;
+      this.questMarks.add(glint);
+    }
+    if (m.chest) {
+      const c = decorModel('ancient_chest', 3, this.lanternMat);
+      c.position.set(x, 0, z); c.rotation.y = -0.6;
+      c.traverse((o) => { o.userData.questChest = true; });
+      this.questMarks.add(c);
+      const glint = sparkle('#ffe59a'); glint.position.set(x, 0.75, z); glint.scale.setScalar(0.5); glint.userData.glint = 0.75;
+      this.questMarks.add(glint);
+    }
+  }
+
   setDecor(list: { id: string; kind: DecorKind; x: number; z: number; rot: number }[]) {
     const key = list.map((d) => `${d.id}${d.x}${d.z}${d.rot}`).join(',');
     if (this.decor.userData.key === key) return;
@@ -1082,7 +1116,7 @@ export class World {
     if (this.insideHome) return home ? {kind:'home',plot:-1,id:home.id} : null;
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
-      ...this.landscape.pickables, this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
+      ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
     if (home && (!hits.length || home.distance < hits[0].distance)) return {kind:'home',plot:-1,id:home.id};
@@ -1093,6 +1127,7 @@ export class World {
       while (o) {
         const u = o.userData;
         if (u.landscape) return { kind: 'landscape', plot: -1, id: u.landscape };
+        if (u.questChest) return { kind: 'questChest', plot: -1 };
         if (u.gift) return { kind: 'gift', plot: -1 };
         if (u.petBed) return { kind: 'petBed', plot: -1 };
         if (u.dog) return { kind: 'dog', plot: -1 };
@@ -1247,6 +1282,7 @@ export class World {
   private animateExtras(t: number, dt: number) {
     const bob = (o: Object3D) => { if (typeof o.userData.bob === 'number') o.position.y = o.userData.bob + Math.sin(t * 2.6 + o.position.x) * 0.06; };
     this.problems.traverse(bob);
+    for (const o of this.questMarks.children) if (typeof o.userData.glint === 'number') { o.rotation.y = t * 1.6; o.position.y = o.userData.glint + Math.sin(t * 2) * 0.05; ((o as Mesh).material as MeshBasicMaterial).opacity = 0.35 + 0.55 * Math.max(0, Math.sin(t * 1.3)); }
     this.spots.children.forEach((o) => {
       bob(o);
       if (o.userData.hint) { o.rotation.y = t * 2; ((o as Mesh).material as MeshBasicMaterial).opacity = 0.25 + 0.65 * Math.max(0, Math.sin(t * 1.7 + o.position.x)); }
