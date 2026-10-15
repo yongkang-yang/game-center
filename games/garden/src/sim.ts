@@ -1,4 +1,4 @@
-import { mysteryEvent, questAction, syncMysteryPlacement, emptyMysteries, type Mysteries, type QuestVerb } from './mysteries.js';
+import { mysteryEvent, questAction, questDig, starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb } from './mysteries.js';
 import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
@@ -27,7 +27,7 @@ export const ISLET_PRICE = 80;
 const WINDOW = 6 * HOUR;
 
 // ---------- catalogue ----------
-export type SpeciesId = 'daisy' | 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'rainbow' | 'bluerose' | 'sakura';
+export type SpeciesId = 'daisy' | 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'rainbow' | 'bluerose' | 'sakura' | 'starlight';
 export interface Species { id: SpeciesId; name: string; hours: number; colors: string[]; blurb: string; price: number; yield: number; look: SpeciesId }
 
 /** Hours of wet soil needed to bloom: a few hours, so there is something to come back for during the day. */
@@ -44,7 +44,9 @@ export const SPECIES: Species[] = [
 ];
 /** Sakura used to be a bed plant; old logs and albums still mention it. It is a tree on the grass now. */
 const LEGACY: Species[] = [{ id: 'sakura', name: '樱花树', hours: 144, colors: ['#f9c5d5', '#f6b0c8', '#fde0ea'], blurb: '', price: 0, yield: 0, look: 'sakura' }];
-export const speciesOf = (id: string) => (SPECIES.find((s) => s.id === id) ?? LEGACY.find((s) => s.id === id))!;
+/** Quest-only: the starlight from the 两颗星星 mystery (never in the shop). */
+export const STARLIGHT: Species = { id: 'starlight', name: '星光', hours: 4, colors: ['#ffe9a8', '#cfe6ff', '#fff6d6'], blurb: '夜里会发光的星形小花', price: 0, yield: 3, look: 'starlight' };
+export const speciesOf = (id: string) => (SPECIES.find((s) => s.id === id) ?? (id === 'starlight' ? STARLIGHT : undefined) ?? LEGACY.find((s) => s.id === id))!;
 
 export type FishKind = 'kohaku' | 'sanke' | 'ogon' | 'ranchu' | 'ryukin' | 'guppy' | 'betta' | 'angel';
 export interface FishInfo { kind: FishKind; name: string; price: number; blurb: string }
@@ -376,6 +378,7 @@ export interface Garden {
 export type Action =
   | { op: 'quest'; instanceId: string; verb: QuestVerb }
   | { op: 'questRead'; at: number }
+  | { op: 'questDig'; x: number; z: number }
   | { op: 'plant'; plot: number; species: SpeciesId; seed: number }
   | { op: 'water'; plots: number[] }
   | { op: 'clear'; plot: number }
@@ -469,6 +472,8 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.rainAt ??= 0;
   g.wishes ??= [];
   g.memos ??= [];
+  // the mysteries were redesigned (in-garden steps): older progress starts over
+  if (g.mysteries && g.mysteries.version !== MYSTERIES_VERSION) g.mysteries = emptyMysteries();
   g.chalk ??= null;
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   return g;
@@ -528,6 +533,7 @@ export function settle(g: Garden, now: number) {
     if (growthAt(p, now) >= speciesOf(p.species).hours) {
       p.bloomed = true;
       g.album.bloomed[p.species] = (g.album.bloomed[p.species] ?? 0) + 1;
+      if (p.species === 'starlight') starlightBloomed(g, p.plantedBy, now);
     }
   });
 }
@@ -654,7 +660,7 @@ function pickWeighted(r: () => number, opts: [number, () => void][]) {
 /** Rain: counts as one watering for every plant that is ready for water. */
 function waterAll(g: Garden, now: number) {
   for (const p of g.plots) {
-    if (!p || !canWater(p, now)) continue;
+    if (!p || p.species === 'starlight' || !canWater(p, now)) continue; // starlight only drinks from its gardener's can
     advance(p, now);
     p.wateredUntil = Math.max(p.wateredUntil, now) + waterHours(p) * HOUR;
   }
@@ -853,6 +859,12 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
   if (!me) throw new GardenError('你不是这个花园的主人');
   switch (a.op) {
     case 'quest': questAction(g, a.instanceId, a.verb, who, now); break;
+    case 'questDig': {
+      if (!Number.isFinite(a.x) || !Number.isFinite(a.z)) throw new GardenError('这里挖不到东西');
+      questDig(g, who, a.x, a.z, now);
+      pushLog(g, { by: who, kind: 'landscape', at: now, what: 'quest-dig' });
+      break;
+    }
     case 'questRead': {
       const m = g.mysteries ??= emptyMysteries();
       if (!Number.isFinite(a.at)) throw new GardenError('无效的阅读时间');
@@ -861,27 +873,30 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
     case 'plant': {
       checkPlot(g, a.plot);
       if (g.plots[a.plot]) throw new GardenError('这里已经种了东西');
-      if (!g.species.includes(a.species)) throw new GardenError('这种花还没解锁');
+      if (a.species === 'starlight') starlightPlanted(g, who, now);
+      else if (!g.species.includes(a.species)) throw new GardenError('这种花还没解锁');
       g.plots[a.plot] = { species: a.species, seed: a.seed >>> 0, plantedAt: now, plantedBy: who, growth: 0, updatedAt: now, wateredUntil: now };
       rerate(g, a.plot, now);
       pushLog(g, { by: who, kind: 'plant', at: now, plot: a.plot, species: a.species });
-      mysteryEvent(g, 'plant', who, now);
       break;
     }
     case 'water': {
       const done: number[] = [];
       const drought = g.droughtUntil > now;
+      let notMine = 0;
       for (const i of a.plots.slice(0, PLOTS)) {
         checkPlot(g, i);
         const p = g.plots[i];
         if (!p) continue;
+        if (p.species === 'starlight' && p.plantedBy !== who) { notMine++; continue; } // each starlight wants its own gardener
         advance(p, now);
         if (!canWater(p, now, drought)) continue; // still wet: no stacking, so a bloom always takes several waterings
         p.wateredUntil = Math.max(p.wateredUntil, now) + waterHours(p, drought) * HOUR;
         p.lastWateredBy = who;
         done.push(i);
       }
-      if (done.length) mysteryEvent(g, 'water', who, now);
+      if (!done.length && notMine) throw new GardenError('这是 TA 的星光，要 TA 亲手来浇');
+      if (done.length) { const h = localHour(g, now); mysteryEvent(g, 'water', who, now, { night: h >= 20 || h < 6 }); }
       if (done.length) pushLog(g, { by: who, kind: 'water', at: now, plot: done.length === 1 ? done[0] : undefined });
       break;
     }
@@ -910,6 +925,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       if (!n) throw new GardenError('还没有开好的花可以收获');
       g.petals += got;
       g.album.harvested += n;
+      mysteryEvent(g, 'harvest', who, now);
       pushLog(g, { by: who, kind: 'harvest', at: now, what: `${n}:${got}` });
       break;
     }
@@ -950,6 +966,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       if (g.fedUntil > now + 12 * HOUR) throw new GardenError('鱼还饱着，晚点再喂');
       g.fedUntil = Math.min(now + 36 * HOUR, Math.max(g.fedUntil, now) + FEED_HOURS * HOUR);
       pushLog(g, { by: who, kind: 'feed', at: now });
+      mysteryEvent(g, 'feed', who, now);
       break;
     }
     case 'fix': {
@@ -1048,7 +1065,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.cleared.push(item.id);
       g.landscapeEvents.push(landscapeClearEvent(item.id, who, now));
       g.petals += item.reward;
-      mysteryEvent(g, 'cleanup', who, now, item.id);
+      mysteryEvent(g, 'cleanup', who, now, { objectId: item.id });
       pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
       break;
     }

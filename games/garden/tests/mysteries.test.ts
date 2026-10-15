@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { Object3D } from 'three';
-import { newGarden, join, applyAll, apply, type Garden, type Action } from '../src/sim';
+import { newGarden, join, applyAll, apply, normalize, type Garden, type Action } from '../src/sim';
 import { LANDSCAPE } from '../src/landscape';
-import { memberView, applyRequest, MYSTERY_ITEMS, QUESTS, type QuestId, type QuestVerb } from '../src/mysteries';
+import { memberView, applyRequest, MYSTERY_ITEMS, QUESTS, CHEST_AT, MAP_X, type QuestId, type QuestVerb } from '../src/mysteries';
 import { decorModel } from '../src/scene/props';
 
 const now = Date.UTC(2026, 9, 15, 12);
@@ -13,16 +13,20 @@ const act = (g: Garden, actions: Action[], who = 'a') => applyAll(g, actions, wh
 const quest = (g: Garden, id: QuestId, who = 'a') => g.mysteries!.instances.find((q) => q.questId === id && (q.scope === 'shared' || q.ownerMemberId === who))!;
 const step = (g: Garden, id: QuestId, verb: QuestVerb, who = 'a') => act(g, [{ op: 'quest', instanceId: quest(g, id, who).id, verb }], who);
 const g = make();
+// ---------- 石头下的秘密 (easy): key under the big stone → dig the chest under the tree → open it ----------
 act(g, [{ op: 'clearLandscape', id: 'native-rock:large' }]);
 assert.equal(g.petals, 42, 'BD202 economics unchanged');
-assert(quest(g, 'stone_secret')); assert(quest(g, 'lost_map'));
+assert(quest(g, 'stone_secret'));
 const privateId = quest(g, 'stone_secret').id;
 assert.equal(memberView(g, 'b').mysteries!.instances.length, 0);
 assert(!JSON.stringify(memberView(g, 'b')).includes(privateId));
-assert.throws(() => act(g, [{ op: 'quest', instanceId: privateId, verb: 'clue' }], 'b'), /无法访问/);
+assert.throws(() => act(g, [{ op: 'quest', instanceId: privateId, verb: 'open' }], 'b'), /无法访问/);
 assert.throws(() => memberView(g, 'outsider'), /成员/);
-assert.throws(() => step(g, 'stone_secret', 'open'), /先查看/);
-step(g, 'stone_secret', 'clue'); step(g, 'stone_secret', 'open');
+assert.throws(() => step(g, 'stone_secret', 'open'), /挖出来/);
+assert.throws(() => act(g, [{ op: 'questDig', x: CHEST_AT.x + 2, z: CHEST_AT.z }]), /挖不到/);
+assert.throws(() => act(g, [{ op: 'questDig', x: CHEST_AT.x, z: CHEST_AT.z }], 'b'), /挖不到/, 'the partner has no key');
+act(g, [{ op: 'questDig', x: CHEST_AT.x + 0.3, z: CHEST_AT.z - 0.2 }]);
+step(g, 'stone_secret', 'open');
 assert.equal(quest(g, 'stone_secret').status, 'claimable');
 step(g, 'stone_secret', 'claim'); step(g, 'stone_secret', 'claim');
 assert.equal(g.inventory.ancient_chest, 1);
@@ -30,22 +34,47 @@ assert.equal(memberView(g, 'a').mysteries!.grants.find((x) => x.itemId === 'anci
 assert.equal(g.mysteries!.grants.filter((x) => x.itemId === 'old_key_record').length, 1);
 assert(!memberView(g, 'b').mysteries!.grants.some((x) => x.itemId === 'old_key_record'));
 assert(!JSON.stringify(memberView(g, 'b')).includes(privateId), 'shared decor must not leak its personal source instance');
+
+// ---------- 失落的藏宝图 (hard): luck while tidying, then harvest, then feed the fish, then dig at the X ----------
 act(g, [{ op: 'plant', plot: 0, species: 'daisy', seed: 2 }, { op: 'water', plots: [0] }]);
-assert(quest(g, 'lost_map').progress.map_fragment_2); assert(quest(g, 'lost_map').progress.map_fragment_3);
-const seq = g.mysteries!.sequence;
-act(g, [{ op: 'water', plots: [0, 1] }]);
-assert.equal(g.mysteries!.sequence, seq, 'wet soil and empty plots produce no mystery events');
-step(g, 'lost_map', 'dig'); step(g, 'lost_map', 'claim'); step(g, 'lost_map', 'claim');
+assert(!quest(g, 'lost_map'), 'planting and watering no longer hand out map pieces');
+const tidy = LANDSCAPE.filter((x) => x.kind === 'flower' || x.kind === 'stone').map((x) => x.id).filter((id) => !g.cleared.includes(id));
+let tries = 0;
+while (!quest(g, 'lost_map') && tries < 6) act(g, [{ op: 'clearLandscape', id: tidy[tries++] }]);
+assert(quest(g, 'lost_map'), 'the first piece turns up by the sixth tidy-up at the latest');
+assert.equal(Object.keys(quest(g, 'lost_map').progress).length, 1);
+g.plots[0]!.growth = 100; act(g, [{ op: 'harvest', plots: [0] }]);
+assert(quest(g, 'lost_map').progress.map_fragment_2, 'harvesting gives the second piece');
+g.fedUntil = 0; act(g, [{ op: 'feed' }]);
+assert(quest(g, 'lost_map').progress.map_fragment_3, 'feeding the fish gives the third');
+assert.throws(() => act(g, [{ op: 'questDig', x: MAP_X.x + 1.5, z: MAP_X.z }]), /挖不到/);
+act(g, [{ op: 'questDig', x: MAP_X.x, z: MAP_X.z + 0.4 }]);
+step(g, 'lost_map', 'claim'); step(g, 'lost_map', 'claim');
 assert.equal(g.inventory.crystal_tree, 1);
-const shared = quest(g, 'two_stars');
-assert.equal(memberView(g, 'b').mysteries!.instances.length, 1);
-assert.equal(memberView(g, 'a').mysteries!.instances.find((q) => q.questId === 'two_stars')!.id, memberView(g, 'b').mysteries!.instances[0].id);
-step(g, 'two_stars', 'seed'); step(g, 'two_stars', 'seed'); step(g, 'two_stars', 'water'); step(g, 'two_stars', 'water');
-assert.equal(shared.participants.length, 1); assert.equal(shared.status, 'active', 'one person cannot play both roles');
-assert.throws(() => step(g, 'two_stars', 'water', 'b'), /先领取/);
-step(g, 'two_stars', 'seed', 'b'); step(g, 'two_stars', 'water', 'b');
-assert.equal(shared.status, 'claimable');
+
+// ---------- 两颗星星 (medium, shared): seeds found watering at night, planted and hand-watered by each ----------
+const night = Date.UTC(2026, 9, 15, 21) - now; // the garden is on UTC here
+time += night;
+act(g, [{ op: 'plant', plot: 2, species: 'tulip', seed: 1 }]);
+time -= night - 1_000; act(g, [{ op: 'water', plots: [2] }]); time += night;
+assert(!g.mysteries!.instances.some((q) => q.questId === 'two_stars'), 'daytime watering finds nothing');
+g.plots[2]!.wateredUntil = 0;
+act(g, [{ op: 'water', plots: [2] }]);
+assert(quest(g, 'two_stars').progress.seedA, 'a seed at night');
+assert.equal(memberView(g, 'b').mysteries!.instances.find((q) => q.questId === 'two_stars')!.id, quest(g, 'two_stars').id, 'shared with the partner');
+assert.throws(() => act(g, [{ op: 'plant', plot: 3, species: 'starlight', seed: 1 }], 'b'), /星光种子/);
+act(g, [{ op: 'plant', plot: 3, species: 'starlight', seed: 1 }]);
+assert.throws(() => act(g, [{ op: 'plant', plot: 4, species: 'starlight', seed: 1 }]), /星光种子/, 'one seed each');
+act(g, [{ op: 'plant', plot: 5, species: 'daisy', seed: 1 }], 'b'); g.plots[5]!.wateredUntil = 0;
+act(g, [{ op: 'water', plots: [5] }], 'b');
+assert(quest(g, 'two_stars').progress.seedB, 'the partner finds theirs');
+act(g, [{ op: 'plant', plot: 6, species: 'starlight', seed: 2 }], 'b');
+assert.throws(() => act(g, [{ op: 'water', plots: [3] }], 'b'), /亲手/, 'only its gardener waters a starlight');
+for (const [plot, who] of [[3, 'a'], [6, 'b']] as const) for (let k = 0; k < 3; k++) {
+  g.plots[plot]!.wateredUntil = Math.min(g.plots[plot]!.wateredUntil, time); act(g, [{ op: 'water', plots: [plot] }], who); time += 1.5 * 3600_000;
+}
 act(g, [{ op: 'nick', nick: '乙的新昵称' }], 'b');
+assert.equal(quest(g, 'two_stars').status, 'claimable', 'both starlights bloomed');
 step(g, 'two_stars', 'claim', 'b'); step(g, 'two_stars', 'claim');
 assert.equal(g.inventory.twin_star_lamp, 1);
 const badge = g.mysteries!.grants.find((x) => x.itemId === 'twin_star_badge')!;
@@ -67,15 +96,10 @@ assert.equal(memberView(reloaded, 'a').mysteries!.instances.filter((q) => q.stat
 assert(!JSON.stringify(memberView(reloaded, 'b').mysteries).includes('lost_map'));
 assert.deepEqual(memberView(reloaded, 'b').mysteries!.fragments, {});
 assert.deepEqual(memberView(reloaded, 'b').mysteries!.receipts, {});
-const old = make(); old.cleared = LANDSCAPE.map((x) => x.id); delete old.mysteries;
-act(old, [{ op: 'plant', plot: 0, species: 'daisy', seed: 2 }, { op: 'water', plots: [0] }], 'b');
-assert(quest(old, 'stone_secret', 'b')); assert(quest(old, 'lost_map', 'b').progress.map_fragment_1);
-assert(quest(old, 'lost_map', 'b').progress.map_fragment_2); assert(quest(old, 'lost_map', 'b').progress.map_fragment_3);
-const reverse = make();
-act(reverse, [{ op: 'plant', plot: 0, species: 'daisy', seed: 2 }, { op: 'water', plots: [0] }]);
-assert(!quest(reverse, 'lost_map'), 'personal map remains invisible until fragment 1');
-act(reverse, [{ op: 'clearLandscape', id: 'rim-stone:0' }]);
-assert.equal(Object.keys(quest(reverse, 'lost_map').progress).length, 3, 'fragment order is free');
+// version 1 progress starts over
+const v1 = make(); (v1 as unknown as { mysteries: unknown }).mysteries = { version: 1, sequence: 3, instances: [{ id: 'x' }], grants: [], fragments: {}, receipts: {}, seen: {} };
+normalize(v1, now);
+assert.equal(v1.mysteries!.version, 2); assert.equal(v1.mysteries!.instances.length, 0);
 const retry = make(), actions: Action[] = [{ op: 'clearLandscape', id: 'native-rock:large' }];
 applyRequest(retry, actions, 'a', 'same-request-123', ++time, applyAll);
 const snapshot = JSON.stringify(retry);
@@ -88,4 +112,4 @@ assert.throws(() => apply(retry, { op: 'clearLandscape', id: 'native-rock:large'
 for (const it of MYSTERY_ITEMS) assert(existsSync(new URL(`../public/${it.icon}`, import.meta.url)), `${it.id} has a real icon`);
 assert.equal(new Set(MYSTERY_ITEMS.map((x) => x.id)).size, MYSTERY_ITEMS.length);
 for (const d of QUESTS) assert(d.rewards.every((id) => MYSTERY_ITEMS.some((it) => it.id === id)));
-console.log('Mysteries: Q1/Q2/Q3 complete; privacy, distinct members, fallback, valid events, idempotent grants, placement, reload and assets passed.');
+console.log('Mysteries v2: chest dig/open, map pieces + X dig, night starlight seeds planted and hand-watered; privacy, distinct members, fallback, valid events, idempotent grants, placement, reload and assets passed.');

@@ -1,5 +1,27 @@
 import type { Action, Garden } from './sim';
-import { definition, mysteryItem, type QuestInstance, type QuestVerb, type MysteryGrant } from './mysteries';
+import { definition, mysteryItem, MAP_X, type QuestInstance, type QuestVerb, type MysteryGrant } from './mysteries';
+import { COTTAGE_AT } from './layout';
+
+/** The restored treasure map: the island seen from above, with its landmarks and a red X. */
+function islandMap() {
+  const sx = (x: number) => 110 + x * 11.5, sy = (z: number) => 86 + z * 11.5;
+  const c = COTTAGE_AT, rot = (-c.rot * 180) / Math.PI;
+  const tree = (x: number, z: number, r: number) => `<circle cx="${sx(x)}" cy="${sy(z)}" r="${r}" fill="#7d9a52" stroke="#5d6f3a" stroke-width="1.2"/><circle cx="${sx(x) - r * .3}" cy="${sy(z) - r * .3}" r="${r * .45}" fill="#93ad62"/>`;
+  return `<svg class="island-map" viewBox="0 0 220 172" role="img" aria-label="拼好的藏宝图：浮岛俯视图，红色叉号在池塘和小路之间">
+    <defs><filter id="rough"><feTurbulence baseFrequency=".04" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter></defs>
+    <rect x="3" y="3" width="214" height="166" rx="10" fill="#f1dfb7" stroke="#b58b55" stroke-width="2" filter="url(#rough)"/>
+    <ellipse cx="${sx(0)}" cy="${sy(0)}" rx="${8.2 * 11.5}" ry="${7 * 11.5}" fill="#cfe0a6" stroke="#8b6b3f" stroke-width="1.6" stroke-dasharray="5 3"/>
+    <rect x="${sx(-3.12)}" y="${sy(-2.42)}" width="${6.24 * 11.5}" height="${6.24 * 11.5}" fill="#c9a476" stroke="#8b6b3f" stroke-width="1"/>
+    <path d="M${sx(-3.12)} ${sy(0.7)}h${6.24 * 11.5}M${sx(0)} ${sy(-2.42)}v${6.24 * 11.5}" stroke="#a88459" stroke-width=".8"/>
+    <ellipse cx="${sx(-4.7)}" cy="${sy(3.7)}" rx="${1.7 * 11.5}" ry="${1.35 * 11.5}" fill="#9cc7d8" stroke="#6b9bb0" stroke-width="1.2"/>
+    <g transform="rotate(${rot} ${sx(c.x)} ${sy(c.z)})"><rect x="${sx(c.x) - 18}" y="${sy(c.z) - 15}" width="36" height="26" fill="#d98b6a" stroke="#8b4f3a" stroke-width="1.2"/><path d="M${sx(c.x) - 18} ${sy(c.z) - 2}h36" stroke="#8b4f3a"/></g>
+    ${[0, 1, 2, 3].map((i) => `<rect x="${sx(-0.3)}" y="${sy(4.25 + i * 0.8)}" width="7" height="5" rx="1.5" fill="#b9ad98"/>`).join('')}
+    ${tree(5.2, -3.5, 9)}${tree(6.6, -1.2, 6)}
+    <path d="M${sx(MAP_X.x) - 6} ${sy(MAP_X.z) - 6}l12 12m0-12l-12 12" stroke="#c8352b" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M${sx(MAP_X.x) + 9} ${sy(MAP_X.z) - 2}q12-16 34-14" stroke="#c8352b" stroke-width="1.2" fill="none" stroke-dasharray="3 3"/>
+    <g transform="translate(196 26)"><circle r="12" fill="none" stroke="#8b6b3f"/><path d="M0-10l3 10-3 10-3-10z" fill="#8b6b3f"/><text y="-14" font-size="8" text-anchor="middle" fill="#8b6b3f">北</text></g>
+  </svg>`;
+}
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const $ = (id: string) => document.getElementById(id)!;
@@ -36,19 +58,30 @@ export function setupMysteries(options: {
     const d = definition(q), mine = q.participants.indexOf(me), suffix = mine === 0 ? 'A' : 'B';
     const action = (verb: QuestVerb, label: string) => `<button class="primary small" data-quest="${esc(q.id)}" data-verb="${verb}" ${pending ? 'disabled' : ''}>${label}</button>`;
     let controls = '';
+    const nick = (id: string) => esc(g.members.find((m) => m.id === id)?.nick ?? '花园成员');
     if (q.status === 'active') {
-      if (q.questId === 'stone_secret') controls = q.progress.clue
-        ? `<p class="quest-clue">叶形钥匙孔就在青铜包边的旧木箱上。用钥匙试试看。</p>${action('open', '开启宝箱')}` : action('clue', '查看线索');
-      if (q.questId === 'two_stars') controls = mine < 0 ? `${itemIcon('starlight_seed')}${action('seed', '领取我的星光种子')}`
-        : !q.progress[`water${suffix}`] ? `${itemIcon('starlight_seed')}${action('water', '为我的星光植物浇水')}` : '<p class="muted">你的小星星醒来了，等待另一位成员照顾自己的星光。</p>';
+      if (q.questId === 'stone_secret') controls = !q.progress.dig
+        ? '<p class="quest-clue">钥匙柄是一片叶子。大树底下有一小堆冒着微光的土，拿上「铲除」去挖开看看。</p>'
+        : '<p class="quest-clue">旧木箱挖出来了！到大树下点一下木箱，用钥匙打开它。</p>';
+      if (q.questId === 'two_stars') {
+        const line = (id: string | undefined, k: 'A' | 'B') => {
+          const who = id ? (id === me ? '你' : nick(id)) : '另一位';
+          const st = !id || !q.progress[`seed${k}`] ? '还没找到种子（晚上 8 点后浇花才可能发现）'
+            : !q.progress[`plant${k}`] ? '找到了种子，还没种下（在「种花」里）'
+            : !q.progress[`bloom${k}`] ? '种下了，要亲手浇水让它开花（下雨不算）' : '星光开了 ✦';
+          return `<li class="${q.progress[`bloom${k}`] ? 'done' : ''}"><b>${who}</b>：${st}</li>`;
+        };
+        controls = `<ul class="star-status">${line(q.participants[0], 'A')}${line(q.participants[1], 'B')}</ul>`
+          + (mine >= 0 && q.progress[`seed${suffix}`] && !q.progress[`plant${suffix}`] ? `<div class="quest-seed">${itemIcon('starlight_seed')}<span>你的星光种子在「种花」工具里，选一块空花圃种下。</span></div>` : '');
+      }
       if (q.questId === 'lost_map') {
         const all = [1, 2, 3].every((n) => q.progress[`map_fragment_${n}`]);
         controls = `<div class="map-pieces">${[1, 2, 3].map((n) => `<span class="${q.progress[`map_fragment_${n}`] ? '' : 'missing'}">${itemIcon(`map_fragment_${n}`)}</span>`).join('')}</div>`
-          + (all ? `<img class="restored-map" src="${import.meta.env.BASE_URL}mysteries/restored_map.svg" alt="拼合的羊皮纸地图：草地、旧树和红色叉号">${action('dig', '挖掘宝藏')}` : '<p class="muted">碎片顺序自由；先前的有效种植和浇水也会计入。环境已全部整理时，种植或有效浇水可发现第一片。</p>');
+          + (all ? `${islandMap()}<p class="quest-clue">地图拼好了。叉号在池塘和石板小路之间，带上「铲除」去那里挖。</p>` : '');
       }
     } else if (q.status === 'claimable') controls = action('claim', '领取探索奖励');
     else controls = `<p class="quest-done">✓ 已领取 · ${new Date(q.completedAt!).toLocaleDateString('zh-CN')}</p>`;
-    return `<article class="quest-card"><div class="quest-heading">${itemIcon(q.questId === 'stone_secret' ? 'rusty_key' : q.questId === 'two_stars' ? 'starlight_seed' : 'restored_map')}<div><h3>${d.title}</h3><small>${d.scope === 'personal' ? '单人 · 仅自己可见' : '双人协作 · 花园共享'}</small></div></div><p>${d.story}</p>
+    return `<article class="quest-card"><div class="quest-heading">${itemIcon(q.questId === 'stone_secret' ? 'rusty_key' : q.questId === 'two_stars' ? 'starlight_seed' : 'restored_map')}<div><h3>${d.title} <span class="quest-diff d${['简单', '中等', '较难'].indexOf(d.difficulty)}">${d.difficulty}</span></h3><small>${d.scope === 'personal' ? '单人 · 仅自己可见' : '双人协作 · 花园共享'}</small></div></div><p>${d.story}</p>${q.status === 'active' ? `<p class="small-print muted">提示：${d.hint}</p>` : ''}
       <ol class="quest-steps">${d.steps.map((s) => `<li class="${q.progress[s.id] ? 'done' : ''}">${q.progress[s.id] ? '✓' : '○'} ${s.title}${q.progress[s.id] ? ` · ${esc(g.members.find((m) => m.id === q.progress[s.id].memberId)?.nick ?? '花园成员')}` : ''}</li>`).join('')}</ol>
       <p class="small-print muted">参与人：${q.participants.map((id) => esc(g.members.find((m) => m.id === id)?.nick ?? '花园成员')).join('、') || '等待探索'}</p>
       <div class="quest-rewards">${d.rewards.map((id) => `<span class="${mysteryItem(id).rarity}">${itemIcon(id)}<b>${mysteryItem(id).name}</b><small>${rarity[mysteryItem(id).rarity]}</small></span>`).join('')}</div>
@@ -93,14 +126,16 @@ export function setupMysteries(options: {
   });
   return { render, reset: () => { modal.hidden = true; button.hidden = true; body.innerHTML = ''; receipt.innerHTML = ''; receipt.hidden = true; },
     discovery(before: Garden, after: Garden, at?: { x: number; y: number }) {
-      const previous = new Set(before.mysteries?.instances.map((q) => q.id));
-      const fresh = after.mysteries?.instances.filter((q) => !previous.has(q.id)) ?? [];
-      const map = after.mysteries?.instances.find((q) => q.questId === 'lost_map');
-      const previousMap = before.mysteries?.instances.find((q) => q.id === map?.id);
-      const fragment = [1, 2, 3].find((n) => map?.progress[`map_fragment_${n}`] && !previousMap?.progress[`map_fragment_${n}`]);
-      if (!fresh.length && !fragment) return;
-      const iconId = fresh[0]?.questId === 'stone_secret' ? 'rusty_key' : fragment ? `map_fragment_${fragment}` : 'starlight_seed';
-      options.toast('发现隐藏线索 ✨ 右上角旗帜里查看探索进度');
+      // any new step I just found in the garden: the key, a starlight seed, a map piece, a dig
+      const me = options.state().me;
+      const icons: Record<string, string> = { key: 'rusty_key', seedA: 'starlight_seed', seedB: 'starlight_seed', map_fragment_1: 'map_fragment_1', map_fragment_2: 'map_fragment_2', map_fragment_3: 'map_fragment_3' };
+      let iconId = '';
+      for (const q of after.mysteries?.instances ?? []) {
+        const prev = before.mysteries?.instances.find((x) => x.id === q.id);
+        for (const [step, c] of Object.entries(q.progress)) if (!prev?.progress[step] && c.memberId === me && icons[step]) iconId = icons[step];
+      }
+      if (!iconId) return;
+      options.toast(`${iconId === 'rusty_key' ? '石头下面压着一把旧钥匙' : iconId === 'starlight_seed' ? '泥土里闪着一颗星光种子' : '翻出了一片旧地图'} ✨ 右上角旗帜里看看`);
       const effect = document.createElement('div'); effect.className = 'mystery-discovery'; effect.setAttribute('role', 'status');
       effect.innerHTML = `${itemIcon(iconId)}<b>发现隐藏线索</b>`;
       effect.style.left = `${Math.max(80, Math.min(innerWidth - 80, at?.x ?? innerWidth / 2))}px`;

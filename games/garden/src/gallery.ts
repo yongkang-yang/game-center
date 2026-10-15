@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildPlant } from './scene/plants';
-import { SPECIES, Stage } from './sim';
+import { SPECIES, STARLIGHT, Stage } from './sim';
 import { Geo, P, barrel, pottery, wateringCan, wheelbarrow, mushroom, lantern } from './scene/artisan';
 
 const host = document.getElementById('stage')!;
@@ -34,7 +34,7 @@ const looks: { stage: Stage; t: number; thirsty: boolean }[] = [
   { stage: 3, t: 0.88, thirsty: false }, { stage: 4, t: 1, thirsty: false }, { stage: 4, t: 1, thirsty: true },
 ];
 const bed = new MeshStandardMaterial({ color: P.soil, flatShading: true });
-SPECIES.forEach((sp, row) => {
+[...SPECIES, STARLIGHT].forEach((sp, row) => {
   looks.forEach((l, col) => {
     const x = col * 1.5, z = row * 1.5;
     const soil = new Mesh(new CylinderGeometry(0.55, 0.6, 0.12, 8), bed);
@@ -48,7 +48,7 @@ SPECIES.forEach((sp, row) => {
 });
 // props row
 const g = new Geo();
-const pz = SPECIES.length * 1.5 + 0.5;
+const pz = (SPECIES.length + 1) * 1.5 + 0.5;
 pottery(g, 0, 0, pz); barrel(g, 1.5, 0, pz); wateringCan(g, 3, 0, pz); wheelbarrow(g, 4.5, 0, pz); mushroom(g, 6, 0, pz, 0.2); lantern(g, 7.5, pz);
 const props: Group = g.toGroup();
 scene.add(props);
