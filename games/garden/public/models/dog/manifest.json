@@ -107,7 +107,7 @@
     "puppy": {
       "file": "golden-puppy.glb",
       "preview_scale": 0.550000011920929,
-      "triangles": 8979,
+      "triangles": 50000,
       "animations": [
         "idle",
         "walk",
@@ -136,7 +136,7 @@
     "young": {
       "file": "golden-young.glb",
       "preview_scale": 0.7799999713897705,
-      "triangles": 8979,
+      "triangles": 50000,
       "animations": [
         "idle",
         "walk",
@@ -165,7 +165,7 @@
     "adult": {
       "file": "golden-adult.glb",
       "preview_scale": 1.0,
-      "triangles": 8979,
+      "triangles": 50000,
       "animations": [
         "idle",
         "walk",

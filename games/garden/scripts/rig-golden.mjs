@@ -24,19 +24,19 @@ const [src, liftsPath] = process.argv.slice(2);
 const lifts = liftsPath && existsSync(liftsPath) ? JSON.parse(readFileSync(liftsPath, 'utf8')) : {};
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 
-// ---------- geometry of the new dog (measured from the cleaned mesh; see AGENTS.md §2.6) ----------
-const SHIFT = [0.048, 0, 0.05];           // paws centred on the origin
-const LEG_PIVOT_Y = 0.27;                 // shoulder / hip height
+// ---------- geometry of the current golden (measured from the cleaned mesh — re-measure when it changes) ----------
+const SHIFT = [0, 0, 0];                  // extra recentring (the cleaner already puts the paws on the origin)
+const LEG_PIVOT_Y = 0.30;                 // shoulder / hip height
 const KNEE_Y = 0.12;                      // wrist (front) / hock (back): the old clips have one bone per leg,
                                           // so the lower leg folds automatically from the upper leg's swing
-const PAWS = { FL: [-0.123, 0.16], FR: [0.122, 0.17], HL: [-0.123, -0.15], HR: [0.122, -0.18] };
+const PAWS = { FL: [-0.075, 0.21], FR: [0.075, 0.21], HL: [-0.075, -0.21], HR: [0.075, -0.21] };
 const WORLD = {                            // joint pivots in model space (y up, +z forward)
-  body: [0, 0.33, 0],
-  head: [0, 0.49, 0.13],
-  jaw: [0, 0.55, 0.30],
-  earL: [-0.08, 0.62, 0.14], earR: [0.08, 0.62, 0.14],
-  tail: [-0.03, 0.31, -0.17],
-  socket: [0, 0.57, 0.37],
+  body: [0, 0.36, 0],
+  head: [0, 0.52, 0.16],
+  jaw: [0, 0.56, 0.36],
+  earL: [-0.1, 0.66, 0.2], earR: [0.1, 0.66, 0.2],
+  tail: [0, 0.40, -0.31],
+  socket: [0, 0.55, 0.42],
   ...Object.fromEntries(Object.entries(PAWS).map(([k, [x, z]]) => [`leg${k}`, [x * 0.9, LEG_PIVOT_Y, z]])),
   ...Object.fromEntries(Object.entries(PAWS).map(([k, [x, z]]) => [`knee${k}`, [x * (1 - 0.1 * KNEE_Y / LEG_PIVOT_Y), KNEE_Y, z]])),
 };
@@ -60,16 +60,16 @@ function weigh(p) {
       const ax = px + (px * 0.9 - px) * t, d = Math.hypot(x - ax, z - pz);
       if (d < bd) { bd = d; best = k; }
     }
-    if (bd < 0.1) {
+    if (bd < 0.09) {
       const wl = smooth(LEG_PIVOT_Y + 0.03, LEG_PIVOT_Y - 0.07, y), lower = smooth(KNEE_Y + 0.03, KNEE_Y - 0.03, y);
       if (wl * (1 - lower) > 0) w[`leg${best}`] = wl * (1 - lower);
       if (wl * lower > 0) w[`knee${best}`] = wl * lower;
     }
   }
   const leg = Object.values(w).reduce((a, b) => a + b, 0);
-  const tail = smooth(-0.13, -0.21, z) * (1 - leg);
+  const tail = smooth(-0.27, -0.35, z) * (1 - leg);
   if (tail) w.tail = tail;
-  const head = smooth(0.44, 0.54, y) * smooth(0.02, 0.12, z);
+  const head = smooth(0.50, 0.58, y) * smooth(0.05, 0.15, z);
   if (head) w.head = head;
   const rest = 1 - Object.values(w).reduce((a, b) => a + b, 0);
   if (rest > 0) w.body = rest;
@@ -127,7 +127,7 @@ function author(duration, keys) {
     ];
   };
 }
-const STAND = { y: 0.33 };
+const STAND = { y: 0.36 };
 const DOWN = { y: 0.06, head: [0.15, 0], legs: { FL: -1.2, FR: -1.2, HL: -1.2, HR: -1.2 }, knees: { HL: 1.5, HR: 1.5 } };
 const SIDE = { y: 0.02, roll: -1.45, head: [0.1, 0], tail: [0, 0], legs: { FL: -0.5, FR: -0.5, HL: -0.6, HR: -0.6 },
   knees: { FL: -0.6, FR: -0.6, HL: 0.8, HR: 0.8 } };
