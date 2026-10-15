@@ -24,6 +24,7 @@ import { treeModel, treeTop } from './trees';
 import { Blackboard, Fireworks } from './blackboard';
 import { BOARD_AT, ISLET_AT } from '../sim';
 import { CHEST_AT } from '../mysteries';
+import { porchFacade } from './decor-fancy';
 import { CottageHome, HOME_LAYER } from './home';
 import { IndoorWalk } from './indoor-walk';
 import { grassField, setGrassCleared, gpuSea, gpu } from './grass';
@@ -156,6 +157,7 @@ export class World {
   private problems = new Group();
   private visitors = new Group();
   private decor = new Group();
+  facade!: ReturnType<typeof porchFacade>;
   /** Mystery marks: the glinting mound over the buried chest, then the dug-up chest itself. */
   private questMarks = new Group();
   private questKey = '';
@@ -381,6 +383,9 @@ export class World {
     hg.position.set(COTTAGE_AT.x, 0, COTTAGE_AT.z);
     hg.rotation.y = COTTAGE_AT.rot;
     this.scene.add(hg);
+    // the front wall's little touches: name sign, lanterns, wreath, herb shelf, ivy, doormat
+    this.facade = porchFacade(this.windowMat);
+    hg.add(this.facade.group);
     void this.home.ensureLoaded()
       // the furniture follows a moment after the first screen (it's only seen through the windows / inside)
       .then(() => new Promise((r) => setTimeout(r, 2500))).then(() => this.home.ensureFurnished())

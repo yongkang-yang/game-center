@@ -2,7 +2,8 @@
 // rose arch. Built with the artisan kit so they sit naturally next to the cottage and props; glowing parts
 // use the lantern colours (and a couple of own emissive materials) so they come alive at dusk.
 import {
-  ExtrudeGeometry, Group, Material, Mesh, MeshStandardMaterial, OctahedronGeometry, CylinderGeometry, ConeGeometry, Shape,
+  CanvasTexture, ExtrudeGeometry, Group, Material, Mesh, MeshStandardMaterial, OctahedronGeometry, CylinderGeometry, ConeGeometry, PlaneGeometry,
+  Shape, SRGBColorSpace,
 } from 'three';
 import { Geo, Rand, P, foliage, linspace, type V3 } from './artisan';
 
@@ -210,4 +211,82 @@ function hexDarken(col: string) {
   const n = parseInt(col.slice(1), 16), f = 0.78;
   const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * f));
   return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+/** The cottage's front wall: a hanging name sign over the door, two wall lanterns, a leafy wreath, a little
+ *  herb shelf, ivy round the door and a doormat. Coordinates are the cottage's own (door at x≈0, wall z≈1.13). */
+export function porchFacade(glow?: Material): { group: Group; setName: (name: string) => void } {
+  const g = new Geo(), r = new Rand(77);
+  const WALL = 1.135, WALL_R = 1.265, FLOOR = 0.296;
+  // wall lanterns either side of the door: iron bracket, little glass box that glows at night
+  for (const [x, z] of [[-0.4, WALL], [0.45, WALL_R]] as const) {
+    g.box(x, 0.86, z + 0.005, 0.06, 0.1, 0.02, '#3d4446');
+    g.cyl([x, 0.91, z + 0.01], [x, 0.91, z + 0.07], 0.008, '#3d4446', 4);
+    g.box(x, 0.8, z + 0.075, 0.075, 0.012, 0.075, '#3d4446');
+    for (const dx of [-0.032, 0.032]) for (const dz of [-0.032, 0.032]) g.box(x + dx, 0.81, z + 0.075 + dz, 0.008, 0.1, 0.008, '#3d4446');
+    g.box(x, 0.815, z + 0.075, 0.055, 0.09, 0.055, P.window2);
+    g.box(x, 0.91, z + 0.075, 0.09, 0.015, 0.09, '#3d4446');
+    g.cone(x, 0.925, z + 0.075, 0.06, 0.05, '#3d4446', 4);
+  }
+  // a round wreath of leaves with small flowers and a ribbon, on the left wall
+  { const cx = -1.4, cy = 0.82, z = WALL + 0.02, R = 0.13;
+    for (let k = 0; k < 18; k++) {
+      const a = (k / 18) * Math.PI * 2, x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
+      g.leaf([x, y, z], [x + Math.cos(a + 1.3) * 0.07, y + Math.sin(a + 1.3) * 0.07, z + 0.02], 0.028, r.choice([P.leaf, P.leaf2, P.leaf3]));
+      if (k % 3 === 0) g.ell(x, y, z + 0.03, 0.018, 0.018, 0.012, r.choice(['#f49ba0', P.petalwhite, '#ffd27a']), 6, 3);
+    }
+    g.box(cx, cy - R - 0.03, z + 0.03, 0.05, 0.04, 0.012, '#e86d8f');
+    for (const s of [-1, 1]) g.tri([cx, cy - R - 0.01, z + 0.035], [cx + s * 0.06, cy - R + 0.02, z + 0.035], [cx + s * 0.06, cy - R - 0.05, z + 0.035], '#e86d8f');
+    g.cyl([cx, cy + R + 0.02, z], [cx, cy + R + 0.1, z - 0.01], 0.004, P.rope, 3); }
+  // a little shelf of herb pots on the right wall, above the chair
+  { const x = 0.95, y = 0.98, z = WALL_R;
+    g.box(x, y, z + 0.04, 0.42, 0.025, 0.08, P.woodlight);
+    for (const dx of [-0.13, 0.13]) g.box(x + dx, y - 0.06, z + 0.01, 0.02, 0.06, 0.04, P.wood);
+    for (const [dx, col] of [[-0.12, P.terra], [0, P.terralight], [0.12, P.terra]] as const) {
+      g.lathe(x + dx, y + 0.025, z + 0.04, [[0.028, 0], [0.034, 0.05], [0.036, 0.055], [0, 0.055]], col, 8);
+      for (let k = 0; k < 4; k++) { const a = k * 1.6 + dx * 10; g.leaf([x + dx, y + 0.07, z + 0.04], [x + dx + Math.cos(a) * 0.05, y + 0.13, z + 0.04 + Math.sin(a) * 0.03], 0.018, r.choice([P.leaf2, P.leaf3])); }
+    } }
+  // ivy climbing the left of the door frame and over its top
+  { const path: V3[] = [[-0.29, FLOOR, WALL + 0.02], [-0.3, 0.6, WALL + 0.02], [-0.27, 1.0, WALL + 0.02], [-0.15, 1.2, WALL + 0.02], [0.05, 1.24, WALL + 0.02]];
+    g.tube(path, 0.006, P.leaf, 3);
+    for (let i = 0; i < path.length - 1; i++) for (const t of [0.1, 0.35, 0.6, 0.85]) {
+      const x = path[i][0] + (path[i + 1][0] - path[i][0]) * t, y = path[i][1] + (path[i + 1][1] - path[i][1]) * t;
+      for (const side of [-1, 1]) g.leaf([x, y, WALL + 0.025], [x + side * r.uniform(0.05, 0.09), y + r.uniform(0.01, 0.05), WALL + 0.045], 0.032, r.choice([P.leaf, P.leaf2, P.leaf3]));
+      if (r.random() < 0.3) g.ell(x + r.uniform(-0.03, 0.03), y, WALL + 0.05, 0.014, 0.014, 0.01, r.choice([P.petalwhite, '#f6c1d6']), 6, 3);
+    } }
+  // doormat
+  g.box(0.02, FLOOR, WALL + 0.2, 0.36, 0.012, 0.2, '#b98a5a');
+  g.box(0.02, FLOOR + 0.012, WALL + 0.2, 0.3, 0.004, 0.14, '#9c6f45');
+  // the name sign: a plank hanging from two little chains under the eave, over the door
+  const sx = 0.02, sy = 1.42, sz = 1.32;
+  for (const dx of [-0.24, 0.24]) g.cyl([sx + dx, sy + 0.09, sz], [sx + dx, sy + 0.2, sz - 0.02], 0.005, '#6b6b6b', 3);
+  g.box(sx, sy - 0.09, sz - 0.012, 0.6, 0.18, 0.024, P.wood);
+  const group = g.toGroup({ glow, cast: true, receive: true });
+  const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  const face = new Mesh(new PlaneGeometry(0.56, 0.15), new MeshStandardMaterial({ roughness: 0.9, transparent: true }));
+  face.position.set(sx, sy, sz + 0.002);
+  group.add(face);
+  let last = '';
+  const setName = (name: string) => {
+    if (!canvas || name === last) return;
+    last = name;
+    canvas.width = 512; canvas.height = 136;
+    const c = canvas.getContext('2d')!;
+    c.clearRect(0, 0, 512, 136);
+    c.fillStyle = '#c99a63'; c.beginPath(); c.roundRect(4, 4, 504, 128, 18); c.fill();
+    c.strokeStyle = '#7d5434'; c.lineWidth = 5; c.stroke();
+    for (let k = 0; k < 7; k++) { c.strokeStyle = 'rgba(110,70,40,.18)'; c.lineWidth = 2; c.beginPath(); c.moveTo(14, 22 + k * 15); c.bezierCurveTo(170, 18 + k * 15 + (k % 2 ? 6 : -6), 340, 26 + k * 15, 498, 20 + k * 15); c.stroke(); }
+    let size = 64; const font = '"Hannotate SC","Kaiti SC","STKaiti","KaiTi","PingFang SC",sans-serif';
+    do { c.font = `700 ${size}px ${font}`; size -= 2; } while (c.measureText(name).width > 420 && size > 22);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = 'rgba(255,240,210,.5)'; c.fillText(name, 257, 72);
+    c.fillStyle = '#4a2e1d'; c.fillText(name, 256, 70);
+    // two tiny flowers at the ends
+    for (const x of [34, 478]) { for (let k = 0; k < 5; k++) { const a = k * 1.256; c.fillStyle = '#f49ba0'; c.beginPath(); c.ellipse(x + Math.cos(a) * 9, 68 + Math.sin(a) * 9, 7, 5, a, 0, Math.PI * 2); c.fill(); } c.fillStyle = '#ffd25e'; c.beginPath(); c.arc(x, 68, 5, 0, Math.PI * 2); c.fill(); }
+    const m = face.material as MeshStandardMaterial;
+    m.map?.dispose();
+    m.map = new CanvasTexture(canvas); m.map.colorSpace = SRGBColorSpace; m.map.anisotropy = 4;
+    m.needsUpdate = true;
+  };
+  return { group, setName };
 }
