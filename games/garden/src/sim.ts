@@ -201,6 +201,23 @@ export interface Pet {
   petted: Record<string, number>; played: Record<string, number>; // last time, per member
   /** per member: [local day, how many times today] — only the first few a day count */
   pets?: Record<string, [number, number]>; plays?: Record<string, [number, number]>;
+  treats?: Record<string, [number, number]>;
+  /** per member: [local day, meals given that day] — each of you can give one meal a day */
+  meals?: Record<string, [number, number]>;
+  /** treats bought in the shop, waiting to be given */
+  pantry?: Partial<Record<PetFoodId, number>>;
+  /** 0..100 fitness: only ever goes up (every counted game); a fitter dog rarely catches a cold */
+  health?: number;
+  /** a little cold until then (absent/past = well) */
+  sickUntil?: number;
+  /** whole local days in a row without a game (only raises the chance of a cold) */
+  idleDays?: number;
+  /** today's tally across both of you; looked at when the local day ends */
+  today?: { day: number; plays: number; pets: number };
+  /** per member: when you leave for work and come home */
+  commute?: Record<string, Commute>;
+  /** the last meal: what, who and when (absent in older saves) */
+  meal?: { food: PetFoodId; by: string; at: number };
 }
 /** Petting and playing are unlimited; only the first few a day raise affection (and the first pat gives petals). */
 export const PETS_COUNTED = 3, PLAYS_COUNTED = 2;
@@ -216,6 +233,90 @@ export function petAge(p: Pet, now: number) {
   const stage = days < 5 ? 0 : days < 14 ? 1 : 2;
   return { days, stage, t: Math.min(1, days / 14) };
 }
+// ---------- dog health, mood and commute ----------
+/** Nothing here punishes: fitness only rises, a cold passes by itself, sulking ends with a pat.
+ *  Petals buy a trip to the vet (cures a cold at once) and treats. */
+export const PET_HEALTH_START = 50, PLAY_HEALTH = 4;
+export const VET_PRICE = 8, COLD_HOURS = 48;
+export interface Commute {
+  leave: number | null; back: number | null; // minutes into the member's own local day
+  days: number[];                            // 0 = Sunday
+  tz: number;                                // the member's UTC offset in minutes when they set it
+}
+export const WORKDAYS = [1, 2, 3, 4, 5];
+/** The dog goes to the door a little before you leave / come home and waits a while (minutes). */
+export const SEE_OFF = [-20, 10], WELCOME = [-15, 45];
+export const petHealth = (p: Pet) => p.health ?? PET_HEALTH_START;
+export const petSick = (p: Pet, now: number) => now < (p.sickUntil ?? 0);
+/** Sulking a little: nobody has patted it for a day and a half. A pat fixes it; nothing is lost. */
+export const petLonely = (p: Pet, now: number) => now - Math.max(p.bornAt, ...Object.values(p.petted)) > 36 * HOUR;
+/** Chance of a cold at the end of an idle day (from the second idle day in a row): 25% for an unfit dog, 3% for a fit one. */
+export const coldChance = (health: number) => 0.03 + 0.22 * (1 - health / 100);
+/** Who the dog is waiting for at the door right now (seeing them off or welcoming them home), if anyone. */
+export function petWaiting(g: Garden, now: number): { who: string; kind: 'leave' | 'back' } | null {
+  const p = g.pet;
+  if (!p?.commute) return null;
+  for (const kind of ['back', 'leave'] as const) {
+    const [from, to] = kind === 'back' ? WELCOME : SEE_OFF;
+    for (const [who, c] of Object.entries(p.commute)) {
+      const at = c[kind];
+      if (at == null || !g.members.some((x) => x.id === who)) continue;
+      const local = now + c.tz * 60_000, day = Math.floor(local / (24 * HOUR));
+      const minute = (local - day * 24 * HOUR) / 60_000;
+      // a window can cross midnight: try yesterday's, today's and tomorrow's occurrence
+      for (const shift of [-1, 0, 1]) {
+        const d = minute - (at + shift * 1440);
+        if (d >= from && d <= to && c.days.includes((((day + shift + 4) % 7) + 7) % 7)) return { who, kind }; // 1970-01-01 was a Thursday
+      }
+    }
+  }
+  return null;
+}
+/** Looks back over finished local days: a game resets the idle streak; from the second idle day in a row
+ *  the dog may catch a cold (seeded by garden and day, so browser and server agree). */
+export function settlePet(g: Garden, now: number) {
+  const p = g.pet;
+  if (!p) return;
+  const day = dayOf(g, now);
+  p.today ??= { day, plays: 1, pets: 1 }; // older saves start with a clean slate
+  for (let d = Math.max(p.today.day, day - 7); d < day; d++) {
+    const played = d === p.today.day && p.today.plays > 0;
+    p.idleDays = played ? 0 : (p.idleDays ?? 0) + 1;
+    const end = (d + 1) * 24 * HOUR - g.tz * 60_000;
+    if (p.idleDays >= 2 && !petSick(p, end) && rngFor((g.createdAt % 2147483647) ^ (d * 2246822519))() < coldChance(petHealth(p))) {
+      p.sickUntil = end + COLD_HOURS * HOUR;
+      p.idleDays = 0;
+    }
+  }
+  if (p.today.day < day) p.today = { day, plays: 0, pets: 0 };
+}
+const tally = (g: Garden, p: Pet, now: number, k: 'plays' | 'pets') => {
+  settlePet(g, now);
+  p.today![k]++;
+};
+
+// ---------- dog food ----------
+/** Meals fill the dog for FEED_HOURS (up to 36 h ahead); each of you can give one meal a day, so either of
+ *  you can always feed it. Treats are snacks bought in the shop: any time, a couple a day each. */
+export const MEALS_PER_DAY = 1, TREATS_PER_DAY = 2;
+export type PetFoodId = 'kibble' | 'pumpkin' | 'chicken' | 'salmon' | 'beef' | 'biscuit' | 'apple' | 'cheese' | 'bone';
+export interface PetFood { id: PetFoodId; name: string; icon: string; price: number; love: number; treat: boolean; blurb: string }
+export const PET_FOODS: PetFood[] = [
+  { id: 'kibble', name: '狗粮', icon: '🥣', price: 0, love: 2, treat: false, blurb: '每天的口粮，管饱' },
+  { id: 'pumpkin', name: '南瓜蔬菜碗', icon: '🎃', price: 2, love: 3, treat: false, blurb: '南瓜、胡萝卜和一点米饭' },
+  { id: 'chicken', name: '鸡肉饭', icon: '🍗', price: 3, love: 4, treat: false, blurb: '撕成小条的鸡胸肉拌饭' },
+  { id: 'salmon', name: '三文鱼', icon: '🐟', price: 5, love: 5, treat: false, blurb: '吃了毛会亮亮的' },
+  { id: 'beef', name: '牛肉炖菜', icon: '🍲', price: 6, love: 6, treat: false, blurb: '小火慢炖，过节吃' },
+  { id: 'biscuit', name: '小骨头饼干', icon: '🍪', price: 1, love: 1, treat: true, blurb: '一口一个的零食' },
+  { id: 'apple', name: '苹果块', icon: '🍎', price: 1, love: 1, treat: true, blurb: '去了核，脆脆的' },
+  { id: 'cheese', name: '奶酪丁', icon: '🧀', price: 2, love: 2, treat: true, blurb: '闻到就会坐好' },
+  { id: 'bone', name: '磨牙棒', icon: '🦴', price: 3, love: 3, treat: true, blurb: '能啃好久' },
+];
+export const petFood = (id: string) => PET_FOODS.find((f) => f.id === id);
+const todayCount = (rec: Record<string, [number, number]> | undefined, who: string, day: number) => rec?.[who]?.[0] === day ? rec[who][1] : 0;
+/** Can this member give a meal now? (one each per local day) */
+export const petMealsLeft = (g: Garden, p: Pet, who: string, now: number) => MEALS_PER_DAY - todayCount(p.meals, who, dayOf(g, now));
+export const petTreatsLeft = (g: Garden, p: Pet, who: string, now: number) => TREATS_PER_DAY - todayCount(p.treats, who, dayOf(g, now));
 export const petHungry = (g: Garden, now: number) => !!g.pet && now > g.pet.fedUntil;
 /** A fed dog keeps critters away. */
 export const petGuards = (g: Garden, now: number) => !!g.pet && now <= g.pet.fedUntil;
@@ -403,10 +504,13 @@ export type Action =
   | { op: 'expand' }
   | { op: 'daily' }
   | { op: 'adopt'; name: string }
-  | { op: 'feedPet' }
+  | { op: 'feedPet'; food?: PetFoodId }
   | { op: 'petPet' }
   | { op: 'movePetBed'; x: number; z: number }
   | { op: 'ball'; x?: number; z?: number }
+  | { op: 'setCommute'; leave: number | null; back: number | null; days: number[]; tz: number }
+  | { op: 'buyTreat'; food: PetFoodId }
+  | { op: 'vetPet' }
   | { op: 'renamePet'; name: string }
   | { op: 'setLoc'; loc: Loc | null }
   | { op: 'seen' }
@@ -566,6 +670,7 @@ export function tick(g: Garden, now: number) {
   }
   g.happenings = g.happenings.filter((h) => h.until > now - 3 * 24 * HOUR).slice(-30);
   settle(g, now);
+  settlePet(g, now);
 }
 
 function roll(g: Garden, t: number) {
@@ -705,6 +810,9 @@ export const BOARD_AT: [number, number] = cottagePoint(-0.72, 1.98);
 const bedPoint = cottagePoint(-1.4, 3.55), bowlPoint = cottagePoint(-2.15, 3.0);
 export const DEFAULT_PET_BED = { x: bedPoint[0], z: bedPoint[1] };
 export const PET_BOWL = { x: bowlPoint[0], z: bowlPoint[1] };
+/** Where the dog waits for you at commute times: the grass right in front of the door, looking out. */
+const doorPoint = cottagePoint(-0.35, 3.45), doorOut = cottagePoint(-0.35, 6); // beside the stepping stone, not on it
+export const PET_DOOR = { x: doorPoint[0], z: doorPoint[1], outX: doorOut[0], outZ: doorOut[1] };
 
 export interface LandscapeState { cleared?: readonly string[] }
 export const originalPresent = (g: LandscapeState, id: string) => !g.cleared?.includes(id);
@@ -1114,10 +1222,41 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
     }
     case 'feedPet': {
       const p = needPet(g);
-      if (p.fedUntil > now + 12 * HOUR) throw new GardenError(`${p.name}还饱着，晚点再喂`);
+      const f = petFood(a.food ?? 'kibble'); // older clients send no food: plain kibble
+      if (!f) throw new GardenError('没有这种吃的');
+      const day = dayOf(g, now);
+      if (f.treat) {
+        if (!p.pantry?.[f.id]) throw new GardenError(`没有${f.name}了，去商店买一点`);
+        if (petTreatsLeft(g, p, who, now) <= 0) throw new GardenError(`今天给${p.name}的零食够多啦，明天再给`);
+        p.pantry[f.id]!--;
+        bump(p.treats ??= {}, who, day);
+        p.affection = Math.min(100, p.affection + f.love);
+        pushLog(g, { by: who, kind: 'pet', at: now, what: 'treat' });
+        break;
+      }
+      if (petMealsLeft(g, p, who, now) <= 0) throw new GardenError(`你今天已经喂过${p.name}了，明天再来`);
+      spend(g, f.price);
+      bump(p.meals ??= {}, who, day);
       p.fedUntil = Math.min(now + 36 * HOUR, Math.max(p.fedUntil, now) + FEED_HOURS * HOUR);
-      p.affection = Math.min(100, p.affection + 2);
+      p.affection = Math.min(100, p.affection + f.love);
+      p.meal = { food: f.id, by: who, at: now };
       pushLog(g, { by: who, kind: 'pet', at: now, what: 'feed' });
+      break;
+    }
+    case 'buyTreat': {
+      const p = needPet(g);
+      const f = petFood(a.food);
+      if (!f?.treat) throw new GardenError('没有这种零食');
+      spend(g, f.price);
+      (p.pantry ??= {})[f.id] = (p.pantry[f.id] ?? 0) + 1;
+      break;
+    }
+    case 'vetPet': {
+      const p = needPet(g);
+      if (!petSick(p, now)) throw new GardenError(`${p.name}好好的，不用看医生`);
+      spend(g, VET_PRICE);
+      p.sickUntil = now;
+      pushLog(g, { by: who, kind: 'pet', at: now, what: 'vet' });
       break;
     }
     case 'petPet': {
@@ -1125,6 +1264,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       p.pets ??= {};
       const n = bump(p.pets, who, dayOf(g, now));
       p.petted[who] = now;
+      tally(g, p, now, 'pets');
       if (n <= PETS_COUNTED) {
         p.affection = Math.min(100, p.affection + 3);
         if (n === 1) g.petals += 2;
@@ -1135,13 +1275,16 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
     case 'ball': {
       const p = needPet(g);
       if (petHungry(g, now)) throw new GardenError(`${p.name}饿得没力气玩了，先喂点吃的`);
+      if (petSick(p, now)) throw new GardenError(`${p.name}有点感冒，先歇歇，或者带它看医生`);
       // Older clients may still send a ball action without coordinates.
       if ((a.x !== undefined || a.z !== undefined) && !ballSpotOk(g, a.x!, a.z!)) throw new GardenError('球要落在空旷的草地上');
       p.plays ??= {};
       const n = bump(p.plays, who, dayOf(g, now));
       p.played[who] = now;
+      tally(g, p, now, 'plays');
       if (n <= PLAYS_COUNTED) {
         p.affection = Math.min(100, p.affection + 5);
+        p.health = Math.min(100, petHealth(p) + PLAY_HEALTH);
         pushLog(g, { by: who, kind: 'pet', at: now, what: 'ball' });
       }
       break;
@@ -1150,6 +1293,25 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       const p = needPet(g);
       if (!petBedSpotOk(g, a.x, a.z)) throw new GardenError('这里放不下狗窝，换个空旷的草地位置');
       p.bed = { x: a.x, z: a.z };
+      break;
+    }
+    case 'setCommute': {
+      const p = needPet(g);
+      const time = (x: unknown) => {
+        if (x == null) return null;
+        if (!Number.isInteger(x) || (x as number) < 0 || (x as number) >= 1440) throw new GardenError('时间不对');
+        return x as number;
+      };
+      const leave = time(a.leave), back = time(a.back);
+      const tz = Number(a.tz);
+      if (!Number.isInteger(tz) || Math.abs(tz) > 14 * 60) throw new GardenError('时区不对');
+      const days = [...new Set(Array.isArray(a.days) ? a.days : [])].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
+      p.commute ??= {};
+      if (leave == null && back == null) delete p.commute[who];
+      else {
+        if (!days.length) throw new GardenError('至少选一天');
+        p.commute[who] = { leave, back, days, tz };
+      }
       break;
     }
     case 'renamePet': {
@@ -1279,6 +1441,7 @@ export function partnerSummary(g: Garden, me: string, since: number): string | n
   if (n('landscape')) parts.push(`整理了 ${n('landscape')} 处花园`);
   const petLog = mine.filter((e) => e.kind === 'pet').map((e) => e.what);
   if (petLog.includes('adopt')) parts.push('领养了一只小金毛');
+  else if (petLog.includes('feed') || petLog.includes('treat')) parts.push(`喂了${g.pet?.name ?? '小狗'}`);
   else if (petLog.length) parts.push(`陪${g.pet?.name ?? '小狗'}玩了`);
   if (n('wish')) parts.push('在许愿板上许了愿');
   if (n('clear')) parts.push(`铲掉了 ${n('clear')} 株`);
