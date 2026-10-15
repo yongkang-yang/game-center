@@ -725,10 +725,11 @@ function bridgeAt(x: number, z: number) {
   return { t, d: Math.hypot(x - px, z - pz) };
 }
 const onBridge = (x: number, z: number) => { const b = bridgeAt(x, z); return b.t >= -0.02 && b.t <= 1.1 && b.d < 0.2; }; // runs a little onto the islet so the deck meets its grass
-/** The islet's grass ring around its four beds. */
+/** The islet's grass: a disc (inside its rocky rim) around the block of four beds. */
+const ISLET_R = 1.7, ISLET_BEDS = { hx: 0.93, hz: 0.89 };
 export const onIslet = (x: number, z: number) => {
   const dx = x - ISLET_AT.x, dz = z - ISLET_AT.z;
-  return Math.hypot(dx, dz) < 1.6 && !(Math.abs(dx) < 0.98 && Math.abs(dz) < 0.92);
+  return Math.hypot(dx, dz) < ISLET_R && !(Math.abs(dx) < ISLET_BEDS.hx && Math.abs(dz) < ISLET_BEDS.hz);
 };
 /** Ground height where the dog (or a ball) stands: the main island, the bridge deck or the islet. */
 export function petGround(x: number, z: number) {
@@ -769,9 +770,10 @@ export function petPathClear(g: Pick<Garden, 'decor' | 'trees'> & LandscapeState
   if (!petWalkable(g,a.x,a.z) || !petWalkable(g,b.x,b.z)) return false;
   // the main island is convex, so a segment between two points on it stays on it; anything touching the bridge
   // or the islet is sampled so it can't cut across the sea or the islet beds
-  if (!(onMain(a.x, a.z) && onMain(b.x, b.z))) {
+  const disc = (p: { x: number; z: number }) => Math.hypot(p.x - ISLET_AT.x, p.z - ISLET_AT.z) < ISLET_R;
+  if (!(onMain(a.x, a.z) && onMain(b.x, b.z)) && !(disc(a) && disc(b))) {
     const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.08);
-    for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n; if (!onMain(x, z) && !onBridge(x, z) && !onIslet(x, z)) return false; }
+    for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n; if (!onMain(x, z) && !onBridge(x, z) && !disc({ x, z })) return false; }
   }
   const circle = (cx:number,cz:number,rx:number,rz=rx) => {
     const x=(a.x-cx)/rx,z=(a.z-cz)/rz,dx=(b.x-a.x)/rx,dz=(b.z-a.z)/rz;
@@ -788,6 +790,9 @@ export function petPathClear(g: Pick<Garden, 'decor' | 'trees'> & LandscapeState
     return lo<hi;
   };
   if(rectangle(a.x,a.z,b.x,b.z,-3.12,3.12,.7-3.12,.7+3.12))return false;
+  // the islet beds and its old tree, exactly (sampling alone can clip a corner and strand the dog there)
+  if(rectangle(a.x,a.z,b.x,b.z,ISLET_AT.x-ISLET_BEDS.hx,ISLET_AT.x+ISLET_BEDS.hx,ISLET_AT.z-ISLET_BEDS.hz,ISLET_AT.z+ISLET_BEDS.hz))return false;
+  if(originalPresent(g,'native-tree:islet') && circle(12.6,6.1,.4))return false;
   const c=Math.cos(COTTAGE_AT.rot),s=Math.sin(COTTAGE_AT.rot);
   const local=(p:{x:number;z:number})=>[(p.x-COTTAGE_AT.x)*c-(p.z-COTTAGE_AT.z)*s,(p.x-COTTAGE_AT.x)*s+(p.z-COTTAGE_AT.z)*c];
   const aa=local(a),bb=local(b);
