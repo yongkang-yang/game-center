@@ -4,6 +4,14 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-15-islet-dog', date: '2026-10-15', title: '小狗会过吊桥去小岛了',
+    items: [
+      '小狗散步时偶尔会走过吊桥，到小岛上巡逻一圈',
+      '有小动物偷吃小岛上的花，吃饱的小狗会跑过吊桥去赶走它们',
+      '扔球可以扔到小岛上，小狗会踩着吊桥过去叼回来',
+    ],
+  },
+  {
     id: '2026-10-15-growth', date: '2026-10-15', title: '花长得更自然了',
     items: [
       '三次浇水各对应一个阶段：第一次发芽，第二次长出叶子和茎，第三次结花苞再开花',

@@ -22,7 +22,7 @@ import { Post } from './post';
 import { Debris } from './debris';
 import { treeModel, treeTop } from './trees';
 import { Blackboard, Fireworks } from './blackboard';
-import { BOARD_AT } from '../sim';
+import { BOARD_AT, ISLET_AT } from '../sim';
 import { CottageHome, HOME_LAYER } from './home';
 import { IndoorWalk } from './indoor-walk';
 import { grassField, setGrassCleared, gpuSea, gpu } from './grass';
@@ -978,6 +978,17 @@ export class World {
     this.setRay(clientX, clientY);
     const hits = this.ray.intersectObjects(this.scene.children, true).filter((h) => (h.object as Mesh).isMesh && !(h.object as Mesh).material.hasOwnProperty('uniforms') && h.object !== this.sea && !h.object.userData.spot);
     return hits[0]?.point ?? null;
+  }
+
+  /** Like pickGround, but also finds the islet's lower grass (for throwing the ball over there). */
+  pickPetGround(clientX: number, clientY: number): Vector3 | null {
+    const main = this.pickGround(clientX, clientY);
+    if (main && (main.x / 8.2) ** 2 + (main.z / 7) ** 2 <= 1) return main;
+    const o = this.ray.ray.origin, d = this.ray.ray.direction;
+    if (Math.abs(d.y) < 1e-4) return main;
+    const t = (ISLET_AT.y - o.y) / d.y;
+    const p = t > 0 ? o.clone().addScaledVector(d, t) : null;
+    return p && Math.hypot(p.x - ISLET_AT.x, p.z - ISLET_AT.z) < 2 ? p : main;
   }
 
   /** Where the pointer meets the island's grass level. */

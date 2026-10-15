@@ -240,3 +240,21 @@ console.log('blackboard tests passed');
   if (g.chalk !== null) throw new Error('clearing the board');
   console.log('chalk tests passed');
 }
+
+// ---------- the dog can cross the bridge to the islet ----------
+{
+  const s = await import('../src/sim');
+  const g = s.newGarden('t', { id: 'a', nick: 'A' }, 1_000, 0);
+  const mid = s.BRIDGE_PATH[5];
+  assert(s.petWalkable(g, mid.x, mid.z), 'bridge deck is walkable');
+  assert(!s.petWalkable(g, mid.x + 0.6, mid.z - 0.6), 'beside the bridge is the sea');
+  const ring = s.ISLET_RING[0];
+  assert(s.petWalkable(g, ring.x, ring.z), 'islet grass ring is walkable');
+  assert(!s.petWalkable(g, s.ISLET_AT.x, s.ISLET_AT.z), 'not over the islet beds');
+  assert(!s.petPathClear(g, { x: 5, z: 4 }, ring), 'no straight line over the sea');
+  for (let i = 0; i < s.BRIDGE_PATH.length - 1; i++) assert(s.petPathClear(g, s.BRIDGE_PATH[i], s.BRIDGE_PATH[i + 1]), `bridge step ${i}`);
+  assert(s.ballSpotOk(g, ring.x, ring.z), 'a ball can land on the islet');
+  assert(!s.petBedSpotOk(g, ring.x, ring.z), 'the bed stays on the main island');
+  assert(s.petGround(ring.x, ring.z) < -0.5 && Math.abs(s.petGround(0, -5)) < 1e-9, 'ground heights');
+  console.log('islet dog tests passed');
+}
