@@ -1,7 +1,12 @@
 // Builds every game listed in games.json into dist/<slug>/ and renders the hub page into dist/.
 import { build } from 'vite';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, copyFileSync, existsSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, join } from 'node:path';
+import { statSync } from 'node:fs';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { meshopt } from '@gltf-transform/functions';
+import { MeshoptEncoder } from 'meshoptimizer';
 
 const root = resolve(import.meta.dirname, '..');
 const games = JSON.parse(readFileSync(resolve(root, 'games.json'), 'utf8'));
@@ -22,6 +27,22 @@ for (const g of games) {
     define: { __BUILD__: JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA || 'dev') },
     build: { outDir: resolve(dist, g.slug), emptyOutDir: true, chunkSizeWarningLimit: 2000, rollupOptions: { input } },
   });
+}
+
+// Models: meshopt-compress every .glb in the output (sources in the repo stay as exported from Blender).
+// Geometry-only low-poly models shrink ~3-4x; the game's GLTFLoader has the matching decoder.
+await MeshoptEncoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+const glbs = [];
+const walk = (dir) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.glb')) glbs.push(p); } };
+walk(dist);
+for (const file of glbs) {
+  const before = statSync(file).size;
+  const doc = await io.read(file);
+  if (doc.getRoot().listExtensionsUsed().some((e) => e.extensionName === 'EXT_meshopt_compression')) continue;
+  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  await io.write(file, doc);
+  console.log(`  glb ${file.slice(dist.length + 1)}: ${(before / 1024).toFixed(0)} KB → ${(statSync(file).size / 1024).toFixed(0)} KB`);
 }
 
 // Hub: inject one card per game into the template.

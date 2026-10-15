@@ -31,6 +31,7 @@
   <script type="module">
     import * as THREE from 'three';
     import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+    import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
     import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
     import {InteriorInteractions} from './src/scene/interior-interactions.ts';
 
@@ -54,7 +55,7 @@
       light.position.set(...position);
       scene.add(light);
     }
-    const loader = new GLTFLoader();
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const modelSelect = document.querySelector('#model');
     const roomSelect = document.querySelector('#room');
     const cutaway = document.querySelector('#cutaway');

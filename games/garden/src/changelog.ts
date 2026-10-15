@@ -4,6 +4,14 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-15-loading', date: '2026-10-15', title: '打开更快，还有进度条',
+    items: [
+      '打开花园时有一条绿色进度条，能看到正在加载什么',
+      '小屋和小狗的模型压缩到原来的三分之一左右，打开更快、更省流量',
+      '一段时间没操作时画面会自动降低刷新频率，手机更省电，电脑风扇更安静',
+    ],
+  },
+  {
     id: '2026-10-15-mysteries-v2', date: '2026-10-15', title: '花园秘境改版：在花园里亲手完成',
     items: [
       '三个秘境分了难度：石头下的秘密（简单）、两颗星星（中等）、失落的藏宝图（较难），之前的进度已清零重新开始',
