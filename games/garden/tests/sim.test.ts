@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   newGarden, join, apply, applyAll, progress, HOUR, isThirsty, isWet, partnerSummary, GardenError, speciesOf, tick, normalize,
-  signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
+  signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, petHealth, petSick, petLonely, petWaiting, PLAY_HEALTH, VET_PRICE, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
 } from '../src/sim';
 
 const t0 = Date.UTC(2026, 9, 14, 8);
@@ -131,35 +131,102 @@ console.log('garden sim tests passed');
   assert.equal(d.pet!.affection, a0 + 9 + 3 + 10);
 }
 
-// Dog food: meals fill for a day (top-up under 12 h left), better food costs petals; treats are capped per day.
+// Dog food: each member gives one meal a local day; better meals cost petals; treats come from the shop.
 {
   const d = newGarden('饭', { id: 'a', nick: 'A' }, t0, 0);
   join(d, { id: 'b', nick: 'B' }, t0);
   apply(d, { op: 'adopt', name: '豆豆' }, 'a', t0);
   d.petals = 20;
   const a0 = d.pet!.affection;
-  assert.throws(() => apply(d, { op: 'feedPet', food: 'salmon' }, 'a', t0), /还饱着/);
-  assert.equal(d.petals, 20, 'a refused meal costs nothing');
-  const t1 = t0 + 13 * HOUR;
-  apply(d, { op: 'feedPet', food: 'salmon' }, 'a', t1);
+  apply(d, { op: 'feedPet', food: 'salmon' }, 'a', t0);
   assert.equal(d.petals, 15);
   assert.equal(d.pet!.affection, a0 + 5);
-  assert.deepEqual(d.pet!.meal, { food: 'salmon', by: 'a', at: t1 });
-  assert.equal(d.pet!.fedUntil, t0 + 48 * HOUR, 'a top-up stacks on what is left');
-  assert.throws(() => apply(d, { op: 'feedPet', food: 'chocolate' as never }, 'a', t1), /没有这种/);
-  // treats: any time, two per member per day
-  apply(d, { op: 'feedPet', food: 'cheese' }, 'a', t1);
-  apply(d, { op: 'feedPet', food: 'biscuit' }, 'a', t1);
-  assert.throws(() => apply(d, { op: 'feedPet', food: 'bone' }, 'a', t1), /零食够多/);
-  apply(d, { op: 'feedPet', food: 'bone' }, 'b', t1);
-  assert.equal(d.petals, 15 - 2 - 1 - 3);
-  assert.equal(d.pet!.meal!.food, 'salmon', 'treats are not meals');
-  apply(d, { op: 'feedPet', food: 'apple' }, 'a', t1 + 24 * HOUR);
+  assert.deepEqual(d.pet!.meal, { food: 'salmon', by: 'a', at: t0 });
+  assert.throws(() => apply(d, { op: 'feedPet' }, 'a', t0 + HOUR), /今天已经喂过/);
+  apply(d, { op: 'feedPet' }, 'b', t0 + HOUR); // the other one can always feed too
+  assert.equal(d.pet!.fedUntil, t0 + HOUR + 36 * HOUR, 'never more than 36 h ahead');
+  apply(d, { op: 'feedPet' }, 'a', t0 + 24 * HOUR); // a new day
+  assert.throws(() => apply(d, { op: 'feedPet', food: 'chocolate' as never }, 'b', t0 + 24 * HOUR), /没有这种/);
+  // treats: bought first, then given (two a day each)
+  assert.throws(() => apply(d, { op: 'feedPet', food: 'cheese' }, 'a', t0), /去商店买/);
+  assert.throws(() => apply(d, { op: 'buyTreat', food: 'kibble' }, 'a', t0), /没有这种零食/);
+  for (let k = 0; k < 3; k++) apply(d, { op: 'buyTreat', food: 'biscuit' }, 'a', t0);
+  assert.equal(d.petals, 12);
+  assert.equal(d.pet!.pantry!.biscuit, 3);
+  const a1 = d.pet!.affection;
+  apply(d, { op: 'feedPet', food: 'biscuit' }, 'a', t0);
+  apply(d, { op: 'feedPet', food: 'biscuit' }, 'a', t0);
+  assert.throws(() => apply(d, { op: 'feedPet', food: 'biscuit' }, 'a', t0), /零食够多/);
+  apply(d, { op: 'feedPet', food: 'biscuit' }, 'b', t0);
+  assert.equal(d.pet!.pantry!.biscuit, 0);
+  assert.equal(d.pet!.affection, a1 + 3);
+  assert.equal(d.pet!.meal!.food, 'kibble', 'treats are not meals');
   d.petals = 1;
-  assert.throws(() => apply(d, { op: 'feedPet', food: 'beef' }, 'a', t1 + 30 * HOUR), /花瓣不够/);
-  apply(d, { op: 'feedPet' }, 'a', t1 + 30 * HOUR); // old clients: plain kibble, free
-  assert.equal(d.pet!.meal!.food, 'kibble');
-  assert.equal(d.petals, 1);
+  assert.throws(() => apply(d, { op: 'feedPet', food: 'beef' }, 'b', t0 + 24 * HOUR), /花瓣不够/);
+  assert.equal(d.pet!.meals!.b[1], 1, 'a refused meal is not counted');
+}
+
+// Dog health: fitness only rises; idle days may bring a cold that passes by itself or at the vet. No penalties.
+{
+  const mk = () => { const d = newGarden('康', { id: 'a', nick: 'A' }, t0, 0); apply(d, { op: 'adopt', name: '豆豆' }, 'a', t0); return d; };
+  const d = mk();
+  const h0 = petHealth(d.pet!), love0 = d.pet!.affection;
+  apply(d, { op: 'ball' }, 'a', t0);
+  apply(d, { op: 'ball' }, 'a', t0);
+  apply(d, { op: 'ball' }, 'a', t0);
+  assert.equal(petHealth(d.pet!), h0 + 2 * PLAY_HEALTH, 'only counted games build fitness');
+  // a month of nobody playing or patting: fitness and affection never drop, colds come and go
+  let colds = 0, last = 0;
+  for (let day = 1; day <= 30; day++) {
+    const t = t0 + day * 24 * HOUR;
+    tick(d, t);
+    if ((d.pet!.sickUntil ?? 0) !== last) { colds++; last = d.pet!.sickUntil!; assert(last - t <= 48 * HOUR, 'a cold lasts two days'); }
+    assert.equal(petHealth(d.pet!), h0 + 2 * PLAY_HEALTH);
+    assert(d.pet!.affection >= love0);
+  }
+  assert(colds >= 1, 'an idle unfit dog catches the odd cold');
+  assert(petLonely(d.pet!, t0 + 30 * HOUR * 24) && !petLonely(d.pet!, t0 + HOUR), 'sulks after a day and a half without a pat');
+  // the vet cures a cold at once; a cold dog can't play
+  const sick = mk();
+  sick.pet!.sickUntil = t0 + 10 * HOUR;
+  assert.throws(() => apply(sick, { op: 'ball' }, 'a', t0), /感冒/);
+  sick.petals = VET_PRICE;
+  apply(sick, { op: 'vetPet' }, 'a', t0);
+  assert.equal(sick.petals, 0);
+  assert(!petSick(sick.pet!, t0));
+  assert.throws(() => apply(sick, { op: 'vetPet' }, 'a', t0), /不用看医生/);
+  apply(sick, { op: 'ball' }, 'a', t0);
+  // a dog that plays every day never catches a cold
+  const fit = mk();
+  for (let day = 0; day < 60; day++) {
+    applyAll(fit, [{ op: 'feedPet' }, { op: 'ball' }], 'a', t0 + day * 24 * HOUR + 2 * HOUR);
+    assert(!petSick(fit.pet!, t0 + day * 24 * HOUR + 3 * HOUR));
+  }
+  assert.equal(petHealth(fit.pet!), 100);
+}
+
+// Commute: each member's own times and time zone; the dog waits at the door around them.
+{
+  const d = newGarden('门', { id: 'a', nick: 'A' }, t0, 0);
+  join(d, { id: 'b', nick: 'B' }, t0);
+  apply(d, { op: 'adopt', name: '豆豆' }, 'a', t0);
+  const m0 = Date.UTC(2026, 9, 12); // a Monday, 00:00 UTC; B lives at UTC+8
+  assert.equal(new Date(m0).getUTCDay(), 1);
+  apply(d, { op: 'setCommute', leave: 8 * 60 + 30, back: 18 * 60, days: [1, 2, 3, 4, 5], tz: 480 }, 'b', t0);
+  const at = (day: number, h: number, m = 0) => m0 + day * 24 * HOUR + (h - 8) * HOUR + m * 60_000; // B's local time
+  assert.deepEqual(petWaiting(d, at(0, 8, 20)), { who: 'b', kind: 'leave' });
+  assert.equal(petWaiting(d, at(0, 8, 50)), null);
+  assert.deepEqual(petWaiting(d, at(0, 18, 30)), { who: 'b', kind: 'back' });
+  assert.equal(petWaiting(d, at(0, 19, 0)), null);
+  assert.equal(petWaiting(d, at(5, 18, 0)), null, 'not on Saturday');
+  // a window across midnight counts for the day it starts on
+  apply(d, { op: 'setCommute', leave: null, back: 23 * 60 + 50, days: [5], tz: 480 }, 'b', t0);
+  assert.deepEqual(petWaiting(d, at(5, 0, 20)), { who: 'b', kind: 'back' }, 'Friday 23:50 → still waiting just after midnight');
+  assert.equal(petWaiting(d, at(6, 0, 20)), null, 'Saturday night is not a workday');
+  assert.throws(() => apply(d, { op: 'setCommute', leave: 2000, back: null, days: [1], tz: 0 }, 'a', t0), /时间不对/);
+  assert.throws(() => apply(d, { op: 'setCommute', leave: 600, back: null, days: [], tz: 0 }, 'a', t0), /至少选一天/);
+  apply(d, { op: 'setCommute', leave: null, back: null, days: [], tz: 0 }, 'b', t0);
+  assert.equal(d.pet!.commute!.b, undefined);
 }
 
 // Trees: bought as saplings, planted on the grass, grow over days, shaken once a day each.

@@ -6,7 +6,7 @@ import {
   OctahedronGeometry, SphereGeometry, Vector3, MathUtils, Object3D, Line, LineBasicMaterial, RingGeometry, MeshBasicMaterial, DoubleSide,
 } from 'three';
 import { paint, place, merge, rng, jitter } from './lowpoly';
-import { DEFAULT_PET_BED, PET_BOWL, petWalkable, petPathClear, petGround, BRIDGE_PATH, ISLET_RING, ISLET_AT, Garden } from '../sim';
+import { DEFAULT_PET_BED, PET_BOWL, PET_DOOR, petWalkable, petPathClear, petGround, BRIDGE_PATH, ISLET_RING, ISLET_AT, Garden } from '../sim';
 import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
 import { DogAnimation, DogClip, loadDog } from './dog-animation';
 
@@ -21,9 +21,12 @@ function part(geos: BufferGeometry[]): Mesh {
 
 export const BED = new Vector3(DEFAULT_PET_BED.x, 0, DEFAULT_PET_BED.z);
 export const BOWL = new Vector3(PET_BOWL.x, 0, PET_BOWL.z);
+/** Where the dog sits to see you off / welcome you home: on the grass in front of the cottage door, facing out. */
+export const DOOR_WAIT = new Vector3(PET_DOOR.x, 0, PET_DOOR.z);
+const DOOR_OUT = new Vector3(PET_DOOR.outX, 0, PET_DOOR.outZ);
 const SCALE = 1.8; // model units → world (the golden is 0.724 tall in its file)
 
-type Mode = 'idle' | 'walk' | 'sit' | 'sniff' | 'sleep' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy' | 'eat' | 'pet' | 'shake' | 'roll_over';
+type Mode = 'idle' | 'walk' | 'sit' | 'wait' | 'sniff' | 'sleep' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy' | 'eat' | 'pet' | 'shake' | 'roll_over';
 const SPECIAL: Mode[] = ['chase', 'fetch', 'bring', 'happy', 'eat', 'pet', 'shake', 'roll_over'];
 
 export class Dog {
@@ -65,6 +68,10 @@ export class Dog {
   private ballHideAt = Infinity;
   hungry = false;
   night = false;
+  /** someone is about to leave or come home: sit at the cottage door */
+  waiting = false;
+  /** a cold or sulking: lies about more */
+  mopey = false;
   visible = false;
   /** Called when the dog barks (for sound). */
   onBark: (() => void) | null = null;
@@ -151,7 +158,7 @@ export class Dog {
   addTo(scene: Object3D) { this.scene = scene; scene.add(this.group, this.props, this.ball); }
 
   /** Age 0..1 (puppy → grown); puppies have bigger heads and shorter legs. */
-  setState(opts: { visible: boolean; age: number; hungry: boolean; night: boolean; food?: string }) {
+  setState(opts: { visible: boolean; age: number; hungry: boolean; night: boolean; waiting: boolean; mopey: boolean }) {
     this.visible = opts.visible;
     this.group.visible = this.props.visible = opts.visible;
     this.size = 0.55 + 0.45 * opts.age;
@@ -160,12 +167,9 @@ export class Dog {
     this.head.scale.setScalar(this.headScale);
     if (opts.visible) this.loadModel();
     const food = this.props.getObjectByName('food');
-    if (food) {
-      food.visible = !opts.hungry;
-      ((food as Mesh).material as MeshStandardMaterial).color.set(opts.food ?? '#8a5a32'); // the last meal's colour
-    }
-    const changed = this.hungry !== opts.hungry || this.night !== opts.night;
-    this.hungry = opts.hungry; this.night = opts.night;
+    if (food) food.visible = !opts.hungry;
+    const changed = this.hungry !== opts.hungry || this.night !== opts.night || this.waiting !== opts.waiting;
+    this.hungry = opts.hungry; this.night = opts.night; this.waiting = opts.waiting; this.mopey = opts.mopey;
     if (changed && !SPECIAL.includes(this.mode)) this.decide();
   }
 
@@ -386,7 +390,10 @@ export class Dog {
   }
 
   private decide() {
-    if (this.hungry || this.feeding) { this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30; return; }
+    if (this.feeding) { this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30; return; }
+    if (this.waiting) { this.goTo(DOOR_WAIT); this.mode = 'walk'; this.timer = 30; return; }
+    if (this.hungry) { this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30; return; }
+    if (this.mopey && this.r() < 0.5) { this.mode = 'sad'; this.timer = 6 + this.r() * 6; return; }
     if (this.night) { this.goTo(this.bedAt); this.mode = 'walk'; this.timer = 35; return; }
     const x = this.r();
     if (x < 0.55) { this.goTo(this.randomSpot(1.5)); this.mode = 'walk'; this.timer = 15; }
@@ -458,7 +465,8 @@ export class Dog {
       case 'walk': {
         gait = 1;
         if (this.moveToward(dt, 0.9) || this.timer < 0) {
-          if (this.feeding && this.group.position.distanceTo(this.bowlSpot()) < 0.35) { this.mode = 'eat'; this.timer = 4; this.faceToward(BOWL); }
+          if (this.waiting && !this.feeding && this.group.position.distanceTo(DOOR_WAIT) < 0.4) { this.mode = 'wait'; this.timer = 20; this.faceToward(DOOR_OUT); }
+          else if (this.feeding && this.group.position.distanceTo(this.bowlSpot()) < 0.35) { this.mode = 'eat'; this.timer = 4; this.faceToward(BOWL); }
           else if (this.hungry && this.group.position.distanceTo(BOWL) < 1.3) { this.mode = 'sad'; this.timer = 30; this.faceToward(BOWL); }
           else if (this.night && this.group.position.distanceTo(this.bedAt) < 0.5) { this.mode = 'sleep'; this.timer = 60; }
           else this.decide();
@@ -466,6 +474,7 @@ export class Dog {
         break;
       }
       case 'sit': pose = 'sit'; wag = 3; if (this.timer < 0) this.decide(); break;
+      case 'wait': pose = 'sit'; wag = 6; if (this.timer < 0) { if (this.waiting) this.timer = 20; else this.decide(); } break;
       case 'sniff': headDown = 0.7; wag = 6; if (this.timer < 0) this.decide(); break;
       case 'idle': if (this.timer < 0) this.decide(); break;
       case 'sleep': pose = 'curl'; wag = 0; tailUp = -0.2; if (this.timer < 0 && !this.night) this.decide(); else if (this.timer < 0) this.timer = 60; break;
@@ -563,7 +572,7 @@ export class Dog {
     animation.group.position.y = MathUtils.damp(animation.group.position.y, cushion, 8, dt);
     const changed = this.lastMode !== this.mode;
     this.lastMode = this.mode;
-    if (this.mode === 'sit') {
+    if (this.mode === 'sit' || this.mode === 'wait') {
       if (changed) animation.play('sit', true, true);
       else if (animation.clip === 'sit' && animation.finished) animation.play('sit_idle');
     } else {
