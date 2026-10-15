@@ -4,6 +4,13 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-15-deep-pond', date: '2026-10-15', title: '池塘变深了',
+    items: [
+      '池塘往下挖深了，能看到池壁一点点变暗，芦苇从池底长上来',
+      '鱼都在水面下游，长大以后鳍也不会露出水面',
+    ],
+  },
+  {
     id: '2026-10-15-new-golden', date: '2026-10-15', title: '小金毛换新模样',
     items: [
       '小金毛换成了新的模型：更精细的脸、垂耳朵、胸前的白毛和蓬松的大尾巴',
