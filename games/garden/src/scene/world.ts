@@ -1139,7 +1139,7 @@ export class World {
       const d = islandDisc(i);
       // the main island fills the screen; a small island is seen a little closer, with its bridge in view
       target = i.id === HOME ? OVERVIEW_TARGET.clone() : new Vector3(d.x, d.y + 0.4, d.z);
-      offset = OVERVIEW_DIR.clone().multiplyScalar(i.id === HOME ? this.overviewDist() * 0.82 : Math.max(9, d.r * 4.2));
+      offset = OVERVIEW_DIR.clone().multiplyScalar(i.id === HOME ? this.overviewDist() * 0.9 : Math.max(12, d.r * 5.5));
     } else { const f = this.overviewFrame(); target = f.target; offset = OVERVIEW_DIR.clone().multiplyScalar(this.overviewDist() * f.scale); }
     if (view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
     const to = target.clone().add(offset);
