@@ -4,13 +4,13 @@
 // seed → sprout → leafy → bud → bloom. Thirsty plants droop and fade.
 import { Color, Mesh, MeshStandardMaterial, DoubleSide } from 'three';
 import { Geo, Rand, P, foliage, V3 } from './artisan';
-import { SpeciesId, Stage, speciesOf } from '../sim';
+import { SpeciesId, Stage, speciesOf, STAGE_AT } from '../sim';
 
 /** Plants are modelled in the art-study units; this maps them onto our slightly tighter plot grid. */
 export const PLANT_SCALE = 0.86;
 export const plantMaterial = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.78, side: DoubleSide });
 
-export interface Look { species: SpeciesId; seed: number; t: number; stage: Stage; thirsty: boolean }
+export interface Look { species: SpeciesId; seed: number; t: number; stage: Stage; thirsty: boolean; cut?: boolean }
 
 const smooth = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
 const DRY = new Color('#b9a76a');
@@ -295,13 +295,15 @@ export function buildPlant(look: Look): { mesh: Mesh; height: number } {
   const c: Ctx = {
     g: new Geo(), r, cols,
     pick: () => (r.random() < 0.7 ? own : r.choice(cols)),
-    veg: Math.max(0.15, smooth((look.t - 0.04) / 0.68)),
-    bud: look.stage === 3 ? smooth((look.t - 0.72) / 0.28) : 0,
+    // height grows over the whole bloom (full height just before it opens), not all at the start;
+    // a harvested plant starts from a trimmed clump
+    veg: Math.max(look.cut ? 0.3 : 0.15, smooth((look.t - STAGE_AT[1]) / 0.8)),
+    bud: look.stage === 3 ? smooth((look.t - STAGE_AT[3]) / (1 - STAGE_AT[3])) : 0,
     bloom: look.stage === 4,
   };
   mound(c);
-  if (look.stage === 1) sprouts(c, 0.5 + 1.5 * smooth((look.t - 0.06) / 0.24));
-  else if (look.stage >= 2) BUILDERS[(sp.look in BUILDERS ? sp.look : 'tulip') as LookId](c, look.species);
+  if (look.stage <= 1 && !look.cut) { if (look.stage === 1) sprouts(c, 0.5 + 1.5 * smooth((look.t - STAGE_AT[1]) / (STAGE_AT[2] - STAGE_AT[1]))); }
+  else BUILDERS[(sp.look in BUILDERS ? sp.look : 'tulip') as LookId](c, look.species);
 
   const geo = c.g.geometry('all', look.thirsty ? (col) => col.lerp(DRY, 0.35) : undefined)!;
   geo.computeBoundingBox();

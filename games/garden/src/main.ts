@@ -87,7 +87,7 @@ function plantKey(p: Plant | null, t: number, fallen: boolean) {
   if (!p) return '';
   const pr = progress(p, t);
   // rebuild the model only when it visibly changes (stage, ~3% growth steps, thirst, knocked over)
-  return `${p.species}:${p.seed}:${pr.stage}:${Math.round(pr.t * 32)}:${isThirsty(p, t) ? 1 : 0}:${fallen ? 1 : 0}`;
+  return `${p.species}:${p.seed}:${p.cut ? 1 : 0}:${pr.stage}:${Math.round(pr.t * 32)}:${isThirsty(p, t) ? 1 : 0}:${fallen ? 1 : 0}`;
 }
 
 /** Partner's notes that are still hidden, and those that have been waiting long enough to sparkle. */
@@ -115,7 +115,7 @@ function render() {
       shown[i] = key;
       if (p) {
         const pr = progress(p, t);
-        const { mesh, height } = buildPlant({ species: p.species, seed: p.seed, t: pr.t, stage: pr.stage, thirsty: isThirsty(p, t) });
+        const { mesh, height } = buildPlant({ species: p.species, seed: p.seed, t: pr.t, stage: pr.stage, thirsty: isThirsty(p, t), cut: !!p.cut });
         heights[i] = height;
         // little animations when something visibly changes (not on the first draw)
         const prev = shownStage[i];
@@ -451,11 +451,11 @@ function showPlot(i: number) {
       const wet = isWet(p, t);
       const rate = p.rate ?? 1;
       const left = (sp.hours - growthAt(p, t)) / Math.max(0.25, rate);
-      const status = pr.stage === 4 ? '开花了 ✿' : `${STAGE_NAMES[pr.stage]} · ${Math.round(pr.t * 100)}%`;
+      const status = pr.stage === 4 ? '开花了 ✿' : `${p.cut && pr.stage < 2 ? '修剪后再长' : STAGE_NAMES[pr.stage]} · ${Math.round(pr.t * 100)}%`;
       const water = wet
         ? `土壤湿润，还能保持 <b>${Math.max(1, Math.round((p.wateredUntil - t) / HOUR))} 小时</b>`
         : `<span class="warn">口渴了</span>，${pr.stage === 4 ? '浇点水让花开得更精神' : '浇水后才会继续长'}`;
-      const eta = pr.stage === 4 ? `<p class="muted">可以收获 ✿ ${sp.yield} 片花瓣，收完会再开一次。</p>`
+      const eta = pr.stage === 4 ? `<p class="muted">可以收获 ✿ ${sp.yield} 片花瓣。收完会剪回一小丛，再浇 3 次水又会开。</p>`
         : rate === 0 ? '<p class="warn">有麻烦没处理，现在不长了。</p>'
         : `<p class="muted">保持土壤湿润，大约还要 ${left < 1 ? `${Math.max(5, Math.round(left * 60))} 分钟` : `${left.toFixed(1)} 小时`}开花。</p>`;
       html = `<h3>${sp.name}<small>${status}</small></h3>
