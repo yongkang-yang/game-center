@@ -174,7 +174,7 @@ export const PROBLEMS: Record<ProblemKind, { name: string; icon: string; desc: s
 };
 
 export type HappeningKind = 'bees' | 'rainbow' | 'fireflies' | 'cat' | 'rain' | 'storm' | 'drought' | 'migrants' | 'chase' | 'dig' | 'realrain';
-export interface Happening { id: string; kind: HappeningKind; at: number; until: number; claimedBy?: string[]; what?: string }
+export interface Happening { id: string; kind: HappeningKind; at: number; until: number; claimedBy?: string[]; what?: string; plot?: number }
 export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; reward: number }> = {
   bees: { name: '蜜蜂来授粉', desc: '一群蜜蜂来过，几株花苞长得更快了', reward: 0 },
   rainbow: { name: '彩虹', desc: '雨后出了彩虹，点一下彩虹许个愿吧', reward: 10 },
@@ -575,7 +575,7 @@ function roll(g: Garden, t: number) {
     g.problems.push({ id: `${kind}-${id}`, kind, target, at: t });
     if (target === ALL) rerateAll(g, t); else if (target >= 0) rerate(g, target, t);
   };
-  const addHappening = (kind: HappeningKind, hours: number, what?: string) => g.happenings.push({ id: `${kind}-${id}`, kind, at: t, until: t + hours * HOUR, claimedBy: [], ...(what ? { what } : {}) });
+  const addHappening = (kind: HappeningKind, hours: number, what?: string, plot?: number) => g.happenings.push({ id: `${kind}-${id}`, kind, at: t, until: t + hours * HOUR, claimedBy: [], ...(what ? { what } : {}), ...(plot !== undefined && plot >= 0 ? { plot } : {}) });
   const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
   const roll1 = r();
   const real = !!g.loc; // with real weather on, rain/storms/heat come from Buienradar instead of the dice
@@ -586,7 +586,9 @@ function roll(g: Garden, t: number) {
     if (caught.length) {
       g.problems = g.problems.filter((p) => !caught.includes(p));
       for (const c of caught) if (c.target >= 0) rerate(g, c.target, t);
-      addHappening('chase', 4, caught[0].kind);
+      // the dog runs to where they were (over the bridge for the islet beds)
+      const far = caught.find((c) => c.target >= MAIN_PLOTS) ?? caught[0];
+      addHappening('chase', 4, far.kind, far.target);
     }
   }
 
@@ -711,10 +713,47 @@ export function landscapeClearReason(g: Garden, item: LandscapeItem): string | n
   return null;
 }
 
+// ---------- the rope bridge and the little islet (the dog can cross over and patrol there) ----------
+/** Rope bridge ends on the ground (x, deck y, z) and how much it sags in the middle (matches the scenery). */
+export const BRIDGE_A = [6.85, -0.05, 3.55] as const, BRIDGE_B = [10.35, -0.72, 6.05] as const, BRIDGE_SAG = 0.45;
+export const ISLET_AT = { x: 11.7, y: -0.75, z: 7.2 } as const;
+const onMain = (x: number, z: number) => (x / 8.2) ** 2 + (z / 7) ** 2 <= 1;
+function bridgeAt(x: number, z: number) {
+  const dx = BRIDGE_B[0] - BRIDGE_A[0], dz = BRIDGE_B[2] - BRIDGE_A[2], len2 = dx * dx + dz * dz;
+  const t = ((x - BRIDGE_A[0]) * dx + (z - BRIDGE_A[2]) * dz) / len2;
+  const px = BRIDGE_A[0] + dx * t, pz = BRIDGE_A[2] + dz * t;
+  return { t, d: Math.hypot(x - px, z - pz) };
+}
+const onBridge = (x: number, z: number) => { const b = bridgeAt(x, z); return b.t >= -0.02 && b.t <= 1.1 && b.d < 0.2; }; // runs a little onto the islet so the deck meets its grass
+/** The islet's grass ring around its four beds. */
+export const onIslet = (x: number, z: number) => {
+  const dx = x - ISLET_AT.x, dz = z - ISLET_AT.z;
+  return Math.hypot(dx, dz) < 1.6 && !(Math.abs(dx) < 0.98 && Math.abs(dz) < 0.92);
+};
+/** Ground height where the dog (or a ball) stands: the main island, the bridge deck or the islet. */
+export function petGround(x: number, z: number) {
+  if (onIslet(x, z)) return ISLET_AT.y;
+  const b = bridgeAt(x, z);
+  if (b.t > 1 && b.t <= 1.1 && b.d < 0.3) return ISLET_AT.y;
+  if (b.t > 0.02 && b.t <= 1 && b.d < 0.3) return BRIDGE_A[1] + (BRIDGE_B[1] - BRIDGE_A[1]) * b.t - Math.sin(b.t * Math.PI) * BRIDGE_SAG + 0.1;
+  return 0;
+}
+/** Bridge waypoints, so routes to the islet can find the narrow deck. */
+export const BRIDGE_PATH = Array.from({ length: 11 }, (_, i) => {
+  const t = i / 10;
+  return { x: BRIDGE_A[0] + (BRIDGE_B[0] - BRIDGE_A[0]) * t, z: BRIDGE_A[2] + (BRIDGE_B[2] - BRIDGE_A[2]) * t };
+});
+/** Islet points on the grass ring (for roaming and chasing critters off the islet beds). */
+export const ISLET_RING = Array.from({ length: 10 }, (_, i) => ({ x: ISLET_AT.x + Math.cos(i * Math.PI / 5) * 1.3, z: ISLET_AT.z + Math.sin(i * Math.PI / 5) * 1.3 }));
+
 /** Shared by placement validation and the dog's navigation. */
 export function petWalkable(g: Pick<Garden, 'decor' | 'trees'> & LandscapeState, x: number, z: number) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
-  if ((x / 8.2) ** 2 + (z / 7) ** 2 > 1) return false;
+  if (onBridge(x, z) || onIslet(x, z)) {
+    if (originalPresent(g, 'native-tree:islet') && Math.hypot(x - 12.6, z - 6.1) < 0.4) return false;
+    return !g.decor.some((d) => Math.hypot(x - d.x, z - d.z) < petDecorRadius(d.kind));
+  }
+  if (!onMain(x, z)) return false;
   if (Math.abs(x) < 3.12 && Math.abs(z - 0.7) < 3.12) return false;
   if (inCottage(x, z, 0.05)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.75) return false;
@@ -728,6 +767,12 @@ export function petWalkable(g: Pick<Garden, 'decor' | 'trees'> & LandscapeState,
 /** Check the whole segment, so a short corner crossing cannot slip between samples. */
 export function petPathClear(g: Pick<Garden, 'decor' | 'trees'> & LandscapeState, a: {x:number;z:number}, b: {x:number;z:number}): boolean {
   if (!petWalkable(g,a.x,a.z) || !petWalkable(g,b.x,b.z)) return false;
+  // the main island is convex, so a segment between two points on it stays on it; anything touching the bridge
+  // or the islet is sampled so it can't cut across the sea or the islet beds
+  if (!(onMain(a.x, a.z) && onMain(b.x, b.z))) {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.08);
+    for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n; if (!onMain(x, z) && !onBridge(x, z) && !onIslet(x, z)) return false; }
+  }
   const circle = (cx:number,cz:number,rx:number,rz=rx) => {
     const x=(a.x-cx)/rx,z=(a.z-cz)/rz,dx=(b.x-a.x)/rx,dz=(b.z-a.z)/rz;
     const t=Math.max(0,Math.min(1,-(x*dx+z*dz)/(dx*dx+dz*dz || 1)));
@@ -773,7 +818,7 @@ function petSpaceOk(g: Garden, x: number, z: number, radius: number) {
   }
   return Math.hypot(x - PET_BOWL.x, z - PET_BOWL.z) >= radius + 0.2;
 }
-export const petBedSpotOk = (g: Garden, x: number, z: number) => petSpaceOk(g, x, z, 0.5);
+export const petBedSpotOk = (g: Garden, x: number, z: number) => onMain(x, z) && !onBridge(x, z) && petSpaceOk(g, x, z, 0.5);
 export function ballSpotOk(g: Garden, x: number, z: number) {
   const bed = g.pet?.bed ?? DEFAULT_PET_BED;
   return petSpaceOk(g, x, z, 0.25) && Math.hypot(x - bed.x, z - bed.z) >= 0.65;

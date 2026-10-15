@@ -9,6 +9,6 @@ export const flightDuration = (to: Vector3) => 1 + Math.min(1, THROW_FROM.distan
 export function ballPoint(to: Vector3, elapsed: number, out = new Vector3()) {
   const duration = flightDuration(to), u = Math.max(0, Math.min(1, elapsed / duration));
   out.lerpVectors(THROW_FROM, to, u);
-  out.y = THROW_FROM.y * (1 - u) + BALL_RADIUS * u + 4.9 * duration ** 2 * u * (1 - u);
+  out.y = THROW_FROM.y * (1 - u) + (to.y + BALL_RADIUS) * u + 4.9 * duration ** 2 * u * (1 - u);
   return out;
 }

@@ -4,7 +4,7 @@ import { AVATARS, avatarSvg } from './avatars';
 import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, img } from './scene/thumbs';
 import './style.css';
 import { Vector3 } from 'three';
-import { World, SPOT_POS, CamView } from './scene/world';
+import { World, SPOT_POS, CamView, plotCenter } from './scene/world';
 import { buildPlant } from './scene/plants';
 import {
   Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty,
@@ -174,7 +174,7 @@ function render() {
   for (const h of garden.happenings) {
     if (h.kind !== 'chase' || seenChase.has(h.id)) continue;
     seenChase.add(h.id);
-    if (t - h.at < 30 * 60_000) { world.dog.chase(); toast(`${pet?.name ?? '小狗'}把${critterName(h.what)}赶跑了！`, 'love'); }
+    if (t - h.at < 30 * 60_000) { world.dog.chase(h.plot !== undefined ? plotCenter(h.plot) : undefined); toast(`${pet?.name ?? '小狗'}把${critterName(h.what)}赶跑了！`, 'love'); }
   }
 
   renderHud();
@@ -707,7 +707,7 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
   if (petInteraction && e.pointerType === 'mouse' && !down) {
-    if (!petInteraction.at) previewPetAt(world.pickGround(e.clientX, e.clientY));
+    if (!petInteraction.at) previewPetAt(world.pickPetGround(e.clientX, e.clientY));
     return;
   }
   if (down?.painting && e.pointerId === down.id) {
@@ -746,7 +746,7 @@ function tap(x: number, y: number, pointer: string) {
   }
   if (petInteraction) {
     if (petInteraction.pending) return;
-    petInteraction.at = world.pickGround(x, y);
+    petInteraction.at = world.pickPetGround(x, y);
     renderPetInteraction();
     return;
   }
