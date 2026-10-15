@@ -14,9 +14,9 @@ assert.deepEqual(garden.pet!.bed, DEFAULT_PET_BED, 'old pets retain the existing
 const rewardBefore = [garden.pet!.affection, garden.petals];
 applyAll(garden, [{ op: 'movePetBed', x: 4.5, z: 2 }], 'a', now);
 const reloaded = normalize(JSON.parse(JSON.stringify(garden)) as Garden, now);
-assert.deepEqual(reloaded.pet!.bed, { x: 4.5, z: 2 }, 'move survives server serialization and reload');
+assert.deepEqual(reloaded.pet!.bed, { island: 'home', x: 4.5, z: 2 }, 'move survives server serialization and reload');
 applyAll(reloaded, [{ op: 'movePetBed', x: 2, z: 5 }], 'b', now);
-assert.deepEqual(reloaded.pet!.bed, { x: 2, z: 5 }, 'both members can update the same saved position');
+assert.deepEqual(reloaded.pet!.bed, { island: 'home', x: 2, z: 5 }, 'both members can update the same saved position');
 assert.deepEqual([reloaded.pet!.affection, reloaded.petals], rewardBefore, 'moving has no reward or cost');
 assert.throws(() => apply(reloaded, { op: 'movePetBed', x: 4.5, z: 2 }, 'outsider', now), /主人/);
 

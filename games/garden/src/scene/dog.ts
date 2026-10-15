@@ -6,7 +6,8 @@ import {
   OctahedronGeometry, SphereGeometry, Vector3, MathUtils, Object3D, Line, LineBasicMaterial, RingGeometry, MeshBasicMaterial, DoubleSide,
 } from 'three';
 import { paint, place, merge, rng, jitter } from './lowpoly';
-import { DEFAULT_PET_BED, PET_BOWL, PET_DOOR, petWalkable, petPathClear, petGround, BRIDGE_PATH, ISLET_RING, ISLET_AT, Garden } from '../sim';
+import { DEFAULT_PET_BED, PET_BOWL, PET_DOOR, petWalkable, petPathClear, petGround, bridgePaths, islandRing, wxz, Garden } from '../sim';
+import { HOME, ISLAND_DESIGN, defaultIslands, reachable, type Island } from '../islands';
 import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
 import { DogAnimation, DogClip, loadDog } from './dog-animation';
 
@@ -42,7 +43,7 @@ export class Dog {
   private bedGhost: Mesh | null = null;
   private aim: Line | null = null;
   private landing: Mesh | null = null;
-  private obstacles: Pick<Garden, 'decor' | 'trees' | 'cleared'> = { decor: [], trees: [], cleared: [] };
+  private obstacles: Pick<Garden, 'decor' | 'trees' | 'cleared' | 'islands'> = { decor: [], trees: [], cleared: [], islands: defaultIslands() };
   private obstacleKey = '';
   private ball: Mesh;
   private ballTo = new Vector3();
@@ -196,15 +197,15 @@ export class Dog {
   get position() { return this.group.position; }
 
   setGarden(g: Garden) {
-    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.x, t.z]), g.cleared]);
+    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.island, t.x, t.z]), g.cleared, (g.islands ?? []).map((i) => [i.id, i.level])]);
     if (key !== this.obstacleKey) {
       this.obstacleKey = key;
-      this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared] };
+      this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared], islands: structuredClone(g.islands ?? defaultIslands()) };
       this.grid = null;
       this.recoverGrass();
       if (this.path.length) this.goTo(this.target.clone());
     }
-    const bed = g.pet?.bed ?? DEFAULT_PET_BED;
+    const bed = wxz(g.pet?.bed ?? DEFAULT_PET_BED);
     if (bed.x === this.bedAt.x && bed.z === this.bedAt.z) return;
     this.bedAt.set(bed.x, 0, bed.z);
     this.bed.position.copy(this.bedAt);
@@ -220,7 +221,7 @@ export class Dog {
     const from=this.position.clone();
     for(let radius=.1;radius<=2;radius+=.1) for(let i=0;i<32;i++) {
       const x=from.x+Math.cos(i*Math.PI/16)*radius,z=from.z+Math.sin(i*Math.PI/16)*radius;
-      if(this.walkable(x,z)) { this.position.set(x,petGround(x,z),z);return; }
+      if(this.walkable(x,z)) { this.position.set(x,petGround(x,z,this.obstacles.islands),z);return; }
     }
   }
 
@@ -280,11 +281,22 @@ export class Dog {
     this.ball.scale.setScalar(1 / (this.size * SCALE * (this.animation ? 1 : this.headScale)));
   }
 
-  /** Run off to scare critters away; `near` is the bed they were raiding (the islet beds get a run over the bridge). */
+  /** Satellite islands the dog can reach over bridges (never rails: those are for trains). */
+  private satellites(): Island[] {
+    const islands = this.obstacles.islands, ok = new Set(reachable(islands, HOME, 'bridge'));
+    return islands.filter((i) => i.id !== HOME && ok.has(i.id));
+  }
+  /** The satellite island near a point (within `r` of its centre), if any. */
+  private satelliteNear(p: { x: number; z: number }, r: number) {
+    return this.satellites().find((i) => Math.hypot(p.x - ISLAND_DESIGN[i.id].at.x, p.z - ISLAND_DESIGN[i.id].at.z) < r) ?? null;
+  }
+
+  /** Run off to scare critters away; `near` is the bed they were raiding (beds on another island get a run over the bridge). */
   chase(near?: { x: number; z: number }) {
     if (!this.visible) return;
-    if (near && Math.hypot(near.x - ISLET_AT.x, near.z - ISLET_AT.z) < 2.5) {
-      const spot = ISLET_RING.reduce((b, p) => Math.hypot(p.x - near.x, p.z - near.z) < Math.hypot(b.x - near.x, b.z - near.z) ? p : b);
+    const there = near ? this.satelliteNear(near, 2.5) : null;
+    if (near && there) {
+      const spot = islandRing(there.id).reduce((b, p) => Math.hypot(p.x - near.x, p.z - near.z) < Math.hypot(b.x - near.x, b.z - near.z) ? p : b);
       this.goTo(new Vector3(spot.x, 0, spot.z));
     } else this.goTo(this.randomSpot(4));
     this.mode = 'chase';
@@ -295,7 +307,7 @@ export class Dog {
   throwBall(at: Vector3) {
     if (!this.visible) return;
     if (!this.walkable(at.x, at.z) || !this.canFetch(at)) return;
-    const to = at.clone().setY(petGround(at.x, at.z));
+    const to = at.clone().setY(petGround(at.x, at.z, this.obstacles.islands));
     this.scene?.attach(this.ball);
     this.ball.scale.setScalar(1);
     this.ball.visible = true;
@@ -316,13 +328,16 @@ export class Dog {
   // ---------- behaviour ----------
   private randomSpot(minDist = 0): Vector3 {
     const from = this.group.position;
-    // now and then a trip over the bridge to patrol the islet (or back home from it)
-    const onIslet = Math.hypot(from.x - ISLET_AT.x, from.z - ISLET_AT.z) < 2;
-    if (onIslet ? this.r() < 0.6 : this.r() < 0.12) {
-      if (onIslet) { for (let k = 0; k < 20; k++) { const a = this.r() * Math.PI * 2, d = Math.sqrt(this.r()); const p = new Vector3(Math.cos(a) * d * 6, 0, Math.sin(a) * d * 5); if (this.walkable(p.x, p.z) && p.distanceTo(from) > minDist) return p; } }
-      else { const p = ISLET_RING[Math.floor(this.r() * ISLET_RING.length)]; if (this.walkable(p.x, p.z)) return new Vector3(p.x, 0, p.z); }
-    } else if (onIslet) {
-      const p = ISLET_RING[Math.floor(this.r() * ISLET_RING.length)];
+    // now and then a trip over a bridge to patrol another island (or back home from it)
+    const here = this.satelliteNear(from, 2), away = this.satellites();
+    if (here ? this.r() < 0.6 : away.length && this.r() < 0.12) {
+      if (here) { for (let k = 0; k < 20; k++) { const a = this.r() * Math.PI * 2, d = Math.sqrt(this.r()); const p = new Vector3(Math.cos(a) * d * 6, 0, Math.sin(a) * d * 5); if (this.walkable(p.x, p.z) && p.distanceTo(from) > minDist) return p; } }
+      else {
+        const to = away.length > 1 ? away[Math.floor(this.r() * away.length)] : away[0], ring = islandRing(to.id);
+        const p = ring[Math.floor(this.r() * ring.length)]; if (this.walkable(p.x, p.z)) return new Vector3(p.x, 0, p.z);
+      }
+    } else if (here) {
+      const ring = islandRing(here.id), p = ring[Math.floor(this.r() * ring.length)];
       if (this.walkable(p.x, p.z)) return new Vector3(p.x, 0, p.z);
     }
     for (let k = 0; k < 40; k++) {
@@ -355,9 +370,10 @@ export class Dog {
       // petWalkable already pads the pond and buildings. An extra .18 margin
       // on a .5 grid erased the real passage from the default bed past the pond.
       for (let x = -8; x <= 8; x += 0.25) for (let z = -7; z <= 7; z += 0.25) if (this.walkable(x, z)) g.push(new Vector3(x, 0, z));
-      // the narrow bridge deck and the islet's grass ring
-      for (const p of [...BRIDGE_PATH, ...ISLET_RING]) if (this.walkable(p.x, p.z)) g.push(new Vector3(p.x, 0, p.z));
-      for (let k = 0; k < 20; k++) { const a = k * Math.PI / 10, x = ISLET_AT.x + Math.cos(a) * 1.45, z = ISLET_AT.z + Math.sin(a) * 1.45; if (this.walkable(x, z)) g.push(new Vector3(x, 0, z)); }
+      // the narrow bridge decks and each reachable island's grass ring
+      const sats = this.satellites();
+      for (const p of [...bridgePaths(this.obstacles.islands), ...sats.flatMap((i) => islandRing(i.id))]) if (this.walkable(p.x, p.z)) g.push(new Vector3(p.x, 0, p.z));
+      for (const i of sats) { const at = ISLAND_DESIGN[i.id].at; for (let k = 0; k < 20; k++) { const a = k * Math.PI / 10, x = at.x + Math.cos(a) * 1.45, z = at.z + Math.sin(a) * 1.45; if (this.walkable(x, z)) g.push(new Vector3(x, 0, z)); } }
       this.grid = g;
     }
     const nodes = [a, ...this.grid, b];
@@ -421,7 +437,7 @@ export class Dog {
     const next = p.clone().add(new Vector3(dx / d * step, 0, dz / d * step));
     if (this.clearPath(p, next)) {
       p.copy(next);
-      p.y = petGround(p.x, p.z);
+      p.y = petGround(p.x, p.z, this.obstacles.islands);
       this.group.rotation.y = this.heading;
       this.stuck = 0;
       return false;
@@ -502,7 +518,7 @@ export class Dog {
           // drop it at your feet
           this.scene?.attach(this.ball);
           this.ball.scale.setScalar(1);
-          this.ball.position.y = petGround(this.ball.position.x, this.ball.position.z) + 0.07;
+          this.ball.position.y = petGround(this.ball.position.x, this.ball.position.z, this.obstacles.islands) + 0.07;
           this.mode = 'happy'; this.timer = 1.6; this.barkOnce();
           this.ballHideAt = t + 4;
         }
