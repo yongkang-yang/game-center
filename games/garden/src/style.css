@@ -536,3 +536,5 @@ body[data-pet-interaction] .reset-view { bottom: calc(220px + env(safe-area-inse
 .quest-seed .mystery-icon { width: 40px; height: 40px; }
 .island-map { display: block; width: 100%; max-width: 360px; margin: 8px auto; }
 .seed.starlight { background: linear-gradient(180deg, #fff8e1, #e9f2ff); border-color: #e3c97a; }
+
+.chip.water { background: #e7f2fb; color: #2f6f9a; border-color: #b9d7ee; }

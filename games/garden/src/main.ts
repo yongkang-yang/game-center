@@ -5,7 +5,7 @@ import { AVATARS, avatarSvg } from './avatars';
 import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, img } from './scene/thumbs';
 import './style.css';
 import { Vector3 } from 'three';
-import { World, SPOT_POS, CamView, plotCenter } from './scene/world';
+import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/world';
 import { buildPlant } from './scene/plants';
 import {
   Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty,
@@ -21,6 +21,7 @@ import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { api, getPlayer, ApiError } from './net';
 import { CHANGELOG, LATEST_CHANGE } from './changelog';
 import { loadProgress } from './loading';
+import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
 
@@ -136,6 +137,7 @@ function render() {
 
   world.setFish(garden.fish, t, fishHungry(garden, t), garden.problems.some((p) => p.kind === 'dirty'), garden.problems.some((p) => p.kind === 'algae'));
   world.setProblems(garden.problems, (i) => heights[i] ?? 0);
+  world.setPlotMarks(plotMarks(), (i) => heights[i] ?? 0);
   const active = garden.happenings.filter((h) => h.at <= t && h.until > t);
   world.setHappenings(
     active.map((h) => ({ id: h.id, kind: h.kind, claimable: HAPPENINGS[h.kind].reward > 0 && !(h.claimedBy ?? []).includes(me) })),
@@ -209,17 +211,8 @@ function renderHud() {
   $('petals').textContent = String(garden.petals);
   $('soundTag').textContent = soundOn() ? '开' : '关';
 
-  // status chips: hidden notes, problems, fish, gift
-  const chips: string[] = [];
-  const notes = hiddenForMe();
-  if (notes.length) chips.push(`<button class="chip love" data-chip="note">✉ TA 藏了 ${notes.length} 张纸条</button>`);
-  if (garden.problems.length) chips.push(`<button class="chip warn" data-chip="problem">! ${garden.problems.length} 个小麻烦</button>`);
-  if (garden.fish.length && fishHungry(garden, t)) chips.push(`<button class="chip" data-chip="fish">鱼饿了</button>`);
-  if (garden.pet && petHungry(garden, t)) chips.push(`<button class="chip warn" data-chip="dog">${esc(garden.pet.name)}饿了</button>`);
-  if (!garden.pet) chips.push(`<button class="chip love" data-chip="adopt">🐕 领养小狗</button>`);
-  if (giftReady(garden, me, t)) chips.push(`<button class="chip gold" data-chip="gift">🎁 今日小惊喜</button>`);
-  const html = chips.join('');
-  if ($('chips').innerHTML !== html) $('chips').innerHTML = html;
+  // 「花园需要你」: what wants a hand right now (see needs.ts)
+  renderNeeds($('chips'));
 
   // weather chip
   const w = garden.loc ? garden.weather : null;
@@ -230,26 +223,52 @@ function renderHud() {
   if ($('weatherChip').innerHTML !== wh) $('weatherChip').innerHTML = wh;
 }
 
-$('chips').addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-chip]');
-  if (!b || !garden) return;
-  switch (b.dataset.chip) {
-    case 'note': {
-      const hints = hiddenForMe().map((n) => n.hint).filter(Boolean);
-      toast(hints.length ? `提示：${hints.join(' / ')}` : 'TA 没留提示，在岛上到处点点看吧（石头下、树叶里、花盆里……）', 'love', 5000);
-      break;
-    }
-    case 'problem': {
-      const pr = garden.problems[0];
-      toast(`${PROBLEMS[pr.kind].name}：${PROBLEMS[pr.kind].desc}。点一下花园里的红色标记来处理`, '', 5000);
-      break;
-    }
-    case 'fish': setTool('feed'); break;
-    case 'dog': showPet(); break;
-    case 'adopt': openAdopt(); break;
-    case 'gift': openGift(); break;
+// ---------- 「花园需要你」 providers: one tap does it ----------
+bindNeeds($('chips'));
+const plotsWhere = (f: (p: Plant, i: number, t: number) => boolean) => {
+  const t = now();
+  return garden ? garden.plots.map((p, i) => (p && plotOpen(garden!, i) && f(p, i, t) ? i : -1)).filter((i) => i >= 0) : [];
+};
+const needsWater = (p: Plant, t: number) => progress(p, t).stage < 4 && !isWet(p, t) && p.species !== 'starlight';
+addNeeds(() => {
+  if (!garden) return [];
+  const t = now(), out: Need[] = [];
+  const dry = plotsWhere((p, _i, tt) => needsWater(p, tt) && canWater(p, tt, garden!.droughtUntil > tt));
+  if (dry.length) {
+    const wilting = dry.some((i) => isThirsty(garden!.plots[i]!, t));
+    out.push({ id: 'water', tone: wilting ? 'warn' : 'water', priority: wilting ? 90 : 70, text: `💧 ${dry.length} 株花${wilting ? '口渴了' : '要浇水'} · 一键浇`, run: () => waterPlots(dry) });
   }
+  const ripe = plotsWhere((p, _i, tt) => progress(p, tt).stage === 4);
+  if (ripe.length) out.push({ id: 'harvest', tone: 'gold', priority: 75, text: `✿ ${ripe.length} 株花开了 · 一键收获`, run: () => harvestPlots(ripe) });
+  const notes = hiddenForMe();
+  if (notes.length) out.push({ id: 'note', tone: 'love', priority: 60, text: `✉ TA 藏了 ${notes.length} 张纸条`, run: () => {
+    const hints = notes.map((n) => n.hint).filter(Boolean);
+    toast(hints.length ? `提示：${hints.join(' / ')}` : 'TA 没留提示，在岛上到处点点看吧（石头下、树叶里、花盆里……）', 'love', 5000);
+  } });
+  if (garden.problems.length) out.push({ id: 'problem', tone: 'warn', priority: 85, text: `! ${garden.problems.length} 个小麻烦`, run: () => {
+    const pr = garden!.problems[0];
+    toast(`${PROBLEMS[pr.kind].name}：${PROBLEMS[pr.kind].desc}。点一下花园里的红色标记来处理`, '', 5000);
+  } });
+  if (garden.pet && petHungry(garden, t)) out.push({ id: 'dog', tone: 'warn', priority: 80, text: `🐕 ${garden.pet.name}饿了`, run: () => showPet() });
+  if (garden.fish.length && fishHungry(garden, t)) out.push({ id: 'fish', tone: '', priority: 50, text: '🐟 鱼饿了', run: () => setTool('feed') });
+  if (garden.mysteries?.instances.some((q) => q.status === 'claimable')) out.push({ id: 'quest', tone: 'gold', priority: 55, text: '🏴 探索奖励可以领了', run: () => $('btnQuests').click() });
+  if (giftReady(garden, me, t)) out.push({ id: 'gift', tone: 'gold', priority: 40, text: '🎁 今日小惊喜', run: () => openGift() });
+  if (!garden.pet) out.push({ id: 'adopt', tone: 'love', priority: 10, text: '🐕 领养小狗', run: () => openAdopt() });
+  // later: farm animals (pet the cow, feed the pigs, collect eggs), materials and factories add their own providers
+  return out;
 });
+
+/** The floating hints over beds (drop = needs water, flower = ready to pick); tapping one does it. */
+function plotMarks(): { plot: number; kind: PlotMark }[] {
+  if (!garden) return [];
+  const t = now();
+  return garden.plots.flatMap((p, i): { plot: number; kind: PlotMark }[] => {
+    if (!p || !plotOpen(garden!, i) || problemsAt(garden!, i).length) return [];
+    if (progress(p, t).stage === 4) return [{ plot: i, kind: 'harvest' as const }];
+    if (needsWater(p, t)) return [{ plot: i, kind: (isThirsty(p, t) ? 'thirsty' : 'water') as 'thirsty' | 'water' }];
+    return [];
+  });
+}
 
 // ---------- server sync ----------
 let busy = false;
@@ -850,6 +869,9 @@ function tap(x: number, y: number, pointer: string) {
     case 'decor':
       if (tool === 'dig') { act([{ op: 'pickup', id: hit.id! }], '收回仓库了', sfx.tap); return; }
       if (tool === 'look') showDecor(hit.id!);
+      return;
+    case 'mark':
+      if (hit.id === 'harvest') harvestPlots([hit.plot]); else waterPlots([hit.plot]);
       return;
     case 'questChest': {
       const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me);

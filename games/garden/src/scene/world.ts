@@ -100,7 +100,32 @@ function palette(hour: number): Pal {
 // ---------- terrain helpers ----------
 // ---------- the world ----------
 export type CamView = 'overview' | 'garden' | 'cottage';
-export interface Pick { kind: 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export type PlotMark = 'water' | 'thirsty' | 'harvest';
+const markCache = new Map<PlotMark, SpriteMaterial>();
+/** A round cream badge with a drawn icon: a water drop (blue; orange ring when it's been dry a while) or a flower. */
+function markMaterial(kind: PlotMark): SpriteMaterial {
+  let m = markCache.get(kind);
+  if (m) return m;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(40,30,20,.22)'; g.beginPath(); g.arc(64, 70, 50, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#fff8ec'; g.beginPath(); g.arc(64, 64, 50, 0, Math.PI * 2); g.fill();
+  g.lineWidth = 7; g.strokeStyle = kind === 'thirsty' ? '#e0893a' : kind === 'water' ? '#7fb6dc' : '#e8a33a'; g.stroke();
+  if (kind === 'harvest') {
+    for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5 - Math.PI / 2; g.fillStyle = '#f49ba0'; g.beginPath(); g.ellipse(64 + Math.cos(a) * 18, 64 + Math.sin(a) * 18, 15, 10, a, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#ffd25e'; g.beginPath(); g.arc(64, 64, 10, 0, Math.PI * 2); g.fill();
+  } else {
+    g.fillStyle = kind === 'thirsty' ? '#4f9fd6' : '#6fb7e8';
+    g.beginPath(); g.moveTo(64, 26); g.bezierCurveTo(78, 48, 92, 62, 92, 76); g.arc(64, 76, 28, 0, Math.PI, false); g.bezierCurveTo(36, 62, 50, 48, 64, 26); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.65)'; g.beginPath(); g.ellipse(54, 74, 6, 10, -0.4, 0, Math.PI * 2); g.fill();
+  }
+  const tex = new CanvasTexture(c); tex.colorSpace = SRGBColorSpace;
+  m = new SpriteMaterial({ map: tex, depthTest: false, transparent: true });
+  markCache.set(kind, m);
+  return m;
+}
+
+export interface Pick { kind: 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
@@ -155,6 +180,8 @@ export class World {
   private soil: Mesh[] = [];
   pond = new Pond();
   private problems = new Group();
+  /** Floating hints over beds: needs water, ready to pick. Tap one to do it. */
+  private plotMarks = new Group();
   private visitors = new Group();
   private decor = new Group();
   facade!: ReturnType<typeof porchFacade>;
@@ -262,7 +289,7 @@ export class World {
     { const [bx, bz] = BOARD_AT; this.board.group.position.set(bx, PORCH_Y, bz); this.board.group.rotation.y = COTTAGE_AT.rot + 0.15; this.board.group.scale.setScalar(0.72); } // on the porch, lower than the door
     this.scene.add(this.board.group, this.fireworks.group);
     this.buildIsland();
-    this.scene.add(this.pond.group, this.problems, this.visitors, this.decor, this.spots, this.trees);
+    this.scene.add(this.pond.group, this.problems, this.plotMarks, this.visitors, this.decor, this.spots, this.trees);
     this.pond.group.traverse((o) => { o.userData.pond = true; });
     this.isletBadge.position.set(ISLET_C.x, ISLET_C.y + 1.6, ISLET_C.z);
     this.isletBadge.userData.islet = true;
@@ -664,6 +691,22 @@ export class World {
   setFish(list: { id: string; kind: FishKind; at: number }[], now: number, hungry: boolean, dirty: boolean, algae: boolean) {
     this.pond.setFish(list, now);
     this.pond.setState(hungry, dirty, algae);
+  }
+
+  setPlotMarks(list: { plot: number; kind: PlotMark }[], plantHeight: (i: number) => number) {
+    const key = list.map((m) => `${m.plot}${m.kind}${Math.round(plantHeight(m.plot) * 10)}`).join(',');
+    if (this.plotMarks.userData.key === key) return;
+    this.plotMarks.userData.key = key;
+    this.clearGroup(this.plotMarks);
+    for (const m of list) {
+      const s = new Sprite(markMaterial(m.kind));
+      const c = plotCenter(m.plot);
+      s.position.set(c.x, c.y + Math.max(0.55, plantHeight(m.plot) + 0.28), c.z);
+      s.scale.setScalar(m.kind === 'thirsty' ? 0.5 : 0.42);
+      s.renderOrder = 9;
+      s.userData = { mark: m.kind, plot: m.plot, bob: s.position.y };
+      this.plotMarks.add(s);
+    }
   }
 
   setProblems(list: { id: string; kind: ProblemKind; target: number }[], plantHeight: (i: number) => number) {
@@ -1125,7 +1168,7 @@ export class World {
     if (this.insideHome) return home ? {kind:'home',plot:-1,id:home.id} : null;
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
-      ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
+      ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
     if (home && (!hits.length || home.distance < hits[0].distance)) return {kind:'home',plot:-1,id:home.id};
@@ -1136,6 +1179,7 @@ export class World {
       while (o) {
         const u = o.userData;
         if (u.landscape) return { kind: 'landscape', plot: -1, id: u.landscape };
+        if (u.mark) return { kind: 'mark', plot: u.plot, id: u.mark };
         if (u.questChest) return { kind: 'questChest', plot: -1 };
         if (u.gift) return { kind: 'gift', plot: -1 };
         if (u.petBed) return { kind: 'petBed', plot: -1 };
@@ -1291,6 +1335,7 @@ export class World {
   private animateExtras(t: number, dt: number) {
     const bob = (o: Object3D) => { if (typeof o.userData.bob === 'number') o.position.y = o.userData.bob + Math.sin(t * 2.6 + o.position.x) * 0.06; };
     this.problems.traverse(bob);
+    for (const o of this.plotMarks.children) { o.position.y = o.userData.bob + Math.sin(t * 2.4 + o.position.x * 1.7) * 0.05; if (o.userData.mark === 'thirsty') o.scale.setScalar(0.5 + Math.max(0, Math.sin(t * 3)) * 0.06); }
     for (const o of this.questMarks.children) if (typeof o.userData.glint === 'number') { o.rotation.y = t * 1.6; o.position.y = o.userData.glint + Math.sin(t * 2) * 0.05; ((o as Mesh).material as MeshBasicMaterial).opacity = 0.35 + 0.55 * Math.max(0, Math.sin(t * 1.3)); }
     this.spots.children.forEach((o) => {
       bob(o);
