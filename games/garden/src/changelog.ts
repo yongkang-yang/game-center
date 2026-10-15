@@ -4,6 +4,15 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-15-mysteries', date: '2026-10-15', title: '花园秘境 · 岛上的秘密',
+    items: [
+      '整理大石头、种花和浇水时，可能发现旧钥匙、星光种子或藏宝图碎片',
+      '发现线索后，右上角的小旗帜会提醒你：有自己的秘密，也有两个人一起点亮的星星',
+      '完成探索可得到古老宝箱、双星花灯和水晶树，摆到共享花园里；纪念品会永久收进图鉴',
+      '单人探索和个人收藏只有自己能看到，双人任务可以各自在方便的时候来完成',
+    ],
+  },
+  {
     id: '2026-10-15-cleanup', date: '2026-10-15', title: '一起整理花园',
     items: [
       '野花、草丛和散落的石头可以选中整理，换成花瓣；大块的、难处理的奖励更多',

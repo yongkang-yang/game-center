@@ -27,6 +27,7 @@
     <div class="pills">
       <button id="btnShop" class="gbtn petals" title="花瓣与商店"><span class="petal-ico">✿</span><b id="petals">0</b><span class="long">&nbsp;小店</span></button>
       <button id="btnBoard" class="gbtn" title="留言板 · 许愿板">留言<b id="unread" class="badge" hidden>0</b></button>
+      <button id="btnQuests" class="gbtn icon" aria-label="探索任务" title="探索任务" aria-haspopup="dialog" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22V3m0 1c4-3 8 3 12 0v10c-4 3-8-3-12 0"/></svg><i id="questDot" class="news-dot on-btn" hidden></i></button>
       <button id="btnMore" class="gbtn icon" title="更多" aria-label="更多" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><i id="moreDot" class="news-dot on-btn" hidden></i></button>
       <div id="moreMenu" class="glass-menu" hidden>
         <button id="btnSettings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>花园设置</button>
@@ -109,6 +110,8 @@
     <p id="welcomeErr" class="err" hidden></p>
   </div>
 </div>
+
+<div class="modal" id="questModal" hidden><div class="sheet quest-sheet" role="dialog" aria-modal="true" aria-labelledby="questTitle"><div class="row"><h2 id="questTitle">探索任务 · 花园秘境</h2><span class="spacer"></span><button class="pill" id="questClose" aria-label="关闭探索任务">关闭</button></div><p class="muted">在平凡的照料里，遇见岛上的秘密。</p><div id="questReward" class="quest-reward-receipt" role="status" aria-live="polite" hidden></div><div id="questBody"></div></div></div>
 
 <div class="modal" id="codeModal" hidden>
   <div class="sheet small">
