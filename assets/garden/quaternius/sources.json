@@ -1,0 +1,30 @@
+[
+  {
+    "pack": "monsters",
+    "archive": "Ultimate Monsters-20261015T113714Z-1-001.zip",
+    "sha256": "53409689737402173ab0c02b04869098313b4a86a0acc306727c8c36415fbda9",
+    "license": "CC0-1.0",
+    "bytes": 46576830
+  },
+  {
+    "pack": "fish",
+    "archive": "Cute Fish Pack - Feb 2020-20261015T112554Z-1-001.zip",
+    "sha256": "433a72303cf41fbe92e25af8a249c1598c705a77a1899c219a3acb280083c1b7",
+    "license": "CC0-1.0",
+    "bytes": 12082481
+  },
+  {
+    "pack": "farm",
+    "archive": "Farm Animals by @Quaternius-20261015T102304Z-1-001.zip",
+    "sha256": "5cc705b115fcacc1b508ef495065976dcfc652bd78103b816a05c3f3f93015e2",
+    "license": "CC0-1.0",
+    "bytes": 7081461
+  },
+  {
+    "pack": "animals",
+    "archive": "Ultimate Animated Animals - July 2021-20261015T101113Z-1-001.zip",
+    "sha256": "1a6814c110f8abdf475e68d8f5652dd5698d18670dd20f7439269328bda93324",
+    "license": "CC0-1.0",
+    "bytes": 40126807
+  }
+]
