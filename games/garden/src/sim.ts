@@ -354,7 +354,7 @@ export interface Garden {
   inventory: Partial<Record<DecorKind, number>>;
   trees: Tree[];
   cleared: string[];           // permanent landscape catalogue IDs; each rewards the garden once
-  landscapeEvents: LandscapeClearEvent[]; // durable facts only; personal discoveries need a private store
+  landscapeEvents: LandscapeClearEvent[]; // durable public facts; discoveries live in member-filtered mysteries
   saplings: Partial<Record<TreeKind, number>>;
   problems: Problem[];
   happenings: Happening[];

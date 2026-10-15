@@ -502,8 +502,10 @@ body[data-pet-interaction] .reset-view { bottom: calc(220px + env(safe-area-inse
 .mystery-item p { font-size: 13px; }
 .mystery-discovery { position: fixed; z-index: 35; display: flex; align-items: center; gap: 8px; padding: 8px 14px; transform: translate(-50%, -50%); border-radius: 18px; background: #fff4dceF; box-shadow: 0 0 28px #ffdf9a; pointer-events: none; animation: mystery-find .8s ease-out; }
 @keyframes mystery-find { from { opacity: 0; transform: translate(-50%, -20%) scale(.8); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
-@media (max-width: 600px) { .top .pills { flex-shrink: 0; gap: 5px; } .top .leftcol { min-width: 0; flex: 1 1 0; } .top > .spacer { display: none; } .top .brandmark { max-width: 100%; } .top .g-sub { max-width: 100%; } .top .twosome { flex-shrink: 0; } .top .g-name { overflow-wrap: anywhere; font-size: 22px; } .quest-sheet { padding: 16px; } .quest-sheet h2 { font-size: 17px; } .quest-card { padding: 12px; } }
+@media (max-width: 600px) { .top .pills { flex-shrink: 0; gap: 5px; } .top .leftcol { min-width: 0; flex: 1 1 0; } .top > .spacer { display: none; } .top .brandmark { max-width: 100%; } .top .g-sub { width: max-content; max-width: calc(100vw - 28px); } .top .chips { width: max-content; max-width: calc(100vw - 28px); } .top .twosome { flex-shrink: 0; } .top .g-name { overflow-wrap: anywhere; font-size: 22px; } .quest-sheet { padding: 16px; } .quest-sheet h2 { font-size: 17px; } .quest-card { padding: 12px; } }
 @media (prefers-reduced-motion: reduce) { .mystery-discovery, .quest-sheet { animation: none; } }
 
 .quest-reward-receipt { position: sticky; top: 0; z-index: 2; padding: 12px; border: 2px solid #b4c795; border-radius: 16px; background: #f6f5df; box-shadow: 0 8px 24px #56452330; }
 .quest-reward-receipt h3 { margin: 0; font-size: 17px; }
+
+@media (max-width: 380px) { .tools button { flex: none; width: 32px; font-size: 9px; } .tools .divider { margin: 8px 0; } }

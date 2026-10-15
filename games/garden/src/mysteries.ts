@@ -71,7 +71,7 @@ export function memberView(g: Garden, who: string): Garden {
   if (!g.members.some((m) => m.id === who)) throw new GardenError('你还不是这个花园的成员');
   const view = structuredClone(g), m = g.mysteries ?? emptyMysteries();
   view.mysteries = { ...emptyMysteries(), instances: m.instances.filter((q) => visible(q, who)),
-    grants: m.grants.filter((x) => visible(x, who)).map((x, index) => x.scope === 'shared' && x.sourceQuest && QUESTS.find((d) => d.id === x.sourceQuest)?.scope === 'personal'
+    grants: m.grants.filter((x) => visible(x, who)).map((x, index) => x.scope === 'shared' && x.sourceQuest && m.instances.some((q) => q.id === x.sourceInstanceId && q.scope === 'personal' && q.ownerMemberId !== who)
       ? { ...x, grantId: `shared-decor:${index}`, sourceInstanceId: 'personal-reward', sourceQuest: null } : x), seen: { [who]: m.seen[who] ?? 0 } };
   return view;
 }

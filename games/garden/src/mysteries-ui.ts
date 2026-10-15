@@ -85,7 +85,7 @@ export function setupMysteries(options: {
         const g = options.state().garden;
         const q = g?.mysteries?.instances.find((q) => q.id === el.dataset.quest);
         if (g && q) {
-          receipt.innerHTML = `<div class="row"><h3>探索奖励收好啦 ✨</h3><span class="spacer"></span><button class="pill small" aria-label="收起奖励">收好</button></div><div class="mystery-collection">${definition(q).rewards.map((id) => g.mysteries!.grants.find((x) => x.itemId === id)).filter((x): x is MysteryGrant => !!x).map(grantHtml).join('')}</div>`;
+          receipt.innerHTML = `<div class="row"><h3>探索奖励收好啦 ✨</h3><span class="spacer"></span><button class="pill small" aria-label="收起奖励">收好</button></div><div class="mystery-collection">${definition(q).rewards.map((id) => g.mysteries!.grants.find((x) => x.itemId === id && x.sourceInstanceId === q.id)).filter((x): x is MysteryGrant => !!x).map(grantHtml).join('')}</div>`;
           receipt.hidden = false;
         }
       }
