@@ -381,7 +381,10 @@ export class World {
     hg.position.set(COTTAGE_AT.x, 0, COTTAGE_AT.z);
     hg.rotation.y = COTTAGE_AT.rot;
     this.scene.add(hg);
-    void this.home.ensureLoaded().catch(()=>{ /* The visible cottage remains usable; entering retries. */ });
+    void this.home.ensureLoaded()
+      // the furniture follows a moment after the first screen (it's only seen through the windows / inside)
+      .then(() => new Promise((r) => setTimeout(r, 2500))).then(() => this.home.ensureFurnished())
+      .catch(()=>{ /* The visible cottage remains usable; entering retries. */ });
     const [px, pz] = cottagePoint(0, 2.3);
     const porchLight = new PointLight('#ffcb89', 0, 6, 2);
     porchLight.position.set(px, 1.6, pz);
@@ -956,6 +959,7 @@ export class World {
 
   async enterHome(): Promise<boolean> {
     await this.home.ensureLoaded();
+    await this.home.ensureFurnished();
     if (this.insideHome) return true;
     this.outdoorCamera = { position:this.camera.position.clone(),target:this.controls.target.clone(),cursor:this.controls.cursor.clone(),
       near:this.camera.near,fov:this.camera.fov,min:this.controls.minDistance,max:this.controls.maxDistance,

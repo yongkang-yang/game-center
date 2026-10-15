@@ -1,5 +1,5 @@
 import {
-  AmbientLight, Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, Object3D, PointLight,
+  AmbientLight, Box3, BoxGeometry, PropertyBinding, Group, Mesh, MeshBasicMaterial, Object3D, PointLight,
   Raycaster, Vector3, type MeshStandardMaterial,
 } from 'three';
 import { loadModel } from '../loading';
@@ -20,6 +20,9 @@ export interface HomeManifest {
   cutaway_hide: string[];
   fixtures: { room: string; position: [number, number, number] }[];
   interior_root: string;
+  furniture_groups?: string[];
+  /** Production builds move the furniture into its own file, loaded after the first screen. */
+  furniture_model?: string;
 }
 
 function visible(object: Object3D): boolean {
@@ -36,6 +39,7 @@ export class CottageHome {
   private asset: Group | null = null;
   private fallback: Group;
   private pending: Promise<void> | null = null;
+  private furnishing: Promise<void> | null = null;
   private lights: PointLight[] = [];
   private litNight: boolean | null = null;
   private indoorLight = new AmbientLight('#ffffff',1.3);
@@ -88,6 +92,35 @@ export class CottageHome {
       this.litNight = null;
     })().catch(error => { this.pending=null; throw error; });
     return this.pending;
+  }
+
+  /** Brings the furniture in (a separate file in production) and hangs each piece where it belongs. */
+  ensureFurnished(): Promise<void> {
+    if (this.furnishing) return this.furnishing;
+    this.furnishing = (async () => {
+      await this.ensureLoaded();
+      const manifest = this.manifest!, asset = this.asset!;
+      if (!manifest.furniture_model) return; // dev: the single file already has everything
+      const gltf = await loadModel('./models/interior/' + manifest.furniture_model);
+      for (const name of manifest.furniture_groups ?? []) {
+        const piece = gltf.scene.getObjectByName(PropertyBinding.sanitizeNodeName(name)); // the loader drops '.' from names
+        const parentName = piece?.parent?.name;
+        const parent = parentName ? asset.getObjectByName(parentName) : null;
+        if (!piece || !parent) continue;
+        parent.add(piece); // same ancestors in both files: the local transform still fits
+        piece.traverse((object) => {
+          object.layers.enable(HOME_LAYER);
+          if (object instanceof Mesh) { object.castShadow = true; object.receiveShadow = true; }
+        });
+      }
+      // cabinets, fridge, drawers live in the furniture: rebuild the moving parts, keeping doors/windows as they were
+      const before = this.interactions;
+      this.interactions = new InteriorInteractions(asset, manifest.interactions);
+      for (const part of manifest.interactions) if (before?.isOpen(part.id)) this.interactions.setOpen(part.id, true, true);
+      this.navigation = new HomeNavigation(asset.getObjectByName(manifest.interior_root)!, manifest.rooms);
+      this.litNight = null; // re-light the new lamps
+    })().catch((error) => { this.furnishing = null; throw error; });
+    return this.furnishing;
   }
 
   setIndoor(inside: boolean): void {
