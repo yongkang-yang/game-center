@@ -3,6 +3,7 @@
 import type { Garden, DecorKind, Action } from './sim.js';
 import { GardenError } from './sim.js';
 import { LANDSCAPE, landscapeItem } from './landscape.js';
+import { HOME, pointWorld, type IslandId, type IslandPoint } from './islands.js';
 
 export type QuestId = 'stone_secret' | 'two_stars' | 'lost_map';
 export type Scope = 'personal' | 'shared';
@@ -14,8 +15,10 @@ export interface QuestDefinition {
   steps: { id: string; title: string }[]; rewards: string[];
 }
 /** Where the old chest lies half-buried (under the big old tree) and where the treasure map's X is (between the pond and the path). */
-export const CHEST_AT = { x: 5.2, z: -5.3 } as const;
-export const MAP_X = { x: -2.0, z: 6.0 } as const;
+/** Dig spots, as island + local x/z (both on the main island, whose local coordinates are world coordinates). */
+export const CHEST_AT = { island: HOME, x: 5.2, z: -5.3 } as const;
+export const MAP_X = { island: HOME, x: -2.0, z: 6.0 } as const;
+const near = (p: IslandPoint, x: number, z: number) => { const w = pointWorld(p); return Math.hypot(x - w.x, z - w.z); };
 export const DIG_RADIUS = 0.75;
 export const QUESTS: QuestDefinition[] = [
   { id: 'stone_secret', version: 2, title: '石头下的秘密', scope: 'personal', difficulty: '简单',
@@ -71,7 +74,7 @@ export interface QuestInstance {
 export interface MysteryGrant {
   grantId: string; itemId: string; scope: Scope; ownerMemberId: string | null;
   sourceInstanceId: string; sourceQuest: QuestId | null; claimedAt: number;
-  placedAt: number | null; placement: { decorId: string; x: number; z: number; rot: number } | null;
+  placedAt: number | null; placement: { decorId: string; island?: IslandId; x: number; z: number; rot: number } | null;
   nicknameSnapshot?: string[];
 }
 export interface Mysteries {
@@ -166,8 +169,8 @@ export function starlightBloomed(g: Garden, owner: string, at: number) {
 export function digTarget(g: Garden, who: string, x: number, z: number): QuestInstance | null {
   for (const q of g.mysteries?.instances ?? []) {
     if (q.status !== 'active' || !visible(q, who)) continue;
-    if (q.questId === 'stone_secret' && q.progress.key && !q.progress.dig && Math.hypot(x - CHEST_AT.x, z - CHEST_AT.z) < DIG_RADIUS) return q;
-    if (q.questId === 'lost_map' && [1, 2, 3].every((n) => q.progress[`map_fragment_${n}`]) && !q.progress.dig && Math.hypot(x - MAP_X.x, z - MAP_X.z) < DIG_RADIUS) return q;
+    if (q.questId === 'stone_secret' && q.progress.key && !q.progress.dig && near(CHEST_AT, x, z) < DIG_RADIUS) return q;
+    if (q.questId === 'lost_map' && [1, 2, 3].every((n) => q.progress[`map_fragment_${n}`]) && !q.progress.dig && near(MAP_X, x, z) < DIG_RADIUS) return q;
   }
   return null;
 }
@@ -176,8 +179,8 @@ export function digNear(g: Garden, who: string, x: number, z: number) {
   let best = Infinity;
   for (const q of g.mysteries?.instances ?? []) {
     if (q.status !== 'active' || !visible(q, who) || q.progress.dig) continue;
-    if (q.questId === 'stone_secret' && q.progress.key) best = Math.min(best, Math.hypot(x - CHEST_AT.x, z - CHEST_AT.z));
-    if (q.questId === 'lost_map' && [1, 2, 3].every((n) => q.progress[`map_fragment_${n}`])) best = Math.min(best, Math.hypot(x - MAP_X.x, z - MAP_X.z));
+    if (q.questId === 'stone_secret' && q.progress.key) best = Math.min(best, near(CHEST_AT, x, z));
+    if (q.questId === 'lost_map' && [1, 2, 3].every((n) => q.progress[`map_fragment_${n}`])) best = Math.min(best, near(MAP_X, x, z));
   }
   return best;
 }
@@ -221,7 +224,7 @@ export function syncMysteryPlacement(g: Garden) {
     const placed = g.decor.filter((d) => d.kind === kind);
     for (const [i, grant] of (g.mysteries?.grants.filter((x) => x.itemId === kind) ?? []).entries()) {
       const d = placed[i]; grant.placedAt = d?.at ?? null;
-      grant.placement = d ? { decorId: d.id, x: d.x, z: d.z, rot: d.rot } : null;
+      grant.placement = d ? { decorId: d.id, island: d.island, x: d.x, z: d.z, rot: d.rot } : null;
     }
   }
 }

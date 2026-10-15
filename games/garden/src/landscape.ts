@@ -1,9 +1,11 @@
 import { cottagePoint, inCottage, islandRadius } from './layout.js';
+import { HOME, FLOWER_ISLET, toLocal, type IslandId } from './islands.js';
 
 export type LandscapeKind = 'flower' | 'shrub' | 'grass' | 'stone' | 'tree' | 'mushroom';
 export const LANDSCAPE_VERSION = 1;
 export interface LandscapeItem {
-  id: string; kind: LandscapeKind; name: string; x: number; z: number;
+  /** `island` with `lx`/`lz` local to it; `x`/`z` are the same point in world space (kept exactly as saved v1). */
+  id: string; kind: LandscapeKind; name: string; island: IslandId; lx: number; lz: number; x: number; z: number;
   size: number; radius: number; reward: number; seed: number;
   y?: number;
   spot?: 'rock' | 'tree' | 'bush' | 'pondstone' | 'islet';
@@ -53,14 +55,17 @@ function buildLandscape(): readonly LandscapeItem[] {
   let seed = 20261015;
   const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   const items: LandscapeItem[] = [];
-  const add = (item: Omit<LandscapeItem, 'seed'>) => items.push({ ...item, seed: Math.floor(random() * 0x7fffffff) });
+  const add = (item: Omit<LandscapeItem, 'seed' | 'island' | 'lx' | 'lz'> & { island?: IslandId }) => {
+    const island = item.island ?? HOME, l = toLocal(island, item.x, item.z);
+    items.push({ ...item, island, lx: island === HOME ? item.x : l.x, lz: island === HOME ? item.z : l.z, seed: Math.floor(random() * 0x7fffffff) });
+  };
   add({ id: 'native-tree:large', kind: 'tree', name: '原来的大树', x: 5.2, z: -3.5, size: 1.1, radius: 1.1, reward: 25, spot: 'tree' });
   add({ id: 'native-tree:small', kind: 'tree', name: '原来的小树', x: 6.6, z: -1.2, size: 0.72, radius: 0.8, reward: 18 });
   add({ id: 'native-rock:large', kind: 'stone', name: '大石头', x: 2.4, z: -5.4, size: 0.95, radius: 0.95, reward: 12, spot: 'rock' });
   add({ id: 'native-rock:small', kind: 'stone', name: '石头', x: 2, z: -5, size: 0.42, radius: 0.42, reward: 6 });
   add({ id: 'native-bush', kind: 'shrub', name: '大灌木丛', x: -7.6, z: 3.5, size: 1.8, radius: 0.9, reward: 10, spot: 'bush' });
-  add({ id: 'native-tree:islet', kind: 'tree', name: '小岛原来的树', x: 12.6, z: 6.1, y: -0.75, size: 0.55, radius: 0.6, reward: 15, spot: 'islet' });
-  add({ id: 'islet-bush', kind: 'shrub', name: '小岛草丛', x: 10.5, z: 6.5, y: -0.75, size: 1, radius: 0.5, reward: 5 });
+  add({ island: FLOWER_ISLET, id: 'native-tree:islet', kind: 'tree', name: '小岛原来的树', x: 12.6, z: 6.1, y: -0.75, size: 0.55, radius: 0.6, reward: 15, spot: 'islet' });
+  add({ island: FLOWER_ISLET, id: 'islet-bush', kind: 'shrub', name: '小岛草丛', x: 10.5, z: 6.5, y: -0.75, size: 1, radius: 0.5, reward: 5 });
   for (let i = 0; i < 16; i++) {
     const a = i * Math.PI / 8;
     add({ id: `pond-stone:${i}`, kind: 'stone', name: '池塘边的石头', x: -4.7 + Math.cos(a) * 1.67, z: 3.7 + Math.sin(a) * 1.32, y: 0.1, size: 0.3, radius: 0.3, reward: 3, ...(i === 5 ? { spot: 'pondstone' as const } : {}) });

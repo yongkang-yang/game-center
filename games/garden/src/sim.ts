@@ -3,6 +3,26 @@ import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
 import { avatarOk } from './avatars.js';
+import {
+  HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, ISLET_BEDS, normalizeIslands, defaultIslands, islandAt, insideIsland, toLocal, toWorld,
+  alongLink, linkDeckY, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
+} from './islands.js';
+export * from './islands.js';
+/** World x/z of something stored on an island (older objects without an island are on the main island). */
+export const wxz = (p: { island?: IslandId; x: number; z: number }) => (!p.island || p.island === HOME ? { x: p.x, z: p.z } : toWorld(p.island, p.x, p.z));
+/** Which island an old world-space point belongs to, and its local x/z there (exact on the main island). */
+export function migratePoint(islands: Island[], x: number, z: number) {
+  const island = islandAt(islands, x, z)?.id ?? HOME;
+  if (island === HOME) return { island, x, z };
+  const l = toLocal(island, x, z);
+  return { island, x: l.x, z: l.z };
+}
+/** A world point the client sent (clients send world x/z) → island + local x/z, rounded like before. */
+function onIslandPoint(g: Pick<Garden, 'islands'>, x: number, z: number) {
+  const island = islandAt(g.islands ?? defaultIslands(), x, z)?.id ?? HOME;
+  const l = toLocal(island, x, z);
+  return { island, x: Math.round(l.x * 100) / 100, z: Math.round(l.z * 100) / 100 };
+}
 // Duet Garden rules, shared by the browser and the API (so the server applies exactly the same logic).
 // Time is wall-clock milliseconds; the server's clock is the one that counts.
 //
@@ -95,7 +115,8 @@ export const TREES: TreeInfo[] = [
 export const treeOf = (k: string) => TREES.find((t) => t.kind === k)!;
 export const saplingName = (k: string) => treeOf(k).name.replace(/树$/, '') + '树苗';
 export const MAX_TREES = 8;
-export interface Tree { id: string; kind: TreeKind; x: number; z: number; plantedAt: number; by: string; shaken: Record<string, number> }
+/** `x`/`z` are local to `island` (the main island's local coordinates are world coordinates). */
+export interface Tree { id: string; kind: TreeKind; island: IslandId; x: number; z: number; plantedAt: number; by: string; shaken: Record<string, number> }
 /** 0 sapling, 1 young, 2 grown; `t` 0..1 for scaling the model. */
 export function treeAge(t: Tree, now: number) {
   const f = Math.max(0, (now - t.plantedAt) / (treeOf(t.kind).days * 24 * HOUR));
@@ -115,8 +136,8 @@ export function treeSpotOk(g: Garden, x: number, z: number, ignore?: string) {
   if (!decorSpotOk(x, z, g)) return false;
   if (!petPropsClear(g, x, z, 0.75)) return false;
   if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 0.8) return false; // not right on the rim
-  if (g.trees.some((t) => t.id !== ignore && Math.hypot(t.x - x, t.z - z) < 1.5)) return false;
-  if (g.decor.some((d) => Math.hypot(d.x - x, d.z - z) < 0.9)) return false;
+  if (g.trees.some((t) => t.id !== ignore && Math.hypot(wxz(t).x - x, wxz(t).z - z) < 1.5)) return false;
+  if (g.decor.some((d) => Math.hypot(wxz(d).x - x, wxz(d).z - z) < 0.9)) return false;
   return true;
 }
 export const MAX_DECOR = 30;
@@ -154,7 +175,8 @@ export interface Sign { id: string; plot: number; text: string; by: string; at: 
 export interface Note { id: string; spot: string; text: string; hint: string; by: string; at: number; foundAt?: number; foundBy?: string }
 export interface Member { id: string; nick: string; joinedAt: number; lastSeen: number; avatar?: string }
 export interface Fish { id: string; kind: FishKind; at: number; by: string }
-export interface Decor { id: string; kind: DecorKind; x: number; z: number; rot: number; by: string; at: number }
+/** `x`/`z` are local to `island`; `rot` is relative to the island. */
+export interface Decor { id: string; kind: DecorKind; island: IslandId; x: number; z: number; rot: number; by: string; at: number }
 
 export type ProblemKind = 'aphids' | 'weeds' | 'snail' | 'mildew' | 'bird' | 'rabbit' | 'squirrel' | 'frost' | 'fallen' | 'dirty' | 'algae';
 /** Small animals the dog chases off. */
@@ -197,7 +219,7 @@ export interface LogEntry { by: string; kind: LogKind; at: number; plot?: number
 // ---------- pet ----------
 export interface Pet {
   name: string; bornAt: number; fedUntil: number; affection: number; by: string;
-  bed?: { x: number; z: number }; // absent in older saves
+  bed?: { island: IslandId; x: number; z: number }; // absent in older saves; x/z local to the island
   petted: Record<string, number>; played: Record<string, number>; // last time, per member
   /** per member: [local day, how many times today] — only the first few a day count */
   pets?: Record<string, [number, number]>; plays?: Record<string, [number, number]>;
@@ -350,7 +372,9 @@ export interface Garden {
   log: LogEntry[];
   petals: number;
   species: SpeciesId[];       // unlocked
-  isletOpen: boolean;
+  isletOpen: boolean;          // the flower islet's four beds are dug (the islet itself is always there)
+  /** Islands that exist in this garden (see islands.ts); older saves get the main island and the flower islet. */
+  islands: Island[];
   fish: Fish[];
   fedUntil: number;
   decor: Decor[];
@@ -440,6 +464,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.species ??= [...STARTERS];
   for (const s of STARTERS) if (!g.species.includes(s)) g.species.push(s); // new free flowers reach old gardens too
   g.isletOpen ??= false;
+  g.islands = normalizeIslands(g.islands);
   g.fish ??= [{ id: 'f0', kind: 'ryukin', at: now, by: g.members[0]?.id ?? '' }, { id: 'f1', kind: 'ryukin', at: now, by: g.members[0]?.id ?? '' }];
   g.fedUntil ??= now + FEED_HOURS * HOUR;
   g.decor ??= [];
@@ -467,6 +492,9 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.daily ??= {};
   if (g.pet === undefined) g.pet = null;
   if (g.pet) g.pet.bed ??= { ...DEFAULT_PET_BED };
+  // Older saves stored world x/z without an island: every object goes to the island it stands on. The main
+  // island's local coordinates are world coordinates, so nothing there changes (not even rounding).
+  for (const o of [...g.decor, ...g.trees, ...(g.pet?.bed ? [g.pet.bed] : [])]) if (!o.island) Object.assign(o, migratePoint(g.islands, o.x, o.z));
   if (g.loc === undefined) g.loc = { ...DEFAULT_LOC };
   g.weather ??= null;
   g.rainAt ??= 0;
@@ -703,7 +731,7 @@ const spend = (g: Garden, n: number) => {
 /** The chalkboard stands on the porch, left of the door (same deck as the coffee table). */
 export const BOARD_AT: [number, number] = cottagePoint(-0.72, 1.98);
 const bedPoint = cottagePoint(-1.4, 3.55), bowlPoint = cottagePoint(-2.15, 3.0);
-export const DEFAULT_PET_BED = { x: bedPoint[0], z: bedPoint[1] };
+export const DEFAULT_PET_BED = { island: HOME, x: bedPoint[0], z: bedPoint[1] };
 export const PET_BOWL = { x: bowlPoint[0], z: bowlPoint[1] };
 
 export interface LandscapeState { cleared?: readonly string[] }
@@ -719,67 +747,78 @@ export function landscapeClearReason(g: Garden, item: LandscapeItem): string | n
   return null;
 }
 
-// ---------- the rope bridge and the little islet (the dog can cross over and patrol there) ----------
-/** Rope bridge ends on the ground (x, deck y, z) and how much it sags in the middle (matches the scenery). */
-export const BRIDGE_A = [6.85, -0.05, 3.55] as const, BRIDGE_B = [10.35, -0.72, 6.05] as const, BRIDGE_SAG = 0.45;
-export const ISLET_AT = { x: 11.7, y: -0.75, z: 7.2 } as const;
-const onMain = (x: number, z: number) => (x / 8.2) ** 2 + (z / 7) ** 2 <= 1;
-function bridgeAt(x: number, z: number) {
-  const dx = BRIDGE_B[0] - BRIDGE_A[0], dz = BRIDGE_B[2] - BRIDGE_A[2], len2 = dx * dx + dz * dz;
-  const t = ((x - BRIDGE_A[0]) * dx + (z - BRIDGE_A[2]) * dz) / len2;
-  const px = BRIDGE_A[0] + dx * t, pz = BRIDGE_A[2] + dz * t;
-  return { t, d: Math.hypot(x - px, z - pz) };
+// ---------- islands, bridges and where the dog can go (see islands.ts) ----------
+type NavState = Pick<Garden, 'decor' | 'trees'> & Partial<Pick<Garden, 'islands'>> & LandscapeState;
+const islandsOf = (g: Partial<Pick<Garden, 'islands'>>) => g.islands ?? DEFAULT_ISLANDS;
+const DEFAULT_ISLANDS = defaultIslands();
+const BRIDGE = LINKS.find((l) => l.id === 'home-islet')!;
+/** The first rope bridge's ends in world space (x, deck y, z) and its sag; kept for older callers. */
+export const BRIDGE_A = [linkEnds(BRIDGE).a.x, linkEnds(BRIDGE).a.y, linkEnds(BRIDGE).a.z] as const;
+export const BRIDGE_B = [linkEnds(BRIDGE).b.x, linkEnds(BRIDGE).b.y, linkEnds(BRIDGE).b.z] as const;
+export const BRIDGE_SAG = BRIDGE.sag;
+export const ISLET_AT = ISLAND_DESIGN[FLOWER_ISLET].at;
+/** On a link's deck: runs a little past the far end so the deck meets the island's grass. */
+const onDeck = (l: Link, x: number, z: number) => { const b = alongLink(l, x, z); return b.t >= -0.02 && b.t <= 1.1 && b.d < 0.2; };
+const onAnyBridge = (islands: Island[], x: number, z: number) => linksFor(islands, 'bridge').some((l) => onDeck(l, x, z));
+/** Grass the dog can stand on, in island terms: inside the walkable outline minus fixed structures on it. */
+function onGrass(island: Island, x: number, z: number) {
+  if (!insideIsland(island, x, z)) return false;
+  if (island.theme === 'flower-islet') { const l = toLocal(island.id, x, z); return !(Math.abs(l.x) < ISLET_BEDS.hx && Math.abs(l.z) < ISLET_BEDS.hz); }
+  return true;
 }
-const onBridge = (x: number, z: number) => { const b = bridgeAt(x, z); return b.t >= -0.02 && b.t <= 1.1 && b.d < 0.2; }; // runs a little onto the islet so the deck meets its grass
-/** The islet's grass: a disc (inside its rocky rim) around the block of four beds. */
-const ISLET_R = 1.7, ISLET_BEDS = { hx: 0.93, hz: 0.89 };
-export const onIslet = (x: number, z: number) => {
-  const dx = x - ISLET_AT.x, dz = z - ISLET_AT.z;
-  return Math.hypot(dx, dz) < ISLET_R && !(Math.abs(dx) < ISLET_BEDS.hx && Math.abs(dz) < ISLET_BEDS.hz);
-};
-/** Ground height where the dog (or a ball) stands: the main island, the bridge deck or the islet. */
-export function petGround(x: number, z: number) {
-  if (onIslet(x, z)) return ISLET_AT.y;
-  const b = bridgeAt(x, z);
-  if (b.t > 1 && b.t <= 1.1 && b.d < 0.3) return ISLET_AT.y;
-  if (b.t > 0.02 && b.t <= 1 && b.d < 0.3) return BRIDGE_A[1] + (BRIDGE_B[1] - BRIDGE_A[1]) * b.t - Math.sin(b.t * Math.PI) * BRIDGE_SAG + 0.1;
+const satellites = (islands: Island[]) => islands.filter((i) => i.id !== HOME);
+/** The flower islet's grass (outside its beds). */
+export const onIslet = (x: number, z: number) => onGrass(DEFAULT_ISLANDS.find((i) => i.id === FLOWER_ISLET)!, x, z);
+/** Ground height where the dog (or a ball) stands: an island's grass or a bridge deck (main island = 0). */
+export function petGround(x: number, z: number, islands: Island[] = DEFAULT_ISLANDS) {
+  for (const i of satellites(islands)) if (onGrass(i, x, z)) return i.at.y;
+  for (const l of linksFor(islands, 'bridge')) {
+    const b = alongLink(l, x, z), far = ISLAND_DESIGN[l.b.island]?.at.y ?? 0;
+    if (b.t > 1 && b.t <= 1.1 && b.d < 0.3) return far;
+    if (b.t > 0.02 && b.t <= 1 && b.d < 0.3) return linkDeckY(l, b.t) + 0.1;
+  }
   return 0;
 }
-/** Bridge waypoints, so routes to the islet can find the narrow deck. */
-export const BRIDGE_PATH = Array.from({ length: 11 }, (_, i) => {
-  const t = i / 10;
-  return { x: BRIDGE_A[0] + (BRIDGE_B[0] - BRIDGE_A[0]) * t, z: BRIDGE_A[2] + (BRIDGE_B[2] - BRIDGE_A[2]) * t };
-});
-/** Islet points on the grass ring (for roaming and chasing critters off the islet beds). */
-export const ISLET_RING = Array.from({ length: 10 }, (_, i) => ({ x: ISLET_AT.x + Math.cos(i * Math.PI / 5) * 1.3, z: ISLET_AT.z + Math.sin(i * Math.PI / 5) * 1.3 }));
+/** Bridge waypoints, so routes to another island can find the narrow deck. */
+export const bridgePaths = (islands: Island[] = DEFAULT_ISLANDS) => linksFor(islands, 'bridge').flatMap((l) => linkPath(l));
+export const BRIDGE_PATH = bridgePaths();
+/** Points on a satellite island's grass ring (for roaming there and chasing critters off its beds). */
+export function islandRing(island: IslandId, n = 10, r = 1.3) {
+  const at = ISLAND_DESIGN[island]?.at ?? { x: 0, z: 0 };
+  return Array.from({ length: n }, (_, i) => ({ x: at.x + Math.cos(i * 2 * Math.PI / n) * r, z: at.z + Math.sin(i * 2 * Math.PI / n) * r }));
+}
+export const ISLET_RING = islandRing(FLOWER_ISLET);
 
 /** Shared by placement validation and the dog's navigation. */
-export function petWalkable(g: Pick<Garden, 'decor' | 'trees'> & LandscapeState, x: number, z: number) {
+export function petWalkable(g: NavState, x: number, z: number) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
-  if (onBridge(x, z) || onIslet(x, z)) {
-    if (originalPresent(g, 'native-tree:islet') && Math.hypot(x - 12.6, z - 6.1) < 0.4) return false;
-    return !g.decor.some((d) => Math.hypot(x - d.x, z - d.z) < petDecorRadius(d.kind));
+  const islands = islandsOf(g);
+  if (onAnyBridge(islands, x, z) || satellites(islands).some((i) => onGrass(i, x, z))) {
+    if (originalPresent(g, 'native-tree:islet') && Math.hypot(x - ISLET_TREE.x, z - ISLET_TREE.z) < 0.4) return false;
+    return !g.decor.some((d) => Math.hypot(x - wxz(d).x, z - wxz(d).z) < petDecorRadius(d.kind));
   }
-  if (!onMain(x, z)) return false;
+  if (!insideIsland(HOME_ISLAND(islands), x, z)) return false;
   if (Math.abs(x) < 3.12 && Math.abs(z - 0.7) < 3.12) return false;
   if (inCottage(x, z, 0.05)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.75) return false;
   if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 0.8) return false;
   if (originalPresent(g, 'native-tree:small') && Math.hypot(x - 6.6, z + 1.2) < 0.6) return false;
   if (((x + 4.7) / 1.85) ** 2 + ((z - 3.7) / 1.5) ** 2 < 1) return false;
-  if (g.decor.some((d) => Math.hypot(x - d.x, z - d.z) < petDecorRadius(d.kind))) return false;
-  if (g.trees.some((t) => Math.hypot(x - t.x, z - t.z) < 0.75)) return false;
+  if (g.decor.some((d) => Math.hypot(x - wxz(d).x, z - wxz(d).z) < petDecorRadius(d.kind))) return false;
+  if (g.trees.some((t) => Math.hypot(x - wxz(t).x, z - wxz(t).z) < 0.75)) return false;
   return true;
 }
+const HOME_ISLAND = (islands: Island[]) => islands.find((i) => i.id === HOME)!;
+const ISLET_TREE = (() => { const t = landscapeItem('native-tree:islet')!; return { x: t.x, z: t.z }; })();
 /** Check the whole segment, so a short corner crossing cannot slip between samples. */
-export function petPathClear(g: Pick<Garden, 'decor' | 'trees'> & LandscapeState, a: {x:number;z:number}, b: {x:number;z:number}): boolean {
+export function petPathClear(g: NavState, a: {x:number;z:number}, b: {x:number;z:number}): boolean {
   if (!petWalkable(g,a.x,a.z) || !petWalkable(g,b.x,b.z)) return false;
-  // the main island is convex, so a segment between two points on it stays on it; anything touching the bridge
-  // or the islet is sampled so it can't cut across the sea or the islet beds
-  const disc = (p: { x: number; z: number }) => Math.hypot(p.x - ISLET_AT.x, p.z - ISLET_AT.z) < ISLET_R;
-  if (!(onMain(a.x, a.z) && onMain(b.x, b.z)) && !(disc(a) && disc(b))) {
+  const islands = islandsOf(g);
+  // every island's walkable outline is convex, so a segment between two points on the same island stays on it;
+  // anything else is sampled so it can't cut across the sea (or a satellite's beds)
+  if (!islands.some((i) => insideIsland(i, a.x, a.z) && insideIsland(i, b.x, b.z))) {
     const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.08);
-    for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n; if (!onMain(x, z) && !onBridge(x, z) && !disc({ x, z })) return false; }
+    for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n; if (!islands.some((isl) => insideIsland(isl, x, z)) && !onAnyBridge(islands, x, z)) return false; }
   }
   const circle = (cx:number,cz:number,rx:number,rz=rx) => {
     const x=(a.x-cx)/rx,z=(a.z-cz)/rz,dx=(b.x-a.x)/rx,dz=(b.z-a.z)/rz;
@@ -796,9 +835,12 @@ export function petPathClear(g: Pick<Garden, 'decor' | 'trees'> & LandscapeState
     return lo<hi;
   };
   if(rectangle(a.x,a.z,b.x,b.z,-3.12,3.12,.7-3.12,.7+3.12))return false;
-  // the islet beds and its old tree, exactly (sampling alone can clip a corner and strand the dog there)
-  if(rectangle(a.x,a.z,b.x,b.z,ISLET_AT.x-ISLET_BEDS.hx,ISLET_AT.x+ISLET_BEDS.hx,ISLET_AT.z-ISLET_BEDS.hz,ISLET_AT.z+ISLET_BEDS.hz))return false;
-  if(originalPresent(g,'native-tree:islet') && circle(12.6,6.1,.4))return false;
+  // each flower islet's beds and the old islet tree, exactly (sampling alone can clip a corner and strand the dog there)
+  for (const i of islands) if (i.theme === 'flower-islet') {
+    const la = toLocal(i.id, a.x, a.z), lb = toLocal(i.id, b.x, b.z);
+    if(rectangle(la.x,la.z,lb.x,lb.z,-ISLET_BEDS.hx,ISLET_BEDS.hx,-ISLET_BEDS.hz,ISLET_BEDS.hz))return false;
+  }
+  if(originalPresent(g,'native-tree:islet') && circle(ISLET_TREE.x,ISLET_TREE.z,.4))return false;
   const c=Math.cos(COTTAGE_AT.rot),s=Math.sin(COTTAGE_AT.rot);
   const local=(p:{x:number;z:number})=>[(p.x-COTTAGE_AT.x)*c-(p.z-COTTAGE_AT.z)*s,(p.x-COTTAGE_AT.x)*s+(p.z-COTTAGE_AT.z)*c];
   const aa=local(a),bb=local(b);
@@ -806,7 +848,7 @@ export function petPathClear(g: Pick<Garden, 'decor' | 'trees'> & LandscapeState
   if(circle(BOARD_AT[0],BOARD_AT[1],.75) || circle(-4.7,3.7,1.85,1.5))return false;
   if(originalPresent(g,'native-tree:large') && circle(5.2,-3.5,.8))return false;
   if(originalPresent(g,'native-tree:small') && circle(6.6,-1.2,.6))return false;
-  if(g.decor.some(d=>circle(d.x,d.z,petDecorRadius(d.kind))) || g.trees.some(t=>circle(t.x,t.z,.75)))return false;
+  if(g.decor.some(d=>circle(wxz(d).x,wxz(d).z,petDecorRadius(d.kind))) || g.trees.some(t=>circle(wxz(t).x,wxz(t).z,.75)))return false;
   return true;
 }
 export const petDecorRadius = (kind: DecorKind) => ['bench', 'swing', 'arch'].includes(kind) ? 0.85 : 0.55;
@@ -829,15 +871,15 @@ function petSpaceOk(g: Garden, x: number, z: number, radius: number) {
   }
   return Math.hypot(x - PET_BOWL.x, z - PET_BOWL.z) >= radius + 0.2;
 }
-export const petBedSpotOk = (g: Garden, x: number, z: number) => onMain(x, z) && !onBridge(x, z) && petSpaceOk(g, x, z, 0.5);
+export const petBedSpotOk = (g: Garden, x: number, z: number) => insideIsland(HOME_ISLAND(islandsOf(g)), x, z) && !onAnyBridge(islandsOf(g), x, z) && petSpaceOk(g, x, z, 0.5);
 export function ballSpotOk(g: Garden, x: number, z: number) {
-  const bed = g.pet?.bed ?? DEFAULT_PET_BED;
+  const bed = wxz(g.pet?.bed ?? DEFAULT_PET_BED);
   return petSpaceOk(g, x, z, 0.25) && Math.hypot(x - bed.x, z - bed.z) >= 0.65;
 }
 /** Keep later decoration/tree placements clear of the dog's things too. */
 export function petPropsClear(g: Garden, x: number, z: number, radius: number) {
   if (!g.pet) return true;
-  const bed = g.pet.bed ?? DEFAULT_PET_BED;
+  const bed = wxz(g.pet.bed ?? DEFAULT_PET_BED);
   return Math.hypot(x - bed.x, z - bed.z) >= radius + 0.5
     && Math.hypot(x - PET_BOWL.x, z - PET_BOWL.z) >= radius + 0.2;
 }
@@ -1022,10 +1064,10 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       if (!(g.inventory[a.kind] ?? 0)) throw new GardenError('仓库里没有这个了');
       if (g.decor.length >= MAX_DECOR) throw new GardenError('装饰太多啦');
       if (!Number.isFinite(a.x) || !Number.isFinite(a.z) || !decorSpotOk(a.x, a.z, g) || !petPropsClear(g, a.x, a.z, petDecorRadius(a.kind))) throw new GardenError('这里放不下');
-      if (g.decor.some((d) => Math.hypot(d.x - a.x, d.z - a.z) < 0.7)) throw new GardenError('离别的装饰太近了');
-      if (g.trees.some((t) => Math.hypot(t.x - a.x, t.z - a.z) < 0.9)) throw new GardenError('离树太近了');
+      if (g.decor.some((d) => Math.hypot(wxz(d).x - a.x, wxz(d).z - a.z) < 0.7)) throw new GardenError('离别的装饰太近了');
+      if (g.trees.some((t) => Math.hypot(wxz(t).x - a.x, wxz(t).z - a.z) < 0.9)) throw new GardenError('离树太近了');
       g.inventory[a.kind] = (g.inventory[a.kind] ?? 0) - 1;
-      g.decor.push({ id: String(a.id).slice(0, 24), kind: a.kind, x: Math.round(a.x * 100) / 100, z: Math.round(a.z * 100) / 100, rot: Math.round((a.rot || 0) * 100) / 100, by: who, at: now });
+      g.decor.push({ id: String(a.id).slice(0, 24), kind: a.kind, ...onIslandPoint(g, a.x, a.z), rot: Math.round((a.rot || 0) * 100) / 100, by: who, at: now });
       syncMysteryPlacement(g);
       pushLog(g, { by: who, kind: 'decor', at: now, what: decorOf(a.kind).name });
       break;
@@ -1053,7 +1095,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       if (g.trees.length >= MAX_TREES) throw new GardenError('岛上种不下更多树了');
       if (!Number.isFinite(a.x) || !Number.isFinite(a.z) || !treeSpotOk(g, a.x, a.z)) throw new GardenError('这里种不下，树要离别的树和装饰远一点');
       g.saplings[t.kind] = (g.saplings[t.kind] ?? 0) - 1;
-      g.trees.push({ id: String(a.id).slice(0, 24), kind: t.kind, x: Math.round(a.x * 100) / 100, z: Math.round(a.z * 100) / 100, plantedAt: now, by: who, shaken: {} });
+      g.trees.push({ id: String(a.id).slice(0, 24), kind: t.kind, ...onIslandPoint(g, a.x, a.z), plantedAt: now, by: who, shaken: {} });
       pushLog(g, { by: who, kind: 'tree', at: now, what: t.name });
       break;
     }
@@ -1149,7 +1191,8 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
     case 'movePetBed': {
       const p = needPet(g);
       if (!petBedSpotOk(g, a.x, a.z)) throw new GardenError('这里放不下狗窝，换个空旷的草地位置');
-      p.bed = { x: a.x, z: a.z };
+      const l = toLocal(HOME, a.x, a.z); // the bed only goes on the main island (petBedSpotOk)
+      p.bed = { island: HOME, x: l.x, z: l.z };
       break;
     }
     case 'renamePet': {

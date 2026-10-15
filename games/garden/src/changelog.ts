@@ -4,6 +4,13 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-15-islands', date: '2026-10-15', title: '为花园扩建做好准备',
+    items: [
+      '镜头面板多了「主岛」「花圃小岛」两个按钮，点一下就飞过去',
+      '花园里的东西现在记得自己在哪座岛上，以后扩建、加新岛时都不会乱',
+    ],
+  },
+  {
     id: '2026-10-15-deep-pond', date: '2026-10-15', title: '池塘变深了',
     items: [
       '池塘往下挖深了，能看到池壁一点点变暗，芦苇从池底长上来',
