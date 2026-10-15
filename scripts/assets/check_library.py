@@ -187,6 +187,9 @@ def main():
             # +X forward, origin at the body centre, length as in pond.ts
             assert abs((hi[0] - lo[0]) - entry['length']) < .02 * entry['length'], (model, hi[0] - lo[0])
             assert abs(hi[1] + lo[1]) < .01, (model, 'not centred', lo[1], hi[1])
+            # Must fit games/garden/src/scene/pond.ts at full growth (x1.4): fins 0.03 under the surface
+            # (0.17), sinking 0.06 when lazy plus 0.016 bob, and still above the bottom (-0.45).
+            assert .17 - .03 - 1.4 * (hi[1] - lo[1]) - .076 >= -.45, (model, 'too tall for the pond', hi[1] - lo[1])
         else:
             # feet on the ground, head at the game height from the catalog (garden world units)
             assert abs(lo[1]) < .01, (model, 'not on the ground', lo[1])

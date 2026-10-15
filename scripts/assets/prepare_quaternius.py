@@ -169,14 +169,14 @@ def library():
     (ART/'catalog.json').write_text(json.dumps(catalog,indent=2))
 
 def fish():
-    # Geometric variants are explicit: the pack has no Ranchu/Guppy/Angelfish.
-    variants={'kohaku':('Koi',.40),'sanke':('Koi',.40),'ogon':('Koi',.40),'ryukin':('Goldfish',.32),'ranchu':('Goldfish',.30),'guppy':('BlueGoldfish',.24),'betta':('Betta',.31),'angel':('MoorishIdol',.22)}
+    # Geometric variants are explicit: the pack has no Guppy/Angelfish. No ranchu: a goldfish
+    # with its dorsal fin is not one, so the pond keeps its code-built ranchu.
+    variants={'kohaku':('Koi',.40),'sanke':('Koi',.40),'ogon':('Koi',.40),'ryukin':('Goldfish',.32),'guppy':('BlueGoldfish',.24),'betta':('Betta',.31),'angel':('MoorishIdol',.22)}
     catalog={}
     for kind,(name,length) in variants.items():
         scene=load(SOURCE/PACKS['fish']/'Blends'/(name+'.blend'))
         palette=None
         if kind=='ryukin':palette=['ED592E','FFF0CF','F38A44','F17B42','BB4627','171E27']
-        if kind=='ranchu':palette=['ED6D2D','FFD090','F38A44','F49A4F','B94B28','171E27']
         if kind=='betta':palette=['5A4DB8','645AD3','171E27']
         if kind=='angel':palette=['E9E5D9','303039','171E27']
         if kind=='ogon':palette=['E3AF31','F5CB61','F7D47C','BB8726','191B22']
@@ -190,9 +190,6 @@ def fish():
                     original=o.data.materials[i]
                     color='171E27' if original and 'eye' in original.name.lower() else palette[min(i,len(palette)-1)]
                     o.data.materials[i]=material(kind+'_'+str(i),color)
-            if kind=='ranchu':
-                # A round-bodied approximation; the source is a goldfish.
-                for v in o.data.vertices:v.co.y*=.82;v.co.z*=1.12
             if kind=='angel':
                 for v in o.data.vertices:v.co.z*=1.25;v.co.x*=.85
         keep={}
@@ -203,7 +200,7 @@ def fish():
         for k,a in keep.items():a.name=k
         root_model('fish-'+kind,length=length,fish=True)
         out=ART/'library/fish-variants'/(kind+'.glb');export(out)
-        catalog[kind]={'file':kind+'.glb','source':name,'modified':True,'animations':list(keep),'length':length,'license':'CC0-1.0','approximation':kind in {'ranchu','guppy','angel'}}
+        catalog[kind]={'file':kind+'.glb','source':name,'modified':True,'animations':list(keep),'length':length,'license':'CC0-1.0','approximation':kind in {'guppy','angel'}}
     outdir=ART/'library/fish-variants'
     (outdir/'manifest.json').write_text(json.dumps(catalog,indent=2)+'\n')
     path=ART/'catalog.json'

@@ -72,24 +72,6 @@
     "coordinates": "Y-up, +X-forward"
   },
   {
-    "id": "fish-variants/ranchu",
-    "source": "Cute Fish Pack - Feb 2020/Blends/Goldfish.blend",
-    "file": "assets/garden/quaternius/library/fish-variants/ranchu.glb",
-    "license": "CC0-1.0",
-    "status": "candidate",
-    "approximation": true,
-    "forward": "+X",
-    "length": 0.3,
-    "bytes": 167352,
-    "triangles": 1590,
-    "animations": [
-      "swim",
-      "swim_fast"
-    ],
-    "sha256": "d5b597c17dcdc14ee352a0c28203d485e4201b34ad5b4fa939db975e0d273e32",
-    "coordinates": "Y-up, +X-forward"
-  },
-  {
     "id": "fish-variants/guppy",
     "source": "Cute Fish Pack - Feb 2020/Blends/BlueGoldfish.blend",
     "file": "assets/garden/quaternius/library/fish-variants/guppy.glb",
