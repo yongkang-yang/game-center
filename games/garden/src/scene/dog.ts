@@ -8,7 +8,7 @@ import {
 import { paint, place, merge, rng, jitter } from './lowpoly';
 import { DEFAULT_PET_BED, PET_BOWL, petWalkable, petPathClear, petGround, BRIDGE_PATH, ISLET_RING, ISLET_AT, Garden } from '../sim';
 import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
-import { DogAnimation, DogClip, DogStage, loadDog } from './dog-animation';
+import { DogAnimation, DogClip, loadDog } from './dog-animation';
 
 const mat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
 const GOLD = '#d9a441', LIGHT = '#f1cd86', DARK = '#b8812f', NOSE = '#2a1d17';
@@ -57,7 +57,7 @@ export class Dog {
   private headScale = 1;
   private stuck = 0;
   private animation: DogAnimation | null = null;
-  private requestedStage: DogStage | null = null;
+  private modelRequested = false;
   private loadVersion = 0;
   private lastMode: Mode | null = null;
   private feeding = false;
@@ -158,7 +158,7 @@ export class Dog {
     this.headScale = 1.3 - 0.3 * opts.age;
     this.group.scale.setScalar(this.size * SCALE);
     this.head.scale.setScalar(this.headScale);
-    if (opts.visible) this.loadAge(opts.age < 5 / 14 ? 'puppy' : opts.age < 1 ? 'young' : 'adult');
+    if (opts.visible) this.loadModel();
     const food = this.props.getObjectByName('food');
     if (food) food.visible = !opts.hungry;
     const changed = this.hungry !== opts.hungry || this.night !== opts.night;
@@ -166,11 +166,11 @@ export class Dog {
     if (changed && !SPECIAL.includes(this.mode)) this.decide();
   }
 
-  private loadAge(stage: DogStage) {
-    if (stage === this.requestedStage) return;
-    this.requestedStage = stage;
+  private loadModel() {
+    if (this.modelRequested) return;
+    this.modelRequested = true;
     const version = ++this.loadVersion;
-    void loadDog(stage).then((animation) => {
+    void loadDog().then((animation) => {
       if (version !== this.loadVersion) { animation.dispose(); return; }
       const carrying = this.mode === 'bring';
       if (carrying) this.scene?.attach(this.ball);
@@ -181,7 +181,7 @@ export class Dog {
       this.lastMode = null;
       if (carrying) this.pickUpBall();
     }).catch((error: unknown) => {
-      if (version === this.loadVersion) this.requestedStage = null;
+      if (version === this.loadVersion) this.modelRequested = false;
       console.warn('Golden retriever model could not load; keeping the fallback.', error);
     });
   }

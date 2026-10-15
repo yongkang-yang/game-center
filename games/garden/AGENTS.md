@@ -192,7 +192,7 @@ bash games/garden/scripts/blender/setup.sh   # 一次性安装到 .blender-venv/
 
 现成的例子是小金毛：`scripts/blender/golden_from_ai.py` 把 AI 初模清理成静态网格（`assets/garden/blender/golden-retriever-ai.glb`），
 `bash games/garden/scripts/build-golden.sh` 绑骨骼、迁移 `assets/garden/blender/golden-clips/` 里的全部动作、自动抬尾巴和身体防穿地，
-输出三个年龄段的 `public/models/dog/golden-*.glb`。换新的狗模型时照这个流程走。
+输出 `public/models/dog/golden.glb`（幼犬、少年、成犬都用这一个模型，游戏按年龄整体缩放，不再分开建模）。换新的狗模型时照这个流程走。
 
 ### 2.7 接入游戏
 

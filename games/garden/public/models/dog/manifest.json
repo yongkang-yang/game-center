@@ -1,5 +1,5 @@
 {
-  "format": "Duet Garden animated golden retrievers v6 (AI mesh, skinned)",
+  "format": "Duet Garden animated golden retriever v7 (one AI mesh for every age, skinned)",
   "forward": "+Z",
   "up": "+Y",
   "game_scale": 1.8,
@@ -103,93 +103,32 @@
       "in_place": true
     }
   },
-  "stages": {
-    "puppy": {
-      "file": "golden-puppy.glb",
-      "preview_scale": 0.550000011920929,
-      "triangles": 8979,
-      "animations": [
-        "idle",
-        "walk",
-        "run",
-        "sit",
-        "sit_idle",
-        "sleep",
-        "happy",
-        "bark",
-        "sniff",
-        "eat",
-        "sad",
-        "carry",
-        "carry_run",
-        "pet",
-        "shake",
-        "roll_over",
-        "mouth_closed",
-        "mouth_open",
-        "pant"
-      ],
-      "carry_socket": "puppy_carry_socket",
-      "jaw_bone": "jaw",
-      "head_scale_baked": true
-    },
-    "young": {
-      "file": "golden-young.glb",
-      "preview_scale": 0.7799999713897705,
-      "triangles": 8979,
-      "animations": [
-        "idle",
-        "walk",
-        "run",
-        "sit",
-        "sit_idle",
-        "sleep",
-        "happy",
-        "bark",
-        "sniff",
-        "eat",
-        "sad",
-        "carry",
-        "carry_run",
-        "pet",
-        "shake",
-        "roll_over",
-        "mouth_closed",
-        "mouth_open",
-        "pant"
-      ],
-      "carry_socket": "young_carry_socket",
-      "jaw_bone": "jaw",
-      "head_scale_baked": true
-    },
-    "adult": {
-      "file": "golden-adult.glb",
-      "preview_scale": 1.0,
-      "triangles": 8979,
-      "animations": [
-        "idle",
-        "walk",
-        "run",
-        "sit",
-        "sit_idle",
-        "sleep",
-        "happy",
-        "bark",
-        "sniff",
-        "eat",
-        "sad",
-        "carry",
-        "carry_run",
-        "pet",
-        "shake",
-        "roll_over",
-        "mouth_closed",
-        "mouth_open",
-        "pant"
-      ],
-      "carry_socket": "adult_carry_socket",
-      "jaw_bone": "jaw",
-      "head_scale_baked": true
-    }
+  "ages": "puppy → grown is the same model scaled by Dog.setState (size 0.55 → 1)",
+  "model": {
+    "file": "golden.glb",
+    "triangles": 50000,
+    "animations": [
+      "idle",
+      "walk",
+      "run",
+      "sit",
+      "sit_idle",
+      "sleep",
+      "happy",
+      "bark",
+      "sniff",
+      "eat",
+      "sad",
+      "carry",
+      "carry_run",
+      "pet",
+      "shake",
+      "roll_over",
+      "mouth_closed",
+      "mouth_open",
+      "pant"
+    ],
+    "carry_socket": "golden_carry_socket",
+    "jaw_bone": "jaw"
   }
 }
