@@ -201,6 +201,9 @@ export interface Pet {
   petted: Record<string, number>; played: Record<string, number>; // last time, per member
   /** per member: [local day, how many times today] — only the first few a day count */
   pets?: Record<string, [number, number]>; plays?: Record<string, [number, number]>;
+  treats?: Record<string, [number, number]>;
+  /** the last meal: what, who and when (absent in older saves) */
+  meal?: { food: PetFoodId; by: string; at: number };
 }
 /** Petting and playing are unlimited; only the first few a day raise affection (and the first pat gives petals). */
 export const PETS_COUNTED = 3, PLAYS_COUNTED = 2;
@@ -216,6 +219,27 @@ export function petAge(p: Pet, now: number) {
   const stage = days < 5 ? 0 : days < 14 ? 1 : 2;
   return { days, stage, t: Math.min(1, days / 14) };
 }
+// ---------- dog food ----------
+/** Meals fill the dog for FEED_HOURS (so: once a day), and it can be topped up once less than
+ *  PET_REFILL_HOURS are left. Treats are snacks between meals: any time, the first few a day raise affection. */
+export const PET_REFILL_HOURS = 12;
+export const TREATS_COUNTED = 2;
+export type PetFoodId = 'kibble' | 'pumpkin' | 'chicken' | 'salmon' | 'beef' | 'biscuit' | 'apple' | 'cheese' | 'bone';
+export interface PetFood { id: PetFoodId; name: string; icon: string; price: number; love: number; treat: boolean; color: string; blurb: string }
+export const PET_FOODS: PetFood[] = [
+  { id: 'kibble', name: '狗粮', icon: '🥣', price: 0, love: 2, treat: false, color: '#8a5a32', blurb: '每天的口粮，管饱' },
+  { id: 'pumpkin', name: '南瓜蔬菜碗', icon: '🎃', price: 2, love: 3, treat: false, color: '#f0a040', blurb: '南瓜、胡萝卜和一点米饭' },
+  { id: 'chicken', name: '鸡肉饭', icon: '🍗', price: 3, love: 4, treat: false, color: '#e8c48a', blurb: '撕成小条的鸡胸肉拌饭' },
+  { id: 'salmon', name: '三文鱼', icon: '🐟', price: 5, love: 5, treat: false, color: '#f08a6a', blurb: '吃了毛会亮亮的' },
+  { id: 'beef', name: '牛肉炖菜', icon: '🍲', price: 6, love: 6, treat: false, color: '#9a4a36', blurb: '小火慢炖，过节吃' },
+  { id: 'biscuit', name: '小骨头饼干', icon: '🍪', price: 1, love: 1, treat: true, color: '#d9a866', blurb: '一口一个的零食' },
+  { id: 'apple', name: '苹果块', icon: '🍎', price: 1, love: 1, treat: true, color: '#e85a5a', blurb: '去了核，脆脆的' },
+  { id: 'cheese', name: '奶酪丁', icon: '🧀', price: 2, love: 2, treat: true, color: '#ffd54f', blurb: '闻到就会坐好' },
+  { id: 'bone', name: '磨牙棒', icon: '🦴', price: 3, love: 3, treat: true, color: '#f3e6cc', blurb: '能啃好久' },
+];
+export const petFood = (id: string) => PET_FOODS.find((f) => f.id === id);
+/** Can the dog take a meal now? (hungry, or less than PET_REFILL_HOURS of fullness left) */
+export const petCanEat = (p: Pet, now: number) => p.fedUntil <= now + PET_REFILL_HOURS * HOUR;
 export const petHungry = (g: Garden, now: number) => !!g.pet && now > g.pet.fedUntil;
 /** A fed dog keeps critters away. */
 export const petGuards = (g: Garden, now: number) => !!g.pet && now <= g.pet.fedUntil;
@@ -403,7 +427,7 @@ export type Action =
   | { op: 'expand' }
   | { op: 'daily' }
   | { op: 'adopt'; name: string }
-  | { op: 'feedPet' }
+  | { op: 'feedPet'; food?: PetFoodId }
   | { op: 'petPet' }
   | { op: 'movePetBed'; x: number; z: number }
   | { op: 'ball'; x?: number; z?: number }
@@ -1114,9 +1138,24 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
     }
     case 'feedPet': {
       const p = needPet(g);
-      if (p.fedUntil > now + 12 * HOUR) throw new GardenError(`${p.name}还饱着，晚点再喂`);
+      const f = petFood(a.food ?? 'kibble'); // older clients send no food: plain kibble
+      if (!f) throw new GardenError('没有这种吃的');
+      if (f.treat) {
+        p.treats ??= {};
+        const day = dayOf(g, now);
+        const n = p.treats[who]?.[0] === day ? p.treats[who][1] : 0;
+        if (n >= TREATS_COUNTED) throw new GardenError(`今天给${p.name}的零食够多啦，明天再给`);
+        spend(g, f.price);
+        bump(p.treats, who, day);
+        p.affection = Math.min(100, p.affection + f.love);
+        pushLog(g, { by: who, kind: 'pet', at: now, what: 'treat' });
+        break;
+      }
+      if (!petCanEat(p, now)) throw new GardenError(`${p.name}还饱着，晚点再喂`);
+      spend(g, f.price);
       p.fedUntil = Math.min(now + 36 * HOUR, Math.max(p.fedUntil, now) + FEED_HOURS * HOUR);
-      p.affection = Math.min(100, p.affection + 2);
+      p.affection = Math.min(100, p.affection + f.love);
+      p.meal = { food: f.id, by: who, at: now };
       pushLog(g, { by: who, kind: 'pet', at: now, what: 'feed' });
       break;
     }
@@ -1279,6 +1318,7 @@ export function partnerSummary(g: Garden, me: string, since: number): string | n
   if (n('landscape')) parts.push(`整理了 ${n('landscape')} 处花园`);
   const petLog = mine.filter((e) => e.kind === 'pet').map((e) => e.what);
   if (petLog.includes('adopt')) parts.push('领养了一只小金毛');
+  else if (petLog.includes('feed') || petLog.includes('treat')) parts.push(`喂了${g.pet?.name ?? '小狗'}`);
   else if (petLog.length) parts.push(`陪${g.pet?.name ?? '小狗'}玩了`);
   if (n('wish')) parts.push('在许愿板上许了愿');
   if (n('clear')) parts.push(`铲掉了 ${n('clear')} 株`);

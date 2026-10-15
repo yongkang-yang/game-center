@@ -151,7 +151,7 @@ export class Dog {
   addTo(scene: Object3D) { this.scene = scene; scene.add(this.group, this.props, this.ball); }
 
   /** Age 0..1 (puppy → grown); puppies have bigger heads and shorter legs. */
-  setState(opts: { visible: boolean; age: number; hungry: boolean; night: boolean }) {
+  setState(opts: { visible: boolean; age: number; hungry: boolean; night: boolean; food?: string }) {
     this.visible = opts.visible;
     this.group.visible = this.props.visible = opts.visible;
     this.size = 0.55 + 0.45 * opts.age;
@@ -160,7 +160,10 @@ export class Dog {
     this.head.scale.setScalar(this.headScale);
     if (opts.visible) this.loadModel();
     const food = this.props.getObjectByName('food');
-    if (food) food.visible = !opts.hungry;
+    if (food) {
+      food.visible = !opts.hungry;
+      ((food as Mesh).material as MeshStandardMaterial).color.set(opts.food ?? '#8a5a32'); // the last meal's colour
+    }
     const changed = this.hungry !== opts.hungry || this.night !== opts.night;
     this.hungry = opts.hungry; this.night = opts.night;
     if (changed && !SPECIAL.includes(this.mode)) this.decide();
