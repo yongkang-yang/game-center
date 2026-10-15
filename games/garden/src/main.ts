@@ -1472,6 +1472,20 @@ $('chalkSave').addEventListener('click', async () => {
   if (await act([{ op: 'chalk', strokes: chalkDraft }], chalkDraft.length ? '画好啦，黑板上留着呢 ✎' : had ? '黑板擦干净了' : '黑板还是空的')) $('chalkModal').hidden = true;
 });
 
+// ---------- a newer version is live: offer a refresh (and take it quietly when you come back to the tab) ----------
+let stale = false;
+addEventListener('garden:stale', () => {
+  if (stale) return;
+  stale = true;
+  const b = document.createElement('button');
+  b.className = 'update-bar';
+  b.textContent = '花园有新版本了 · 点这里刷新';
+  b.addEventListener('click', () => location.reload());
+  document.body.appendChild(b);
+});
+const pageBusy = () => [...document.querySelectorAll<HTMLElement>('.modal')].some((m) => !m.hidden) || document.body.dataset.home === 'inside';
+document.addEventListener('visibilitychange', () => { if (stale && document.visibilityState === "visible" && !pageBusy()) location.reload(); });
+
 // ---------- 最近更新 ----------
 const NEWS_KEY = 'garden.newsSeen';
 const newsSeen = () => { try { return localStorage.getItem(NEWS_KEY) ?? ''; } catch { return ''; } };

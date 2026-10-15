@@ -167,7 +167,8 @@ export function syncMysteryPlacement(g: Garden) {
 /** Whole action batches are deduplicated inside the same optimistic write as their effects. */
 export function applyRequest(g: Garden, actions: Action[], who: string, requestId: string, now: number, apply: (g: Garden, a: Action[], who: string, now: number) => void) {
   if (!g.members.some((x) => x.id === who)) throw new GardenError('你还不是这个花园的成员');
-  if (!/^[a-zA-Z0-9-]{12,80}$/.test(requestId)) throw new GardenError('缺少有效的操作编号，请刷新后重试');
+  // a page from before request ids existed (still open in some tab): just apply, without retry de-duplication
+  if (!/^[a-zA-Z0-9-]{12,80}$/.test(requestId)) { apply(g, actions, who, now); return; }
   const m = g.mysteries ??= emptyMysteries(), receipts = m.receipts[who] ??= [];
   if (receipts.includes(requestId)) return;
   apply(g, actions, who, now);

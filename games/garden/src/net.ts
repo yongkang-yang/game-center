@@ -22,6 +22,18 @@ export function getPlayer(): Player {
   return p;
 }
 
+declare const __BUILD__: string;
+/** The commit this page was built from ('dev' locally). */
+export const BUILD = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
+let staleSent = false;
+/** The server runs a newer build than this page: tell the page once (it offers a refresh). */
+function checkBuild(res: Response) {
+  const server = res.headers.get('x-build');
+  if (staleSent || !server || server === 'dev' || BUILD === 'dev' || server === BUILD) return;
+  staleSent = true;
+  dispatchEvent(new CustomEvent('garden:stale'));
+}
+
 export class ApiError extends Error { constructor(public status: number, msg: string) { super(msg); } }
 export interface Reply { garden: Garden; now: number; code?: string }
 
@@ -35,6 +47,7 @@ async function call<T = Reply>(method: 'GET' | 'POST', body?: unknown, query = '
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch { throw new ApiError(0, '连不上服务器，检查一下网络'); }
+  checkBuild(res);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.error ?? `出错了（${res.status}）`);
   if (getPlayer().id !== p.id || getPlayer().secret !== p.secret) throw new ApiError(409, '玩家已切换，请重新加载花园');

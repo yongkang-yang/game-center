@@ -82,7 +82,8 @@ const snapshot = JSON.stringify(retry);
 applyRequest(retry, actions, 'a', 'same-request-123', ++time, applyAll);
 assert.equal(JSON.stringify(retry), snapshot, 'transport retry changes no game state');
 assert.throws(() => applyRequest(retry, [], 'outsider', 'same-request-123', time, applyAll), /成员/);
-assert.throws(() => applyRequest(retry, [], 'a', '', time, applyAll), /操作编号/);
+// an older page without request ids still works (just without retry de-duplication)
+assert.doesNotThrow(() => applyRequest(retry, [], 'a', '', time, applyAll));
 assert.throws(() => apply(retry, { op: 'clearLandscape', id: 'native-rock:large' }, 'a', time), /已经/);
 for (const it of MYSTERY_ITEMS) assert(existsSync(new URL(`../public/${it.icon}`, import.meta.url)), `${it.id} has a real icon`);
 assert.equal(new Set(MYSTERY_ITEMS.map((x) => x.id)).size, MYSTERY_ITEMS.length);
