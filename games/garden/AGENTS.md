@@ -58,61 +58,45 @@ rounded silhouettes, no textures, isometric 3/4 view.
 Original design, no logos or real-world brand marks.
 ```
 
-#### B. 建模参考图：前、后、左、右分别生成四张
+#### B. 建模参考图：一个资产、一条提示词、四张独立图片
 
-**每个要建模的资产，必须有四个独立的图片文件：正面（front）、背面（back）、左侧（left）、右侧（right）。每个方向单独调用图像生成工具、单独保存。禁止用一张四宫格、拼图、接触表或单张图片代替这四张图。**
+**每个单体 3D 资产只编写一条完整的建模提示词**。这条提示词应在同一处写清资产的具体造型、尺寸比例、颜色、关键特征和中性姿势，并直接要求输出**前（front）、后（back）、左（left）、右（right）四张独立图片文件**。**不需要维护四条内容重复的方向提示词，也不能把四张图拼成一张四宫格、拼图或接触表。**
 
 四张图的共同约束：
 
-- 基于**同一个已经选定的概念设计**；四张图的造型、颜色、身体或物体比例、部件位置与细节必须一致。不要把左右视图简单镜像后当作两个不同视角。
-- **正交投影（orthographic projection）**，镜头与对应观察面垂直，不使用透视、广角、等距或 3/4 视角。镜头高度和物体在画面中的比例尽量一致。
-- 完整显示资产（包括耳朵、尾巴、叶片、屋顶等），不要裁切；主体居中；使用干净的纯色背景、均匀光照；不要添加文字、箭头、尺寸线、其他物体或遮挡。
-- 四张图保持**相同的中性姿势**。四足动物使用自然站立姿势；人形角色可按建模需要使用 T-pose 或 A-pose。行走、睡觉、翻滚等动作另外做动作参考图，不混进基础四视图。
-- 模型坐标约定见第 2.5 节：Y 轴朝上，模型正面朝 +Z，原点在脚底中心。前、后、左、右是**物体自己的方向**，不是随意旋转或改变头部朝向。
-- 如果生成的四张图相互矛盾（如左右腿、尾巴、门窗、花瓣数量不一致），先由用户选定或纠正，不让建模 agent 猜测结构。
+- 基于**同一个已经选定的概念设计**；四张图的造型、颜色、比例、部件位置和细节一致。左右视图必须是不同的真实观察方向，不能以简单镜像代替。
+- **正交投影（orthographic projection）**，镜头与对应观察面垂直，不使用透视、广角、等距或 3/4 视角。镜头高度与主体占画面的比例尽量一致。
+- 四张图片**每张只包含一个完整的同一主体**（尾巴、耳朵、屋顶、枝叶等不裁切）；纯色背景、均匀光照，无文字、箭头、尺寸线、道具或其他主体。
+- 四张图保持**同一个中性姿势**：四足动物自然站立，鸟或鸡自然站立；人形角色可按需要用 T-pose / A-pose。行走、睡觉、啄食、翻滚、飞行等动作另外生成**单独的动作参考图**，不混入基础四视图。
+- 模型坐标遵循第 2.5 节：Y 轴向上，模型正面朝 +Z，原点在脚底中心；视角以资产自身的前后左右为准。
+- 若生成的四张图相互矛盾（如耳朵、尾巴、腿、花瓣数量或门窗位置不一致），先修正，不让建模 agent 猜测结构。
 
-agent 必须**分别提交以下四条提示词**，每条只生成一个方向的一张图片；把 [subject] 和 [approved design details] 替换为选定设计中的具体信息：
-
-```text
-FRONT — Create exactly ONE standalone orthographic FRONT-view reference
-image of [subject], matching [approved design details] exactly.
-Camera directly in front, looking at the object's face/front.
-Full object visible, centered, neutral pose, plain background,
-even lighting, no perspective, no other views, no collage, no text.
-Cozy low-poly design, flat shading, soft pastel solid colours, no textures.
-```
+**统一提示词模板**（对每个资产填写一次完整描述，连同四个方向的输出要求一起复制给图像工具）：
 
 ```text
-BACK — Create exactly ONE standalone orthographic BACK-view reference
-image of the SAME [subject], matching [approved design details] exactly.
-Camera directly behind the object. Preserve the exact proportions,
-colours, pose and part placement from the approved FRONT reference.
-Full object visible, centered, plain background, even lighting,
-no perspective, no other views, no collage, no text.
-Cozy low-poly design, flat shading, soft pastel solid colours, no textures.
+[Describe exactly ONE approved asset in detail: shape, proportions,
+colour blocks, parts, distinctive features and neutral pose.]
+
+Cozy low-poly 3D game art style, flat shading, soft pastel solid colours,
+rounded cute shapes, no textures, no realistic fur or surface detail.
+
+Create FOUR SEPARATE IMAGES of this exact same [asset]:
+1. Front view
+2. Back view
+3. Left side view
+4. Right side view
+
+Each image must contain ONLY ONE [asset] in the SAME neutral pose.
+Use orthographic projection, identical proportions, colours, details
+and pose across all views. Show the whole subject including every
+protruding part. Plain background and even lighting.
+Do not mirror one side to fake the other side.
+
+Output four individual images, NOT a collage, grid, contact sheet
+or combined image.
 ```
 
-```text
-LEFT — Create exactly ONE standalone orthographic LEFT-side reference
-image of the SAME [subject], matching [approved design details] exactly.
-Camera directly at the object's own left side, at 90 degrees to the
-front direction. Preserve the exact proportions, colours, pose and
-part placement from the approved references. Full object visible,
-centered, plain background, even lighting, no perspective,
-no other views, no collage, no text.
-Cozy low-poly design, flat shading, soft pastel solid colours, no textures.
-```
-
-```text
-RIGHT — Create exactly ONE standalone orthographic RIGHT-side reference
-image of the SAME [subject], matching [approved design details] exactly.
-Camera directly at the object's own right side, at 90 degrees to the
-front direction. Preserve the exact proportions, colours, pose and
-part placement from the approved references. Full object visible,
-centered, plain background, even lighting, no perspective,
-no other views, no collage, no text.
-Cozy low-poly design, flat shading, soft pastel solid colours, no textures.
-```
+如果图像工具支持一次任务输出四个独立文件，就使用**这一条提示词一次提交**。如果工具只能输出单图、经常把四视图拼成一张，**复用同一条资产提示词**，分四次指定输出 front / back / left / right 视角，确保最终是四张单独文件；这只是工具调用的兼容办法，不是需要在 Linear Issue 中维护四份提示词。
 
 资产类型的补充要求：
 

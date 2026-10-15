@@ -1,5 +1,5 @@
 import { setupMysteries, collectionHtml } from './mysteries-ui';
-import { digTarget, digNear, starlightSeedFor } from './mysteries';
+import { digTarget, digNear, starlightSeedFor, nextQuestStep } from './mysteries';
 import { landscapeItem } from './landscape';
 import { AVATARS, avatarSvg } from './avatars';
 import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, img } from './scene/thumbs';
@@ -254,6 +254,11 @@ addNeeds(() => {
   else if (garden.pet && petLonely(garden.pet, t)) out.push({ id: 'dogLonely', tone: 'love', priority: 60, text: `🥺 ${garden.pet.name}想要摸摸`, run: () => showPet() });
   if (garden.fish.length && fishHungry(garden, t)) out.push({ id: 'fish', tone: '', priority: 50, text: '🐟 鱼饿了', run: () => setTool('feed') });
   if (garden.mysteries?.instances.some((q) => q.status === 'claimable')) out.push({ id: 'quest', tone: 'gold', priority: 55, text: '🏴 探索奖励可以领了', run: () => $('btnQuests').click() });
+  const nudge = nextQuestStep(garden, me);
+  if (nudge) out.push({ id: `quest-next:${nudge.questId}`, tone: '', priority: 30, text: nudge.text, run: () => {
+    if (nudge.tool) setTool(nudge.tool);
+    toast(nudge.detail, '', 5000);
+  } });
   if (giftReady(garden, me, t)) out.push({ id: 'gift', tone: 'gold', priority: 40, text: '🎁 今日小惊喜', run: () => openGift() });
   if (!garden.pet) out.push({ id: 'adopt', tone: 'love', priority: 10, text: '🐕 领养小狗', run: () => openAdopt() });
   // later: farm animals (pet the cow, feed the pigs, collect eggs), materials and factories add their own providers

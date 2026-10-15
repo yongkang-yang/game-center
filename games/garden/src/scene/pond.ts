@@ -1,16 +1,28 @@
-// The pond and its ornamental fish. A shallow raised basin: stone rim, dark bottom, fish just under a
-// see-through surface. Fish wander; hungry fish sink and barely move; feeding sends them to the food.
+// The pond and its ornamental fish. A deep basin sunk into the island: stone rim, dark walls going down,
+// fish under a see-through surface. Fish wander; hungry fish sink and barely move; feeding sends them to the food.
+//
+// The island cap is one coarse mesh, so the hole is cut with the stencil buffer instead of geometry: an
+// invisible lid at ground level marks the opening (only where nothing nearer covers it), then the basin's
+// inside faces draw there ignoring the ground's depth, then fish, reeds and food draw normally inside.
 import { gpuPond } from './grass';
 import {
   Group, Mesh, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute, CylinderGeometry, SphereGeometry, ConeGeometry,
-  OctahedronGeometry, Color, Vector3, DoubleSide, RingGeometry, MeshBasicMaterial,
+  OctahedronGeometry, Color, Vector3, DoubleSide, BackSide, RingGeometry, MeshBasicMaterial,
+  AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, AlwaysDepth,
 } from 'three';
 import { paint, place, merge, rng, Rng } from './lowpoly';
 import type { FishKind } from '../sim';
 
 export const POND_C = new Vector3(-4.7, 0, 3.7);
 export const POND_RX = 1.55, POND_RZ = 1.2;
-const SURFACE = 0.17, SWIM = 0.1;
+const SURFACE = 0.17;
+/** Bottom of the basin: deep enough that the tallest fish model (~0.45 with fins at full size) stays underwater. */
+export const POND_BOTTOM = -0.45;
+/** Fish keep their top fin this far under the surface. */
+const FIN_CLEARANCE = 0.03;
+const LID_Y = 0.015; // just above the grass cap, under the rim stones
+// render order inside the pond: lid (stencil) -> basin (ignores ground depth) -> everything in the water
+const LID_ORDER = 1, BASIN_ORDER = 1.1, INSIDE_ORDER = 1.2;
 
 const flat = () => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
 
@@ -61,7 +73,7 @@ export function fishGeometry(kind: FishKind, r: Rng): BufferGeometry {
   return merge(parts);
 }
 
-interface Swimmer { mesh: Mesh; kind: FishKind; x: number; z: number; heading: number; tx: number; tz: number; phase: number; speed: number }
+interface Swimmer { mesh: Mesh; kind: FishKind; x: number; z: number; heading: number; tx: number; tz: number; phase: number; speed: number; y: number }
 
 export class Pond {
   group = new Group();
@@ -85,17 +97,13 @@ export class Pond {
   constructor() {
     const r = rng(404);
     const parts: BufferGeometry[] = [];
-    // dark bottom
-    const bottom = new CylinderGeometry(1, 1, 0.04, 18);
-    bottom.scale(POND_RX, 1, POND_RZ);
-    parts.push(paint(place(bottom, [0, 0.03, 0]), '#24465a', 0.05, r));
     // Removable rim stones are rendered by the shared landscape batch.
-    // reeds at the back edge
+    // reeds at the back edge, rooted on the bottom
     for (let k = 0; k < 7; k++) {
       const a = -2.2 + k * 0.12;
-      const h = 0.5 + r() * 0.35;
-      parts.push(paint(place(new ConeGeometry(0.025, h, 3), [Math.cos(a) * (POND_RX - 0.15), h / 2 + 0.05, Math.sin(a) * (POND_RZ - 0.1)], [(r() - 0.5) * 0.2, 0, (r() - 0.5) * 0.2]), '#6f9a46', 0.1, r));
-      if (k % 2) parts.push(paint(place(new CylinderGeometry(0.03, 0.03, 0.12, 5), [Math.cos(a) * (POND_RX - 0.15), h * 0.8, Math.sin(a) * (POND_RZ - 0.1)]), '#7a4f2c', 0.06, r));
+      const h = 0.5 + r() * 0.35, stem = h + 0.05 - POND_BOTTOM;
+      parts.push(paint(place(new ConeGeometry(0.025, stem, 3), [Math.cos(a) * POND_RX * 0.76, POND_BOTTOM + stem / 2, Math.sin(a) * POND_RZ * 0.76], [(r() - 0.5) * 0.05, 0, (r() - 0.5) * 0.05]), '#6f9a46', 0.1, r));
+      if (k % 2) parts.push(paint(place(new CylinderGeometry(0.03, 0.03, 0.12, 5), [Math.cos(a) * POND_RX * 0.76, h * 0.8, Math.sin(a) * POND_RZ * 0.76]), '#7a4f2c', 0.06, r));
     }
     // lily pads with one flower
     for (const [x, z, s] of [[0.6, -0.3, 1], [-0.5, 0.45, 0.8], [0.15, 0.55, 0.65]]) {
@@ -108,11 +116,12 @@ export class Pond {
     }
     const base = new Mesh(merge(parts), flat());
     base.castShadow = true; base.receiveShadow = true;
-    this.group.add(base);
+    base.renderOrder = INSIDE_ORDER;
+    this.group.add(base, ...this.hole());
 
     const wg = new CylinderGeometry(1, 1, 0.02, 24, 1);
     wg.scale(POND_RX, 1, POND_RZ);
-    this.waterMat = new MeshStandardMaterial({ color: '#5fb4d8', transparent: true, opacity: 0.45, roughness: 0.08, metalness: 0.2, depthWrite: false });
+    this.waterMat = new MeshStandardMaterial({ color: '#5fb4d8', transparent: true, opacity: 0.38, roughness: 0.08, metalness: 0.2, depthWrite: false });
     gpuPond(this.waterMat);
     this.water = new Mesh(wg, this.waterMat);
     this.water.position.y = SURFACE;
@@ -129,6 +138,49 @@ export class Pond {
     this.group.position.copy(POND_C);
   }
 
+  /** The invisible lid that marks the opening, and the basin's inside walls and bottom. */
+  private hole(): Mesh[] {
+    const lidGeo = new CylinderGeometry(1, 1, 0.001, 32);
+    lidGeo.scale(POND_RX, 1, POND_RZ);
+    const lid = new Mesh(lidGeo, new MeshBasicMaterial({
+      colorWrite: false, depthWrite: false,
+      stencilWrite: true, stencilRef: 1, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp,
+    }));
+    lid.position.y = LID_Y;
+    lid.renderOrder = LID_ORDER;
+    // sloping walls (visible from the usual high camera) that darken with depth: pale stone at the lip,
+    // mossy earth, then deep blue-green at the bottom
+    const depth = LID_Y - POND_BOTTOM;
+    const basin = new CylinderGeometry(1, 0.72, depth, 32, 5).toNonIndexed();
+    basin.scale(POND_RX, 1, POND_RZ);
+    basin.translate(0, LID_Y - depth / 2, 0);
+    basin.deleteAttribute('uv');
+    const pos = basin.getAttribute('position'), cols = new Float32Array(pos.count * 3);
+    const lip = new Color('#b8ab8c'), top = new Color('#7d8a5a'), deep = new Color('#1b3446'), c = new Color(), r = rng(77);
+    for (let f = 0; f < pos.count; f += 3) {
+      const y = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
+      const k = Math.max(0, Math.min(1, (y - POND_BOTTOM) / depth));
+      if (k > 0.85) c.lerpColors(top, lip, (k - 0.85) / 0.15); else c.lerpColors(deep, top, (k / 0.85) ** 1.4);
+      c.multiplyScalar(0.94 + r() * 0.12);
+      for (let v = 0; v < 3; v++) cols.set([c.r, c.g, c.b], (f + v) * 3);
+    }
+    basin.setAttribute('color', new Float32BufferAttribute(cols, 3));
+    const inside = new Mesh(basin, new MeshStandardMaterial({
+      vertexColors: true, flatShading: true, roughness: 0.95, side: BackSide,
+      depthFunc: AlwaysDepth, stencilWrite: true, stencilRef: 1, stencilFunc: EqualStencilFunc,
+    }));
+    inside.receiveShadow = true;
+    inside.renderOrder = BASIN_ORDER;
+    return [lid, inside];
+  }
+
+  /** Swim height for a fish so its top fin stays under the surface (y of the fish's origin). */
+  private swimY(mesh: Mesh) {
+    mesh.geometry.computeBoundingBox();
+    const box = mesh.geometry.boundingBox!;
+    return SURFACE - FIN_CLEARANCE - box.max.y * mesh.scale.y;
+  }
+
   setFish(list: { id: string; kind: FishKind; at: number }[], now: number) {
     const want = list.map((f) => f.id + f.kind).join(',');
     if (this.group.userData.fishKey === want) return;
@@ -139,9 +191,10 @@ export class Pond {
       const mesh = new Mesh(fishGeometry(f.kind, r), this.fishMat);
       const age = Math.max(0, (now - f.at) / 86400000);
       mesh.scale.setScalar(0.85 + Math.min(0.55, age * 0.04)); // they grow a little over the weeks
+      mesh.renderOrder = INSIDE_ORDER;
       this.group.add(mesh);
       const a = r() * Math.PI * 2;
-      return { mesh, kind: f.kind, x: Math.cos(a) * 0.5, z: Math.sin(a) * 0.4, heading: r() * 6, tx: 0, tz: 0, phase: r() * 6, speed: 0.18 + r() * 0.1 };
+      return { mesh, kind: f.kind, x: Math.cos(a) * 0.5, z: Math.sin(a) * 0.4, heading: r() * 6, tx: 0, tz: 0, phase: r() * 6, speed: 0.18 + r() * 0.1, y: this.swimY(mesh) };
     });
     for (const f of this.fish) this.newTarget(f);
   }
@@ -149,7 +202,7 @@ export class Pond {
   setState(hungry: boolean, dirty: boolean, algae: boolean) {
     this.hungry = hungry; this.dirty = dirty;
     this.waterMat.color.set(dirty ? '#7a8a52' : '#5fb4d8');
-    this.waterMat.opacity = dirty ? 0.72 : 0.45;
+    this.waterMat.opacity = dirty ? 0.72 : 0.38;
     if (algae && !this.algae.children.length) {
       const r = rng(9);
       for (let k = 0; k < 9; k++) {
@@ -166,13 +219,14 @@ export class Pond {
       const x = (at ? at.x - POND_C.x : 0) + (r() - 0.5) * 0.5, z = (at ? at.z - POND_C.z : 0) + (r() - 0.5) * 0.4;
       const m = new Mesh(new OctahedronGeometry(0.018, 0), new MeshStandardMaterial({ color: '#b5793a', flatShading: true }));
       m.position.set(x, SURFACE + 0.3, z);
+      m.renderOrder = INSIDE_ORDER;
       this.group.add(m);
       this.food.push({ mesh: m, x, z, t: 0 });
     }
   }
 
   private newTarget(f: Swimmer) {
-    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.82;
+    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.72; // the walls slope in, keep clear of them
     f.tx = Math.cos(a) * d * POND_RX; f.tz = Math.sin(a) * d * POND_RZ;
   }
 
@@ -200,7 +254,7 @@ export class Pond {
     for (const r of this.ripples.filter((x) => x.t > 0.9)) { this.group.remove(r.m); r.m.geometry.dispose(); (r.m.material as MeshBasicMaterial).dispose(); }
     this.ripples = this.ripples.filter((x) => x.t <= 0.9);
     // food sinks slowly and disappears after a while
-    for (const fd of this.food) { fd.t += dt; fd.mesh.position.y = Math.max(SWIM, fd.mesh.position.y - dt * 0.25); }
+    for (const fd of this.food) { fd.t += dt; fd.mesh.position.y = Math.max(SURFACE - 0.08, fd.mesh.position.y - dt * 0.25); }
     const eaten = this.food.filter((fd) => fd.t > 8);
     for (const fd of eaten) { this.group.remove(fd.mesh); fd.mesh.geometry.dispose(); }
     this.food = this.food.filter((fd) => fd.t <= 8);
@@ -218,11 +272,12 @@ export class Pond {
       f.x += Math.cos(f.heading) * speed * dt;
       f.z += Math.sin(f.heading) * speed * dt;
       // stay inside the ellipse
-      const e = (f.x / (POND_RX * 0.88)) ** 2 + (f.z / (POND_RZ * 0.88)) ** 2;
+      const e = (f.x / (POND_RX * 0.78)) ** 2 + (f.z / (POND_RZ * 0.78)) ** 2;
       if (e > 1) { f.x /= Math.sqrt(e); f.z /= Math.sqrt(e); this.newTarget(f); }
       if (Math.hypot(tx - f.x, tz - f.z) < 0.1 && !this.food.length) this.newTarget(f);
       const wig = Math.sin(this.t * (lazy ? 3 : 9) + f.phase) * (lazy ? 0.08 : 0.25);
-      f.mesh.position.set(f.x, (lazy ? SWIM - 0.035 : SWIM) + Math.sin(this.t * 0.7 + f.phase) * 0.008, f.z);
+      // bob only downward so the fins never break the surface; lazy fish sink a little
+      f.mesh.position.set(f.x, f.y - (lazy ? 0.06 : 0) - (1 + Math.sin(this.t * 0.7 + f.phase)) * 0.008, f.z);
       f.mesh.rotation.set(0, -f.heading + wig, 0);
     }
   }
