@@ -194,6 +194,7 @@ function renderHud() {
   if (!garden) return;
   const t = now();
   $('gName').textContent = garden.name;
+  world.facade.setName(garden.name);
   const p = partner();
   const mine = garden.members.find((m) => m.id === me);
   const sub = `<span class="twosome">${avatarChip(mine, 'me')}<span class="heart">♥</span>${
