@@ -131,6 +131,37 @@ console.log('garden sim tests passed');
   assert.equal(d.pet!.affection, a0 + 9 + 3 + 10);
 }
 
+// Dog food: meals fill for a day (top-up under 12 h left), better food costs petals; treats are capped per day.
+{
+  const d = newGarden('饭', { id: 'a', nick: 'A' }, t0, 0);
+  join(d, { id: 'b', nick: 'B' }, t0);
+  apply(d, { op: 'adopt', name: '豆豆' }, 'a', t0);
+  d.petals = 20;
+  const a0 = d.pet!.affection;
+  assert.throws(() => apply(d, { op: 'feedPet', food: 'salmon' }, 'a', t0), /还饱着/);
+  assert.equal(d.petals, 20, 'a refused meal costs nothing');
+  const t1 = t0 + 13 * HOUR;
+  apply(d, { op: 'feedPet', food: 'salmon' }, 'a', t1);
+  assert.equal(d.petals, 15);
+  assert.equal(d.pet!.affection, a0 + 5);
+  assert.deepEqual(d.pet!.meal, { food: 'salmon', by: 'a', at: t1 });
+  assert.equal(d.pet!.fedUntil, t0 + 48 * HOUR, 'a top-up stacks on what is left');
+  assert.throws(() => apply(d, { op: 'feedPet', food: 'chocolate' as never }, 'a', t1), /没有这种/);
+  // treats: any time, two per member per day
+  apply(d, { op: 'feedPet', food: 'cheese' }, 'a', t1);
+  apply(d, { op: 'feedPet', food: 'biscuit' }, 'a', t1);
+  assert.throws(() => apply(d, { op: 'feedPet', food: 'bone' }, 'a', t1), /零食够多/);
+  apply(d, { op: 'feedPet', food: 'bone' }, 'b', t1);
+  assert.equal(d.petals, 15 - 2 - 1 - 3);
+  assert.equal(d.pet!.meal!.food, 'salmon', 'treats are not meals');
+  apply(d, { op: 'feedPet', food: 'apple' }, 'a', t1 + 24 * HOUR);
+  d.petals = 1;
+  assert.throws(() => apply(d, { op: 'feedPet', food: 'beef' }, 'a', t1 + 30 * HOUR), /花瓣不够/);
+  apply(d, { op: 'feedPet' }, 'a', t1 + 30 * HOUR); // old clients: plain kibble, free
+  assert.equal(d.pet!.meal!.food, 'kibble');
+  assert.equal(d.petals, 1);
+}
+
 // Trees: bought as saplings, planted on the grass, grow over days, shaken once a day each.
 {
   const d = newGarden('树', { id: 'a', nick: 'A' }, t0, 0);

@@ -11,7 +11,7 @@ import {
   Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty,
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
-  Note, Problem, petAge, petHungry, PET_STAGES, WeatherKind, CRITTERS,
+  Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, PET_REFILL_HOURS, TREATS_COUNTED, FEED_HOURS, petFood, petCanEat, type PetFoodId, WeatherKind, CRITTERS,
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, spotAvailable,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
@@ -176,7 +176,7 @@ function render() {
   // the dog
   const pet = garden.pet;
   world.dog.setGarden(garden);
-  world.dog.setState({ visible: !!pet, age: pet ? petAge(pet, t).t : 0, hungry: petHungry(garden, t), night });
+  world.dog.setState({ visible: !!pet, age: pet ? petAge(pet, t).t : 0, hungry: petHungry(garden, t), night, food: pet?.meal && petFood(pet.meal.food)?.color });
   for (const h of garden.happenings) {
     if (h.kind !== 'chase' || seenChase.has(h.id)) continue;
     seenChase.add(h.id);
@@ -1156,10 +1156,10 @@ function showPet() {
       <div class="bar"><i style="width:${Math.round(age.t * 100)}%"></i></div>
       <p class="muted">${age.stage < 2 ? `还在长个子，大约 ${Math.max(1, Math.ceil(14 - age.days))} 天后长成大狗狗` : '已经是一只大金毛了'}</p>
       <p>${hungry ? '<span class="warn">饿了</span>，趴在饭盆边上没精神，也没力气赶小动物' : `吃饱了，还能撑 <b>${full} 小时</b>，会帮你们看着花园`}</p>
+      ${petFoodSection(p, t)}
       <p>亲密度 <span class="hearts">${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)}</span></p>
       <p class="muted small-print">今天摸了 ${pets} 次${pets < PETS_COUNTED ? `（前 ${PETS_COUNTED} 次会加亲密度${pets === 0 ? '，第一次还有 2 片花瓣' : ''}）` : '，今天的亲密度加满了，想摸多少都可以'} · 玩球 ${plays} 次${plays < PLAYS_COUNTED ? `（前 ${PLAYS_COUNTED} 次加亲密度）` : ''}</p>
       <div class="btns">
-        ${p.fedUntil <= t + 12 * HOUR ? '<button class="primary small" data-pet="feed">喂食</button>' : ''}
         <button class="primary small${canPet ? '' : ' off'}" data-pet="pet">摸摸</button>
         <button class="primary small gold${canBall ? '' : ' off'}" data-pet="ball">扔球</button>
         <button class="pill small" data-pet="bed">移动狗窝</button>
@@ -1167,17 +1167,42 @@ function showPet() {
       </div>`;
   });
 }
-function feedPet() {
-  const p = garden?.pet;
-  if (!p) return;
-  act([{ op: 'feedPet' }], `${p.name}吃得香香的`).then((ok) => { if (ok) { world.dog.feed(); sfx.feed(); } });
+/** Meals and treats in the pet panel, with the rhythm spelled out: one meal a day, top-up when under 12 hours. */
+function petFoodSection(p: NonNullable<Garden['pet']>, t: number) {
+  const g = garden!, canEat = petCanEat(p, t), day = dayOf(g, t);
+  const treats = p.treats?.[me]?.[0] === day ? p.treats[me][1] : 0;
+  const nextIn = Math.max(1, Math.ceil((p.fedUntil - PET_REFILL_HOURS * HOUR - t) / HOUR));
+  const meal = p.meal && petFood(p.meal.food);
+  const who = p.meal && (p.meal.by === me ? '你' : g.members.find((m) => m.id === p.meal!.by)?.nick ?? 'TA');
+  const btn = (f: (typeof PET_FOODS)[number], off: boolean) =>
+    `<button class="pill small food${off ? ' off' : ''}" data-food="${f.id}" title="${esc(f.blurb)}">${f.icon} ${f.name}${f.price ? ` · ${f.price}🌸` : ' · 免费'}</button>`;
+  return `<div class="pet-food">
+      <p><b>🍽️ 吃饭</b> <span class="muted">${canEat ? '现在就可以喂' : `${nextIn} 小时后可以再喂`}</span>${meal ? `<br><span class="muted small-print">上一顿：${meal.icon} ${meal.name}，${esc(who!)}喂的，${ago(p.meal!.at)}</span>` : ''}</p>
+      <div class="btns">${PET_FOODS.filter((f) => !f.treat).map((f) => btn(f, !canEat || g.petals < f.price)).join('')}</div>
+      <p><b>🦴 零食</b> <span class="muted">不算一顿饭，随时能给，加亲密度 · 今天还能给 ${Math.max(0, TREATS_COUNTED - treats)} 次</span></p>
+      <div class="btns">${PET_FOODS.filter((f) => f.treat).map((f) => btn(f, treats >= TREATS_COUNTED || g.petals < f.price)).join('')}</div>
+      <p class="muted small-print">每天喂一顿就够：吃一顿饱 ${FEED_HOURS} 小时，还剩不到 ${PET_REFILL_HOURS} 小时就能再添一顿。好吃的花点花瓣，亲密度涨得多一些。忘了喂也没关系，它只是会趴在饭盆边等你们。</p>
+    </div>`;
 }
+function feedPet(food: PetFoodId = 'kibble') {
+  const p = garden?.pet, f = petFood(food);
+  if (!p || !f) return;
+  act([{ op: 'feedPet', food }], f.treat ? `${p.name}叼走了${f.name}，开心地摇尾巴 ♥` : `${p.name}把${f.name}吃得香香的`).then((ok) => {
+    if (!ok) return;
+    sfx.feed();
+    if (f.treat) { world.dog.happy(); world.hearts(world.dog.position.clone().setY(0.4), 2); } else world.dog.feed();
+    if (info) info();
+  });
+}
+$('info').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-food]');
+  if (b && !b.classList.contains('off')) feedPet(b.dataset.food as PetFoodId);
+});
 $('info').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pet]');
   const p = garden?.pet;
   if (!b || !p) return;
   switch (b.dataset.pet) {
-    case 'feed': feedPet(); break;
     case 'pet': {
       const day = dayOf(garden!, now());
       const n = (p.pets?.[me]?.[0] === day ? p.pets[me][1] : 0) + 1;
