@@ -11,7 +11,8 @@
     "dev:woodslide": "vite games/woodslide",
     "levels:woodslide": "tsx games/woodslide/scripts/generate.ts",
     "dev:defuse": "vite games/defuse",
-    "dev:garden": "vite games/garden"
+    "dev:garden": "vite games/garden",
+    "dev:garden:local": "tsx scripts/garden-dev-server.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
