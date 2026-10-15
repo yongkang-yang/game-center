@@ -13,9 +13,68 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ART = ROOT / 'assets/garden/quaternius'
+last_bounds = None
 WIDTHS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 COMPONENTS = {5120: ('b', 1), 5121: ('B', 1), 5122: ('h', 2),
               5123: ('H', 2), 5125: ('I', 4), 5126: ('f', 4)}
+
+
+def mat_mul(a, b):
+    return [[sum(a[r][k] * b[k][c] for k in range(4)) for c in range(4)] for r in range(4)]
+
+
+def node_matrix(node):
+    if 'matrix' in node:
+        m = node['matrix']
+        return [[m[c * 4 + r] for c in range(4)] for r in range(4)]
+    x, y, z, w = node.get('rotation', [0, 0, 0, 1])
+    sx, sy, sz = node.get('scale', [1, 1, 1])
+    tx, ty, tz = node.get('translation', [0, 0, 0])
+    rot = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+           [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+           [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+    return [[rot[r][0] * sx, rot[r][1] * sy, rot[r][2] * sz, (tx, ty, tz)[r]] for r in range(3)] + [[0, 0, 0, 1]]
+
+
+def apply(m, v):
+    return [m[r][0] * v[0] + m[r][1] * v[1] + m[r][2] * v[2] + m[r][3] for r in range(3)]
+
+
+def rest_bounds(doc, decoded):
+    """Bounds of the model as three.js draws it in the rest pose (skinning applied)."""
+    nodes, world = doc['nodes'], {}
+    parents = {child: i for i, node in enumerate(nodes) for child in node.get('children', [])}
+
+    def world_of(i):
+        if i not in world:
+            local = node_matrix(nodes[i])
+            world[i] = mat_mul(world_of(parents[i]), local) if i in parents else local
+        return world[i]
+    lo, hi = [math.inf] * 3, [-math.inf] * 3
+    for i, node in enumerate(nodes):
+        if 'mesh' not in node:
+            continue
+        joints = None
+        if 'skin' in node:
+            skin = doc['skins'][node['skin']]
+            ibm = decoded[skin['inverseBindMatrices']]
+            joints = [mat_mul(world_of(j), [[m[c * 4 + r] for c in range(4)] for r in range(4)])
+                      for j, m in zip(skin['joints'], ibm)]
+        for primitive in doc['meshes'][node['mesh']]['primitives']:
+            attrs = primitive['attributes']
+            positions = decoded[attrs['POSITION']]
+            for k, p in enumerate(positions):
+                if joints is None:
+                    v = apply(world_of(i), p)
+                else:
+                    v = [0, 0, 0]
+                    for j, w in zip(decoded[attrs['JOINTS_0']][k], decoded[attrs['WEIGHTS_0']][k]):
+                        if w:
+                            q = apply(joints[int(j)], p)
+                            v = [v[a] + w * q[a] for a in range(3)]
+                for a in range(3):
+                    lo[a], hi[a] = min(lo[a], v[a]), max(hi[a], v[a])
+    return lo, hi
 
 
 def inspect(path):
@@ -91,6 +150,19 @@ def inspect(path):
             multiplier = 3 if sampler.get('interpolation') == 'CUBICSPLINE' else 1
             assert len(decoded[sampler['output']]) == len(times) * multiplier, path
     assert len(clips) == len(set(clips)), path
+    # Uniform scale on every non-joint node: a squashed parent distorts the skinned silhouette.
+    joints = {j for skin in doc['skins'] for j in skin['joints']}
+    for i, node in enumerate(nodes):
+        sx, sy, sz = node.get('scale', [1, 1, 1])
+        assert i in joints or max(sx, sy, sz) - min(sx, sy, sz) < 1e-4 * max(sx, sy, sz), (path, node.get('name'))
+    # Every material needs a colour: a factor, a texture, or vertex colours on its primitives.
+    coloured = {p.get('material') for m in doc.get('meshes', []) for p in m['primitives'] if 'COLOR_0' in p['attributes']}
+    for i, material in enumerate(doc.get('materials', [])):
+        pbr = material.get('pbrMetallicRoughness', {})
+        assert ('baseColorFactor' in pbr or 'baseColorTexture' in pbr or i in coloured
+                or 'white' in material.get('name', '').lower()), (path, 'colourless material', material.get('name'))
+    global last_bounds
+    last_bounds = rest_bounds(doc, decoded)
     return {'bytes': len(raw), 'triangles': triangles, 'animations': clips,
             'sha256': hashlib.sha256(raw).hexdigest()}
 
@@ -110,6 +182,15 @@ def main():
         seen.add(entry['id'])
         entry['source'] = entry['source'].replace('\\', '/')
         metadata = inspect(model)
+        lo, hi = last_bounds
+        if entry['id'].startswith(('fish/', 'fish-variants/')):
+            # +X forward, origin at the body centre, length as in pond.ts
+            assert abs((hi[0] - lo[0]) - entry['length']) < .02 * entry['length'], (model, hi[0] - lo[0])
+            assert abs(hi[1] + lo[1]) < .01, (model, 'not centred', lo[1], hi[1])
+        else:
+            # feet on the ground, head at the game height from the catalog (garden world units)
+            assert abs(lo[1]) < .01, (model, 'not on the ground', lo[1])
+            assert abs((hi[1] - lo[1]) - entry['game_height']) < .02 * entry['game_height'], (model, hi[1] - lo[1])
         if args.update_catalog:
             entry.update(metadata)
             entry['coordinates'] = 'Y-up, ' + ('+X-forward' if entry['id'].startswith(('fish/', 'fish-variants/')) else '+Z-forward')
