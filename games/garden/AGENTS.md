@@ -40,10 +40,12 @@ npm run dev:garden:local # 本地完整服务器 http://localhost:4321（内存�
 
 任何新物件、新动物、新区域，先做参考板，再建模：
 
-1. 用图像生成工具（Image 2.5 或其他）出 2–4 张概念图，提示词里带上本项目风格：
-   *low-poly, flat shading, soft pastel vertex colours, cozy, rounded silhouettes, no textures, isometric 3/4 view*。
-2. 存到 `assets/garden/reference/<主题>/`，文件名写清用途（如 `farm-cow-front.png`）。
-3. 给用户看，确认方向后再建模。参考图只用于找感觉，不要直接贴进游戏。
+1. agent 写好图像生成提示词交给用户（每个主题 2–4 条，覆盖不同角度或方案），提示词里带上本项目风格：
+   *low-poly, flat shading, soft pastel vertex colours, cozy, rounded silhouettes, no textures, isometric 3/4 view*，
+   并写清物件的尺寸感、所在位置和需要的细节。
+2. 用户用自己的工具（Image 2.5 或其他）生成设计图，挑好后提供给 agent。
+3. agent 把用户提供的图存到 `assets/garden/reference/<主题>/`，文件名写清用途（如 `farm-cow-front.png`），
+   以这些图为准开始建模。参考图只用于找感觉，不要直接贴进游戏。
 
 不要使用真实品牌的名字、Logo、涂装（例如航空公司），一律做原创设计。
 
