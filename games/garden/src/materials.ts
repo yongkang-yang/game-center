@@ -51,8 +51,8 @@ export function take(w: Warehouse, id: MaterialId, n: number) {
 export const stockText = (s: Stock) => (Object.entries(s) as [MaterialId, number][]).filter(([, n]) => n > 0).map(([id, n]) => `${materialOf(id)!.icon}${n}`).join(' ');
 
 /**
- * What tidying up one piece of scenery gives besides its petals. Small on purpose, and every piece can only
- * be cleared once, so tidying never turns into grinding: the steady sources are the daily surprise and trees.
+ * What tidying up one piece of scenery the first time gives besides its petals. Cleared pieces grow back in
+ * the same spot after a few days (regrow.ts, a handful at a time), which makes tidying a slow, steady source.
  */
 export function landscapeMaterials(item: Pick<LandscapeItem, 'kind' | 'size'>): Stock {
   if (item.kind === 'tree') return { wood: Math.max(2, Math.round(item.size * 6)) };

@@ -567,6 +567,7 @@ body[data-pet-interaction] .reset-view { bottom: calc(220px + env(safe-area-inse
 .mats { display: grid; gap: 6px; }
 .mat { display: grid; grid-template-columns: 28px 1fr auto auto; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: var(--cream-2); }
 .mat-i { font-size: 18px; text-align: center; }
+.mat > b { white-space: nowrap; }
 .mat-n { font-weight: 800; font-variant-numeric: tabular-nums; }
 .mat-n small { color: var(--muted); font-weight: 600; }
 .mat small.muted { grid-column: 4; font-size: 11px; max-width: 150px; text-align: right; }
@@ -577,6 +578,7 @@ body[data-pet-interaction] .reset-view { bottom: calc(220px + env(safe-area-inse
 .stone { padding: 4px 10px; border-radius: 999px; background: var(--cream); border: 1px dashed var(--line); font-weight: 700; font-size: 13px; color: var(--muted); }
 .stone.on { border-style: solid; color: inherit; }
 .need { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.need small, .need button { white-space: nowrap; }
 .meters { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 10px; margin: 6px 0; }
 .meters .bar { margin: 0; }
 .bar.mood i { background: #f2a6c0; }

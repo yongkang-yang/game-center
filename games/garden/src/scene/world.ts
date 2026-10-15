@@ -337,12 +337,17 @@ export class World {
   private grass!: import('three').InstancedMesh;
   readonly landscape = new Landscape(SEASON, LEAVES_NOW);
   private clearedLandscape: readonly string[] = [];
+  private regrownLandscape: ReadonlyMap<string, number> = new Map();
+  private landscapeKey = '';
 
-  setLandscape(ids: readonly string[]) {
-    if (this.clearedLandscape.join('|') === ids.join('|')) return;
-    this.clearedLandscape = [...ids];
-    this.landscape.setCleared(ids);
-    setGrassCleared(this.grass, ids, this.low);
+  /** `back`: cleared pieces that grew back, with their size relative to the original. */
+  setLandscape(ids: readonly string[], back: ReadonlyMap<string, number> = new Map()) {
+    const key = ids.join('|') + '#' + [...back].join('|');
+    if (this.landscapeKey === key) return;
+    this.landscapeKey = key;
+    this.clearedLandscape = [...ids]; this.regrownLandscape = new Map(back);
+    this.landscape.setCleared(ids, back);
+    setGrassCleared(this.grass, ids, this.low, back);
   }
   private debris!: Debris;
   /** One frame: through the warm post chain in high quality, straight to screen in low. */
@@ -1255,7 +1260,7 @@ export class World {
     this.sun.shadow.map?.dispose();
     (this.sun.shadow as { map: unknown }).map = null;
     this.wfx.set(this.weatherKind, this.wind, low);
-    if (this.grass) setGrassCleared(this.grass, this.clearedLandscape, low);
+    if (this.grass) setGrassCleared(this.grass, this.clearedLandscape, low, this.regrownLandscape);
     this.resize();
   }
   get lowQuality() { return this.low; }

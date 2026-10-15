@@ -8,6 +8,8 @@ import {
   alongLink, linkDeckY, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
 } from './islands.js';
 export * from './islands.js';
+import { regrown, regrowReward } from './regrow.js';
+export { regrown, regrowReward, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
 import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
 import { emptyExpansion, settleExpansion, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
@@ -496,6 +498,8 @@ export interface Garden {
   trees: Tree[];
   cleared: string[];           // permanent landscape catalogue IDs; each rewards the garden once
   landscapeEvents: LandscapeClearEvent[]; // durable public facts; discoveries live in member-filtered mysteries
+  /** Cleared scenery grows back (regrow.ts): when a piece that had grown back was last tidied again. */
+  regrow: Record<string, number>;
   saplings: Partial<Record<TreeKind, number>>;
   problems: Problem[];
   happenings: Happening[];
@@ -611,6 +615,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
     const entry = g.log.find((e) => e.kind === 'landscape' && e.what === id);
     return entry ? [landscapeClearEvent(id, entry.by, entry.at)] : [];
   });
+  g.regrow ??= {};
   g.saplings ??= {};
   // sakura moved out of the beds: planted ones (and an unlocked-but-unplanted one) become saplings
   if (g.species.includes('sakura' as SpeciesId) || g.plots.some((p) => p?.species === 'sakura')) {
@@ -892,6 +897,13 @@ export const originalPresent = (g: LandscapeState, id: string) => !g.cleared?.in
 export function spotAvailable(g: LandscapeState, spot: string) {
   const id = LANDSCAPE_SPOTS.get(spot as NonNullable<LandscapeItem['spot']>);
   return !id || originalPresent(g, id);
+}
+/** What the cleanup card shows: the original piece, or one that grew back (with its current size), or nothing. */
+export function landscapeCleanup(g: Garden, item: LandscapeItem, now: number) {
+  if (originalPresent(g, item.id)) return { regrown: 0, petals: item.reward, materials: landscapeMaterials(item), reason: landscapeClearReason(g, item) };
+  const scale = regrown(g, now).get(item.id) ?? 0;
+  const r = scale ? regrowReward(item, scale) : { petals: 0, materials: {} };
+  return { regrown: scale, ...r, reason: scale ? null : '这里已经整理过了' };
 }
 export function landscapeClearReason(g: Garden, item: LandscapeItem): string | null {
   if (!originalPresent(g, item.id)) return '这里已经整理过了';
@@ -1261,6 +1273,17 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
     case 'clearLandscape': {
       const item = landscapeItem(a.id);
       if (!item) throw new GardenError('没有这个环境对象');
+      if (!originalPresent(g, item.id)) {
+        // a piece that grew back: tidy it again (it will come back once more in a few days)
+        const scale = regrown(g, now).get(item.id);
+        if (!scale) throw new GardenError('这里已经整理过了，过些日子才会再长出来');
+        const r = regrowReward(item, scale);
+        g.regrow[item.id] = now;
+        g.petals += r.petals;
+        storeAll(g.warehouse, r.materials);
+        pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
+        break;
+      }
       const reason = landscapeClearReason(g, item);
       if (reason) throw new GardenError(reason);
       g.cleared.push(item.id);

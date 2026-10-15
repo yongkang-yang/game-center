@@ -2,6 +2,7 @@ import { setupMysteries, collectionHtml } from './mysteries-ui';
 import { setupManor } from './manor-ui';
 import { digTarget, digNear, starlightSeedFor, nextQuestStep } from './mysteries';
 import { landscapeItem } from './landscape';
+import { stockText } from './materials';
 import { AVATARS, avatarSvg } from './avatars';
 import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, img } from './scene/thumbs';
 import './style.css';
@@ -13,7 +14,7 @@ import {
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, WeatherKind, CRITTERS,
-  petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, spotAvailable,
+  petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, spotAvailable,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, type Island,
@@ -154,7 +155,7 @@ function render() {
   world.setDecor(garden.decor);
   { const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me && x.status === 'active');
     world.setQuestMarks({ mound: !!q?.progress.key && !q.progress.dig, chest: !!q?.progress.dig && !q.progress.open }); }
-  world.setLandscape(garden.cleared);
+  world.setLandscape(garden.cleared, regrown(garden, t));
   { // the chalkboard by the door, and fireworks on birthdays / anniversaries
     const bt = boardToday(garden, t);
     world.board.set(bt, garden.chalk);
@@ -259,6 +260,13 @@ addNeeds(() => {
   if (garden.pet && petHungry(garden, t)) out.push({ id: 'dog', tone: 'warn', priority: 80, text: `🐕 ${garden.pet.name}饿了`, run: () => showPet() });
   if (garden.pet && petSick(garden.pet, t)) out.push({ id: 'dogSick', tone: 'warn', priority: 78, text: `🤒 ${garden.pet.name}有点感冒`, run: () => showPet() });
   else if (garden.pet && petLonely(garden.pet, t)) out.push({ id: 'dogLonely', tone: 'love', priority: 60, text: `🥺 ${garden.pet.name}想要摸摸`, run: () => showPet() });
+  { // tidied scenery that grew back: a quiet reminder once a few pieces are back
+    const back = [...regrown(garden, t)].filter(([id]) => landscapeItem(id)!.kind !== 'grass');
+    if (back.length >= 5) {
+      const big = back.sort((a, b) => landscapeItem(b[0])!.size * b[1] - landscapeItem(a[0])!.size * a[1])[0][0];
+      out.push({ id: 'regrow', tone: '', priority: 12, text: `🌿 又长出了 ${back.length} 处杂草和石头 · 去整理`, run: () => showLandscape(big) });
+    }
+  }
   if (garden.fish.length && fishHungry(garden, t)) out.push({ id: 'fish', tone: '', priority: 50, text: '🐟 鱼饿了', run: () => setTool('feed') });
   if (garden.mysteries?.instances.some((q) => q.status === 'claimable')) out.push({ id: 'quest', tone: 'gold', priority: 55, text: '🏴 探索奖励可以领了', run: () => $('btnQuests').click() });
   const nudge = nextQuestStep(garden, me);
@@ -918,13 +926,15 @@ function showLandscape(id: string) {
   if (!garden || !item) return;
   openInfo(() => {
     if (!garden) return '';
-    const reason = landscapeClearReason(garden, item);
+    const c = landscapeCleanup(garden, item, now()), reason = c.reason, mats = stockText(c.materials);
     world.landscape.highlight(reason === '这里已经整理过了' ? null : id);
-    return `<h3>${esc(item.name)}<small>花园整理</small></h3>
-      <p>${item.kind === 'grass' ? '修掉选中范围内的草叶，留下平整的草地。' : '移除选中的环境对象，腾出位置布置花园。'}整理后不会重新长回来。</p>
-      <p>整理可获得 <b>✿ ${item.reward} 片花瓣</b>${item.kind === 'tree' ? ' · 已种下自己的树，就能替换原树' : ''}</p>
+    const sized = c.regrown ? `又长出来的${item.name.replace(/^原来的/, '')}` : item.name;
+    return `<h3>${esc(sized)}<small>花园整理</small></h3>
+      <p>${item.kind === 'grass' ? '修掉选中范围内的草叶，留下平整的草地。' : '移除选中的环境对象，腾出位置布置花园。'}过几天会在原地慢慢长回来，最多长到原来那么大；放了装饰或种了树的地方就不会再长。</p>
+      ${c.regrown ? `<p class="muted">现在大约是原来的 ${Math.round(c.regrown * 100)}%，越大整理得越多。</p>` : ''}
+      <p>整理可获得 <b>✿ ${c.petals} 片花瓣</b>${mats ? ` · <b>${mats}</b>` : ''}${item.kind === 'tree' && !c.regrown ? ' · 已种下自己的树，就能替换原树' : ''}</p>
       ${reason ? `<p class="muted" role="status">${esc(reason)}</p>` : ''}
-      <div class="btns"><button class="primary small" data-cleanup="${esc(id)}" ${reason || cleanupPending ? 'disabled' : ''}>整理这里 · ✿ +${item.reward}</button>
+      <div class="btns"><button class="primary small" data-cleanup="${esc(id)}" ${reason || cleanupPending ? 'disabled' : ''}>整理这里 · ✿ +${c.petals}</button>
       <button class="pill small" data-cancel-cleanup>取消</button></div>`;
   });
   $('info').classList.add('cleanup');
@@ -935,13 +945,15 @@ $('info').addEventListener('click', async (e) => {
   const button = el.closest<HTMLButtonElement>('[data-cleanup]');
   if (!button || button.disabled || cleanupPending || busy || !garden) return;
   const id = button.dataset.cleanup!, item = landscapeItem(id);
-  if (!item || landscapeClearReason(garden, item)) return;
+  const c = item && landscapeCleanup(garden, item, now());
+  if (!item || !c || c.reason) return;
   cleanupPending = true; button.disabled = true;
   const currentInfo = info;
   try {
     const ok = await act([{ op: 'clearLandscape', id }]);
     if (ok) {
-      toast(`整理了${item.name} · ✿ +${item.reward}`); sfx.coin();
+      const mats = stockText(c.materials);
+      toast(`整理了${item.name} · ✿ +${c.petals}${mats ? ` ${mats}` : ''}`); sfx.coin();
       if (info === currentInfo) hideInfo();
     }
   } finally { cleanupPending = false; if (info) info(); }
