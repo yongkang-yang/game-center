@@ -1,0 +1,142 @@
+# Duet Garden · 给 AI 助手的工作说明
+
+两个人一起照料的 3D 小花园（three.js + Vite，部署在 Vercel，状态存在 Neon）。
+这份文件把「怎么做功能、怎么做美术资产、怎么验收」固定下来，任何 agent 开工前先读一遍。
+
+## 1. 目录和命令
+
+| 位置 | 内容 |
+| --- | --- |
+| `src/sim.ts` | 游戏规则（客户端和 `api/garden/*` 共用）。所有改状态的操作都走这里的 op，服务端用同一份代码校验 |
+| `src/main.ts` | UI、面板、needs 提供者 |
+| `src/scene/*` | 3D 场景：`artisan.ts`（调色板 `P` 和手作风材质）、`world.ts`（场景装配、拾取）、`props.ts`/`decor-fancy.ts`（代码建模的装饰）、`dog.ts`、`plants.ts`、`home.ts` |
+| `src/loading.ts` | 进度条 + 统一的 `loadModel(url, step)`（带 meshopt 解码） |
+| `src/needs.ts` | 「花园需要你」提示条，各系统用 `addNeeds()` 注册 |
+| `src/changelog.ts` | 「最近更新」，玩家看得到的改动都要加一条 |
+| `public/models/` | 运行时加载的 .glb |
+| `assets/garden/blender/` | Blender 源文件（.blend）|
+| `assets/garden/reference/` | 参考图（风格板、概念图）|
+| `scripts/blender/` | 无界面 Blender 脚本 |
+| `tests/` | 规则和交互测试 |
+
+在仓库根目录运行：
+
+```bash
+npm test                 # 全部测试
+npm run typecheck        # 类型检查
+npm run build            # 构建到 dist/（含模型压缩、小屋家具拆分）
+npm run dev:garden:local # 本地完整服务器 http://localhost:4321（内存版 API，见下）
+```
+
+本地服务器带调试接口，方便截图和复现：
+`POST /api/dev/skip?h=6`（时间快进）、`/api/dev/weather?desc=..&rain=..`、`/api/dev/petals?n=999`、
+`/api/dev/growth?plot=0&t=0.5`、`/api/dev/js`（请求体是一段 JS，参数 `g`、`now`，直接改花园状态）。
+
+提交前：`npm test && npm run typecheck && npm run build` 都要通过。
+
+## 2. 美术流程（固定步骤）
+
+### 2.1 先出参考图，再动手
+
+任何新物件、新动物、新区域，先做参考板，再建模：
+
+1. 用图像生成工具（Image 2.5 或其他）出 2–4 张概念图，提示词里带上本项目风格：
+   *low-poly, flat shading, soft pastel vertex colours, cozy, rounded silhouettes, no textures, isometric 3/4 view*。
+2. 存到 `assets/garden/reference/<主题>/`，文件名写清用途（如 `farm-cow-front.png`）。
+3. 给用户看，确认方向后再建模。参考图只用于找感觉，不要直接贴进游戏。
+
+不要使用真实品牌的名字、Logo、涂装（例如航空公司），一律做原创设计。
+
+### 2.2 资产分流：每个资产选一条路
+
+| 路线 | 适用 | 谁做 |
+| --- | --- | --- |
+| **A. 代码建模** | 简单几何的小物件、装饰、特效（花、灯、木牌、箱子） | agent，写在 `src/scene/` |
+| **B. CC0 现成资产** | 有合适的免费模型（如 Quaternius 系列）| agent 下载 → Blender 脚本统一风格 |
+| **C. AI 生成 3D** | 形状复杂但不需要精细动画的物件 | 用户用自己选的 3D 生成工具出初模 → agent 用无界面 Blender 清理 |
+| **D. Blender 手工** | 主角动物、小屋室内、需要骨骼动画的东西 | **用户本人**；agent 只做检查、减面、导出 |
+
+选路线的原则：能用 A 就不用 B，能用 B 就不用 C。主角级别（小狗、未来的农场动物、小屋）走 D。
+在 Linear issue 里写明选了哪条路线。
+
+### 2.3 风格规则
+
+- 低多边形、平面着色（flat shading），**不用贴图**，颜色用顶点色或纯色材质。
+- 颜色优先从 `src/scene/artisan.ts` 的调色板 `P` 里取；新颜色要和现有色系协调（柔和、偏暖）。
+- 轮廓圆润、比例偏可爱；不要写实的细节或高对比纹理。
+- 夜晚需要发光的部分用单独的材质，方便 `world.ts` 统一控制。
+
+### 2.4 预算（BD-222）
+
+| 类型 | 三角面 | 压缩后 .glb |
+| --- | --- | --- |
+| 小装饰 / 道具 | ≤ 2k | ≤ 100 KB |
+| 动物（含骨骼动画）| ≤ 5k | ≤ 300 KB |
+| 建筑外壳 | ≤ 15k | ≤ 500 KB |
+| 首屏总下载（页面 + 小屋 + 小狗）| — | ≤ 2 MB |
+
+超出就先减面或拆分（参考小屋：外壳先加载，家具 `cottage-home.furniture.glb` 延后加载）。
+非首屏的东西一律延迟加载，不要加进 `loading.ts` 的启动等待。
+
+### 2.5 glTF 规范
+
+- 单位米，Y 轴朝上，模型正面朝 +Z，原点在脚底中心。
+- 节点名用英文小写加连字符（`cow-body`、`bell`），不要用中文或空格；代码里按名字找节点。
+- 动画 clip 名用动词（`idle`、`walk`、`eat`、`sleep`），同一种动物的不同模型保持同一套名字。
+- 源文件 .blend 放 `assets/garden/blender/`，导出的 .glb 放 `public/models/<类别>/`。
+- 不要提交用户的私人照片（例如自家房子）；参考照片只放本地。
+
+### 2.6 无界面 Blender
+
+云端工作区里可以直接用 Blender（Python 模块 `bpy` 5.0.1，没有窗口）：
+
+```bash
+bash games/garden/scripts/blender/setup.sh   # 一次性安装到 .blender-venv/（已在 .gitignore）
+.blender-venv/bin/python games/garden/scripts/blender/inspect_and_preview.py model.glb out/
+```
+
+`inspect_and_preview.py` 会打印文件大小、物体数、三角面、材质是否用了贴图、动画列表，
+并渲染正面 / 侧面 / 3/4 / 俯视四张预览图（Workbench 渲染，不需要显卡；EGL 警告可以忽略）。
+新的处理步骤（减面、改材质为纯色、重命名节点、统一缩放）都写成 `scripts/blender/` 下的脚本，
+不要在对话里临时拼一次性命令，这样下次能重复用。
+
+### 2.7 接入游戏
+
+- 模型放进 `public/models/` 后，`npm run build` 会自动做 meshopt 压缩；客户端一律用 `loadModel()` 加载。
+- 需要拆分或额外处理的模型，在 `scripts/build.mjs` 里加步骤，不要手工提交压缩后的文件。
+- 加载失败时要有降级（代码建模的占位或直接不显示），不能让整个花园打不开。
+
+## 3. 验收：固定机位截图 + 独立审查
+
+每个美术或场景改动都要过这一步：
+
+1. `npm run build && npm run dev:garden:local`，用 Playwright（已预装 Chromium）打开 `http://localhost:4321`，
+   用 `/api/dev/*` 把花园调到要看的状态（时间、天气、生长阶段）。
+2. 固定机位截图：默认视角、拉近、白天、夜晚，手机宽度（390px）和桌面宽度各一套。
+   模型本身再附上 `inspect_and_preview.py` 的四视图。
+3. 把截图交给一个**没参与制作**的子 agent 审查，只给它截图、参考图和这份文件的第 2.3/2.4 节，
+   让它按风格、比例、遮挡、可读性、夜间效果逐条打分并指出问题。不要让做的人自己给自己打分。
+4. 修完问题再提交；截图发给用户看。
+
+## 4. 游戏设计原则
+
+- **温柔、不惩罚**：花不会死，宠物不会离开，错过了只是少一点奖励。不要加倒计时压力或扣分。
+- **两个人 + 各自的进度**：双人任务两个人各自在方便的时候完成即可（不要求同时在线）；
+  同时给每个人留出可以独自推进的事。
+- **一打开就知道做什么**：新系统（农场动物、材料、工厂……）要在 `needs.ts` 注册提供者，
+  在提示条里给出一键操作；场景里能直接点的标记优先于藏在面板里的按钮。
+- **改动要让玩家知道**：玩家看得到的变化，在 `changelog.ts` 顶部加一条（新 `id` 会让菜单出现小红点），用玩家的语言写，不写技术细节。
+- **纪念日与庆祝**：重要日子通过门口的小黑板表现。
+- **许愿流程**：游戏里的许愿会建成 Linear issue（团队 Build，项目 Duet Garden），状态回传到许愿板。
+  规划和讨论记在 Linear 对应 issue 里。
+- **规则改动**：改 `sim.ts` 时保证老存档能被 `normalize()` 正常读入；要重置某个系统就提升它的版本号，不要直接改数据库。
+- **线上客户端可能是旧版本**：服务器要能接受旧客户端的请求；新部署后页面会提示刷新。
+
+## 5. 安全规则
+
+- 不要读取、打印或提交任何密钥：数据库连接串、`LINEAR_API_KEY`、`GITHUB_TOKEN`、`LINEAR_WEBHOOK_SECRET` 等。
+- 不要直接改线上数据库里的花园数据，除非用户明确要求，并且先说明要改什么。
+- 永久删除（Linear issue、数据库数据、文件）交给用户本人操作。
+- 合并 PR 由用户来做；agent 可以开 PR、写说明。
+- 不使用真实品牌的名称、Logo 和涂装。
+- 不提交用户的私人照片。
