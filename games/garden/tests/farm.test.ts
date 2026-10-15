@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { apply, newGarden, join, normalize, tick, Garden, HOUR, dayOf } from '../src/sim';
+import { projectOf, type ProjectId } from '../src/expansion';
+import { store, have } from '../src/materials';
+import { FARM } from '../src/islands';
+import { fullness, mood, animalState, hensOut, canMilk, hasFarm, farmHas, MAX_MANURE } from '../src/farm';
+
+const tz = 0, t0 = Date.UTC(2026, 9, 16, 9); // 09:00 garden time
+const make = () => { const g = newGarden('农场', { id: 'a', nick: '甲' }, t0, tz); join(g, { id: 'b', nick: '乙' }, t0); return g; };
+/** Build a project straight away (the flow itself is tested in expansion.test.ts). */
+function build(g: Garden, id: ProjectId, at: number) {
+  const p = projectOf(id)!;
+  apply(g, { op: 'layStone', project: id }, 'a', at); apply(g, { op: 'layStone', project: id }, 'b', at);
+  for (const [m, n] of Object.entries(p.materials)) store(g.warehouse, m as never, n!);
+  g.petals += p.petals;
+  for (const what of [...Object.keys(p.materials), 'petals']) apply(g, { op: 'deliver', what: what as never, n: 9999 }, 'a', at);
+  const done = at + p.hours * HOUR;
+  tick(g, done);
+  return done;
+}
+
+const g = make();
+assert.ok(!hasFarm(g));
+assert.throws(() => apply(g, { op: 'feedAnimals', kind: 'hen' }, 'a', t0), /还没有农场/);
+let t = build(g, 'farm', t0);
+assert.ok(hasFarm(g) && farmHas(g, 'coop') && !farmHas(g, 'pen'));
+assert.deepEqual(g.farm.animals.map((a) => a.kind), ['hen', 'hen', 'hen'], 'the farm comes with three hens');
+assert.throws(() => apply(g, { op: 'cleanPen' }, 'a', t), /还没有猪圈/);
+assert.throws(() => apply(g, { op: 'milk' }, 'a', t), /还没有牛棚/);
+
+// ---- hens: fed hens lay in the grass every morning; the eggs are the same for everyone ----
+apply(g, { op: 'feedAnimals', kind: 'hen' }, 'a', t);
+assert.throws(() => apply(g, { op: 'feedAnimals', kind: 'hen' }, 'b', t + HOUR), /还饱着/);
+assert.equal(g.farm.eggs.length, 0, 'nothing laid on the day they arrive');
+const nextMorning = (dayOf(g, t) + 1) * 24 * HOUR + 7 * HOUR;
+tick(g, nextMorning);
+assert.ok(g.farm.eggs.length >= 3, `fed hens lay at least one egg each (${g.farm.eggs.length})`);
+const twin = normalize(JSON.parse(JSON.stringify(g)) as Garden, nextMorning);
+assert.deepEqual(twin.farm.eggs, g.farm.eggs, 'the same eggs in the same grass after a round trip');
+const egg = g.farm.eggs[0];
+apply(g, { op: 'collectEgg', id: egg.id }, 'b', nextMorning);
+assert.equal(have(g.warehouse, 'egg'), 1);
+assert.throws(() => apply(g, { op: 'collectEgg', id: egg.id }, 'a', nextMorning), /已经被捡走/);
+// hungry hens hardly lay; nothing piles up beyond a dozen eggs
+for (let d = 2; d < 8; d++) tick(g, (dayOf(g, t) + d) * 24 * HOUR + 7 * HOUR);
+assert.ok(g.farm.eggs.length <= 12);
+const hen = g.farm.animals[0];
+assert.ok(animalState(hen, (dayOf(g, t) + 7) * 24 * HOUR).hungry, 'unfed for days: hungry (and sleepy), never ill');
+
+// ---- night: shoo the hens into the coop ----
+const evening = (dayOf(g, t) + 8) * 24 * HOUR + 21 * HOUR;
+assert.ok(hensOut(g, evening));
+assert.throws(() => apply(g, { op: 'herdHens' }, 'a', evening - 6 * HOUR), /天黑/);
+apply(g, { op: 'herdHens' }, 'a', evening);
+assert.ok(!hensOut(g, evening + HOUR) && !hensOut(g, evening + 6 * HOUR), 'they stay in until morning (also after midnight)');
+assert.throws(() => apply(g, { op: 'herdHens' }, 'b', evening + 4 * HOUR), /已经回窝/);
+assert.ok(mood(hen, evening) > 0.5);
+
+// ---- pigs: manure piles up in the pen; cleaning gives fertilizer and a happy roll in the mud ----
+t = build(g, 'pigsty', evening + 12 * HOUR);
+assert.deepEqual(g.farm.animals.filter((a) => a.kind === 'pig').length, 2);
+for (let d = 1; d <= 5; d++) tick(g, (dayOf(g, t) + d) * 24 * HOUR + 8 * HOUR);
+assert.equal(g.farm.manure, MAX_MANURE, 'the pen fills up to a limit');
+const tc = (dayOf(g, t) + 5) * 24 * HOUR + 9 * HOUR;
+const fertBefore = have(g.warehouse, 'fertilizer');
+apply(g, { op: 'cleanPen' }, 'b', tc);
+assert.equal(have(g.warehouse, 'fertilizer') - fertBefore, MAX_MANURE);
+assert.throws(() => apply(g, { op: 'cleanPen' }, 'a', tc), /很干净/);
+// fertilizer speeds up a bloom once
+apply(g, { op: 'plant', plot: 0, species: 'rose', seed: 1 }, 'a', tc);
+apply(g, { op: 'fertilize', plot: 0 }, 'a', tc);
+assert.ok(g.plots[0]!.growth >= 10 * 0.25 - 1e-9, 'a quarter of the bloom at once');
+assert.throws(() => apply(g, { op: 'fertilize', plot: 0 }, 'b', tc), /施过肥/);
+
+// ---- the cow: milked once a day, more when fed and happy; a glass left for the other one at night ----
+t = build(g, 'barn', tc + HOUR);
+const cow = g.farm.animals.find((a) => a.kind === 'cow')!;
+assert.equal(cow.name, '奶糖');
+const tm = (dayOf(g, t) + 1) * 24 * HOUR + 10 * HOUR;
+tick(g, tm);
+apply(g, { op: 'feedAnimals', kind: 'cow' }, 'a', tm);
+for (const who of ['a', 'b', 'a']) apply(g, { op: 'petAnimal', id: cow.id }, who, tm);
+assert.ok(mood(cow, tm) >= 0.75 && fullness(cow, tm) > 0.9);
+const milk0 = have(g.warehouse, 'milk');
+apply(g, { op: 'milk' }, 'b', tm);
+assert.equal(have(g.warehouse, 'milk') - milk0, 3, 'a fed, happy cow gives the most milk');
+assert.ok(!canMilk(g, tm + HOUR));
+assert.throws(() => apply(g, { op: 'milk' }, 'a', tm + HOUR), /今天已经挤过/);
+assert.throws(() => apply(g, { op: 'leaveMilk' }, 'a', tm), /晚上/);
+const night = tm + 11 * HOUR;
+apply(g, { op: 'leaveMilk' }, 'a', night);
+assert.equal(g.farm.cup?.by, 'a');
+assert.throws(() => apply(g, { op: 'drinkMilk' }, 'a', night), /没有给你留/);
+apply(g, { op: 'drinkMilk' }, 'b', night + 2 * HOUR);
+assert.equal(g.farm.cup, null);
+// produce can be sold for a few petals
+const petals = g.petals, eggs = have(g.warehouse, 'egg');
+apply(g, { op: 'sell', what: 'egg', n: 99 }, 'a', night);
+assert.equal(g.petals - petals, eggs * 2);
+assert.throws(() => apply(g, { op: 'sell', what: 'wood', n: 1 }, 'a', night), /不收/);
+assert.ok(g.islands.find((i) => i.id === FARM)!.level === 3);
+
+console.log('farm: hens and eggs, night herding, pigs and fertilizer, the cow, milk for the other one and selling passed');

@@ -12,6 +12,8 @@ import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMater
 import { emptyExpansion, settleExpansion, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
 export * from './expansion.js';
+import { emptyFarm, settleFarm, feedAnimals, petAnimal, milkCow, collectEgg, cleanPen, herdHens, leaveMilk, drinkMilk, sell, FARM_BUILDINGS, type Farm, type AnimalKind } from './farm.js';
+export * from './farm.js';
 /** World x/z of something stored on an island (older objects without an island are on the main island). */
 export const wxz = (p: { island?: IslandId; x: number; z: number }) => (!p.island || p.island === HOME ? { x: p.x, z: p.z } : toWorld(p.island, p.x, p.z));
 /** Which island an old world-space point belongs to, and its local x/z there (exact on the main island). */
@@ -174,6 +176,7 @@ export interface Plant {
   bloomed?: boolean;     // counted in the album for the current bloom
   cut?: number;          // times it has been harvested (it regrows from a trimmed clump, not a seed)
   lastWateredBy?: string;
+  fertilized?: boolean;  // fed with fertilizer this bloom
 }
 export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[] }
 export interface Note { id: string; spot: string; text: string; hint: string; by: string; at: number; foundAt?: number; foundBy?: string }
@@ -217,7 +220,7 @@ export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; rew
   realrain: { name: '下雨了', desc: '外面真的下雨了，花园里的植物都喝饱了水', reward: 0 },
 };
 
-export type LogKind = 'build' | 'landscape' | 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
+export type LogKind = 'farm' | 'build' | 'landscape' | 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
 export interface LogEntry { by: string; kind: LogKind; at: number; plot?: number; species?: SpeciesId; what?: string }
 
 // ---------- pet ----------
@@ -512,6 +515,8 @@ export interface Garden {
   warehouse: Warehouse;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
+  /** The farm island's animals and what they leave around (BD-201). */
+  farm: Farm;
 }
 
 export type Action =
@@ -558,7 +563,17 @@ export type Action =
   | { op: 'setMemos'; memos: Memo[] }
   | { op: 'chalk'; strokes: ChalkStroke[] }
   | { op: 'layStone'; project: ProjectId }
-  | { op: 'deliver'; what: MaterialId | 'petals'; n: number };
+  | { op: 'deliver'; what: MaterialId | 'petals'; n: number }
+  | { op: 'feedAnimals'; kind: AnimalKind }
+  | { op: 'petAnimal'; id: string }
+  | { op: 'milk' }
+  | { op: 'collectEgg'; id: string }
+  | { op: 'cleanPen' }
+  | { op: 'herdHens' }
+  | { op: 'leaveMilk' }
+  | { op: 'drinkMilk' }
+  | { op: 'sell'; what: MaterialId; n: number }
+  | { op: 'fertilize'; plot: number };
 
 export class GardenError extends Error {}
 
@@ -626,6 +641,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.warehouse ??= emptyWarehouse();
   g.warehouse.stock ??= {};
   g.expansion ??= emptyExpansion();
+  g.farm ??= emptyFarm();
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   return g;
 }
@@ -720,6 +736,7 @@ export function tick(g: Garden, now: number) {
   settlePet(g, now);
   const built = settleExpansion(g, now);
   if (built) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
+  settleFarm(g, now);
 }
 
 function roll(g: Garden, t: number) {
@@ -898,6 +915,10 @@ const onAnyBridge = (islands: Island[], x: number, z: number) => linksFor(island
 function onGrass(island: Island, x: number, z: number) {
   if (!insideIsland(island, x, z)) return false;
   if (island.theme === 'flower-islet') { const l = toLocal(island.id, x, z); return !(Math.abs(l.x) < ISLET_BEDS.hx && Math.abs(l.z) < ISLET_BEDS.hz); }
+  if (island.theme === 'farm') { // around the coop, pen and barn that are built so far
+    const l = toLocal(island.id, x, z);
+    return !FARM_BUILDINGS.some((b) => island.level >= b.level && Math.abs(l.x - b.x) < b.hx + 0.15 && Math.abs(l.z - b.z) < b.hz + 0.15);
+  }
   return true;
 }
 const satellites = (islands: Island[]) => islands.filter((i) => i.id !== HOME);
@@ -1096,6 +1117,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         p.growth = 0; // cut back to a short leafy clump; the next bloom takes another 3 waterings
         p.cut = (p.cut ?? 0) + 1;
         p.bloomed = false;
+        p.fertilized = false;
         got += sp.yield; n++;
       }
       if (!n) throw new GardenError('还没有开好的花可以收获');
@@ -1274,6 +1296,30 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       if (a.what !== 'petals' && !isMaterial(a.what)) throw new GardenError('没有这种材料');
       deliver(g, a.what, a.n, now);
       break;
+    case 'feedAnimals': feedAnimals(g, a.kind, now); pushLog(g, { by: who, kind: 'farm', at: now, what: `feed:${a.kind}` }); break;
+    case 'petAnimal': petAnimal(g, a.id, now); break;
+    case 'milk': pushLog(g, { by: who, kind: 'farm', at: now, what: `milk:${milkCow(g, now)}` }); break;
+    case 'collectEgg': collectEgg(g, a.id); break;
+    case 'cleanPen': pushLog(g, { by: who, kind: 'farm', at: now, what: `clean:${cleanPen(g, now)}` }); break;
+    case 'herdHens': herdHens(g, now); break;
+    case 'leaveMilk': leaveMilk(g, who, now); pushLog(g, { by: who, kind: 'farm', at: now, what: 'cup' }); break;
+    case 'drinkMilk': drinkMilk(g, who); pushLog(g, { by: who, kind: 'farm', at: now, what: 'drink' }); break;
+    case 'sell': sell(g, a.what, a.n); break;
+    case 'fertilize': {
+      // a scoop of the pigs' fertilizer: this bloom grows a quarter of its time at once (once per bloom)
+      checkPlot(g, a.plot);
+      const p = g.plots[a.plot];
+      if (!p) throw new GardenError('这块地还空着');
+      if (progress(p, now).stage === 4) throw new GardenError('已经开花了');
+      if (p.fertilized) throw new GardenError('这一株已经施过肥了');
+      if (!(g.warehouse.stock.fertilizer ?? 0)) throw new GardenError('仓库里没有肥料');
+      advance(p, now);
+      p.growth = Math.min(speciesOf(p.species).hours, p.growth + speciesOf(p.species).hours * 0.25);
+      p.fertilized = true;
+      g.warehouse.stock.fertilizer! -= 1;
+      if (!g.warehouse.stock.fertilizer) delete g.warehouse.stock.fertilizer;
+      break;
+    }
     case 'expand':
       if (g.isletOpen) return;
       spend(g, ISLET_PRICE);
