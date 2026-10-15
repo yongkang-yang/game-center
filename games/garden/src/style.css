@@ -159,12 +159,14 @@ textarea { width: 100%; resize: none; }
 .pet-card { margin: 10px 0; padding: 10px 12px 12px; border-radius: 12px; background: color-mix(in srgb, var(--cream) 70%, #fff); }
 .sec-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .sec-h b { font-size: 14px; white-space: nowrap; }
-.sec-h span { font-size: 12px; color: var(--muted); text-align: right; }
+.sec-h > span { font-size: 12px; color: var(--muted); text-align: right; }
+.sec-h > span.hearts { font-size: 14px; color: #e8607a; }
 .sec-foot { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
 .food-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 /* the dog's actions: two equal columns (摸摸 扔球 / 移动狗窝 改名) so both rows line up */
 .pet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
 .pet-actions button { width: 100%; margin: 0; padding: 0 8px; text-align: center; }
+.pet-actions small { font-size: 11px; opacity: .9; }
 .pill.small.food { height: 28px; font-size: 13px; padding: 0 10px; margin: 0; gap: 3px; box-shadow: 0 2px 6px rgba(30, 20, 10, .12); }
 .pill.small.food.add { background: transparent; border-style: dashed; box-shadow: none; color: var(--muted); }
 .pet-card .btns { margin-top: 8px; }

@@ -1163,13 +1163,15 @@ function showPet() {
       <p>${hungry ? '<span class="warn">饿了</span>，趴在饭盆边上没精神，也没力气赶小动物' : `吃饱了，还能撑 <b>${full} 小时</b>，会帮你们看着花园`}</p>
       ${petCareLine(p, t)}
       ${petFoodSection(p, t)}
-      <p>亲密度 <span class="hearts">${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)}</span></p>
-      <p class="muted small-print">今天摸了 ${pets} 次${pets < PETS_COUNTED ? `（前 ${PETS_COUNTED} 次会加亲密度${pets === 0 ? '，第一次还有 2 片花瓣' : ''}）` : '，今天的亲密度加满了，想摸多少都可以'} · 玩球 ${plays} 次${plays < PLAYS_COUNTED ? `（前 ${PLAYS_COUNTED} 次加亲密度）` : ''}</p>
-      <div class="pet-actions">
-        <button class="primary small${canPet ? '' : ' off'}" data-pet="pet">摸摸</button>
-        <button class="primary small gold${canBall ? '' : ' off'}" data-pet="ball">扔球</button>
-        <button class="primary small wood" data-pet="bed">移动狗窝</button>
-        <button class="primary small wood" data-pet="rename">改名</button>
+      <div class="pet-card">
+        <div class="sec-h"><b>💗 亲密度</b><span class="hearts">${'♥'.repeat(hearts)}${'♡'.repeat(5 - hearts)}</span></div>
+        <div class="pet-actions">
+          <button class="primary small${canPet ? '' : ' off'}" data-pet="pet">摸摸${pets === 0 ? ' <small>+2✿</small>' : ''}</button>
+          <button class="primary small gold${canBall ? '' : ' off'}" data-pet="ball">扔球</button>
+          <button class="primary small wood" data-pet="bed">移动狗窝</button>
+          <button class="primary small wood" data-pet="rename">改名</button>
+        </div>
+        <div class="sec-foot">${pets >= PETS_COUNTED && plays >= PLAYS_COUNTED ? '今天的亲密度加满了，想摸多少都可以' : `今天计入亲密度：摸摸 ${Math.min(pets, PETS_COUNTED)}/${PETS_COUNTED} · 玩球 ${Math.min(plays, PLAYS_COUNTED)}/${PLAYS_COUNTED}`}</div>
       </div>
       ${commuteSection(p)}`;
   });
