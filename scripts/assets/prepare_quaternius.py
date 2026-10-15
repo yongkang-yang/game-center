@@ -23,6 +23,16 @@ SOURCE, REPO = args.sources, args.repo
 ART = REPO/'assets/garden/quaternius'
 ART.mkdir(parents=True, exist_ok=True)
 FPS = 24
+# Target height (top of head in the rest pose) in garden world units, so a model drops into the
+# scene at scale 1. Reference: the adult golden is ~1.31 tall and the cottage 3.95. Pets are
+# drawn ~1.5x life size; big animals are compressed so a horse stays well below the eaves.
+HEIGHTS = {
+    'animals/alpaca':1.9,'animals/bull':1.9,'animals/cow':1.8,'animals/deer':1.8,'animals/donkey':1.7,
+    'animals/fox':0.9,'animals/horse':2.0,'animals/horse-white':2.0,'animals/husky':1.2,
+    'animals/shiba-inu':1.0,'animals/stag':2.2,'animals/wolf':1.2,
+    'farm/cow':1.8,'farm/horse':2.0,'farm/llama':1.9,'farm/pig':0.9,'farm/pug':0.75,'farm/sheep':1.1,'farm/zebra':2.0,
+}
+MONSTER_HEIGHTS = {'big':1.6,'blob':0.9,'flying':1.1}  # reserved for BD-208; per-family default
 PACKS = {'animals':'Ultimate Animated Animals - July 2021','farm':'Farm Animals by @Quaternius', 'fish':'Cute Fish Pack - Feb 2020','monsters':'Ultimate Monsters'}
 
 def slug(name):
@@ -38,6 +48,12 @@ def load(path,allow_hidden=False):
         clear(); bpy.ops.import_scene.gltf(filepath=str(path))
     scene=bpy.context.scene
     scene.render.fps=FPS
+    # The glTF importer adds a ~2-unit bone-shape Icosphere in this collection; it is not part
+    # of the model but is a visible mesh, so it must go before bounds() is measured.
+    helpers=bpy.data.collections.get('glTF_not_exported')
+    if helpers:
+        for o in list(helpers.objects):bpy.data.objects.remove(o,do_unlink=True)
+        bpy.data.collections.remove(helpers)
     # Old packs contain hidden modelling leftovers; only keep renderable meshes.
     for o in list(scene.objects):
         if o.type not in {'MESH','ARMATURE','EMPTY'} or (o.type=='MESH' and (not o.data.polygons or (not allow_hidden and (o.hide_render or o.hide_get())))):
@@ -56,24 +72,30 @@ def load(path,allow_hidden=False):
             o.data.validate(clean_customdata=True);o.data.update()
             for p in o.data.polygons:p.use_smooth=False
             for m in o.data.materials:
-                if m and not m.use_nodes:
-                    color=tuple(m.diffuse_color);m.use_nodes=True
-                    m.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=color
-                if m and m.use_nodes:
-                    bs=m.node_tree.nodes.get('Principled BSDF')
-                    if bs:
-                        bs.inputs['Roughness'].default_value=.85
-                        bs.inputs['Metallic'].default_value=0
+                if not m:continue
+                bs=next((n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None) if m.node_tree else None
+                if bs:
+                    # Old packs keep their colour in the viewport colour (Blender 5 always reports
+                    # use_nodes=True, so it can't be used to detect them); copy it into the shader.
+                    base=bs.inputs['Base Color']
+                    if not base.is_linked and is_default(base.default_value) and not is_default(m.diffuse_color):
+                        base.default_value=tuple(m.diffuse_color)
+                    bs.inputs['Roughness'].default_value=.85
+                    bs.inputs['Metallic'].default_value=0
     scene.frame_set(0);bpy.context.view_layer.update()
     return scene
+
+def is_default(c):
+    return all(abs(c[i]-.8)<1e-3 for i in range(3))
 
 def bounds():
     deps=bpy.context.evaluated_depsgraph_get()
     coords=[]
     for o in bpy.context.scene.objects:
         if o.type=='MESH':
-            e=o.evaluated_get(deps)
-            coords.extend(e.matrix_world @ Vector(c) for c in e.bound_box)
+            e=o.evaluated_get(deps);m=e.to_mesh()
+            coords.extend(e.matrix_world @ v.co for v in m.vertices)
+            e.to_mesh_clear()
     return Vector(tuple(min(v[i] for v in coords) for i in range(3))),Vector(tuple(max(v[i] for v in coords) for i in range(3)))
 
 def root_model(name,height=None,length=None,fish=False):
@@ -81,16 +103,16 @@ def root_model(name,height=None,length=None,fish=False):
     scale=height/(hi.z-lo.z) if height else length/(hi.y-lo.y)
     root=bpy.data.objects.new(name,None);bpy.context.scene.collection.objects.link(root)
     # Coordinate normalization belongs to a child, keeping the public root identity.
-    axis=bpy.data.objects.new(name+'_units',None);bpy.context.scene.collection.objects.link(axis);axis.parent=root
+    axis=bpy.data.objects.new(name+'-units',None);bpy.context.scene.collection.objects.link(axis);axis.parent=root
     for o in list(bpy.context.scene.objects):
         if o not in [root,axis] and o.parent is None:o.parent=axis
+    # Always uniform: squashing a parent of a skinned rig distorts the silhouette (fish fins).
     axis.scale=(scale,)*3
-    axis.location=(0,0,0 if fish else -lo.z*scale+.002)
     if fish:
         axis.rotation_euler.z=math.pi/2 # native -Y -> +X after glTF conversion
-        # Keep tall source fins beneath the shallow pond's water even after age scaling.
-        axis.scale.z=min(scale,.10/(hi.z-lo.z))
-        axis.location.z=-(hi.z+lo.z)*.5*axis.scale.z
+        axis.location=(0,0,-(hi.z+lo.z)*.5*scale) # origin at the body centre
+    else:
+        axis.location=(-(hi.x+lo.x)*.5*scale,-(hi.y+lo.y)*.5*scale,-lo.z*scale) # feet on y=0, centred
     bpy.context.view_layer.update()
     return root
 
@@ -122,14 +144,16 @@ def library():
             for a in bpy.data.actions:a.name=slug(a.name)
             name=slug(path.stem)
             if pack=='monsters':name=slug(path.parent.parent.name)+'-'+name
-            root_model(pack+'_'+name,height=1)
+            key=pack+'/'+name
+            height=HEIGHTS.get(key) or MONSTER_HEIGHTS[name.split('-')[0]]
+            root_model(pack+'-'+name,height=height)
             out=ART/'library'/pack/(name+'.glb');export(out)
-            catalog.append({'id':pack+'/'+name,'source':str(path.relative_to(SOURCE)),'file':str(out.relative_to(REPO)).replace('\\','/'),'license':'CC0-1.0','status':'reserved' if pack=='monsters' else 'candidate','bytes':out.stat().st_size})
+            catalog.append({'id':pack+'/'+name,'source':str(path.relative_to(SOURCE)),'file':str(out.relative_to(REPO)).replace('\\','/'),'license':'CC0-1.0','status':'reserved' if pack=='monsters' else 'candidate','game_height':height,'bytes':out.stat().st_size})
     (ART/'catalog.json').write_text(json.dumps(catalog,indent=2))
 
 def fish():
     # Geometric variants are explicit: the pack has no Ranchu/Guppy/Angelfish.
-    variants={'kohaku':('Koi',.40),'sanke':('Koi',.40),'ogon':('Koi',.40),'ryukin':('Goldfish',.32),'ranchu':('Goldfish',.30),'guppy':('BlueGoldfish',.24),'betta':('Betta',.31),'angel':('MoorishIdol',.29)}
+    variants={'kohaku':('Koi',.40),'sanke':('Koi',.40),'ogon':('Koi',.40),'ryukin':('Goldfish',.32),'ranchu':('Goldfish',.30),'guppy':('BlueGoldfish',.24),'betta':('Betta',.31),'angel':('MoorishIdol',.22)}
     catalog={}
     for kind,(name,length) in variants.items():
         scene=load(SOURCE/PACKS['fish']/'Blends'/(name+'.blend'))
@@ -160,7 +184,7 @@ def fish():
             if key:keep[key]=a
             else:bpy.data.actions.remove(a)
         for k,a in keep.items():a.name=k
-        root_model('fish_'+kind,length=length,fish=True)
+        root_model('fish-'+kind,length=length,fish=True)
         out=ART/'library/fish-variants'/(kind+'.glb');export(out)
         catalog[kind]={'file':kind+'.glb','source':name,'modified':True,'animations':list(keep),'length':length,'license':'CC0-1.0','approximation':kind in {'ranchu','guppy','angel'}}
     outdir=ART/'library/fish-variants'
@@ -172,7 +196,7 @@ def fish():
         entries.append({'id':'fish-variants/'+kind,
             'source':str((SOURCE/PACKS['fish']/'Blends'/(item['source']+'.blend')).relative_to(SOURCE)),
             'file':str((outdir/item['file']).relative_to(REPO)).replace('\\','/'),
-            'license':'CC0-1.0','status':'candidate','approximation':item['approximation'],'forward':'+X'})
+            'license':'CC0-1.0','status':'candidate','approximation':item['approximation'],'forward':'+X','length':item['length']})
     path.write_text(json.dumps(entries,indent=2)+'\n')
 
 def fish_candidates():
@@ -188,11 +212,11 @@ def fish_candidates():
             if key:keep[key]=action
             else:bpy.data.actions.remove(action)
         for key,action in keep.items():action.name=key
-        root_model('fish_'+slug(name),length=.30,fish=True)
+        root_model('fish-'+slug(name),length=.30,fish=True)
         out=ART/'library/fish'/(slug(name)+'.glb');export(out)
         catalog.append({'id':'fish/'+slug(name),'source':str(source.relative_to(SOURCE)),
             'file':str(out.relative_to(REPO)).replace('\\','/'),'license':'CC0-1.0',
-            'status':'candidate; price and rarity pending','forward':'+X','bytes':out.stat().st_size})
+            'status':'candidate; price and rarity pending','forward':'+X','length':.30,'bytes':out.stat().st_size})
     path.write_text(json.dumps(catalog,indent=2))
 
 if args.only in ['fish','all']:fish()
