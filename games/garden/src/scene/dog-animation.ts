@@ -3,19 +3,17 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { loadModel } from '../loading';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
-export type DogStage = 'puppy' | 'young' | 'adult';
 export type DogClip = 'idle' | 'walk' | 'run' | 'sit' | 'sit_idle' | 'sleep' | 'happy' | 'bark'
   | 'sniff' | 'eat' | 'sad' | 'carry' | 'carry_run' | 'pet' | 'shake' | 'roll_over';
-const templates = new Map<DogStage, Promise<GLTF>>();
+let template: Promise<GLTF> | null = null;
 
-export function loadDog(stage: DogStage): Promise<DogAnimation> {
-  let pending = templates.get(stage);
-  if (!pending) {
-    pending = loadModel(`${import.meta.env.BASE_URL}models/dog/golden-${stage}.glb`, 'dog');
-    templates.set(stage, pending);
-    void pending.catch(() => templates.delete(stage));
+/** One golden for every age: puppies are the same dog scaled down (see Dog.setState). */
+export function loadDog(): Promise<DogAnimation> {
+  if (!template) {
+    const pending = template = loadModel(`${import.meta.env.BASE_URL}models/dog/golden.glb`, 'dog');
+    void pending.catch(() => { if (template === pending) template = null; });
   }
-  return pending.then((gltf) => new DogAnimation(clone(gltf.scene), gltf));
+  return template.then((gltf) => new DogAnimation(clone(gltf.scene), gltf));
 }
 
 /** Clips own the pose; the containing Dog group owns navigation. */

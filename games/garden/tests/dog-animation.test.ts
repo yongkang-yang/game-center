@@ -13,22 +13,22 @@ const warnings: string[] = [];
 const originalWarn = console.warn;
 console.warn = (...args) => warnings.push(args.join(' '));
 
-for (const stage of ['puppy','young','adult']) {
-  const bytes = await readFile(new URL(`golden-${stage}.glb`, dir));
+{
+  const bytes = await readFile(new URL('golden.glb', dir));
   const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
-  const root = gltf.scene.getObjectByName(`golden_${stage}`)!;
+  const root = gltf.scene.getObjectByName('golden')!;
   assert(root); assert.deepEqual(root.position.toArray(), [0,0,0]); assert.deepEqual(root.scale.toArray(), [1,1,1]);
-  assert(gltf.scene.getObjectByName(`${stage}_carry_socket`));
-  assert.deepEqual(gltf.animations.map((c) => c.name).sort(), manifest.stages[stage].animations.toSorted());
+  assert(gltf.scene.getObjectByName('golden_carry_socket'));
+  assert.deepEqual(gltf.animations.map((c) => c.name).sort(), manifest.model.animations.toSorted());
   for (const name of required) assert(gltf.animations.find((c) => c.name === name), name);
   for (const clip of gltf.animations) {
     assert(Math.abs(clip.duration - manifest.clips[clip.name].duration) < .001);
-    assert(clip.tracks.every((t) => !t.name.startsWith(`golden_${stage}.`)), 'root must not move');
+    assert(clip.tracks.every((t) => !t.name.startsWith('golden.')), 'root must not move');
     for (const track of clip.tracks) {
       assert([...track.values].every(Number.isFinite));
       if (manifest.clips[clip.name].loop) {
         const width = track.getValueSize();
-        for (let i=0; i<width; i++) assert(Math.abs(track.values[i]-track.values[track.values.length-width+i])<1e-6, `${stage}/${clip.name}: loop seam`);
+        for (let i=0; i<width; i++) assert(Math.abs(track.values[i]-track.values[track.values.length-width+i])<1e-6, `${clip.name}: loop seam`);
       }
       if (track.name.endsWith('.quaternion')) for (let i=0;i<track.values.length;i+=4) assert(Math.abs(Math.hypot(...track.values.slice(i,i+4))-1)<1e-5);
     }
@@ -37,21 +37,21 @@ for (const stage of ['puppy','young','adult']) {
     for (const u of [0,.25,.5,.75,.999]) {
       mixer.setTime(clip.duration*u); model.updateMatrixWorld(true);
       const box = new Box3().setFromObject(model,true);
-      assert(box.min.y>-.006, `${stage}/${clip.name}: ground penetration ${box.min.y}`);
+      assert(box.min.y>-.006, `${clip.name}: ground penetration ${box.min.y}`);
     }
     mixer.stopAllAction(); mixer.uncacheRoot(model);
   }
   const animation = new DogAnimation(clone(gltf.scene),gltf);
   animation.play('sit',true); animation.update(1.01); assert(animation.finished);
-  const body = animation.group.getObjectByName(`${stage}_body`)!;
+  const body = animation.group.getObjectByName('golden_body')!;
   const seated = body.position.clone(); animation.play('sit_idle'); animation.update(.2);
   assert(body.position.distanceTo(seated)<.015, 'seated idle must not pop');
   animation.play('walk'); animation.update(.3); animation.play('pet',true); animation.update(.2); animation.play('walk'); animation.update(.2);
   assert.equal(animation.clip,'walk');
-  if (stage==='adult') {
+  {
     const dog = new Dog();
-    const state = dog as unknown as { animation: DogAnimation; requestedStage: string; mode: string; timer: number; body: Object3D; ball: Mesh };
-    state.animation = animation; state.requestedStage = 'adult'; state.body.visible = false;
+    const state = dog as unknown as { animation: DogAnimation; modelRequested: boolean; mode: string; timer: number; body: Object3D; ball: Mesh };
+    state.animation = animation; state.modelRequested = true; state.body.visible = false;
     dog.group.add(animation.group); const scene = new Scene(); dog.addTo(scene);
     dog.setState({ visible:true, age:1, hungry:false, night:false });
     let time = 0;
@@ -78,4 +78,4 @@ for (const stage of ['puppy','young','adult']) {
   animation.dispose();
 }
 console.warn=originalWarn;assert.deepEqual(warnings,[],'all animation tracks must bind');
-console.log('golden retriever: three ages, clips, seams, grounding, transitions, feeding and fetch passed');
+console.log('golden retriever: one model for all ages, clips, seams, grounding, transitions, feeding and fetch passed');
