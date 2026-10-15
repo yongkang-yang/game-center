@@ -1,0 +1,128 @@
+// The islands of the garden and the links between them. No renderer dependency: the browser and the API
+// share it. Everything that sits on an island is stored as "island id + local x/z"; the main island `home`
+// sits at the world origin without rotation, so its local coordinates are the world coordinates.
+//
+// Island poses and docks are fixed by design (players never move islands), so the links between them are
+// code, not save data. A save keeps which islands exist and their level.
+import { islandRadius } from './layout.js';
+
+export type IslandId = string;
+export type IslandTheme = 'home' | 'flower-islet' | 'farm' | 'factory' | 'mine' | 'runway';
+/** The manor (home and its satellites, close together) and the far-away industry district. */
+export type Region = 'manor' | 'industry';
+export interface Vec3 { x: number; y: number; z: number }
+export interface Island {
+  id: IslandId;
+  theme: IslandTheme;
+  region: Region;
+  /** Grows outward with each expansion (the main island goes up to 3); 1 for now. */
+  level: number;
+  /** World position of the island's local origin (y is its grass level) and its turn about +Y. */
+  at: Vec3;
+  rot: number;
+}
+export type LinkKind = 'bridge' | 'rail';
+/** A bridge or a rail line between two docks, given in each island's local coordinates. */
+export interface Link { id: string; kind: LinkKind; a: { island: IslandId } & Vec3; b: { island: IslandId } & Vec3; sag: number }
+export interface IslandPoint { island: IslandId; x: number; z: number }
+
+export const HOME: IslandId = 'home';
+export const FLOWER_ISLET: IslandId = 'flower-islet';
+export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 1, factory: 1, mine: 1, runway: 1 };
+
+/** The design: where each island sits. A save lists the ones that exist (see `normalizeIslands`). */
+export const ISLAND_DESIGN: Record<IslandId, Omit<Island, 'level'>> = {
+  [HOME]: { id: HOME, theme: 'home', region: 'manor', at: { x: 0, y: 0, z: 0 }, rot: 0 },
+  [FLOWER_ISLET]: { id: FLOWER_ISLET, theme: 'flower-islet', region: 'manor', at: { x: 11.7, y: -0.75, z: 7.2 }, rot: 0 },
+};
+/** The rope bridge off the main island's front-right edge, landing on the islet's north-west rim. */
+export const LINKS: Link[] = [
+  { id: 'home-islet', kind: 'bridge', a: { island: HOME, x: 6.85, y: -0.05, z: 3.55 }, b: { island: FLOWER_ISLET, x: -1.35, y: 0.03, z: -1.15 }, sag: 0.45 },
+];
+
+export const defaultIslands = (): Island[] => [HOME, FLOWER_ISLET].map((id) => ({ ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: 1 }));
+
+/** Older saves have no island list: they get the main island and the little flower islet. Fills in new fields. */
+export function normalizeIslands(list: Island[] | undefined): Island[] {
+  const out = list ?? defaultIslands();
+  for (const d of defaultIslands()) if (!out.some((i) => i.id === d.id)) out.push(d);
+  for (const i of out) {
+    const d = ISLAND_DESIGN[i.id];
+    if (d) { i.theme = d.theme; i.region = d.region; i.at = { ...d.at }; i.rot = d.rot; } // poses follow the design
+    i.level = Math.max(1, Math.min(MAX_LEVEL[i.theme] ?? 1, Math.floor(i.level || 1)));
+  }
+  return out;
+}
+
+const pose = (id: IslandId) => ISLAND_DESIGN[id] ?? ISLAND_DESIGN[HOME];
+/** Island-local → world. */
+export function toWorld(island: IslandId, x: number, z: number) {
+  const p = pose(island), c = Math.cos(p.rot), s = Math.sin(p.rot);
+  return { x: p.at.x + x * c + z * s, y: p.at.y, z: p.at.z - x * s + z * c };
+}
+/** World → island-local. */
+export function toLocal(island: IslandId, x: number, z: number) {
+  const p = pose(island), c = Math.cos(p.rot), s = Math.sin(p.rot), dx = x - p.at.x, dz = z - p.at.z;
+  return { x: dx * c - dz * s, z: dx * s + dz * c };
+}
+export const pointWorld = (p: IslandPoint) => toWorld(p.island, p.x, p.z);
+export const worldVec = (island: IslandId, v: Vec3) => { const w = toWorld(island, v.x, v.z); return { x: w.x, y: w.y + v.y, z: w.z }; };
+
+/** The main island's outline at a level (only level 1 exists yet; later levels add a ring outside it). */
+export function homeOutline(level = 1) {
+  const grow = 1 + 0.16 * (Math.max(1, level) - 1);
+  return level <= 1 ? islandRadius : (a: number) => islandRadius(a) * grow;
+}
+/** The flower islet's outline (island-local, around its four beds). */
+export const isletOutline = (a: number) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0.25 * Math.abs(Math.cos(a));
+
+/** Rough size of an island for framing the camera and picking: centre (world) and radius. */
+export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level'>) {
+  const at = pose(i.id).at;
+  const r = i.theme === 'home' ? 9.6 * (1 + 0.16 * (i.level - 1)) : i.theme === 'flower-islet' ? 2.3 : 6;
+  return { x: at.x, y: at.y, z: at.z, r };
+}
+
+// ---------- where the dog can stand on each island (island-local) ----------
+/** The islet's grass: a disc inside its rocky rim around the block of four beds. */
+export const ISLET_R = 1.7, ISLET_BEDS = { hx: 0.93, hz: 0.89 };
+/** Inside the island's walkable outline (ignoring what stands on it). Convex shapes let segments skip sampling. */
+export function insideIsland(island: Pick<Island, 'id' | 'theme' | 'level'>, x: number, z: number) {
+  const l = toLocal(island.id, x, z);
+  if (island.theme === 'home') { const g = 1 + 0.16 * (island.level - 1); return (l.x / (8.2 * g)) ** 2 + (l.z / (7 * g)) ** 2 <= 1; }
+  if (island.theme === 'flower-islet') return Math.hypot(l.x, l.z) < ISLET_R;
+  return false;
+}
+/** The island a world point stands on, if any. */
+export const islandAt = (islands: Island[], x: number, z: number) => islands.find((i) => insideIsland(i, x, z)) ?? null;
+
+// ---------- links ----------
+export const linkEnds = (l: Link) => ({ a: worldVec(l.a.island, l.a), b: worldVec(l.b.island, l.b) });
+/** Where a world point is along a link: t 0..1 from a to b and the sideways distance from its centre line. */
+export function alongLink(l: Link, x: number, z: number) {
+  const { a, b } = linkEnds(l);
+  const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz;
+  const t = ((x - a.x) * dx + (z - a.z) * dz) / len2;
+  return { t, d: Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)) };
+}
+/** Deck height at t (a bridge sags in the middle). */
+export function linkDeckY(l: Link, t: number) {
+  const { a, b } = linkEnds(l);
+  return a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * l.sag;
+}
+/** Evenly spaced points along a link's centre line (waypoints for the dog or a train). */
+export function linkPath(l: Link, steps = 10) {
+  const { a, b } = linkEnds(l);
+  return Array.from({ length: steps + 1 }, (_, i) => ({ x: a.x + (b.x - a.x) * i / steps, z: a.z + (b.z - a.z) * i / steps }));
+}
+/** Links between islands that exist; the dog only walks bridges, trains only run on rails. */
+export const linksFor = (islands: Island[], kind: LinkKind) => LINKS.filter((l) => l.kind === kind && islands.some((i) => i.id === l.a.island) && islands.some((i) => i.id === l.b.island));
+/** Islands reachable from `from` over links of one kind (breadth first, including `from`). */
+export function reachable(islands: Island[], from: IslandId, kind: LinkKind) {
+  const seen = new Set([from]), queue = [from], links = linksFor(islands, kind);
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const l of links) for (const [x, y] of [[l.a.island, l.b.island], [l.b.island, l.a.island]]) if (x === cur && !seen.has(y)) { seen.add(y); queue.push(y); }
+  }
+  return [...seen];
+}

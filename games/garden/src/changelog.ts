@@ -4,6 +4,13 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-15-islands', date: '2026-10-15', title: '为花园扩建做好准备',
+    items: [
+      '镜头面板多了「主岛」「花圃小岛」两个按钮，点一下就飞过去',
+      '花园里的东西现在记得自己在哪座岛上，以后扩建、加新岛时都不会乱',
+    ],
+  },
+  {
     id: '2026-10-15-dog-care', date: '2026-10-15', title: '小狗的菜单、体质和上下班',
     items: [
       '喂小狗不再只有狗粮：还有南瓜蔬菜碗、鸡肉饭、三文鱼、牛肉炖菜，好吃的要花一点花瓣，亲密度涨得更多',

@@ -14,7 +14,7 @@ import { Pond, POND_C } from './pond';
 import { Geo, Rand, P } from './artisan';
 import * as art from './scenery';
 import { TREE_BY_SEASON } from './scenery';
-import { islandRadius } from '../layout';
+import { HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, homeOutline, isletOutline, toWorld, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
 import { Landscape } from './landscape';
 import { landscapeBlocked, LANDSCAPE_GRASS_COUNT } from '../landscape';
 import { Dog } from './dog';
@@ -22,7 +22,7 @@ import { Post } from './post';
 import { Debris } from './debris';
 import { treeModel, treeTop } from './trees';
 import { Blackboard, Fireworks } from './blackboard';
-import { BOARD_AT, ISLET_AT } from '../sim';
+import { BOARD_AT } from '../sim';
 import { CHEST_AT } from '../mysteries';
 import { porchFacade } from './decor-fancy';
 import { CottageHome, HOME_LAYER } from './home';
@@ -39,10 +39,19 @@ import { decorModel, problemModel, catModel, butterfly, flock, rainbow, fireflie
 export const PITCH = 1.23;             // distance between plot centres
 export const PLOT = 1.05;              // plot size
 export const GARDEN_Z = 0.7;           // garden centre z
-export const ISLET_C = new Vector3(11.7, -0.75, 7.2);
+const ISLET_AT_ = ISLAND_DESIGN[FLOWER_ISLET].at;
+export const ISLET_C = new Vector3(ISLET_AT_.x, ISLET_AT_.y, ISLET_AT_.z);
+/** How far the view can be panned from the main island when only it and the flower islet exist. */
+const PAN_RADIUS = 13.5;
+/** The overview's focus and viewing direction; it was tuned for the main island with the flower islet. */
+const OVERVIEW_TARGET = new Vector3(0.6, 0.4, 0.8), OVERVIEW_DIR = new Vector3(12, 8.8, 17).normalize();
+/** How far from the overview's focus the main island and the flower islet reach (what the overview is tuned for). */
+const OVERVIEW_REACH = Math.max(...defaultIslands().map((i) => { const d = islandDisc(i); return Math.hypot(d.x - OVERVIEW_TARGET.x, d.z - OVERVIEW_TARGET.z) + d.r; }));
+/** The flower islet's four beds, in its own coordinates (2 × 2 around its centre). */
+const isletBedLocal = (k: number) => ({ x: (k % 2 - 0.5) * 0.98, z: (Math.floor(k / 2) - 0.5) * 0.9 });
 export const plotCenter = (i: number) => i < MAIN_PLOTS
   ? new Vector3(((i % COLS) - (COLS - 1) / 2) * PITCH, 0.2, GARDEN_Z + (Math.floor(i / COLS) - (ROWS - 1) / 2) * PITCH)
-  : new Vector3(ISLET_C.x + ((i - MAIN_PLOTS) % 2 - 0.5) * 0.98, ISLET_C.y + 0.2, ISLET_C.z + (Math.floor((i - MAIN_PLOTS) / 2) - 0.5) * 0.9);
+  : (() => { const l = isletBedLocal(i - MAIN_PLOTS), w = toWorld(FLOWER_ISLET, l.x, l.z); return new Vector3(w.x, w.y + 0.2, w.z); })();
 export const plotSize = (i: number) => (i < MAIN_PLOTS ? PLOT : 0.8);
 
 /** Where hidden notes can be tucked away (see SPOTS in sim.ts), with how close a click must land. */
@@ -99,7 +108,8 @@ function palette(hour: number): Pal {
 
 // ---------- terrain helpers ----------
 // ---------- the world ----------
-export type CamView = 'overview' | 'garden' | 'cottage';
+/** Preset views; `island:<id>` flies to one island (the camera panel has a button per island). */
+export type CamView = 'overview' | 'garden' | 'cottage' | `island:${string}`;
 export type PlotMark = 'water' | 'thirsty' | 'harvest';
 const markCache = new Map<PlotMark, SpriteMaterial>();
 /** A round cream badge with a drawn icon: a water drop (blue; orange ring when it's been dry a while) or a flower. */
@@ -260,7 +270,7 @@ export class World {
     this.controls.panSpeed = 1;
     this.controls.zoomToCursor = true;
     this.controls.cursor.set(0.6, 0.2, 0.8);
-    this.controls.maxTargetRadius = 13.5;
+    this.controls.maxTargetRadius = PAN_RADIUS;
     this.controls.minDistance = 2.2;
     this.controls.addEventListener('start', () => { this.tween = null; this.onUserMove?.(); });
     this.controls.maxDistance = 46;
@@ -385,15 +395,28 @@ export class World {
     return m;
   }
 
+  /** One group per island, placed at the island's pose; its terrain and beds are built in its own coordinates. */
+  readonly islandGroups = new Map<IslandId, Group>();
+  private islandGroup(id: IslandId) {
+    let g = this.islandGroups.get(id);
+    if (!g) {
+      const d = ISLAND_DESIGN[id];
+      g = new Group(); g.name = `island:${id}`;
+      g.position.set(d.at.x, d.at.y, d.at.z); g.rotation.y = d.rot;
+      this.islandGroups.set(id, g); this.scene.add(g);
+    }
+    return g;
+  }
+
   private buildIsland() {
     const ar = new Rand(2026);
-    const R = islandRadius;
+    const R = homeOutline(1); // the main island's level comes with the save; only level 1 exists yet
     // the island itself (its own material so snow can settle on it)
     const ground = new Geo();
     art.island(ground, R, 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
     const gm = new Mesh(ground.geometry('all')!, this.groundMat);
     gm.receiveShadow = true;
-    this.scene.add(gm);
+    this.islandGroup(HOME).add(gm);
 
     // rock-and-grass chunks floating around the island
     this.debris = new Debris(this.groundMat, SEASON, [Math.atan2(ISLET_C.z, ISLET_C.x), Math.atan2(12, 9)]);
@@ -444,9 +467,9 @@ export class World {
   }
 
   /** Base / metal / glow parts of a Geo as shadowed meshes. */
-  private addGeo(g: Geo, glow: MeshStandardMaterial = this.lanternMat) {
+  private addGeo(g: Geo, glow: MeshStandardMaterial = this.lanternMat, parent: Object3D = this.scene) {
     const grp = g.toGroup({ glow });
-    this.scene.add(grp);
+    parent.add(grp);
     return grp;
   }
 
@@ -474,20 +497,22 @@ export class World {
   }
 
   private buildBridge() {
-    // a rope bridge off the front-right edge to the little islet
+    // rope bridges between islands (the first one runs off the front-right edge to the little islet)
     const g = new Geo();
-    art.ropeBridge(g, [6.85, -0.05, 3.55], [10.35, -0.72, 6.05], 8, 0.45);
+    for (const l of LINKS) if (l.kind === 'bridge') { const { a, b } = linkEnds(l); art.ropeBridge(g, [a.x, a.y, a.z], [b.x, b.y, b.z], 8, l.sag); }
     this.addGeo(g);
+    // the flower islet, built around its own origin inside its group
+    const isletGroup = this.islandGroup(FLOWER_ISLET);
     const islet = new Geo();
     const ir = new Rand(5);
-    art.island(islet, (a) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0.25 * Math.abs(Math.cos(a)), ISLET_C.x, ISLET_C.z, ISLET_C.y, 2.6, 990, SEASON, { vines: 10, pillars: 9, stones: 28 });
+    art.island(islet, isletOutline, 0, 0, 0, 2.6, 990, SEASON, { vines: 10, pillars: 9, stones: 28 });
     const m = new Mesh(islet.geometry('all')!, this.groundMat);
     m.castShadow = true; m.receiveShadow = true;
-    this.scene.add(m);
+    isletGroup.add(m);
     // islet beds: only shown once the islet is opened
     const beds = new Geo();
-    for (let i = MAIN_PLOTS; i < PLOTS; i++) { const c = plotCenter(i); art.bed(beds, ir, c.x, c.z, plotSize(i), ISLET_C.y); }
-    this.isletBeds = this.addGeo(beds);
+    for (let i = MAIN_PLOTS; i < PLOTS; i++) { const c = isletBedLocal(i - MAIN_PLOTS); art.bed(beds, ir, c.x, c.z, plotSize(i), 0); }
+    this.isletBeds = this.addGeo(beds, this.lanternMat, isletGroup);
     this.isletBeds.visible = false;
   }
   private isletBeds!: Group;
@@ -796,7 +821,7 @@ export class World {
     this.questKey = key;
     if (!this.questMarks.parent) this.scene.add(this.questMarks);
     this.clearGroup(this.questMarks);
-    const [x, z] = [CHEST_AT.x, CHEST_AT.z];
+    const { x, z } = pointWorld(CHEST_AT);
     if (m.mound) {
       // a little heap of fresh earth with a corner of old wood showing, and a slow glint above it
       const g = new Geo(), r = new Rand(17);
@@ -820,15 +845,16 @@ export class World {
     }
   }
 
-  setDecor(list: { id: string; kind: DecorKind; x: number; z: number; rot: number }[]) {
-    const key = list.map((d) => `${d.id}${d.x}${d.z}${d.rot}`).join(',');
+  setDecor(list: { id: string; kind: DecorKind; island?: IslandId; x: number; z: number; rot: number }[]) {
+    const key = list.map((d) => `${d.id}${d.island}${d.x}${d.z}${d.rot}`).join(',');
     if (this.decor.userData.key === key) return;
     this.decor.userData.key = key;
     this.clearGroup(this.decor);
     for (const d of list) {
       const m = decorModel(d.kind, d.id.length * 13 + 1, this.lanternMat);
-      m.position.set(d.x, 0, d.z);
-      m.rotation.y = d.rot;
+      const w = toWorld(d.island ?? HOME, d.x, d.z);
+      m.position.set(w.x, w.y, w.z);
+      m.rotation.y = d.rot + ISLAND_DESIGN[d.island ?? HOME].rot;
       m.traverse((o) => { o.userData.decor = d.id; });
       this.decor.add(m);
     }
@@ -839,15 +865,16 @@ export class World {
   private problemsReady = false;
   private treeShake = new Map<string, number>();
   private petalFx: { m: Mesh; v: Vector3; t: number; spin: number }[] = [];
-  setTrees(list: { id: string; kind: TreeKind; x: number; z: number; stage: 0 | 1 | 2; ready: boolean }[]) {
+  setTrees(list: { id: string; kind: TreeKind; island?: IslandId; x: number; z: number; stage: 0 | 1 | 2; ready: boolean }[]) {
     const key = list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}`).join('|');
     if (this.trees.userData.key === key) return;
     this.trees.userData.key = key;
-    this.seasonFx?.setTrees(list.map((t) => ({ x: t.x, z: t.z, stage: t.stage, kind: t.kind })));
+    const at = (t: { island?: IslandId; x: number; z: number }) => toWorld(t.island ?? HOME, t.x, t.z);
+    this.seasonFx?.setTrees(list.map((t) => ({ x: at(t).x, z: at(t).z, stage: t.stage, kind: t.kind })));
     this.clearGroup(this.trees);
     for (const t of list) {
       const holder = new Group();
-      holder.position.set(t.x, 0, t.z);
+      holder.position.set(at(t).x, at(t).y, at(t).z);
       const m = treeModel(t.kind, t.stage, t.id.length * 31 + t.id.charCodeAt(0), SEASON);
       m.rotation.y = (t.id.charCodeAt(t.id.length - 1) % 12) * 0.5;
       holder.add(m);
@@ -1066,15 +1093,19 @@ export class World {
     return hits[0]?.point ?? null;
   }
 
-  /** Like pickGround, but also finds the islet's lower grass (for throwing the ball over there). */
+  /** Like pickGround, but also finds the lower grass of the other islands (for throwing the ball over there). */
   pickPetGround(clientX: number, clientY: number): Vector3 | null {
     const main = this.pickGround(clientX, clientY);
     if (main && (main.x / 8.2) ** 2 + (main.z / 7) ** 2 <= 1) return main;
     const o = this.ray.ray.origin, d = this.ray.ray.direction;
     if (Math.abs(d.y) < 1e-4) return main;
-    const t = (ISLET_AT.y - o.y) / d.y;
-    const p = t > 0 ? o.clone().addScaledVector(d, t) : null;
-    return p && Math.hypot(p.x - ISLET_AT.x, p.z - ISLET_AT.z) < 2 ? p : main;
+    for (const id of this.islandGroups.keys()) {
+      if (id === HOME) continue;
+      const at = ISLAND_DESIGN[id].at, t = (at.y - o.y) / d.y;
+      const p = t > 0 ? o.clone().addScaledVector(d, t) : null;
+      if (p && Math.hypot(p.x - at.x, p.z - at.z) < 2) return p;
+    }
+    return main;
   }
 
   /** Where the pointer meets the island's grass level. */
@@ -1103,11 +1134,50 @@ export class World {
     else if (view === 'cottage') {
       const [x, z] = cottagePoint(0, 1.2);
       target = new Vector3(x, 1.7, z); offset = new Vector3(4.6, 3.8, 9.4);
-    } else { target = new Vector3(0.6, 0.4, 0.8); offset = new Vector3(12, 8.8, 17).normalize().multiplyScalar(this.overviewDist()); }
+    } else if (view.startsWith('island:')) {
+      const i = this.islands.find((x) => `island:${x.id}` === view) ?? this.islands[0];
+      const d = islandDisc(i);
+      // the main island fills the screen; a small island is seen a little closer, with its bridge in view
+      target = i.id === HOME ? OVERVIEW_TARGET.clone() : new Vector3(d.x, d.y + 0.4, d.z);
+      offset = OVERVIEW_DIR.clone().multiplyScalar(i.id === HOME ? this.overviewDist() * 0.9 : Math.max(12, d.r * 5.5));
+    } else { const f = this.overviewFrame(); target = f.target; offset = OVERVIEW_DIR.clone().multiplyScalar(this.overviewDist() * f.scale); }
     if (view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
     const to = target.clone().add(offset);
     if (instant) { this.camera.position.copy(to); this.controls.target.copy(target); this.controls.update(); this.tween = null; return; }
     this.tween = { t: 0, dur: 1.1, from: this.camera.position.clone(), to, fromT: this.controls.target.clone(), toT: target };
+  }
+  /** The islands that exist in this garden (the overview frames the manor's; panning reaches all of them). */
+  private islands: Island[] = defaultIslands();
+  private islandsKey = '';
+  setIslands(list: Island[]) {
+    const key = list.map((i) => `${i.id}:${i.level}`).join(',');
+    if (key === this.islandsKey) return;
+    this.islandsKey = key;
+    this.islands = list.map((i) => ({ ...i }));
+    if (this.outdoorCamera) this.outdoorCamera.radius = this.panRadius(); // inside the cottage: applies on the way out
+    else this.controls.maxTargetRadius = this.panRadius();
+  }
+  /**
+   * The overview frames the manor (the main island and its satellites). It is tuned for the main island plus the
+   * flower islet; only when more of the manor exists does it widen, around the middle of everything there.
+   * The far industry district is left out: zoom out or use its button to see it.
+   */
+  private overviewFrame() {
+    const discs = this.islands.filter((i) => i.region === 'manor').map(islandDisc);
+    const reach = (c: { x: number; z: number }) => Math.max(...discs.map((d) => Math.hypot(d.x - c.x, d.z - c.z) + d.r));
+    const need = reach(OVERVIEW_TARGET);
+    if (need <= OVERVIEW_REACH + 1e-6) return { target: OVERVIEW_TARGET.clone(), scale: 1 };
+    const xs = discs.flatMap((d) => [d.x - d.r, d.x + d.r]), zs = discs.flatMap((d) => [d.z - d.r, d.z + d.r]);
+    const c = new Vector3((Math.min(...xs) + Math.max(...xs)) / 2, OVERVIEW_TARGET.y, (Math.min(...zs) + Math.max(...zs)) / 2);
+    return { target: c, scale: reach(c) / OVERVIEW_REACH };
+  }
+  /**
+   * How far the focus may be panned from the main island (OrbitControls' maxTargetRadius around its cursor):
+   * 13.5 with the main island and the flower islet, and further by however much more ground there is.
+   */
+  private panRadius() {
+    const extent = (list: Island[]) => Math.max(...list.map((i) => { const d = islandDisc(i); return Math.hypot(d.x - OVERVIEW_TARGET.x, d.z - OVERVIEW_TARGET.z) + d.r; }));
+    return PAN_RADIUS + Math.max(0, extent(this.islands) - extent(defaultIslands()));
   }
   private overviewDist() {
     const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * this.camera.aspect);

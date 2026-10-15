@@ -15,7 +15,7 @@ import {
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, spotAvailable,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
-  TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED,
+  TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, type Island,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { api, getPlayer, ApiError } from './net';
@@ -110,6 +110,8 @@ function render() {
   setNight(night);
 
   world.setIsletOpen(garden.isletOpen);
+  world.setIslands(garden.islands);
+  renderIslandButtons(garden.islands);
   world.setFrost(garden.problems.some((p) => p.kind === 'frost'));
   garden.plots.forEach((p, i) => {
     const fallen = !!p && problemsAt(garden!, i).some((x) => x.kind === 'fallen');
@@ -162,7 +164,7 @@ function render() {
       }
     }
   }
-  world.setTrees(garden.trees.map((x) => ({ id: x.id, kind: x.kind, x: x.x, z: x.z, stage: treeAge(x, t).stage, ready: treeShakeReady(garden!, x, me, t) })));
+  world.setTrees(garden.trees.map((x) => ({ id: x.id, kind: x.kind, island: x.island, x: x.x, z: x.z, stage: treeAge(x, t).stage, ready: treeShakeReady(garden!, x, me, t) })));
   if (tool === 'sign' && signMode === 'note') world.showSpots(freeSpots(), 'pick');
   else world.showSpots(hiddenForMe().filter((n) => t - n.at > 24 * HOUR).map((n) => n.spot), 'hint');
   world.setGift(giftReady(garden, me, t));
@@ -452,7 +454,7 @@ function rotateGhost() {
 }
 const decorOk = (x: number, z: number) => !garden ? false : isTree(decorKind) ? treeSpotOk(garden, x, z)
   : decorSpotOk(x, z, garden) && petPropsClear(garden, x, z, petDecorRadius(decorKind as DecorKind))
-    && !garden.decor.some((d) => Math.hypot(d.x - x, d.z - z) < 0.7) && !garden.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 0.9);
+    && !garden.decor.some((d) => Math.hypot(wxz(d).x - x, wxz(d).z - z) < 0.7) && !garden.trees.some((t) => Math.hypot(wxz(t).x - x, wxz(t).z - z) < 0.9);
 
 // ---------- info card ----------
 let info: (() => void) | null = null;
@@ -1666,7 +1668,7 @@ addEventListener('pointerdown', (e) => {
 function setView(v: CamView) {
   world.flyTo(v);
   $('btnReset').hidden = v === 'overview';
-  document.querySelectorAll<HTMLButtonElement>('#camSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  document.querySelectorAll<HTMLButtonElement>('#camSeg button, #islandSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   setSpin(false);
 }
 
@@ -1727,10 +1729,21 @@ addEventListener('keyup',e=>world.indoorWalk?.input(`key:${e.key.toLowerCase()}`
 addEventListener('blur',()=>{world.indoorWalk?.clear();down=null;indoorDrag=null;});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)world.indoorWalk?.clear();});
 function setSpin(on: boolean) { world.spin = on; $('btnSpin').classList.toggle('on', on); }
-$('camSeg').addEventListener('click', (e) => {
+for (const id of ['camSeg', 'islandSeg']) $(id).addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-view]');
   if (b) { setView(b.dataset.view as CamView); sfx.tap(); }
 });
+/** One button per island in the camera panel (shown once there is more than the main island to fly to). */
+const ISLAND_NAMES: Record<string, string> = { home: '主岛', 'flower-islet': '花圃小岛', farm: '农场岛', factory: '工厂岛', mine: '矿洞岛', runway: '跑道岛' };
+let islandButtonsKey = '';
+function renderIslandButtons(list: Island[]) {
+  const key = list.map((i) => i.id).join(',');
+  if (key === islandButtonsKey) return;
+  islandButtonsKey = key;
+  const seg = $('islandSeg');
+  seg.innerHTML = list.map((i) => `<button data-view="island:${i.id}">${ISLAND_NAMES[i.theme] ?? i.id}</button>`).join('');
+  seg.hidden = list.length < 2;
+}
 $('btnSpin').addEventListener('click', () => { setSpin(!world.spin); sfx.tap(); });
 $('btnReset').addEventListener('click', () => { setView('overview'); sfx.tap(); });
 // zooming with the wheel or a pinch also counts as looking around freely
@@ -1740,7 +1753,7 @@ function userMovedView() {
   $('btnReset').hidden = false;
   setSpin(false);
   world.view = 'overview';
-  document.querySelectorAll<HTMLButtonElement>('#camSeg button').forEach((b) => b.classList.remove('on'));
+  document.querySelectorAll<HTMLButtonElement>('#camSeg button, #islandSeg button').forEach((b) => b.classList.remove('on'));
 }
 const pad = (n: number) => String(n).padStart(2, '0');
 async function takePhoto() {
