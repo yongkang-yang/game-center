@@ -1,5 +1,6 @@
 import { AnimationAction, AnimationMixer, LoopOnce, LoopRepeat, Object3D } from 'three';
-import { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from '../loading';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
 export type DogStage = 'puppy' | 'young' | 'adult';
@@ -10,7 +11,7 @@ const templates = new Map<DogStage, Promise<GLTF>>();
 export function loadDog(stage: DogStage): Promise<DogAnimation> {
   let pending = templates.get(stage);
   if (!pending) {
-    pending = new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/dog/golden-${stage}.glb`);
+    pending = loadModel(`${import.meta.env.BASE_URL}models/dog/golden-${stage}.glb`, 'dog');
     templates.set(stage, pending);
     void pending.catch(() => templates.delete(stage));
   }

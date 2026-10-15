@@ -2,7 +2,7 @@ import {
   AmbientLight, Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, Object3D, PointLight,
   Raycaster, Vector3, type MeshStandardMaterial,
 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from '../loading';
 import { Geo } from './artisan';
 import { cottage } from './scenery';
 import { InteriorInteractions, type InteriorInteraction } from './interior-interactions';
@@ -63,7 +63,7 @@ export class CottageHome {
       const response = await fetch(prefix+'home-manifest.json');
       if (!response.ok) throw new Error('小屋模型载入失败');
       const manifest = await response.json() as HomeManifest;
-      const gltf = await new GLTFLoader().loadAsync(prefix+manifest.model);
+      const gltf = await loadModel(prefix+manifest.model, 'cottage');
       this.asset = gltf.scene;
       this.manifest = manifest;
       this.asset.traverse(object => {

@@ -271,7 +271,13 @@
   </div>
 </div>
 
-<div id="loading" class="loading">正在打开花园……</div>
+<div id="loading" class="loading" role="progressbar" aria-label="正在打开花园">
+  <div class="load-card">
+    <div class="load-brand"><svg class="load-leaf" viewBox="0 0 32 32" aria-hidden="true"><path d="M13 28Q2 14 10 2q15 9 3 26Z" fill="#cadb82"/><path d="M14 27Q15 9 31 12q-1 16-17 15Z" fill="#a8c47a"/><path d="M13 30 11 10m2 18 12-10" stroke="#91ad62" fill="none" stroke-width="1.6"/></svg><div><small>DUET GARDEN</small><b>正在打开花园</b></div></div>
+    <div class="load-track"><div id="loadBar" class="load-fill"></div></div>
+    <div class="load-meta"><span id="loadLine">正在唤醒花园……</span><span id="loadPct"></span></div>
+  </div>
+</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

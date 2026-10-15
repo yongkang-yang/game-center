@@ -20,6 +20,7 @@ import {
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { api, getPlayer, ApiError } from './net';
 import { CHANGELOG, LATEST_CHANGE } from './changelog';
+import { loadProgress } from './loading';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
 
@@ -1762,7 +1763,15 @@ addEventListener('keydown', (e) => {
 // ---------- loop (with automatic low-quality fallback on slow devices) ----------
 let last = performance.now();
 let slowFrames = 0, sampled = 0;
+// when nobody has touched the garden for a while, draw at half rate (the island moves slowly anyway):
+// less GPU, cooler laptops, longer phone batteries
+let lastInput = performance.now(), skip = false;
+for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart']) addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true });
 function frame(t: number) {
+  if (t - lastInput > 20_000 && !world.insideHome) {
+    skip = !skip;
+    if (skip) { requestAnimationFrame(frame); return; }
+  }
   // A delayed first frame may have a timestamp from before module initialization finished.
   const dt = Math.max(0, (t - last) / 1000);
   last = t;
@@ -1791,12 +1800,19 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   try {
     if (joinCode && joinCode !== code) { openWelcome(undefined, joinCode); return; }
     if (!code) { openWelcome(); return; }
-    await enter(await api.get(code), null);
+    const reply = await api.get(code);
+    loadProgress.set('garden', 1);
+    await enter(reply, null);
+    if (!reply.garden.pet) loadProgress.skip('dog');
+    // show the garden once the cottage (and the dog) have arrived and a couple of frames are drawn —
+    // but never keep people waiting on a slow model: the simple stand-ins are fine to start with
+    await Promise.race([loadProgress.when('cottage', 'dog'), new Promise((r) => setTimeout(r, 12_000))]);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   } catch (e) {
     if (e instanceof ApiError && (e.status === 403 || e.status === 404)) { forget(); openWelcome(e.message); }
     else openWelcome((e as Error).message);
   } finally {
-    $('loading').classList.add('gone');
+    loadProgress.finish();
   }
 })();
 
