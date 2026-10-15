@@ -18,6 +18,8 @@ for (const g of games) {
     root: gameRoot,
     base: `/${g.slug}/`,
     logLevel: 'warn',
+    // which commit this page was built from; the API answers with its own, so open pages can tell they're stale
+    define: { __BUILD__: JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA || 'dev') },
     build: { outDir: resolve(dist, g.slug), emptyOutDir: true, chunkSizeWarningLimit: 2000, rollupOptions: { input } },
   });
 }

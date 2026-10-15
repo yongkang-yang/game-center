@@ -18,7 +18,7 @@ export class HttpError extends Error {
 }
 
 export const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-build': process.env.VERCEL_GIT_COMMIT_SHA || 'dev' } });
 
 export function fail(e: unknown) {
   if (e instanceof HttpError) return json({ error: e.message }, e.status);
