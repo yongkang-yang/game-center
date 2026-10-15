@@ -115,7 +115,9 @@ export function mysteryEvent(g: Garden, kind: MysteryEventKind, who: string, now
   const f = m.fragments[who] ??= {};
   // stone secret (easy): the big stone hides a key
   const item = landscapeItem(opts.objectId ?? '');
-  if (kind === 'cleanup' && item?.kind === 'stone' && item.size >= .8) mark(unlock(g, 'stone_secret', who, now), 'key', c);
+  // There is only one big stone but the quest is personal: once it's gone, any stone the other member moves will do.
+  const bigStoneGone = LANDSCAPE.every((i) => i.kind !== 'stone' || i.size < .8 || g.cleared.includes(i.id));
+  if (kind === 'cleanup' && item?.kind === 'stone' && (item.size >= .8 || bigStoneGone)) mark(unlock(g, 'stone_secret', who, now), 'key', c);
   // two stars (medium, shared): watering at night turns up a starlight seed for each of you
   if (kind === 'water' && opts.night) {
     const existing = m.instances.find((q) => q.questId === 'two_stars');
@@ -164,6 +166,29 @@ export function starlightBloomed(g: Garden, owner: string, at: number) {
   if (!q || q.status !== 'active' || !q.participants.includes(owner) || !q.progress[starStep(q, owner, 'plant')]) return;
   mark(q, starStep(q, owner, 'bloom'), { memberId: owner, eventId: `bloom:${owner}`, at });
   ready(q);
+}
+/** What to do next in a quest that is under way, for the 「花园需要你」 bar. `tool` is the garden tool that does it. */
+export interface QuestNudge { questId: QuestId; text: string; detail: string; tool: 'feed' | 'harvest' | 'water' | 'plant' | 'dig' | null }
+export function nextQuestStep(g: Garden, who: string): QuestNudge | null {
+  for (const q of g.mysteries?.instances ?? []) {
+    if (q.status !== 'active' || !visible(q, who)) continue;
+    const has = (s: string) => !!q.progress[s];
+    if (q.questId === 'stone_secret') {
+      if (has('key') && !has('dig')) return { questId: q.questId, text: '🏴 旧钥匙：去大树下挖开发光的土堆', detail: '大树下面有一堆冒着微光的土，选「铲除」挖开它', tool: 'dig' };
+      if (has('dig') && !has('open')) return { questId: q.questId, text: '🏴 旧木箱：点一下，用钥匙打开', detail: '旧木箱就在大树下，点它用叶子钥匙打开', tool: null };
+    }
+    if (q.questId === 'lost_map') {
+      if (!has('map_fragment_2')) return { questId: q.questId, text: '🏴 藏宝图还差两片：收获开好的花', detail: '收获开好的花时，会发现第二片地图', tool: 'harvest' };
+      if (!has('map_fragment_3')) return { questId: q.questId, text: '🏴 藏宝图还差一片：去喂喂鱼', detail: g.fish.length ? '喂鱼时，池塘边会漂来第三片地图（鱼吃饱的时候要等一会儿）' : '先在池塘里放几条鱼，喂鱼时会漂来第三片地图', tool: 'feed' };
+      if (!has('dig')) return { questId: q.questId, text: '🏴 藏宝图拼好了：照着叉号去挖', detail: '叉号在池塘和小路之间，选「铲除」在那里挖', tool: 'dig' };
+    }
+    if (q.questId === 'two_stars' && q.participants.includes(who)) {
+      const s = (what: 'seed' | 'plant' | 'bloom') => starStep(q, who, what);
+      if (has(s('seed')) && !has(s('plant'))) return { questId: q.questId, text: '🏴 星光种子：种进花圃', detail: '在「种花」里选星光种子，种进一个空花圃', tool: 'plant' };
+      if (has(s('plant')) && !has(s('bloom'))) return { questId: q.questId, text: '🏴 星光花：亲手浇水让它开花', detail: '星光花只认主人亲手浇的水，下雨不算', tool: 'water' };
+    }
+  }
+  return null;
 }
 /** Which of my quests waits for a dig here (the buried chest or the map's X)? */
 export function digTarget(g: Garden, who: string, x: number, z: number): QuestInstance | null {

@@ -71,11 +71,12 @@ assert.equal(d.petals, petals + 2, 'first pat of the day gives petals');
 apply(d, { op: 'petPet' }, 'b', t0 + HOUR); // no cooldown any more
 assert.equal(d.petals, petals + 2, 'later pats that day give no petals');
 apply(d, { op: 'ball' }, 'a', t0);
-assert.throws(() => apply(d, { op: 'feedPet' }, 'a', t0), /还饱着/);
-assert(!petHungry(d, t0 + 23 * HOUR) && petHungry(d, t0 + 25 * HOUR));
-assert.throws(() => apply(d, { op: 'ball' }, 'b', t0 + 25 * HOUR), /饿/);
-apply(d, { op: 'feedPet' }, 'b', t0 + 25 * HOUR);
-assert(petGuards(d, t0 + 40 * HOUR));
+apply(d, { op: 'feedPet' }, 'a', t0);
+assert.throws(() => apply(d, { op: 'feedPet' }, 'a', t0), /今天已经喂过/);
+assert(!petHungry(d, t0 + 35 * HOUR) && petHungry(d, t0 + 37 * HOUR));
+assert.throws(() => apply(d, { op: 'ball' }, 'b', t0 + 37 * HOUR), /饿/);
+apply(d, { op: 'feedPet' }, 'b', t0 + 37 * HOUR);
+assert(petGuards(d, t0 + 50 * HOUR));
 
 // A well-fed dog keeps critters out over many days; a hungry one doesn't.
 const run = (fed: boolean) => {
