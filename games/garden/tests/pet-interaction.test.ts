@@ -128,3 +128,26 @@ const secondDog = new Dog();
 secondDog.setGarden(JSON.parse(JSON.stringify(garden)));
 assert.deepEqual((secondDog as unknown as { bedAt: Object3D['position'] }).bedAt.toArray(), state.bedAt.toArray(), 'two clients render the same saved bed');
 console.log('pet interactions: placement, persistence, members, rewards, exact flight, fetch and moved-bed sleep passed');
+
+// the islet: every valid ball spot over the bridge is fetched and brought back (no getting stuck at a bed corner)
+{
+  const { ISLET_RING } = await import('../src/sim');
+  const g2 = newGarden('小岛', { id: 'a', nick: '甲' }, now);
+  apply(g2, { op: 'adopt', name: '金毛' }, 'a', now);
+  g2.decor.push({ id: 'bench', kind: 'bench', x: 5.43, z: -1.31, rot: 0, at: now, by: 'a' });
+  const d = new Dog(); d.addTo(new Scene()); d.setGarden(g2);
+  Object.assign(d as unknown as Record<string, unknown>, { visible: true, size: 1, hungry: false, night: false });
+  let fetched = 0;
+  for (const p of ISLET_RING) {
+    const at = new Vector3(p.x, -0.75, p.z);
+    if (!ballSpotOk(g2, at.x, at.z)) continue;
+    d.position.set(1.4, 0, 5.3);
+    d.throwBall(at);
+    let t = 0, brought = false;
+    for (let i = 0; i < 3000 && !brought; i++) { t += 1 / 30; d.update(1 / 30, t); brought = (d as unknown as { mode: string }).mode === 'happy'; }
+    assert(brought, `fetched the ball from the islet at ${p.x.toFixed(2)},${p.z.toFixed(2)}`);
+    fetched++;
+  }
+  assert(fetched >= 3, 'several islet spots are valid ball targets');
+  console.log(`islet fetch: ${fetched} spots fetched over the bridge`);
+}
