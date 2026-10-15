@@ -42,7 +42,7 @@ export const ISLAND_DESIGN: Record<IslandId, Omit<Island, 'level'>> = {
 /** The rope bridge off the main island's front-right edge, landing on the islet's north-west rim. */
 export const LINKS: Link[] = [
   { id: 'home-islet', kind: 'bridge', a: { island: HOME, x: 6.85, y: -0.05, z: 3.55 }, b: { island: FLOWER_ISLET, x: -1.35, y: 0.03, z: -1.15 }, sag: 0.45 },
-  { id: 'home-farm', kind: 'bridge', a: { island: HOME, x: 8.25, y: -0.05, z: -2.45 }, b: { island: FARM, x: -3.15, y: 0.03, z: 1.0 }, sag: 0.5 },
+  { id: 'home-farm', kind: 'bridge', a: { island: HOME, x: 8.25, y: -0.05, z: -2.45 }, b: { island: FARM, x: -4.15, y: 0.03, z: 1.2 }, sag: 0.5 },
 ];
 
 export const defaultIslands = (): Island[] => [HOME, FLOWER_ISLET].map((id) => ({ ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: 1 }));
@@ -92,8 +92,8 @@ export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level'>) {
 /** The islet's grass: a disc inside its rocky rim around the block of four beds. */
 export const ISLET_R = 1.7, ISLET_BEDS = { hx: 0.93, hz: 0.89 };
 /** The farm island's grass radius (its outline wobbles a little outside this). */
-export const FARM_R = 3.6;
-export const farmOutline = (a: number) => FARM_R + 0.18 * Math.sin(a * 3 + 0.7) + 0.12 * Math.sin(a * 5 + 2);
+export const FARM_R = 4.6;
+export const farmOutline = (a: number) => FARM_R + 0.22 * Math.sin(a * 3 + 0.7) + 0.14 * Math.sin(a * 5 + 2);
 /** Inside the island's walkable outline (ignoring what stands on it). Convex shapes let segments skip sampling. */
 export function insideIsland(island: Pick<Island, 'id' | 'theme' | 'level'>, x: number, z: number) {
   const l = toLocal(island.id, x, z);

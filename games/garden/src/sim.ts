@@ -878,6 +878,8 @@ const spend = (g: Garden, n: number) => {
 
 /** The chalkboard stands on the porch, left of the door (same deck as the coffee table). */
 export const BOARD_AT: [number, number] = cottagePoint(-0.72, 1.98);
+/** The building-plan notice board on the grass by the cottage (BD-211). */
+export const PLAN_AT: [number, number] = cottagePoint(2.95, 2.25);
 const bedPoint = cottagePoint(-1.4, 3.55), bowlPoint = cottagePoint(-2.15, 3.0);
 export const DEFAULT_PET_BED = { island: HOME, x: bedPoint[0], z: bedPoint[1] };
 export const PET_BOWL = { x: bowlPoint[0], z: bowlPoint[1] };
@@ -1012,6 +1014,7 @@ const PET_SCENERY: [number, number, number][] = [
   [4.4, 2.9, 0.4], [1.15, 4.55, 0.2],
   [...cottagePoint(-2.35, 0.8), 0.4], [...cottagePoint(2.25, -0.4), 0.4],
   [...cottagePoint(1.25, 3.4), 0.4], // daily gift
+  [...PLAN_AT, 0.45], // the building plan board
 ];
 function petSpaceOk(g: Garden, x: number, z: number, radius: number) {
   if (!petWalkable(g, x, z)) return false;

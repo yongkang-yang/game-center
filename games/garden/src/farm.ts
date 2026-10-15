@@ -35,9 +35,9 @@ export const ANIMALS: Record<AnimalKind, { name: string; names: string[]; level:
 };
 /** Where the farm's buildings stand (island-local, axis-aligned): the dog walks around them. */
 export const FARM_BUILDINGS: { id: 'coop' | 'pen' | 'barn'; level: number; x: number; z: number; hx: number; hz: number }[] = [
-  { id: 'coop', level: 1, x: 1.55, z: -1.75, hx: 0.62, hz: 0.5 },
-  { id: 'pen', level: 2, x: 1.45, z: 1.55, hx: 0.95, hz: 0.8 },
-  { id: 'barn', level: 3, x: -0.95, z: -2.0, hx: 0.85, hz: 0.65 },
+  { id: 'coop', level: 1, x: 2.05, z: -2.25, hx: 0.85, hz: 0.7 },
+  { id: 'pen', level: 2, x: 1.7, z: 1.8, hx: 1.42, hz: 1.12 },
+  { id: 'barn', level: 3, x: -1.35, z: -2.45, hx: 1.2, hz: 0.95 },
 ];
 export const MAX_MANURE = 6;
 const MOOD_DAYS = 3;          // a happy animal slowly settles back to content over three days
@@ -71,7 +71,7 @@ function rng(seed: number) {
   return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 /** Grass spots on the farm where hens hide eggs (island-local, clear of the buildings and the bridge). */
-const EGG_SPOTS = [[-2.1, -0.6], [-1.6, 1.9], [-0.2, 2.5], [0.4, -0.6], [2.6, -0.4], [0.2, 1.0], [-2.5, 0.9], [2.4, -2.6], [-0.3, -2.9], [1.0, 2.7]] as const;
+const EGG_SPOTS = [[-2.7, -0.4], [-2.0, 2.4], [-0.3, 3.2], [0.5, -0.4], [3.4, -0.6], [0.2, 1.2], [-3.2, 1.0], [3.5, -2.4], [0.4, -3.6], [-0.9, 3.6]] as const;
 
 /** Makes sure the animals for each finished building are there, and hands out each new day's eggs and manure. */
 export function settleFarm(g: Garden, now: number) {
