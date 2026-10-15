@@ -1,182 +1,5 @@
 [
   {
-    "id": "fish-variants/kohaku",
-    "source": "Cute Fish Pack - Feb 2020/Blends/Koi.blend",
-    "file": "assets/garden/quaternius/library/fish-variants/kohaku.glb",
-    "license": "CC0-1.0",
-    "status": "candidate",
-    "approximation": false,
-    "forward": "+X",
-    "length": 0.4,
-    "bytes": 158608,
-    "triangles": 1494,
-    "animations": [
-      "swim",
-      "swim_fast"
-    ],
-    "sha256": "b66871196351c878422e20d4142f45629a8e005c8547118f1c97af1fbe6c1282",
-    "coordinates": "Y-up, +X-forward"
-  },
-  {
-    "id": "fish-variants/sanke",
-    "source": "Cute Fish Pack - Feb 2020/Blends/Koi.blend",
-    "file": "assets/garden/quaternius/library/fish-variants/sanke.glb",
-    "license": "CC0-1.0",
-    "status": "candidate",
-    "approximation": false,
-    "forward": "+X",
-    "length": 0.4,
-    "bytes": 158604,
-    "triangles": 1494,
-    "animations": [
-      "swim",
-      "swim_fast"
-    ],
-    "sha256": "47f7982870a3db2751380e1abf0033ebe75c627f31907efc11d080c184d5caab",
-    "coordinates": "Y-up, +X-forward"
-  },
-  {
-    "id": "fish-variants/ogon",
-    "source": "Cute Fish Pack - Feb 2020/Blends/Koi.blend",
-    "file": "assets/garden/quaternius/library/fish-variants/ogon.glb",
-    "license": "CC0-1.0",
-    "status": "candidate",
-    "approximation": false,
-    "forward": "+X",
-    "length": 0.4,
-    "bytes": 158596,
-    "triangles": 1494,
-    "animations": [
-      "swim",
-      "swim_fast"
-    ],
-    "sha256": "2e48aa0b397e7a3371f4a83a4655b96fe627b962e402043a3b9dc172f6a8e39f",
-    "coordinates": "Y-up, +X-forward"
-  },
-  {
-    "id": "fish-variants/ryukin",
-    "source": "Cute Fish Pack - Feb 2020/Blends/Goldfish.blend",
-    "file": "assets/garden/quaternius/library/fish-variants/ryukin.glb",
-    "license": "CC0-1.0",
-    "status": "candidate",
-    "approximation": false,
-    "forward": "+X",
-    "length": 0.32,
-    "bytes": 167336,
-    "triangles": 1590,
-    "animations": [
-      "swim",
-      "swim_fast"
-    ],
-    "sha256": "3c602c20d1bb6bdfaa6adb57eee4d4ebd3ef4635acb5cca514048e5f7a0df3df",
-    "coordinates": "Y-up, +X-forward"
-  },
-  {
-    "id": "fish-variants/guppy",
-    "source": "Cute Fish Pack - Feb 2020/Blends/BlueGoldfish.blend",
-    "file": "assets/garden/quaternius/library/fish-variants/guppy.glb",
-    "license": "CC0-1.0",
-    "status": "candidate",
-    "approximation": true,
-    "forward": "+X",
-    "length": 0.24,
-    "bytes": 167292,
-    "triangles": 1590,
-    "animations": [
-      "swim",
-      "swim_fast"
-    ],
-    "sha256": "31c042124dc17368abe411e428c250e2ee5e1198e08917dea9a063c01e57e63c",
-    "coordinates": "Y-up, +X-forward"
-  },
-  {
-    "id": "fish-variants/betta",
-    "source": "Cute Fish Pack - Feb 2020/Blends/Betta.blend",
-    "file": "assets/garden/quaternius/library/fish-variants/betta.glb",
-    "license": "CC0-1.0",
-    "status": "candidate",
-    "approximation": false,
-    "forward": "+X",
-    "length": 0.31,
-    "bytes": 142924,
-    "triangles": 1456,
-    "animations": [
-      "swim",
-      "swim_fast"
-    ],
-    "sha256": "67e056175bee5ae2a66fa70ab29f9806889c116488fee24819625514cb813731",
-    "coordinates": "Y-up, +X-forward"
-  },
-  {
-    "id": "fish-variants/angel",
-    "source": "Cute Fish Pack - Feb 2020/Blends/MoorishIdol.blend",
-    "file": "assets/garden/quaternius/library/fish-variants/angel.glb",
-    "license": "CC0-1.0",
-    "status": "candidate",
-    "approximation": true,
-    "forward": "+X",
-    "length": 0.22,
-    "bytes": 149616,
-    "triangles": 1428,
-    "animations": [
-      "swim",
-      "swim_fast"
-    ],
-    "sha256": "05c36520ff2c1daf0e5f1485f486dcc025a49cb063327741132a5e4981270b2a",
-    "coordinates": "Y-up, +X-forward"
-  },
-  {
-    "id": "fish/clownfish",
-    "source": "Cute Fish Pack - Feb 2020/Blends/Clownfish.blend",
-    "file": "assets/garden/quaternius/library/fish/clownfish.glb",
-    "license": "CC0-1.0",
-    "status": "candidate; price and rarity pending",
-    "forward": "+X",
-    "length": 0.3,
-    "bytes": 155436,
-    "triangles": 1530,
-    "animations": [
-      "swim",
-      "swim_fast"
-    ],
-    "sha256": "aa66d9b01ad3df41b8e602e853bcc1f071d8c265d571cccdcd19fe4f9afcb81d",
-    "coordinates": "Y-up, +X-forward"
-  },
-  {
-    "id": "fish/puffer",
-    "source": "Cute Fish Pack - Feb 2020/Blends/Puffer.blend",
-    "file": "assets/garden/quaternius/library/fish/puffer.glb",
-    "license": "CC0-1.0",
-    "status": "candidate; price and rarity pending",
-    "forward": "+X",
-    "length": 0.3,
-    "bytes": 230392,
-    "triangles": 2142,
-    "animations": [
-      "swim",
-      "swim_fast"
-    ],
-    "sha256": "9c0f9a96f6fd437d77cc9fc65ab311542ab947a0113ac8bf44df964bf209a029",
-    "coordinates": "Y-up, +X-forward"
-  },
-  {
-    "id": "fish/tetra",
-    "source": "Cute Fish Pack - Feb 2020/Blends/Tetra.blend",
-    "file": "assets/garden/quaternius/library/fish/tetra.glb",
-    "license": "CC0-1.0",
-    "status": "candidate; price and rarity pending",
-    "forward": "+X",
-    "length": 0.3,
-    "bytes": 146460,
-    "triangles": 1386,
-    "animations": [
-      "swim",
-      "swim_fast"
-    ],
-    "sha256": "a1ece63bf99ac4604b7d4d24679b0ca583e6072c926a0652b02784622dba596d",
-    "coordinates": "Y-up, +X-forward"
-  },
-  {
     "id": "animals/alpaca",
     "source": "Ultimate Animated Animals - July 2021/glTF/Alpaca.gltf",
     "file": "assets/garden/quaternius/library/animals/alpaca.glb",
@@ -1840,6 +1663,183 @@
       "yes"
     ],
     "sha256": "3e6dfc4d560ba2604a5e7ce079315b988f47ca59c0a425e46c00c6d8dabb8eea",
+    "coordinates": "Y-up, +Z-forward"
+  },
+  {
+    "id": "fish-variants/kohaku",
+    "source": "Cute Fish Pack - Feb 2020/Blends/Koi.blend",
+    "file": "assets/garden/quaternius/library/fish-variants/kohaku.glb",
+    "license": "CC0-1.0",
+    "status": "candidate",
+    "approximation": false,
+    "forward": "+Z",
+    "length": 0.4,
+    "bytes": 158384,
+    "triangles": 1494,
+    "animations": [
+      "swim",
+      "swim_fast"
+    ],
+    "sha256": "5e1290cda67ae6d7e05e1082f6ff02bfcf34e6ddeb212f099a19ba561e492e81",
+    "coordinates": "Y-up, +Z-forward"
+  },
+  {
+    "id": "fish-variants/sanke",
+    "source": "Cute Fish Pack - Feb 2020/Blends/Koi.blend",
+    "file": "assets/garden/quaternius/library/fish-variants/sanke.glb",
+    "license": "CC0-1.0",
+    "status": "candidate",
+    "approximation": false,
+    "forward": "+Z",
+    "length": 0.4,
+    "bytes": 158384,
+    "triangles": 1494,
+    "animations": [
+      "swim",
+      "swim_fast"
+    ],
+    "sha256": "5f51cc9545e23e94c5b7a065f890204e7e8ed6bf27c2249d745cbedd6dc31f36",
+    "coordinates": "Y-up, +Z-forward"
+  },
+  {
+    "id": "fish-variants/ogon",
+    "source": "Cute Fish Pack - Feb 2020/Blends/Koi.blend",
+    "file": "assets/garden/quaternius/library/fish-variants/ogon.glb",
+    "license": "CC0-1.0",
+    "status": "candidate",
+    "approximation": false,
+    "forward": "+Z",
+    "length": 0.4,
+    "bytes": 158376,
+    "triangles": 1494,
+    "animations": [
+      "swim",
+      "swim_fast"
+    ],
+    "sha256": "3b7de8eccd9675795a9a9bf307322b5455a8386ac7ca9a1d780201f0f5ab6de0",
+    "coordinates": "Y-up, +Z-forward"
+  },
+  {
+    "id": "fish-variants/ryukin",
+    "source": "Cute Fish Pack - Feb 2020/Blends/Goldfish.blend",
+    "file": "assets/garden/quaternius/library/fish-variants/ryukin.glb",
+    "license": "CC0-1.0",
+    "status": "candidate",
+    "approximation": false,
+    "forward": "+Z",
+    "length": 0.32,
+    "bytes": 167064,
+    "triangles": 1590,
+    "animations": [
+      "swim",
+      "swim_fast"
+    ],
+    "sha256": "666220b1dac90294e61d8aff1f375ddf7609eea3dd834d7b5f93ee11255bf232",
+    "coordinates": "Y-up, +Z-forward"
+  },
+  {
+    "id": "fish-variants/guppy",
+    "source": "Cute Fish Pack - Feb 2020/Blends/BlueGoldfish.blend",
+    "file": "assets/garden/quaternius/library/fish-variants/guppy.glb",
+    "license": "CC0-1.0",
+    "status": "candidate",
+    "approximation": true,
+    "forward": "+Z",
+    "length": 0.24,
+    "bytes": 167072,
+    "triangles": 1590,
+    "animations": [
+      "swim",
+      "swim_fast"
+    ],
+    "sha256": "0a27bf2159757713df08b8cc4af54dda4e0c7b0ee6599922c3e3256e53c71500",
+    "coordinates": "Y-up, +Z-forward"
+  },
+  {
+    "id": "fish-variants/betta",
+    "source": "Cute Fish Pack - Feb 2020/Blends/Betta.blend",
+    "file": "assets/garden/quaternius/library/fish-variants/betta.glb",
+    "license": "CC0-1.0",
+    "status": "candidate",
+    "approximation": false,
+    "forward": "+Z",
+    "length": 0.31,
+    "bytes": 142744,
+    "triangles": 1456,
+    "animations": [
+      "swim",
+      "swim_fast"
+    ],
+    "sha256": "0fbe5451d3dfce935354b8068268aec28b6871f3a23b75acf13064415b5a7c39",
+    "coordinates": "Y-up, +Z-forward"
+  },
+  {
+    "id": "fish-variants/angel",
+    "source": "Cute Fish Pack - Feb 2020/Blends/MoorishIdol.blend",
+    "file": "assets/garden/quaternius/library/fish-variants/angel.glb",
+    "license": "CC0-1.0",
+    "status": "candidate",
+    "approximation": true,
+    "forward": "+Z",
+    "length": 0.22,
+    "bytes": 149524,
+    "triangles": 1428,
+    "animations": [
+      "swim",
+      "swim_fast"
+    ],
+    "sha256": "48a5fb563978c7a22f8a82ce51169e2f3fba910179a739e42ee65d77f8dc5ed6",
+    "coordinates": "Y-up, +Z-forward"
+  },
+  {
+    "id": "fish/clownfish",
+    "source": "Cute Fish Pack - Feb 2020/Blends/Clownfish.blend",
+    "file": "assets/garden/quaternius/library/fish/clownfish.glb",
+    "license": "CC0-1.0",
+    "status": "candidate; price and rarity pending",
+    "forward": "+Z",
+    "length": 0.3,
+    "bytes": 155360,
+    "triangles": 1530,
+    "animations": [
+      "swim",
+      "swim_fast"
+    ],
+    "sha256": "ea35f7a726c831b2c22f9c787f90060f132a9ffe39f0bcdd9173d61efb654741",
+    "coordinates": "Y-up, +Z-forward"
+  },
+  {
+    "id": "fish/puffer",
+    "source": "Cute Fish Pack - Feb 2020/Blends/Puffer.blend",
+    "file": "assets/garden/quaternius/library/fish/puffer.glb",
+    "license": "CC0-1.0",
+    "status": "candidate; price and rarity pending",
+    "forward": "+Z",
+    "length": 0.3,
+    "bytes": 230256,
+    "triangles": 2142,
+    "animations": [
+      "swim",
+      "swim_fast"
+    ],
+    "sha256": "984609e7b5b9be82e947212bb5cadd5c467d76d0b782bd5cefb971ed998b827c",
+    "coordinates": "Y-up, +Z-forward"
+  },
+  {
+    "id": "fish/tetra",
+    "source": "Cute Fish Pack - Feb 2020/Blends/Tetra.blend",
+    "file": "assets/garden/quaternius/library/fish/tetra.glb",
+    "license": "CC0-1.0",
+    "status": "candidate; price and rarity pending",
+    "forward": "+Z",
+    "length": 0.3,
+    "bytes": 146384,
+    "triangles": 1386,
+    "animations": [
+      "swim",
+      "swim_fast"
+    ],
+    "sha256": "f3610038f24c7a1361191c452039fc208ada2693b49272351c699c2f1c6cff4a",
     "coordinates": "Y-up, +Z-forward"
   }
 ]
