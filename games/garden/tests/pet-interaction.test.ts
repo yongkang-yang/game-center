@@ -57,8 +57,8 @@ for (const to of [new Vector3(2.5, 0, 5), new Vector3(5, 0, 0), new Vector3(-1, 
 // Exercise navigation and pickup without a WebGL renderer; the existing animation test covers GLB sockets.
 const dog = new Dog(), scene = new Scene();
 dog.addTo(scene);
-const state = dog as unknown as { requestedStage: string; mode: string; timer: number; ball: Mesh; ballFlying: boolean; bedAt: Vector3 };
-state.requestedStage = 'adult'; // use the synchronous fallback model in this test
+const state = dog as unknown as { modelRequested: boolean; mode: string; timer: number; ball: Mesh; ballFlying: boolean; bedAt: Vector3 };
+state.modelRequested = true; // use the synchronous fallback model in this test
 dog.setGarden(garden);
 dog.setState({ visible: true, age: 1, hungry: false, night: false });
 let t = 0;

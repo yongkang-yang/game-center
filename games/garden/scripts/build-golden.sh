@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuilds public/models/dog/golden-{puppy,young,adult}.glb from the cleaned AI mesh.
+# Rebuilds public/models/dog/golden.glb (one model for every age) from the cleaned AI mesh.
 #   bash games/garden/scripts/build-golden.sh
 # 1. (once, only when the source mesh changes)  .blender-venv/bin/python games/garden/scripts/blender/golden_from_ai.py <ai.glb> assets/garden/blender/golden-retriever-ai.glb
 # 2. this script: rig → raise the tail where it would dig in → rig → lift the body → rig
