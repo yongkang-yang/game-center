@@ -71,22 +71,39 @@ def load(path,allow_hidden=False):
             bm.to_mesh(o.data);bm.free()
             o.data.validate(clean_customdata=True);o.data.update()
             for p in o.data.polygons:p.use_smooth=False
+            # The packs colour by material; their leftover colour attributes are plain white.
+            for c in list(o.data.color_attributes):o.data.color_attributes.remove(c)
             for m in o.data.materials:
-                if not m:continue
-                bs=next((n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None) if m.node_tree else None
-                if bs:
-                    # Old packs keep their colour in the viewport colour (Blender 5 always reports
-                    # use_nodes=True, so it can't be used to detect them); copy it into the shader.
-                    base=bs.inputs['Base Color']
-                    if not base.is_linked and is_default(base.default_value) and not is_default(m.diffuse_color):
-                        base.default_value=tuple(m.diffuse_color)
-                    bs.inputs['Roughness'].default_value=.85
-                    bs.inputs['Metallic'].default_value=0
+                if m:flatten_material(m)
     scene.frame_set(0);bpy.context.view_layer.update()
     return scene
 
-def is_default(c):
-    return all(abs(c[i]-.8)<1e-3 for i in range(3))
+def flatten_material(m):
+    # Old packs carry leftover Blender Internal trees: several outputs, the active one fed by a
+    # Diffuse BSDF the glTF exporter can't read (it then exports plain white). Rebuild one
+    # Principled -> Output, keeping the colour and any image texture.
+    nodes=m.node_tree.nodes
+    tex=next((n for n in nodes if n.type=='TEX_IMAGE' and n.image),None)
+    shader=next((n for n in nodes if n.type=='BSDF_PRINCIPLED'),None) or next((n for n in nodes if n.type=='BSDF_DIFFUSE'),None)
+    color=tuple(m.diffuse_color)
+    if shader:
+        socket=shader.inputs['Color' if shader.type=='BSDF_DIFFUSE' else 'Base Color']
+        color=tuple(socket.default_value)
+        # glTF imports with vertex colours feed Base Color from Mix(vertex colour, factor).
+        source=socket.links[0].from_node if socket.is_linked else None
+        if source and source.type=='MIX':
+            free=[i for i in source.inputs if i.type=='RGBA' and not i.is_linked]
+            if free:color=tuple(free[-1].default_value)
+    image,interp=(tex.image,tex.interpolation) if tex else (None,None)
+    nodes.clear()
+    out=nodes.new('ShaderNodeOutputMaterial');bs=nodes.new('ShaderNodeBsdfPrincipled')
+    m.node_tree.links.new(bs.outputs['BSDF'],out.inputs['Surface']);out.is_active_output=True
+    bs.inputs['Base Color'].default_value=color;m.diffuse_color=color
+    if image:
+        t=nodes.new('ShaderNodeTexImage');t.image=image;t.interpolation=interp
+        m.node_tree.links.new(t.outputs['Color'],bs.inputs['Base Color'])
+    bs.inputs['Roughness'].default_value=.85
+    bs.inputs['Metallic'].default_value=0
 
 def bounds():
     deps=bpy.context.evaluated_depsgraph_get()
