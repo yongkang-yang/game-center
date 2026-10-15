@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { Object3D } from 'three';
 import { newGarden, join, applyAll, apply, normalize, type Garden, type Action } from '../src/sim';
 import { LANDSCAPE } from '../src/landscape';
-import { memberView, applyRequest, MYSTERY_ITEMS, QUESTS, CHEST_AT, MAP_X, type QuestId, type QuestVerb } from '../src/mysteries';
+import { memberView, applyRequest, nextQuestStep, emptyMysteries, MYSTERY_ITEMS, QUESTS, CHEST_AT, MAP_X, type QuestId, type QuestVerb } from '../src/mysteries';
 import { decorModel } from '../src/scene/props';
 
 const now = Date.UTC(2026, 9, 15, 12);
@@ -109,6 +109,44 @@ assert.throws(() => applyRequest(retry, [], 'outsider', 'same-request-123', time
 // an older page without request ids still works (just without retry de-duplication)
 assert.doesNotThrow(() => applyRequest(retry, [], 'a', '', time, applyAll));
 assert.throws(() => apply(retry, { op: 'clearLandscape', id: 'native-rock:large' }, 'a', time), /已经/);
+// ---------- the one big stone is shared: once it's gone, the other member's key is under any stone ----------
+{
+  const r = make(), q = (who: string) => r.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === who);
+  act(r, [{ op: 'clearLandscape', id: 'rim-stone:0' }], 'b');
+  assert(!q('b'), 'small stones hide nothing while the big stone is still there');
+  act(r, [{ op: 'clearLandscape', id: 'native-rock:large' }], 'a');
+  assert(q('a')?.progress.key && !q('b'), 'the big stone gives its mover the key');
+  act(r, [{ op: 'clearLandscape', id: 'bed-tuft:0' }], 'b');
+  assert(!q('b'), 'weeds are not stones');
+  act(r, [{ op: 'clearLandscape', id: 'rim-stone:1' }], 'b');
+  assert(q('b')?.progress.key, 'with the big stone gone, the partner finds the key under another stone');
+  assert.notEqual(q('a')!.id, q('b')!.id, 'each keeps a personal quest');
+}
+
+// ---------- 「花园需要你」: the next step of a quest under way ----------
+{
+  const n = make(), who = 'a';
+  assert.equal(nextQuestStep(n, who), null, 'nothing to nudge before any quest starts');
+  act(n, [{ op: 'clearLandscape', id: 'native-rock:large' }]);
+  assert.equal(nextQuestStep(n, who)?.tool, 'dig');
+  assert.equal(nextQuestStep(n, 'b'), null, "a personal quest never nudges the partner");
+  act(n, [{ op: 'questDig', x: CHEST_AT.x, z: CHEST_AT.z }]);
+  assert.match(nextQuestStep(n, who)!.text, /木箱/);
+  step(n, 'stone_secret', 'open');
+  assert.equal(nextQuestStep(n, who), null, 'claimable quests are covered by the reward chip');
+  const m = make();
+  (m.mysteries ??= emptyMysteries()).fragments.a = { map_fragment_1: { memberId: 'a', eventId: 'x', at: now } };
+  act(m, [{ op: 'clearLandscape', id: 'rim-stone:2' }]);
+  assert.equal(nextQuestStep(m, who)?.tool, 'harvest');
+  quest(m, 'lost_map').progress.map_fragment_2 = { memberId: 'a', eventId: 'y', at: now };
+  assert.match(nextQuestStep(m, who)!.text, /喂/);
+  assert.equal(nextQuestStep(m, who)!.tool, 'feed');
+  quest(m, 'lost_map').progress.map_fragment_3 = { memberId: 'a', eventId: 'z', at: now };
+  assert.match(nextQuestStep(m, who)!.text, /叉号/);
+  assert.equal(nextQuestStep(memberView(m, 'b'), 'b'), null, 'the member view only nudges your own quests');
+  assert.equal(nextQuestStep(memberView(m, 'a'), 'a')?.tool, 'dig', 'works on the view the client actually has');
+}
+
 for (const it of MYSTERY_ITEMS) assert(existsSync(new URL(`../public/${it.icon}`, import.meta.url)), `${it.id} has a real icon`);
 assert.equal(new Set(MYSTERY_ITEMS.map((x) => x.id)).size, MYSTERY_ITEMS.length);
 for (const d of QUESTS) assert(d.rewards.every((id) => MYSTERY_ITEMS.some((it) => it.id === id)));

@@ -1,0 +1,86 @@
+{
+  "kohaku": {
+    "file": "kohaku.glb",
+    "source": "Koi",
+    "modified": true,
+    "animations": [
+      "swim_fast",
+      "swim"
+    ],
+    "length": 0.4,
+    "license": "CC0-1.0",
+    "approximation": false
+  },
+  "sanke": {
+    "file": "sanke.glb",
+    "source": "Koi",
+    "modified": true,
+    "animations": [
+      "swim_fast",
+      "swim"
+    ],
+    "length": 0.4,
+    "license": "CC0-1.0",
+    "approximation": false
+  },
+  "ogon": {
+    "file": "ogon.glb",
+    "source": "Koi",
+    "modified": true,
+    "animations": [
+      "swim_fast",
+      "swim"
+    ],
+    "length": 0.4,
+    "license": "CC0-1.0",
+    "approximation": false
+  },
+  "ryukin": {
+    "file": "ryukin.glb",
+    "source": "Goldfish",
+    "modified": true,
+    "animations": [
+      "swim_fast",
+      "swim"
+    ],
+    "length": 0.32,
+    "license": "CC0-1.0",
+    "approximation": false
+  },
+  "guppy": {
+    "file": "guppy.glb",
+    "source": "BlueGoldfish",
+    "modified": true,
+    "animations": [
+      "swim_fast",
+      "swim"
+    ],
+    "length": 0.24,
+    "license": "CC0-1.0",
+    "approximation": true
+  },
+  "betta": {
+    "file": "betta.glb",
+    "source": "Betta",
+    "modified": true,
+    "animations": [
+      "swim_fast",
+      "swim"
+    ],
+    "length": 0.31,
+    "license": "CC0-1.0",
+    "approximation": false
+  },
+  "angel": {
+    "file": "angel.glb",
+    "source": "MoorishIdol",
+    "modified": true,
+    "animations": [
+      "swim_fast",
+      "swim"
+    ],
+    "length": 0.22,
+    "license": "CC0-1.0",
+    "approximation": true
+  }
+}
