@@ -129,9 +129,9 @@ function render() {
     world.setSoil(i, !p ? 'empty' : isWet(p, t) ? 'wet' : 'dry');
   });
 
-  // a sign stays out until both of you have read it; one per plot (the newest)
+  // a sign stands in the bed until you've read it (your own stays until TA has read it); the rest live on the message board
   const latest = new Map<number, Garden['signs'][number]>();
-  for (const s of garden.signs) if (signVisible(garden, s)) latest.set(s.plot, s);
+  for (const s of garden.signs) if (signVisible(garden, s) && (!s.readBy.includes(me) || s.by === me)) latest.set(s.plot, s);
   world.setSigns([...latest.values()].slice(-12).map((s) => ({ id: s.id, plot: s.plot, text: s.text, unread: !s.readBy.includes(me) })));
 
   world.setFish(garden.fish, t, fishHungry(garden, t), garden.problems.some((p) => p.kind === 'dirty'), garden.problems.some((p) => p.kind === 'algae'));
@@ -445,6 +445,7 @@ const problemRows = (list: Problem[]) => list.map((pr) => `
   <button class="primary small" data-fix="${pr.id}">${PROBLEMS[pr.kind].fix}</button></div>`).join('');
 
 function showPlot(i: number) {
+  const fresh = new Set((garden?.signs ?? []).filter((s) => s.plot === i && !s.readBy.includes(me)).map((s) => s.id));
   openInfo(() => {
     if (!garden) return '';
     if (!plotOpen(garden, i)) return `<h3>小岛</h3><p>桥那边的小岛还没开垦。</p><button class="primary small" data-expand="1">花 ✿ ${ISLET_PRICE} 开垦</button>`;
@@ -472,12 +473,13 @@ function showPlot(i: number) {
         <div class="btns">${!wet ? `<button class="primary small" data-water="${i}">浇水</button>` : ''}${pr.stage === 4 ? `<button class="primary small gold" data-harvest="${i}">收获</button>` : ''}</div>`;
     }
     html += problemRows(probs);
-    const signs = garden.signs.filter((s) => s.plot === i).slice(-3).reverse();
+    // only messages you haven't read yet (as of opening this card); read ones are kept on the message board
+    const signs = garden.signs.filter((s) => s.plot === i && fresh.has(s.id)).slice(-3).reverse();
     if (signs.length) html += `<div class="mini-signs">${signs.map((s) => `<div class="note"><b>${esc(nickOf(s.by))}</b> · ${ago(s.at)}<div>${esc(s.text)}</div></div>`).join('')}</div>`;
     return html;
   });
   if (!garden) return;
-  const unread = garden.signs.filter((s) => s.plot === i && !s.readBy.includes(me)).map((s) => s.id);
+  const unread = [...fresh];
   if (unread.length) act([{ op: 'read', ids: unread }]);
 }
 
