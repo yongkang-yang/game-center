@@ -379,7 +379,7 @@ export class World {
     this.dog.addTo(this.scene);
     this.scene.add(this.wfx.group);
     this.initSnow();
-    this.seasonFx = new SeasonFx(SEASON, SPOT_POS.chimney.p.clone(), [{ x: 5.2, y: 3.4, z: -3.5, r: 1.1, kind: 'tree' }, { x: 6.6, y: 2.2, z: -1.2, r: 0.7, kind: 'tree' }]);
+    this.seasonFx = new SeasonFx(SEASON, SPOT_POS.chimney.p.clone(), [{ x: 5.2, y: 3.4, z: -3.5, r: 1.1, kind: 'tree', id: 'native-tree:large' }, { x: 6.6, y: 2.2, z: -1.2, r: 0.7, kind: 'tree', id: 'native-tree:small' }]);
     this.scene.add(this.seasonFx.group);
     this.post = new Post(this.renderer, this.scene, this.camera);
     this.resize();
@@ -404,6 +404,7 @@ export class World {
     this.clearedLandscape = [...ids]; this.regrownLandscape = new Map(back);
     this.landscape.setCleared(ids, back);
     setGrassCleared(this.grass, ids, this.low, back);
+    this.seasonFx?.setGone(ids.filter((id) => !back.has(id))); // a cleared original tree stops dropping leaves
   }
   private debris!: Debris;
   /** One frame: through the warm post chain in high quality, straight to screen in low. */
@@ -520,10 +521,7 @@ export class World {
     this.scene.add(this.landscape.group);
     { const [x, z] = cottagePoint(-2.35, 0.8); art.plantedBarrel(g, ar, x, z); }
     { const [x, z] = cottagePoint(2.25, -0.4); art.plantedBarrel(g, ar, x, z); }
-    art.plantedBarrel(g, ar, 4.4, 2.9);
-    art.wheelbarrow(g, -6.9, 0, 1.7);
-    art.pottery(g, -6.9, 0.42, 1.75, 0.62);
-    art.wateringCan(g, 1.15, 0, 4.55);
+    // the wheelbarrow, barrel and watering can on the lawn are ordinary decorations now (sim.ts STARTER_DECOR)
     const blocked = landscapeBlocked;
     // swaying grass blades (GPU); fewer on slow devices
     const [g1, g2, g3] = GRASS_BY_SEASON[SEASON];

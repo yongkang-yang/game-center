@@ -616,7 +616,7 @@ function showDecor(id: string) {
     const d = garden?.decor.find((x) => x.id === id);
     if (!d) { setTimeout(hideInfo); return ''; }
     const info = decorOf(d.kind);
-    return `<h3>${info.name}</h3><p class="muted">${info.blurb}。${nickOf(d.by)}在 ${ago(d.at)}摆的。</p>
+    return `<h3>${info.name}</h3><p class="muted">${info.blurb}。${d.by ? `${nickOf(d.by)}在 ${ago(d.at)}摆的。` : '花园里原来就有的。'}</p>
       <div class="btns"><button class="pill small" data-pickup="${d.id}">收回仓库</button></div>`;
   });
 }

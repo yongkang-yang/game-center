@@ -7,6 +7,7 @@ import { BALL_RADIUS, FETCH_RETURN, THROW_FROM, ballPoint, flightDuration } from
 const now = Date.UTC(2026, 9, 15, 12);
 const garden = newGarden('一起玩球', { id: 'a', nick: '甲' }, now);
 join(garden, { id: 'b', nick: '乙' }, now);
+garden.decor = []; // this test is about the bed and the ball, not the starter wheelbarrow / barrel / can
 assert.throws(() => apply(garden, { op: 'movePetBed', x: 4.5, z: 2 }, 'a', now), /还没有小狗/);
 apply(garden, { op: 'adopt', name: '金毛' }, 'a', now);
 normalize(garden);
