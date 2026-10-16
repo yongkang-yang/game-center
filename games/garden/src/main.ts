@@ -1671,7 +1671,10 @@ const builtNews = () => (garden?.expansion.built ?? []).map((b) => {
 }).reverse();
 function syncNewsDot() {
   const latestBuilt = builtNews()[0]?.id ?? '';
-  const unseen = hasUnreadNews(LATEST_CHANGE, readNews(NEWS_KEY), latestBuilt, readNews(EVENT_NEWS_KEY));
+  const legacySeen = readNews(NEWS_KEY);
+  // Earlier clients saved completed expansion ids in the release key.
+  const eventSeen = readNews(EVENT_NEWS_KEY) || (legacySeen.startsWith('built:') ? legacySeen : '');
+  const unseen = hasUnreadNews(LATEST_CHANGE, legacySeen, latestBuilt, eventSeen);
   $('newsDot').hidden = !unseen; $('moreDot').hidden = !unseen;
 }
 $('btnNews').addEventListener('click', () => {
