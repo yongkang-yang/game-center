@@ -4,6 +4,13 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-16-starlight-hints', date: '2026-10-16', title: '星光也会提醒浇水了',
+    items: [
+      '自己种的星光土干了，花圃上会冒出小水滴，「花园需要你」里会单独提示「你的星光口渴了 · 一键浇」；TA 的星光只提醒 TA，不会打扰你',
+      '星光开了也有单独的「星光开了 · 一键收获」，和普通的花分开写',
+    ],
+  },
+  {
     id: '2026-10-16-manor-farm', date: '2026-10-16', title: '庄园扩建和农场岛',
     items: [
       '小屋旁立起了一块扩建计划板：第一项是吊桥那头的农场岛，之后还有猪圈和牛棚',

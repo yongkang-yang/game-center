@@ -10,7 +10,7 @@ import { Vector3 } from 'three';
 import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/world';
 import { buildPlant } from './scene/plants';
 import {
-  Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty,
+  Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom,
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, WeatherKind, CRITTERS,
@@ -237,17 +237,24 @@ const plotsWhere = (f: (p: Plant, i: number, t: number) => boolean) => {
   const t = now();
   return garden ? garden.plots.map((p, i) => (p && plotOpen(garden!, i) && f(p, i, t) ? i : -1)).filter((i) => i >= 0) : [];
 };
-const needsWater = (p: Plant, t: number) => progress(p, t).stage < 4 && !isWet(p, t) && p.species !== 'starlight';
+const needsWater = (p: Plant, t: number) => needsWaterFrom(p, me, t);
 addNeeds(() => {
   if (!garden) return [];
   const t = now(), out: Need[] = [];
-  const dry = plotsWhere((p, _i, tt) => needsWater(p, tt) && canWater(p, tt, garden!.droughtUntil > tt));
+  // the quest's starlight is special, so it gets its own chips instead of being counted as 「花」
+  const isStar = (i: number) => garden!.plots[i]!.species === 'starlight';
+  const stars = (n: number) => `星光${n > 1 ? ` ×${n}` : ''}`;
+  const dryAll = plotsWhere((p, _i, tt) => needsWater(p, tt) && canWater(p, tt, garden!.droughtUntil > tt));
+  const dry = dryAll.filter((i) => !isStar(i)), dryStars = dryAll.filter(isStar);
   if (dry.length) {
     const wilting = dry.some((i) => isThirsty(garden!.plots[i]!, t));
     out.push({ id: 'water', tone: wilting ? 'warn' : 'water', priority: wilting ? 90 : 70, text: `💧 ${dry.length} 株花${wilting ? '口渴了' : '要浇水'} · 一键浇`, run: () => waterPlots(dry) });
   }
-  const ripe = plotsWhere((p, _i, tt) => progress(p, tt).stage === 4);
+  if (dryStars.length) out.push({ id: 'water-starlight', tone: 'water', priority: 88, text: `💧 你的${stars(dryStars.length)}口渴了 · 一键浇`, run: () => waterPlots(dryStars) });
+  const ripeAll = plotsWhere((p, _i, tt) => progress(p, tt).stage === 4);
+  const ripe = ripeAll.filter((i) => !isStar(i)), ripeStars = ripeAll.filter(isStar);
   if (ripe.length) out.push({ id: 'harvest', tone: 'gold', priority: 75, text: `✿ ${ripe.length} 株花开了 · 一键收获`, run: () => harvestPlots(ripe) });
+  if (ripeStars.length) out.push({ id: 'harvest-starlight', tone: 'gold', priority: 76, text: `✦ ${stars(ripeStars.length)}开了 · 一键收获`, run: () => harvestPlots(ripeStars) });
   const notes = hiddenForMe();
   if (notes.length) out.push({ id: 'note', tone: 'love', priority: 60, text: `✉ TA 藏了 ${notes.length} 张纸条`, run: () => {
     const hints = notes.map((n) => n.hint).filter(Boolean);
@@ -270,7 +277,8 @@ addNeeds(() => {
   if (garden.fish.length && fishHungry(garden, t)) out.push({ id: 'fish', tone: '', priority: 50, text: '🐟 鱼饿了', run: () => setTool('feed') });
   if (garden.mysteries?.instances.some((q) => q.status === 'claimable')) out.push({ id: 'quest', tone: 'gold', priority: 55, text: '🏴 探索奖励可以领了', run: () => $('btnQuests').click() });
   const nudge = nextQuestStep(garden, me);
-  if (nudge) out.push({ id: `quest-next:${nudge.questId}`, tone: '', priority: 30, text: nudge.text, run: () => {
+  const nudgeRepeats = nudge?.questId === 'two_stars' && nudge.tool === 'water' && dryStars.length > 0; // 「星光口渴了」 already says it
+  if (nudge && !nudgeRepeats) out.push({ id: `quest-next:${nudge.questId}`, tone: '', priority: 30, text: nudge.text, run: () => {
     if (nudge.tool) setTool(nudge.tool);
     toast(nudge.detail, '', 5000);
   } });
