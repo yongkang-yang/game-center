@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   newGarden, join, apply, applyAll, progress, HOUR, isThirsty, isWet, partnerSummary, GardenError, speciesOf, tick, normalize,
   signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, petHealth, petSick, petLonely, petWaiting, PLAY_HEALTH, VET_PRICE, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
+  wxz, DEFAULT_PET_BED, PET_DOOR, petWalkable,
 } from '../src/sim';
 
 const t0 = Date.UTC(2026, 9, 14, 8);
@@ -250,6 +251,21 @@ console.log('garden sim tests passed');
   apply(d, { op: 'moveTree', id: 't1' }, 'a', grown);
   assert.equal(d.trees.length, 0);
   assert.equal(d.saplings.sakura, 1);
+}
+
+// #34: the lawn by the front door takes trees even with the dog's bed there; the trunk still keeps clear of the dog's things.
+{
+  const d = newGarden('门口', { id: 'a', nick: 'A' }, t0, 0);
+  join(d, { id: 'b', nick: 'B' }, t0);
+  apply(d, { op: 'adopt', name: '豆豆' }, 'a', t0);
+  d.saplings = { sakura: 3, maple: 1 };
+  apply(d, { op: 'plantTree', id: 'door', kind: 'sakura', x: -5.8, z: 1.8 }, 'a', t0); // in front of the porch
+  apply(d, { op: 'plantTree', id: 'side', kind: 'sakura', x: -7.3, z: 1.3 }, 'a', t0); // beside the dog's bed, near the edge
+  apply(d, { op: 'plantTree', id: 'rim', kind: 'maple', x: 7.4, z: 0.5 }, 'a', t0); // open grass toward the edge
+  const bed = wxz(d.pet!.bed ?? DEFAULT_PET_BED);
+  assert.throws(() => apply(d, { op: 'plantTree', id: 'bed', kind: 'sakura', x: bed.x + 0.5, z: bed.z }, 'a', t0), /种不下/);
+  assert.throws(() => apply(d, { op: 'plantTree', id: 'door2', kind: 'sakura', x: PET_DOOR.x, z: PET_DOOR.z + 0.3 }, 'a', t0), /种不下/);
+  assert(petWalkable(d, bed.x, bed.z) && petWalkable(d, PET_DOOR.x, PET_DOOR.z), 'the dog still reaches its bed and the door');
 }
 
 // Old saves: sakura in a bed (or just unlocked) becomes a sapling.

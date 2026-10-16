@@ -142,8 +142,11 @@ export function shakePetals(g: Garden, t: Tree, who: string, now: number) {
 /** Trees need more room than a decoration. */
 export function treeSpotOk(g: Garden, x: number, z: number, ignore?: string) {
   if (!decorSpotOk(x, z, g)) return false;
-  if (!petPropsClear(g, x, z, 0.75)) return false;
-  if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 0.8) return false; // not right on the rim
+  // only the trunk has to keep clear of the dog's bed, bowl and door spot (the dog keeps 0.75 from a trunk);
+  // the canopy may shade them, so the lawn by the front door stays plantable (#34)
+  if (!petPropsClear(g, x, z, 0.6)) return false;
+  if (g.pet && Math.hypot(x - PET_DOOR.x, z - PET_DOOR.z) < 0.8) return false;
+  if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 0.9) return false; // not right on the rim
   if (g.trees.some((t) => t.id !== ignore && Math.hypot(wxz(t).x - x, wxz(t).z - z) < 1.5)) return false;
   if (g.decor.some((d) => Math.hypot(wxz(d).x - x, wxz(d).z - z) < 0.9)) return false;
   return true;
