@@ -1,3 +1,4 @@
+import { chalkTextError, type ChalkText } from './chalk-text.js';
 import { mysteryEvent, questAction, questDig, starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb } from './mysteries.js';
 import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
@@ -371,7 +372,7 @@ export const CHALK_COLORS = ['#f4f1e6', '#f9c5d5', '#ffe08a', '#9fd3f0', '#b9e48
 export const CHALK_SIZES = [5, 10];
 export const MAX_CHALK_STROKES = 200, MAX_CHALK_POINTS = 5000;
 export interface ChalkStroke { c: number; w: number; p: number[] }
-export interface Chalk { strokes: ChalkStroke[]; by: string; at: number }
+export interface Chalk { strokes: ChalkStroke[]; text?: ChalkText | null; by: string; at: number }
 const DAY_MS = 24 * HOUR;
 const parseDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return null; const y = +m[1], mo = +m[2], da = +m[3];
   const t = Date.UTC(y, mo - 1, da); const c = new Date(t); return c.getUTCFullYear() === y && c.getUTCMonth() === mo - 1 && c.getUTCDate() === da ? { y, mo, da, day: t / DAY_MS } : null; };
@@ -514,6 +515,7 @@ export interface Garden {
   wishes: Wish[];
   memos: Memo[];               // dates on the little blackboard by the door
   mysteries?: Mysteries;
+  chalkRevision?: number;     // survives clearing; guards whole-work edits
   chalk: Chalk | null;          // what you drew on it in chalk
   /** The shared warehouse of building materials (BD-211). */
   warehouse: Warehouse;
@@ -565,7 +567,7 @@ export type Action =
   | { op: 'avatar'; avatar: string }
   | { op: 'rename'; name: string }
   | { op: 'setMemos'; memos: Memo[] }
-  | { op: 'chalk'; strokes: ChalkStroke[] }
+  | { op: 'chalk'; strokes: ChalkStroke[]; text?: ChalkText | null; expectedRevision?: number }
   | { op: 'layStone'; project: ProjectId }
   | { op: 'deliver'; what: MaterialId | 'petals'; n: number }
   | { op: 'feedAnimals'; kind: AnimalKind }
@@ -643,6 +645,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   // the mysteries were redesigned (in-garden steps): older progress starts over
   if (g.mysteries && g.mysteries.version !== MYSTERIES_VERSION) g.mysteries = emptyMysteries();
   g.chalk ??= null;
+  g.chalkRevision ??= 0;
   g.warehouse ??= emptyWarehouse();
   g.warehouse.stock ??= {};
   g.expansion ??= emptyExpansion();
@@ -1514,6 +1517,17 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       break;
     }
     case 'chalk': {
+      if (a.expectedRevision !== undefined && a.expectedRevision !== (g.chalkRevision ?? 0)) throw new GardenError('另一位成员修改了黑板，草稿还在。请先复制文字，再重新打开黑板查看新作品');
+      // Legacy drawing-only clients must not erase keyboard text.
+      let text = g.chalk?.text ?? null;
+      if (a.text !== undefined) {
+        text = a.text;
+        if (text !== null) {
+          const error = chalkTextError(text, boardToday(g, now));
+          if (error) throw new GardenError(error);
+          text = { text: text.text.replace(/\r\n?/g, '\n'), x: text.x, y: text.y, size: text.size, columns: text.columns, c: text.c };
+        }
+      }
       const list = Array.isArray(a.strokes) ? a.strokes : [];
       if (list.length > MAX_CHALK_STROKES) throw new GardenError('画得太满啦，擦掉一些再画');
       const out: ChalkStroke[] = [];
@@ -1532,7 +1546,8 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         const c = Math.floor(Number(st.c)), w = Math.floor(Number(st.w));
         out.push({ c: c >= 0 && c < CHALK_COLORS.length ? c : 0, w: w >= 0 && w < CHALK_SIZES.length ? w : 0, p: pts });
       }
-      g.chalk = out.length ? { strokes: out, by: who, at: now } : null;
+      g.chalk = out.length || text ? { strokes: out, text, by: who, at: now } : null;
+      g.chalkRevision = (g.chalkRevision ?? 0) + 1;
       break;
     }
     case 'rename': {
