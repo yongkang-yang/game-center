@@ -1,5 +1,6 @@
 // Versioned quest catalogue and deterministic rules. The complete state stays on the server;
 // only memberView() may cross the API boundary. Stored atomically with the garden row.
+import { personalStories } from './stories.js';
 import type { Garden, DecorKind, Action } from './sim.js';
 import { GardenError } from './sim.js';
 import { LANDSCAPE, landscapeItem } from './landscape.js';
@@ -92,6 +93,7 @@ export function memberView(g: Garden, who: string): Garden {
   view.mysteries = { ...emptyMysteries(), instances: m.instances.filter((q) => visible(q, who)),
     grants: m.grants.filter((x) => visible(x, who)).map((x, index) => x.scope === 'shared' && x.sourceQuest && m.instances.some((q) => q.id === x.sourceInstanceId && q.scope === 'personal' && q.ownerMemberId !== who)
       ? { ...x, grantId: `shared-decor:${index}`, sourceInstanceId: 'personal-reward', sourceQuest: null } : x), seen: { [who]: m.seen[who] ?? 0 } };
+  view.stories = personalStories(g.stories, who);
   return view;
 }
 function unlock(g: Garden, id: QuestId, who: string, now: number) {

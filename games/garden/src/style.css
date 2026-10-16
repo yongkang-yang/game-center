@@ -585,3 +585,30 @@ body[data-pet-interaction] .reset-view { bottom: calc(220px + env(safe-area-inse
 .bar.mood i { background: #f2a6c0; }
 ul.built { margin: 4px 0 0; padding-left: 18px; }
 ul.built li { margin: 3px 0; }
+
+/* The observation controls stay reachable on touch screens and in immersion. */
+.dog-follow-panel { position: fixed; z-index: 35; left: 50%; transform: translateX(-50%); bottom: calc(130px + env(safe-area-inset-bottom)); width: min(360px, calc(100vw - 24px)); padding: 12px; display: grid; gap: 6px; }
+.dog-follow-panel[hidden] { display: none; }
+.dog-follow-panel .muted { font-size: 12px; }
+.dog-follow-panel .pill { min-width: 44px; min-height: 44px; }
+#dogFollowDetail:empty { display: none; }
+body[data-dog-follow] .reset-view { bottom: calc(320px + env(safe-area-inset-bottom)); }
+
+.dog-follow-reduced { display: none; }
+@media (prefers-reduced-motion: reduce) { .dog-follow-reduced { display: block; } }
+
+body[data-dog-follow] .hint { display: none; }
+/* A small optional observation; garden controls remain usable around it. */
+.garden-observation { position: fixed; z-index: 45; left: 50%; bottom: 150px; transform: translateX(-50%); width: min(380px, calc(100vw - 32px)); box-sizing: border-box; display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 16px; color: #4d5645; background: #fffdf2f2; box-shadow: 0 3px 16px #35442b22; font-size: 14px; line-height: 1.6; }
+.garden-observation p { margin: 0; flex: 1; }
+.garden-observation .dismiss { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; font-size: 22px; }
+.garden-observation .look { flex: none; align-self: center; }
+@media (max-width: 600px) { .garden-observation { bottom: 190px; } }
+#chalkTextInput { display: block; box-sizing: border-box; width: 100%; resize: vertical; min-height: 78px; font: inherit; margin: 6px 0; }
+#chalkTextColumns { width: 64px; }
+#chalkTextEditor select, #chalkTextColumns { font: inherit; padding: 6px; }
+#chalkTextEditor .chalk-tools label { display: flex; align-items: center; gap: 6px; }
+.chalk-sheet > .row.end { position: sticky; bottom: -22px; padding: 10px 0; background: var(--cream); z-index: 1; }
+#chalkCanvas:focus-visible { outline: 3px solid var(--green, #6aa35a); outline-offset: 2px; }
+/* While following the dog its control panel sits where the narration usually goes. */
+body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-inset-bottom)); }
