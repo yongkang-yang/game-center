@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { Object3D } from 'three';
-import { newGarden, join, applyAll, apply, normalize, type Garden, type Action } from '../src/sim';
+import { newGarden, join, applyAll, apply, normalize, needsWaterFrom, progress, type Garden, type Action } from '../src/sim';
 import { LANDSCAPE } from '../src/landscape';
 import { memberView, applyRequest, nextQuestStep, emptyMysteries, MYSTERY_ITEMS, QUESTS, CHEST_AT, MAP_X, type QuestId, type QuestVerb } from '../src/mysteries';
 import { decorModel } from '../src/scene/props';
@@ -70,11 +70,13 @@ act(g, [{ op: 'water', plots: [5] }], 'b');
 assert(quest(g, 'two_stars').progress.seedB, 'the partner finds theirs');
 act(g, [{ op: 'plant', plot: 6, species: 'starlight', seed: 2 }], 'b');
 assert.throws(() => act(g, [{ op: 'water', plots: [3] }], 'b'), /亲手/, 'only its gardener waters a starlight');
+assert(needsWaterFrom(g.plots[3]!, 'a', time) && !needsWaterFrom(g.plots[3]!, 'b', time), 'a dry starlight asks only its gardener for water');
 for (const [plot, who] of [[3, 'a'], [6, 'b']] as const) for (let k = 0; k < 3; k++) {
   g.plots[plot]!.wateredUntil = Math.min(g.plots[plot]!.wateredUntil, time); act(g, [{ op: 'water', plots: [plot] }], who); time += 1.5 * 3600_000;
 }
 act(g, [{ op: 'nick', nick: '乙的新昵称' }], 'b');
 assert.equal(quest(g, 'two_stars').status, 'claimable', 'both starlights bloomed');
+assert(progress(g.plots[3]!, time).stage === 4 && !needsWaterFrom(g.plots[3]!, 'a', time), 'a bloomed starlight wants picking, not water');
 step(g, 'two_stars', 'claim', 'b'); step(g, 'two_stars', 'claim');
 assert.equal(g.inventory.twin_star_lamp, 1);
 const badge = g.mysteries!.grants.find((x) => x.itemId === 'twin_star_badge')!;
