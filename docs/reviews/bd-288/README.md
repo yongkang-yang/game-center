@@ -1,5 +1,7 @@
 # BD-288 主岛花卉精修验收
 
+> 验收截图没有提交进仓库，保存在本 PR 的原始提交 [`ad285b8`](https://github.com/yongkang-yang/game-center/tree/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288) 中，下面的链接都指向那里。
+
 对应 [Linear BD-288](https://private-link.invalid)，承接 GitHub #17、#21、#22。基于 main `7a622292ea7aeac82515ad8edca6eb82b3d4bf11`。
 
 ## 范围与美术路线
@@ -45,14 +47,14 @@
 
 | 机位 | 改前 | 改后 |
 | --- | --- | --- |
-| 桌面 / 白天 / 全景 | [截图](game/before/1440-12-wide.png) | [截图](game/after/1440-12-wide.png) |
-| 桌面 / 白天 / 近景 | [截图](game/before/1440-12-close.png) | [截图](game/after/1440-12-close.png) |
-| 桌面 / 夜晚 / 全景 | [截图](game/before/1440-22-wide.png) | [截图](game/after/1440-22-wide.png) |
-| 桌面 / 夜晚 / 近景 | [截图](game/before/1440-22-close.png) | [截图](game/after/1440-22-close.png) |
-| 手机 / 白天 / 全景 | [截图](game/before/390-12-wide.png) | [截图](game/after/390-12-wide.png) |
-| 手机 / 白天 / 近景 | [截图](game/before/390-12-close.png) | [截图](game/after/390-12-close.png) |
-| 手机 / 夜晚 / 全景 | [截图](game/before/390-22-wide.png) | [截图](game/after/390-22-wide.png) |
-| 手机 / 夜晚 / 近景 | [截图](game/before/390-22-close.png) | [截图](game/after/390-22-close.png) |
+| 桌面 / 白天 / 全景 | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/before/1440-12-wide.png) | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/after/1440-12-wide.png) |
+| 桌面 / 白天 / 近景 | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/before/1440-12-close.png) | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/after/1440-12-close.png) |
+| 桌面 / 夜晚 / 全景 | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/before/1440-22-wide.png) | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/after/1440-22-wide.png) |
+| 桌面 / 夜晚 / 近景 | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/before/1440-22-close.png) | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/after/1440-22-close.png) |
+| 手机 / 白天 / 全景 | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/before/390-12-wide.png) | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/after/390-12-wide.png) |
+| 手机 / 白天 / 近景 | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/before/390-12-close.png) | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/after/390-12-close.png) |
+| 手机 / 夜晚 / 全景 | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/before/390-22-wide.png) | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/after/390-22-wide.png) |
+| 手机 / 夜晚 / 近景 | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/before/390-22-close.png) | [截图](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/game/after/390-22-close.png) |
 
 ### 单株近景与正交四视图
 
@@ -60,9 +62,9 @@
 
 | 品种 | 改前近景 | 改后近景 | 夜间改后 | 正交四视图（改后） |
 | --- | --- | --- | --- | --- |
-| 绣球 | [日间](study/before-hydrangea-three.png) | [日间](study/after-hydrangea-three.png) | [夜间](study/after-hydrangea-night.png) | [正](study/after-hydrangea-front.png) · [背](study/after-hydrangea-back.png) · [左](study/after-hydrangea-left.png) · [右](study/after-hydrangea-right.png) |
-| 玫瑰 | [日间](study/before-rose-three.png) | [日间](study/after-rose-three.png) | [夜间](study/after-rose-night.png) | [正](study/after-rose-front.png) · [背](study/after-rose-back.png) · [左](study/after-rose-left.png) · [右](study/after-rose-right.png) |
-| 蓝玫瑰 | [日间](study/before-bluerose-three.png) | [日间](study/after-bluerose-three.png) | [夜间](study/after-bluerose-night.png) | [正](study/after-bluerose-front.png) · [背](study/after-bluerose-back.png) · [左](study/after-bluerose-left.png) · [右](study/after-bluerose-right.png) |
+| 绣球 | [日间](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/before-hydrangea-three.png) | [日间](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-hydrangea-three.png) | [夜间](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-hydrangea-night.png) | [正](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-hydrangea-front.png) · [背](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-hydrangea-back.png) · [左](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-hydrangea-left.png) · [右](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-hydrangea-right.png) |
+| 玫瑰 | [日间](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/before-rose-three.png) | [日间](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-rose-three.png) | [夜间](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-rose-night.png) | [正](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-rose-front.png) · [背](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-rose-back.png) · [左](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-rose-left.png) · [右](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-rose-right.png) |
+| 蓝玫瑰 | [日间](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/before-bluerose-three.png) | [日间](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-bluerose-three.png) | [夜间](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-bluerose-night.png) | [正](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-bluerose-front.png) · [背](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-bluerose-back.png) · [左](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-bluerose-left.png) · [右](https://github.com/yongkang-yang/game-center/blob/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288/study/after-bluerose-right.png) |
 
 ## 独立审查与修正
 
