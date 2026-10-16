@@ -1534,7 +1534,7 @@ export class World {
     this.pond.update(dt);
     this.debris.update(t, dt);
     this.farm.update(dt, t, Date.now() + this.farmClock);
-    this.industry.update(dt, t, this.camera.position, this.controls.target, this.low, this.night, this.camera.aspect < 1);
+    this.industry.update(dt, t, this.camera, this.controls.target, this.low, this.night, this.camera.aspect < 1);
     // The manor's decorative background islets can sit between this camera and the far district.
     // They are scenery, not playable islands; hide them while focusing on industry.
     const factoryAt = ISLAND_DESIGN.factory.at;

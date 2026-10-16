@@ -1,7 +1,7 @@
 // Factory island: code terrain/icons and the user's cleaned AI warehouse/workshops.
 // Model requests start only after the camera moves into the industry region. Main and
 // LOD are cached separately; returning home swaps to LOD without a startup dependency.
-import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, type Material } from 'three';
+import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, MathUtils, Ray, type Material, type PerspectiveCamera } from 'three';
 import type { Garden } from '../sim';
 import { FACTORY, FACTORY_R, ISLAND_DESIGN } from '../islands';
 import { FACTORIES, WAREHOUSE_AT, factoryBuilt, factoryClosed, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
@@ -100,7 +100,9 @@ export class IndustryScene {
       FACTORIES.some((f) => Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9));
     this.root.add(this.geometry(planting));
   }
+  private builds = 0;
   private buildStructures(g: Garden, site: Site | null) {
+    this.builds++; // a model arriving rebuilds with the same key: measure the buildings again
     this.clear(this.structures); this.lights = [];
     if (hasIndustry(g)) {
       const { x, z } = WAREHOUSE_AT;
@@ -194,12 +196,75 @@ export class IndustryScene {
     }
     const warehouse = badge('仓', '#78936a', .55); warehouse.position.set(WAREHOUSE_AT.x, (HEIGHTS.get('warehouse') ?? 2.02) + .43, WAREHOUSE_AT.z); warehouse.userData.industry = 'warehouse'; this.marks.add(warehouse);
   }
+  private boxes: { id: string; box: Box3 }[] = [];
+  private boxesKey = '';
+  private ray = new Ray();
+  private hitPoint = new Vector3();
+  /** Which building an industry id belongs to: 'factory:sawmill' / 'collect:sawmill:order-3' → 'sawmill'. */
+  private static owner = (id: string) => id === 'warehouse' ? 'warehouse' : id.split(':')[1] ?? id;
+  /**
+   * Ground signs are drawn on top (so trees and flowers never cover them), which also let a sign behind
+   * another building float over that building's eaves. A sign whose line of sight crosses a different
+   * building is put on a layer that is neither drawn nor picked; trees and planting don't count.
+   */
+  private hideSignsBehindBuildings(camera: Vector3) {
+    const key = String(this.builds);
+    if (key !== this.boxesKey) {
+      this.boxesKey = key;
+      // the island may have just been attached: settle the whole parent chain before measuring in world space
+      this.root.updateWorldMatrix(true, true);
+      const byId = new Map<string, Box3>();
+      for (const o of this.structures.children) {
+        const id = o.userData.industry as string | undefined;
+        if (!id || id === 'plan') continue;
+        const owner = IndustryScene.owner(id), box = new Box3().setFromObject(o);
+        if (!box.isEmpty()) byId.set(owner, (byId.get(owner) ?? new Box3()).union(box));
+      }
+      this.boxes = [...byId].map(([id, box]) => ({ id, box }));
+    }
+    for (const o of this.marks.children) {
+      if (!o.userData.label) continue;
+      const own = IndustryScene.owner(o.userData.industry), at = o.getWorldPosition(this.markWorld), d = camera.distanceTo(at);
+      this.ray.origin.copy(camera); this.ray.direction.copy(at).sub(camera).normalize();
+      const hidden = this.boxes.some(({ id, box }) => id !== own && !!this.ray.intersectBox(box, this.hitPoint) && camera.distanceTo(this.hitPoint) < d - .3);
+      o.layers.set(hidden ? 31 : 0);
+    }
+  }
+  private screen = new Vector3();
+  /**
+   * Roof bubbles are drawn on top of everything, so from some angles a bubble on a far roof lands on a
+   * near one. The nearest keep their place; a farther bubble that would overlap one already placed is
+   * lifted until it clears it. Runs after the bob, so nothing accumulates between frames.
+   */
+  private declutter(view: PerspectiveCamera) {
+    const bubbles = this.marks.children.filter((o) => o.userData.collectionBadge && o.visible)
+      .map((o) => ({ o, d: view.position.distanceTo(o.position.clone().applyMatrix4(o.parent!.matrixWorld)) }))
+      .sort((a, b) => a.d - b.d);
+    if (bubbles.length < 2) return;
+    const tan = Math.tan(MathUtils.degToRad(view.fov) / 2), pad = .02;
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    for (const { o, d } of bubbles) {
+      // size in normalized device coordinates (both axes span 2)
+      const h = o.scale.y / (tan * d), w = o.scale.x / (tan * d * view.aspect);
+      let lift = 0;
+      for (let i = 0; i < 6; i++) {
+        this.screen.copy(o.position).setY(o.position.y + lift).applyMatrix4(o.parent!.matrixWorld).project(view);
+        const { x, y } = this.screen;
+        const hit = placed.find((r) => Math.abs(x - r.x) < (w + r.w) / 2 + pad && Math.abs(y - r.y) < (h + r.h) / 2 + pad);
+        if (!hit) { placed.push({ x, y, w, h }); break; }
+        // world units per NDC unit at this distance is tan * d
+        lift += (hit.y + (hit.h + h) / 2 + pad - y) * tan * d;
+      }
+      o.position.y += lift;
+    }
+  }
   collectFx(id: FactoryId, material: string) {
     const f = FACTORIES.find((f) => f.id === id)!;
     const object = collectionBadge(material, 1), from = new Vector3(f.x, (HEIGHTS.get(id) ?? f.height) + .55, f.z);
     object.position.copy(from); this.root.add(object); this.flights.push({ object, from, t: 0 });
   }
-  update(dt: number, time: number, camera: Vector3, target: Vector3, low: boolean, night: boolean, portrait: boolean) {
+  update(dt: number, time: number, view: PerspectiveCamera, target: Vector3, low: boolean, night: boolean, portrait: boolean) {
+    const camera = view.position;
     if (!this.root.visible || !this.garden) return;
     const at = ISLAND_DESIGN[FACTORY].at;
     const nearRegion = Math.hypot(target.x - at.x, target.z - at.z) < 22;
@@ -220,11 +285,14 @@ export class IndustryScene {
       if ((o as Sprite).isSprite) {
         // Keep scene targets touchable when the portrait camera pulls back.
         const scale = Math.max(.18, camera.distanceTo(o.getWorldPosition(this.markWorld)) / 31);
-        if (o.userData.label) o.scale.set(2.5 * scale, .76 * scale, 1);
+        // ground signs stand on the grass: lift them by half their height so a far camera never sinks them
+        if (o.userData.label) { o.scale.set(2.5 * scale, .76 * scale, 1); o.position.y = .12 + .38 * scale; }
         else if (o.userData.collectionBadge) o.scale.set(1.95 * scale, 1.1556 * scale, 1);
         else o.scale.setScalar(.95 * scale);
       }
     }
+    this.declutter(view);
+    this.hideSignsBehindBuildings(camera);
     for (const f of [...this.flights]) {
       f.t += dt; const t = Math.min(1, f.t / 1.15);
       f.object.position.lerpVectors(f.from, new Vector3(WAREHOUSE_AT.x, 1.1, WAREHOUSE_AT.z), t);
