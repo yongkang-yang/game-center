@@ -19,13 +19,13 @@ import {
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, WeatherKind, CRITTERS,
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, spotAvailable,
-  boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS,
+  boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS, type Wish,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
-import { api, getPlayer, ApiError } from './net';
+import { api, getPlayer, ApiError, BUILD } from './net';
 import { CHANGELOG, LATEST_CHANGE } from './changelog';
 import { hasUnreadNews, previouslyReadEvent, renderNewsEntries } from './news';
 import { loadProgress } from './loading';
@@ -1402,15 +1402,20 @@ $('locMine').addEventListener('click', () => {
 const WISH_KEY = 'garden:wishSeen';
 const STATE_LABEL: Record<string, string> = { triage: '收到了', backlog: '收到了', unstarted: '计划中', started: '计划中', completed: '做好了', canceled: '没做' };
 let wishLinked = true;
+const BUG_LABEL: Record<string, string> = { ...STATE_LABEL, unstarted: '修复中', started: '修复中', completed: '修好了', canceled: '没修' };
+const wishCard = (w: Wish, labels: Record<string, string>) => `
+    <div class="wish"><div class="w-t"><b>${esc(w.title)}</b><small>${esc(nickOf(w.by))} · ${ago(w.at)} · ${esc(w.identifier)}</small>${w.body ? `<p>${esc(w.body)}</p>` : ''}</div>
+    <span class="state ${esc(w.stateType)}">${labels[w.stateType] ?? esc(w.state)}</span></div>`;
 function renderWishes() {
   if (!garden) return;
-  const list = [...garden.wishes].reverse();
-  $('wishList').innerHTML = list.length ? list.map((w) => `
-    <div class="wish"><div class="w-t"><b>${esc(w.title)}</b><small>${esc(nickOf(w.by))} · ${ago(w.at)} · ${esc(w.identifier)}</small>${w.body ? `<p>${esc(w.body)}</p>` : ''}</div>
-    <span class="state ${esc(w.stateType)}">${STATE_LABEL[w.stateType] ?? esc(w.state)}</span></div>`).join('')
-    : '<p class="muted">还没有许过愿。</p>';
+  const wishes = [...garden.wishes].reverse().filter((w) => w.kind !== 'bug');
+  const bugs = [...garden.wishes].reverse().filter((w) => w.kind === 'bug');
+  $('wishList').innerHTML = wishes.length ? wishes.map((w) => wishCard(w, STATE_LABEL)).join('') : '<p class="muted">还没有许过愿。</p>';
+  $('bugList').innerHTML = bugs.length ? bugs.map((w) => wishCard(w, BUG_LABEL)).join('') : '<p class="muted">还没有反馈过问题。</p>';
   $('wishNote').textContent = wishLinked ? '' : '许愿板暂时连不上，稍后再试';
+  $('bugNote').textContent = wishLinked ? '' : '暂时连不上，稍后再试';
   ($('wishOk') as HTMLButtonElement).disabled = !wishLinked;
+  ($('bugOk') as HTMLButtonElement).disabled = !wishLinked;
 }
 function rememberWishStates(announce: boolean) {
   if (!garden) return;
@@ -1419,7 +1424,9 @@ function rememberWishStates(announce: boolean) {
   for (const w of garden.wishes) {
     const before = seen[w.id];
     if (announce && before && before !== w.stateType && (w.stateType === 'started' || w.stateType === 'completed')) {
-      toast(w.stateType === 'completed' ? `愿望「${w.title}」实现啦 ✨` : `愿望「${w.title}」排进计划了 🌱`, 'love', 6000);
+      toast(w.kind === 'bug'
+        ? (w.stateType === 'completed' ? `问题「${w.title}」修好了 🛠️` : `问题「${w.title}」正在修 🛠️`)
+        : (w.stateType === 'completed' ? `愿望「${w.title}」实现啦 ✨` : `愿望「${w.title}」排进计划了 🌱`), 'love', 6000);
     }
     seen[w.id] = w.stateType;
   }
@@ -1435,15 +1442,17 @@ async function syncWishes(announce: boolean) {
   renderWishes();
   rememberWishStates(announce);
 }
-function boardTab(tab: 'notes' | 'wishes') {
+type BoardTab = 'notes' | 'wishes' | 'bugs';
+function boardTab(tab: BoardTab) {
   document.querySelectorAll<HTMLButtonElement>('#boardTabs button').forEach((b) => b.classList.toggle('on', b.dataset.board === tab));
   $('boardNotes').hidden = tab !== 'notes';
   $('boardWishes').hidden = tab !== 'wishes';
-  if (tab === 'wishes') { renderWishes(); syncWishes(true); }
+  $('boardBugs').hidden = tab !== 'bugs';
+  if (tab !== 'notes') { renderWishes(); syncWishes(true); }
 }
 $('boardTabs').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-board]');
-  if (b) boardTab(b.dataset.board as 'notes' | 'wishes');
+  if (b) boardTab(b.dataset.board as BoardTab);
 });
 $('wishForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1458,6 +1467,26 @@ $('wishForm').addEventListener('submit', async (e) => {
     const w = r.wishes[r.wishes.length - 1];
     toast(`许好了，记成了 ${w?.identifier ?? '一条需求'}`, 'love');
     sfx.gift();
+    renderWishes();
+    rememberWishStates(false);
+  } catch (err) { toast((err as Error).message, 'bad'); }
+  finally { btn.disabled = !wishLinked; }
+});
+$('bugForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const title = ($('bugTitle') as HTMLInputElement).value.trim();
+  if (!title || !garden) { toast('写一下遇到了什么问题', 'bad'); return; }
+  const btn = $('bugOk') as HTMLButtonElement;
+  btn.disabled = true;
+  const info = ($('bugInfo') as HTMLInputElement).checked
+    ? { build: BUILD, ua: navigator.userAgent, screen: `${innerWidth}×${innerHeight} @${devicePixelRatio}x`, at: new Date().toISOString() }
+    : undefined;
+  try {
+    const r = await api.wish(code, title, ($('bugBody') as HTMLTextAreaElement).value.trim(), 'bug', info);
+    garden.wishes = r.wishes;
+    ($('bugTitle') as HTMLInputElement).value = ''; ($('bugBody') as HTMLTextAreaElement).value = '';
+    const w = r.wishes[r.wishes.length - 1];
+    toast(`收到了，记成了 ${w?.identifier ?? '一条反馈'}，谢谢你`, 'love');
     renderWishes();
     rememberWishStates(false);
   } catch (err) { toast((err as Error).message, 'bad'); }

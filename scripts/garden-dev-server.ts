@@ -38,7 +38,7 @@ http.createServer(async (req, res) => {
     normalize(g, now);
     if (req.method === 'POST') {
       const b = JSON.parse(body); const n = ++issueN; const iid = 'iss' + n; issues.set(iid, { state: 'Backlog', type: 'backlog' });
-      g.wishes.push({ id: iid, title: b.title, body: b.body ?? '', by: id, at: now, issueId: iid, identifier: 'BD-' + n, url: '', state: 'Backlog', stateType: 'backlog', checkedAt: now });
+      g.wishes.push({ id: iid, title: b.title, body: b.body ?? '', by: id, at: now, issueId: iid, identifier: 'BD-' + n, url: '', state: 'Backlog', stateType: 'backlog', checkedAt: now, ...(b.kind === 'bug' ? { kind: 'bug' as const } : {}) });
     }
     for (const w of g.wishes) { const i = issues.get(w.issueId); if (i) { w.state = i.state; w.stateType = i.type; } }
     return send(res, 200, { wishes: g.wishes, linked: true });
