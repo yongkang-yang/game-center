@@ -585,3 +585,9 @@ body[data-pet-interaction] .reset-view { bottom: calc(220px + env(safe-area-inse
 .bar.mood i { background: #f2a6c0; }
 ul.built { margin: 4px 0 0; padding-left: 18px; }
 ul.built li { margin: 3px 0; }
+/* A quiet, optional observation; no backdrop or interruption of garden controls. */
+.dog-find { position: fixed; z-index: 25; right: 16px; top: 150px; width: min(310px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px; border-radius: 16px; background: #fff7e9; color: #594b40; box-shadow: 0 4px 18px #33261826; font-size: 14px; }
+.dog-find[hidden] { display: none; }
+.dog-find button { margin: 8px 8px 0 0; min-height: 40px; }
+.dog-find p { margin: 8px 0 0; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .dog-find { top: 170px; right: 12px; width: min(290px, calc(100vw - 24px)); } }

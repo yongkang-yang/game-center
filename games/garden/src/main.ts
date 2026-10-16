@@ -1,3 +1,4 @@
+import { setupDogFinds } from './dog-finds-ui';
 import { setupMysteries, collectionHtml } from './mysteries-ui';
 import { setupManor } from './manor-ui';
 import { digTarget, digNear, starlightSeedFor, nextQuestStep } from './mysteries';
@@ -36,7 +37,7 @@ const syncMe = () => { me = getPlayer().id; };
 addEventListener('storage', (e) => {
   if (e.key !== 'gamecenter:player' && e.key !== 'garden:code' && e.key !== null) return;
   if (e.key === 'garden:code') code = e.newValue ?? '';
-  syncMe(); garden = null; mysteriesUI.reset();
+  syncMe(); garden = null; mysteriesUI.reset(); dogFinds.sync('', '');
   document.querySelectorAll<HTMLElement>('.modal').forEach((el) => { el.hidden = true; });
   document.querySelectorAll('.mystery-discovery').forEach((el) => el.remove());
   $('albumBody').innerHTML = '';
@@ -46,6 +47,8 @@ const CODE_KEY = 'garden:code';
 
 // ---------- 3D ----------
 const world = new World($('stage'));
+const dogFinds = setupDogFinds(world.dog);
+world.dog.onFindTime = (dt) => dogFinds.advance(dt);
 const q = new URLSearchParams(location.search);
 if (q.has('h')) { world.hourOverride = Number(q.get('h')); world.applyTime(true); }
 let lastBark = 0;
@@ -184,6 +187,7 @@ function render() {
   setRain(kind === 'heavy' || kind === 'thunder' ? 1 : kind === 'rain' || kind === 'hail' ? 0.7 : kind === 'drizzle' || kind === 'sleet' ? 0.4 : 0);
 
   // the dog
+  dogFinds.sync(code, me);
   const pet = garden.pet;
   world.dog.setGarden(garden);
   world.dog.setState({ visible: !!pet, age: pet ? petAge(pet, t).t : 0, hungry: petHungry(garden, t), night, waiting: !!petWaiting(garden, t), mopey: !!pet && (petSick(pet, t) || petLonely(pet, t)) });
@@ -368,7 +372,7 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
 }
 
 function forget() {
-  code = ''; garden = null; mysteriesUI.reset();
+  code = ''; garden = null; mysteriesUI.reset(); dogFinds.sync('', '');
   try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
 }
 
