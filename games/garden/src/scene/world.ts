@@ -27,7 +27,7 @@ import { Debris } from './debris';
 import { treeModel, treeTop, TREE_MODEL_SCALE, seasonMaple } from './trees';
 import { cachedModel } from './model-cache';
 import { Blackboard, Fireworks } from './blackboard';
-import { BOARD_AT, PLAN_AT, FIXED_PROPS, fixedPropCovered, type Garden } from '../sim';
+import { BOARD_AT, PLAN_AT, type Garden } from '../sim';
 import { FarmScene } from './farm-scene';
 import { CHEST_AT } from '../mysteries';
 import { porchFacade } from './decor-fancy';
@@ -521,15 +521,7 @@ export class World {
     this.scene.add(this.landscape.group);
     { const [x, z] = cottagePoint(-2.35, 0.8); art.plantedBarrel(g, ar, x, z); }
     { const [x, z] = cottagePoint(2.25, -0.4); art.plantedBarrel(g, ar, x, z); }
-    // props on the open lawn are their own groups: a tree or decoration standing on one hides it (older saves)
-    for (const p of FIXED_PROPS) {
-      const pg = new Geo();
-      if (p.id === 'wheelbarrow') { art.wheelbarrow(pg, p.x, 0, p.z); art.pottery(pg, p.x, 0.42, p.z + 0.05, 0.62); }
-      else if (p.id === 'barrel') art.plantedBarrel(pg, ar, p.x, p.z);
-      else art.wateringCan(pg, p.x, 0, p.z);
-      const grp = pg.toGroup({ glow: this.lanternMat, cast: true, receive: true });
-      this.fixedProps.set(p.id, grp); this.scene.add(grp);
-    }
+    // the wheelbarrow, barrel and watering can on the lawn are ordinary decorations now (sim.ts STARTER_DECOR)
     const blocked = landscapeBlocked;
     // swaying grass blades (GPU); fewer on slow devices
     const [g1, g2, g3] = GRASS_BY_SEASON[SEASON];
@@ -937,20 +929,10 @@ export class World {
   }
 
   private decorList: Parameters<World['setDecor']>[0] = [];
-  private fixedProps = new Map<string, Object3D>();
-  /** Hide a fixed lawn prop (wheelbarrow, barrel, watering can) that a tree or decoration already stands on. */
-  private syncFixedProps() {
-    const home = <T extends { island?: IslandId }>(list: T[]) => list.filter((o) => (o.island ?? HOME) === HOME);
-    for (const p of FIXED_PROPS) {
-      const o = this.fixedProps.get(p.id);
-      if (o) o.visible = !fixedPropCovered(p, home(this.treeList), home(this.decorList));
-    }
-  }
   setDecor(list: { id: string; kind: DecorKind; island?: IslandId; x: number; z: number; rot: number }[]) {
     const key = list.map((d) => `${d.id}${d.island}${d.x}${d.z}${d.rot}`).join(',');
     if (this.decor.userData.key === key) return;
     this.decor.userData.key = key; this.decorList = list;
-    this.syncFixedProps();
     this.clearGroup(this.decor);
     const redo = () => { this.decor.userData.key = ''; this.setDecor(this.decorList); };
     for (const d of list) {
@@ -974,7 +956,6 @@ export class World {
     const key = list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}`).join('|');
     if (this.trees.userData.key === key) return;
     this.trees.userData.key = key; this.treeList = list;
-    this.syncFixedProps();
     const redo = () => { this.trees.userData.key = ''; this.setTrees(this.treeList); };
     const at = (t: { island?: IslandId; x: number; z: number }) => toWorld(t.island ?? HOME, t.x, t.z);
     this.seasonFx?.setTrees(list.map((t) => ({ x: at(t).x, z: at(t).z, stage: t.stage, kind: t.kind })));

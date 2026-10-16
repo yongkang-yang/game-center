@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {
   newGarden, join, apply, applyAll, progress, HOUR, isThirsty, isWet, partnerSummary, GardenError, speciesOf, tick, normalize,
   signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, petHealth, petSick, petLonely, petWaiting, PLAY_HEALTH, VET_PRICE, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
-  wxz, DEFAULT_PET_BED, PET_DOOR, petWalkable, FIXED_PROPS, fixedPropCovered, treeSpotOk, decorSpotOk,
+  wxz, DEFAULT_PET_BED, PET_DOOR, petWalkable, STARTER_DECOR, treeSpotOk,
 } from '../src/sim';
 
 const t0 = Date.UTC(2026, 9, 14, 8);
@@ -268,18 +268,29 @@ console.log('garden sim tests passed');
   assert(petWalkable(d, bed.x, bed.z) && petWalkable(d, PET_DOOR.x, PET_DOOR.z), 'the dog still reaches its bed and the door');
 }
 
-// The wheelbarrow, barrel and watering can on the lawn: new trees and decorations keep clear of them, and one
-// that an older save already planted a tree on steps aside instead of clipping through it.
+// The wheelbarrow, barrel and watering can are ordinary decorations: a new garden has them where they always
+// stood, they can be put away, and trees keep the usual distance from them.
 {
   const d = newGarden('推车', { id: 'a', nick: 'A' }, t0, 0);
-  const cart = FIXED_PROPS.find((p) => p.id === 'wheelbarrow')!;
-  assert(!treeSpotOk(d, -7.3, 1.3), 'a trunk right next to the wheelbarrow is refused');
-  assert(!decorSpotOk(cart.x, cart.z, d), 'no decoration on top of the wheelbarrow');
-  assert(treeSpotOk(d, -5.8, 1.8), 'its long side leaves room for a tree a metre away');
-  for (const p of FIXED_PROPS) assert(!treeSpotOk(d, p.x, p.z) && !decorSpotOk(p.x, p.z, d), `${p.id} is kept clear`);
-  assert(fixedPropCovered(cart, [{ x: -7.3, z: 1.3 }], []), 'an old tree on the wheelbarrow hides it');
-  assert(!fixedPropCovered(cart, [{ x: -5.8, z: 1.8 }], []), 'a tree beside it does not');
-  assert(fixedPropCovered(cart, [], [{ x: cart.x, z: cart.z + 0.5 }]), 'an old decoration on it hides it too');
+  assert.deepEqual(d.decor.map((x) => x.kind).sort(), STARTER_DECOR.map((x) => x.kind).sort(), 'all three stand on the lawn');
+  const cart = d.decor.find((x) => x.kind === 'wheelbarrow')!;
+  assert.equal(cart.by, '', 'nobody placed them');
+  assert(!treeSpotOk(d, -7.3, 1.3), 'no trunk on the wheelbarrow');
+  apply(d, { op: 'pickup', id: cart.id }, 'a', t0);
+  assert.equal(d.inventory.wheelbarrow, 1, 'it goes to the decoration storage');
+  assert(treeSpotOk(d, -7.3, 1.3), 'and the spot is free again');
+  normalize(d, t0 + HOUR);
+  assert(!d.decor.some((x) => x.kind === 'wheelbarrow') && d.inventory.wheelbarrow === 1, 'placed only once: a put-away piece stays put away');
+}
+// An older save: a tree already stands where the wheelbarrow was, so the wheelbarrow goes to storage instead.
+{
+  const old = newGarden('旧', { id: 'a', nick: 'A' }, t0, 0) as Garden & { starterDecor?: number };
+  old.decor = []; old.inventory = { pot: 1 }; delete old.starterDecor;
+  old.trees.push({ id: 'cart-sakura', kind: 'sakura', island: 'home', x: -7.3, z: 1.3, plantedAt: t0, by: 'a', waterings: 0, shaken: {} } as never);
+  normalize(old, t0);
+  assert(!old.decor.some((x) => x.kind === 'wheelbarrow'), 'no wheelbarrow inside the tree');
+  assert.equal(old.inventory.wheelbarrow, 1);
+  assert(old.decor.some((x) => x.kind === 'barrel') && old.decor.some((x) => x.kind === 'can'), 'the free ones are placed');
 }
 
 // Old saves: sakura in a bed (or just unlocked) becomes a sapling.

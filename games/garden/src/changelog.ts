@@ -7,7 +7,7 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 export const CHANGELOG: ChangeEntry[] = [
   { id: '2026-10-16-tidy-fixes', date: '2026-10-16', title: '几处小修小补', items: [
     '整理掉的老树不会再飘落叶了；它长回来以后，秋天还会落叶',
-    '树和装饰不会再和小推车、木桶、喷壶叠在一起；以前已经种在上面的，小推车会让出位置',
+    '草地上的小推车、木桶和喷壶变成了装饰：可以挪到别处，也可以收回仓库。原来的位置已经种了树的，它会先收进仓库，不会和树叠在一起',
     '扩建缺材料时，会直接写出这种材料从哪里来',
   ] },
   {
