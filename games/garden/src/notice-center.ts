@@ -23,24 +23,50 @@ export function setupNoticeCenter(ctx: Context) {
   const expanded = new Set<string>();
   const pending = new Set<string>();
   let construction = '';
+  let unreadIds = new Set<string>();
   const all = () => { const g = ctx.garden(); return g ? homeNews(g, ctx.me()) : []; };
   const unread = () => { const g = ctx.garden(); return g ? unreadHomeNews(g, ctx.me()) : []; };
   function sync() {
     const count = unread().length;
+    const read = new Set(ctx.garden()?.newsRead?.[ctx.me()] ?? []);
+    // A request can finish after navigation replaced its details node. Sync the current DOM,
+    // including partner-device updates and rollback, without stealing focus or collapsing rows.
+    content.querySelectorAll<HTMLDetailsElement>('details[data-news-id]').forEach(detail => {
+      const badge = detail.querySelector('.news-new');
+      if (read.has(detail.dataset.newsId!)) badge?.remove();
+      else if (!badge) {
+        const marker = document.createElement('small'); marker.className = 'news-new'; marker.textContent = ' 未读';
+        detail.querySelector('summary span')?.appendChild(marker);
+      }
+    });
     for (const id of ['newsDot', 'moreDot']) $(id).hidden = !count;
     const note = $('boardNotice');
     note.classList.toggle('unread', count > 0);
-    note.setAttribute('aria-label', count ? `小黑板纸条：有 ${count} 条新消息，打开未读消息` : '小黑板纸条：没有新消息，打开消息历史');
-    note.textContent = count ? `有 ${count} 条新消息` : '✉';
+    note.setAttribute('aria-label', count ? `小黑板纸条：有 ${count} 条新消息，打开未读消息` : '小黑板纸条：没有新消息，打开未读消息');
+    const label = count ? `有 ${count} 条新消息` : '没有新消息';
+    note.title = label;
+    let paper = note.querySelector('span');
+    if (!paper) { paper = document.createElement('span'); note.replaceChildren(paper); }
+    paper.textContent = count ? label : '✉';
+    paper.dataset.count = String(count);
     $('noticeCount').textContent = count ? `${count} 条未读` : '都读过啦';
     if (!modal.hidden && view === 'construction') {
       const next = ctx.constructionHtml();
-      if (next !== construction) { construction = next; content.innerHTML = next; }
+      if (next !== construction) {
+        const active = document.activeElement as HTMLElement | null;
+        const command = active && content.contains(active) ? active.dataset.manor : undefined;
+        construction = next; content.innerHTML = next;
+        if (command) {
+          const replacement = [...content.querySelectorAll<HTMLButtonElement>('[data-manor]')].find(b => b.dataset.manor === command && !b.disabled);
+          (replacement ?? content.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? $('newsTitle')).focus();
+        }
+      }
     }
   }
   const entryHtml = (e: HomeNewsEntry) => {
     const read = ctx.garden()?.newsRead?.[ctx.me()]?.includes(e.id);
-    const date = new Date(e.at).toLocaleString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const localAt = e.at + (e.category === 'memories' ? (ctx.garden()?.tz ?? 0) * 60_000 : 0);
+    const date = new Date(localAt).toLocaleString('zh-CN', { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric', ...(e.category === 'memories' ? { hour: '2-digit', minute: '2-digit' } as const : {}) });
     return `<details class="news-item" data-news-id="${esc(e.id)}" ${expanded.has(e.id) ? 'open' : ''}><summary><span>${esc(e.title)}${read ? '' : ' <small class="news-new">未读</small>'}</span><time datetime="${new Date(e.at).toISOString()}">${esc(date)}</time></summary><ul>${e.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></details>`;
   };
   function render() {
@@ -54,9 +80,10 @@ export function setupNoticeCenter(ctx: Context) {
     } else if (view === 'construction') {
       construction = ctx.constructionHtml(); content.innerHTML = construction;
     } else {
-      const entries = view === 'unread' ? unread() : all().filter(e => e.category === view);
+      // Keep this visit's unread list stable as entries are read, so paging never skips a row.
+      const entries = view === 'unread' ? all().filter(e => unreadIds.has(e.id)) : all().filter(e => e.category === view);
       const pages = Math.max(1, Math.ceil(entries.length / PAGE)); page = Math.min(page, pages - 1);
-      content.innerHTML = `<h3 class="news-group-title">${view === 'unread' ? '未读消息' : view === 'memories' ? '花园纪事 · 已经发生' : '消息 · 更新与系统通知'}</h3>`
+      content.innerHTML = `<h3 class="news-group-title">${view === 'unread' ? '未读消息 · 本次打开时' : view === 'memories' ? '花园纪事 · 已经发生' : '消息 · 更新与系统通知'}</h3>`
         + (view === 'messages' && ctx.stale() ? '<section class="news-item"><h3>有新版本可以刷新</h3><p>保存好手边的事后刷新，就能看到最新消息。</p><button class="primary" data-notice-refresh>刷新花园</button></section>' : '')
         + (entries.length ? entries.slice(page * PAGE, (page + 1) * PAGE).map(entryHtml).join('') : '<p class="muted">这里暂时没有消息，继续享受花园吧。</p>')
         + `<nav class="notice-pages" aria-label="消息历史分页"><button class="pill" data-news-page="-1" ${page ? '' : 'disabled'}>上一页</button><span>第 ${page + 1} / ${pages} 页</span><button class="pill" data-news-page="1" ${page + 1 < pages ? '' : 'disabled'}>下一页</button></nav>`;
@@ -66,15 +93,15 @@ export function setupNoticeCenter(ctx: Context) {
   function open(next: View = 'home') {
     if (!ctx.garden()) return;
     if (modal.hidden) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    view = next; page = 0; expanded.clear(); modal.hidden = false; render(); $('newsTitle').focus();
+    view = next; page = 0; unreadIds = new Set(unread().map(e => e.id)); expanded.clear(); modal.hidden = false; render(); $('newsTitle').focus();
   }
   function close() { modal.hidden = true; returnFocus?.focus(); }
   modal.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (e.target === modal || b?.hasAttribute('data-close')) { close(); return; }
     if (!b) return;
-    if (b.dataset.notice) { view = b.dataset.notice as View; page = 0; expanded.clear(); render(); }
-    if (b.dataset.newsPage) { page += Number(b.dataset.newsPage); expanded.clear(); render(); }
+    if (b.dataset.notice) { view = b.dataset.notice as View; page = 0; unreadIds = new Set(unread().map(e => e.id)); expanded.clear(); render(); }
+    if (b.dataset.newsPage) { page += Number(b.dataset.newsPage); expanded.clear(); render(); content.querySelector<HTMLElement>('summary')?.focus(); }
     if (b.hasAttribute('data-notice-refresh')) location.reload();
     if (b.dataset.chalk) { close(); ctx.chalk(); }
     if (b.dataset.memos) { close(); ctx.memos(); }

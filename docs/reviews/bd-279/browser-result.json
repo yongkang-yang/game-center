@@ -1,0 +1,15 @@
+{
+  "checks": [
+    "member read persistence",
+    "partner isolation via API",
+    "history paging",
+    "keyboard entry/escape",
+    "construction unlock visibility",
+    "two foundations",
+    "material delivery",
+    "construction completion",
+    "chronicle participants",
+    "390px no horizontal overflow"
+  ],
+  "pageErrors": []
+}
