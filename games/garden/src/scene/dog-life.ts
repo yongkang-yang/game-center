@@ -16,13 +16,15 @@ export class DogLife {
     } catch { /* Private browsing or damaged local habits: ordinary life continues. */ }
   }
   private save() { try { this.store?.setItem(this.key, JSON.stringify(this.data)); } catch { /* optional */ } }
+  /** Called on every render: only writes to storage when something actually changed. */
   bed(at: LifePoint, now: number) {
+    const before = JSON.stringify([this.data.bed, this.data.oldBed]);
     const previous = this.data.bed;
     if (previous && Math.hypot(previous.x - at.x, previous.z - at.z) > .1) this.data.oldBed = { ...previous, at: now };
     this.data.bed = { ...at };
     if (this.data.oldBed && Math.hypot(this.data.oldBed.x - at.x, this.data.oldBed.z - at.z) < .1) delete this.data.oldBed;
     if (this.data.oldBed && now - this.data.oldBed.at >= 3 * DAY) delete this.data.oldBed;
-    this.save();
+    if (JSON.stringify([this.data.bed, this.data.oldBed]) !== before) this.save();
   }
   oldBed(now: number) {
     const old = this.data.oldBed;
