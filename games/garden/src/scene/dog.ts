@@ -508,10 +508,11 @@ export class Dog {
 
   private decide() {
     if (this.feeding) { this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30; return; }
+    // Seeing someone off / welcoming them home keeps its old priority (commutes can be early or late).
+    if (this.waiting) { this.goTo(DOOR_WAIT); this.mode = 'walk'; this.timer = 30; return; }
     if (this.hungry) { this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30; return; }
     if (this.mopey && this.r() < 0.5) { this.mode = 'sad'; this.timer = 6 + this.r() * 6; return; }
     if (this.night) { this.goTo(this.bedAt); this.mode = 'walk'; this.timer = 35; return; }
-    if (this.waiting) { this.goTo(DOOR_WAIT); this.mode = 'walk'; this.timer = 30; return; }
     if (this.tryInterest()) return;
     const x = this.r();
     if (x < 0.55) { this.goTo(this.randomSpot(1.5)); this.mode = 'walk'; this.timer = 15; }
@@ -587,7 +588,7 @@ export class Dog {
       case 'walk': {
         gait = 1;
         if (this.moveToward(dt, 0.9) || this.timer < 0) {
-          if (this.waiting && !this.feeding && !this.hungry && !this.night && this.group.position.distanceTo(DOOR_WAIT) < 0.4) { this.mode = 'wait'; this.timer = 20; this.faceToward(DOOR_OUT); }
+          if (this.waiting && !this.feeding && this.group.position.distanceTo(DOOR_WAIT) < 0.4) { this.mode = 'wait'; this.timer = 20; this.faceToward(DOOR_OUT); }
           else if (this.feeding && this.group.position.distanceTo(this.bowlSpot()) < 0.35) { this.mode = 'eat'; this.timer = 4; this.faceToward(BOWL); }
           else if (this.hungry && this.group.position.distanceTo(BOWL) < 1.3) { this.mode = 'sad'; this.timer = 30; this.faceToward(BOWL); }
           else if (this.night && this.group.position.distanceTo(this.bedAt) < 0.5) { this.mode = 'sleep'; this.timer = 60; }

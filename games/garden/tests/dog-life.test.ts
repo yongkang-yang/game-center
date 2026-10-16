@@ -23,7 +23,7 @@ entries.set('bad', '{broken');
 assert.doesNotThrow(() => new DogLife('bad', store).bed({ x: 1, z: 1 }, now));
 
 const g = newGarden('life', { id: 'a', nick: 'a' }, now), dog = new Dog();
-const internal = dog as unknown as { modelRequested: boolean; mode: string; timer: number; lifeAction: unknown; life: DogLife; tryInterest(): boolean; interests: { id: string; point: Vector3 }[] };
+const internal = dog as unknown as { modelRequested: boolean; mode: string; target: Vector3; timer: number; lifeAction: unknown; life: DogLife; tryInterest(): boolean; interests: { id: string; point: Vector3 }[] };
 internal.modelRequested = true;
 dog.addTo(new Scene());
 dog.setLifeContext('test:a', now, store); dog.setGarden(g);
@@ -46,7 +46,7 @@ for (const override of [{ hungry: true }, { night: true }, { mopey: true }]) {
  assert(!internal.lifeAction, 'care needs interrupt local interest');
  assert.equal(dog.observe(), null);
  assert(!internal.tryInterest());
- assert.notEqual(internal.mode, 'wait', 'waiting does not win over basic care');
+ assert(internal.target.distanceTo(DOOR_WAIT) < 1e-6, 'seeing off / welcoming home keeps its priority over hunger, night and moping');
 }
 dog.setState({ ...normal, waiting: true }); dog.position.copy(DOOR_WAIT); internal.mode = 'wait';
 assert(dog.observe()?.includes('门'));
@@ -89,4 +89,16 @@ ordinaryDog.position.set(6.5, 0, -2.9);
 assert(ordinaryState.tryInterest(), 'an existing mushroom is interesting without any story progress');
 for (let i = 0; i < 500; i++) ordinaryDog.update(.02, i * .02);
 assert(!ordinaryState.lifeAction, 'ordinary sniff does not leave the dog frozen');
+// render() calls bed() every minute: an unchanged bed must not rewrite localStorage
+{
+  let writes = 0;
+  const counting = { getItem: () => null, setItem: () => { writes++; } };
+  const life = new DogLife('writes', counting);
+  life.bed({ x: 1, z: 1 }, 0);
+  const first = writes;
+  for (let i = 1; i <= 10; i++) life.bed({ x: 1, z: 1 }, i * 60_000);
+  assert.equal(writes, first, 'unchanged bed does not write');
+  life.bed({ x: 3, z: 1 }, 11 * 60_000);
+  assert.equal(writes, first + 1, 'moving the bed writes once');
+}
 console.log('dog life: cooldown, reload, decay, isolation, bounded actions, care priority, retreat and current landmarks passed');

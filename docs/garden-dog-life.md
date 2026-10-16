@@ -47,6 +47,9 @@ bundled here.
 - `src/scene/dog.ts`: BD-283 cue adapter, BD-285 follow/bridge work and other dog
   tasks may edit state transitions, walk completion, command interruption and
   `setGarden`/`setState`. Preserve both navigation safety and care priority.
+  Care priority applies to the new interests and cues only: seeing someone off / welcoming them
+  home (`waiting`) keeps its existing priority over hunger, night and moping, because commutes
+  can fall early in the morning or late in the evening.
 - `src/main.ts`: garden/player context setup, dog click handling and camera
   reference for glance direction may overlap other dog integrations.
 - `src/changelog.ts`, root `package.json`: append-only entry/test additions may
