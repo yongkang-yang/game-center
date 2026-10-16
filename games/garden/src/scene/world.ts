@@ -1287,7 +1287,10 @@ export class World {
     (this.sun.shadow as { map: unknown }).map = null;
     this.wfx.set(this.weatherKind, this.wind, low);
     if (this.grass) setGrassCleared(this.grass, this.clearedLandscape, low, this.regrownLandscape);
-    this.resize();
+    // only the drawing buffers change size here; a full resize() would reframe the camera mid-session
+    const w = this.canvasParent.clientWidth, h = this.canvasParent.clientHeight;
+    this.renderer.setSize(w, h);
+    this.post?.setSize(w, h, this.renderer.getPixelRatio());
   }
   get lowQuality() { return this.low; }
 
