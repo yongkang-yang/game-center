@@ -1,0 +1,23 @@
+[
+  {
+    "species": "hydrangea",
+    "beforeMax": 7168,
+    "afterMax": 3104,
+    "beforeTotal": 229376,
+    "afterTotal": 99328
+  },
+  {
+    "species": "rose",
+    "beforeMax": 2894,
+    "afterMax": 2558,
+    "beforeTotal": 56660,
+    "afterTotal": 50164
+  },
+  {
+    "species": "bluerose",
+    "beforeMax": 2894,
+    "afterMax": 2558,
+    "beforeTotal": 56660,
+    "afterTotal": 50164
+  }
+]
