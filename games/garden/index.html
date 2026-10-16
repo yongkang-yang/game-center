@@ -195,10 +195,24 @@
 <div class="modal" id="chalkModal" hidden>
   <div class="sheet wide chalk-sheet">
     <h2>拿起粉笔</h2>
-    <p class="muted small-print">在小黑板上随便画。虚线框里是今天的字，粉笔不会画进去。保存后你们俩都能看到。</p>
-    <canvas id="chalkCanvas" width="512" height="384"></canvas>
+    <p class="muted small-print">选择手绘或键盘文字，再点空白处定位。虚线框留给今天的日子。预览满意后确认保存，你们俩都能看到。</p>
+    <div class="chalk-tools" aria-label="粉笔模式">
+      <button type="button" class="pill small on" id="chalkDrawMode" aria-pressed="true">手绘</button>
+      <button type="button" class="pill small" id="chalkTextMode" aria-pressed="false">键盘文字</button>
+    </div>
+    <div id="chalkTextEditor" hidden>
+      <label for="chalkTextInput">文字（最多 80 个字符，含换行）</label>
+      <textarea id="chalkTextInput" rows="3" placeholder="写下想留在黑板上的话" aria-describedby="chalkTextStatus"></textarea>
+      <div class="chalk-tools">
+        <label>字号 <select id="chalkTextSize"><option value="14">小 · 14</option><option value="18" selected>中 · 18</option><option value="22">大 · 22</option></select></label>
+        <label>每行字数 <input id="chalkTextColumns" type="number" min="2" max="32" value="20"></label>
+        <button type="button" class="pill small" id="chalkTextDelete">删除文字</button>
+      </div>
+    </div>
+    <p class="muted small-print" id="chalkTextStatus" role="status"></p>
+    <canvas tabindex="0" aria-label="黑板预览，文字模式可用方向键调整位置" id="chalkCanvas" width="512" height="384"></canvas>
     <div id="chalkTools" class="chalk-tools"></div>
-    <div class="row end"><button class="pill" data-close>取消</button><button class="primary" id="chalkSave">保存</button></div>
+    <div class="row end"><button class="pill" data-close>取消</button><button class="primary" id="chalkSave">确认保存</button></div>
   </div>
 </div>
 

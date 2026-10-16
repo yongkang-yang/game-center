@@ -1,3 +1,4 @@
+import { chalkTextLines, chalkTextRect, chalkTextKeep, chalkTextError, CHALK_TEXT_FONT, type ChalkText } from '../chalk-text';
 // The little chalkboard on an easel by the cottage door, and fireworks for birthdays and anniversaries.
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending,
@@ -98,7 +99,7 @@ function chalkStroke(g: CanvasRenderingContext2D, st: ChalkStroke) {
 }
 
 /** Paints the whole slate. Chalk drawings never cover today's words: they are clipped out around them. */
-export function paintBoard(g: CanvasRenderingContext2D, b: BoardFace, strokes: ChalkStroke[] = [], guides = false): Rect[] {
+export function paintBoard(g: CanvasRenderingContext2D, b: BoardFace, strokes: ChalkStroke[] = [], guides = false, text: ChalkText | null = null): Rect[] {
   // slate with a little smudged chalk dust (seeded so it doesn't flicker while you draw)
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   g.fillStyle = '#2d3a33'; g.fillRect(0, 0, W, H);
@@ -116,6 +117,21 @@ export function paintBoard(g: CanvasRenderingContext2D, b: BoardFace, strokes: C
     for (const st of strokes) chalkStroke(g, st);
     g.restore();
   }
+  if (text) {
+    // Use the same clipping as drawings: future dates can never be obscured by saved text.
+    g.save(); g.beginPath(); g.rect(8, 8, W - 16, H - 16);
+    g.clip();
+    for (const r of [...chalkTextKeep(b), ...lines.map(l => l.rect)]) {
+      g.beginPath(); g.rect(0, 0, W, H); g.rect(r.x, r.y, r.w, r.h); g.clip('evenodd');
+    }
+    g.font = `500 ${text.size}px ${CHALK_TEXT_FONT}`;
+    g.fillStyle = CHALK_COLORS[text.c]; g.textAlign = 'center'; g.textBaseline = 'middle';
+    chalkTextLines(text).forEach((row, y) => row.forEach((ch, x) => {
+      g.fillText(ch, text.x + (x + .5) * text.size, text.y + (y + .5) * text.size * 1.5, text.size);
+    }));
+    g.restore();
+    if (guides) { const r = chalkTextRect(text); g.save(); g.strokeStyle = chalkTextError(text, b) ? '#ff8fab' : '#ffe08a'; g.setLineDash([3, 3]); g.strokeRect(r.x, r.y, r.w, r.h); g.restore(); }
+  }
   if (guides) {
     g.save(); g.setLineDash([6, 6]); g.strokeStyle = 'rgba(244,241,230,.28)'; g.lineWidth = 2;
     for (const l of lines) { g.beginPath(); g.roundRect(l.rect.x, l.rect.y, l.rect.w, l.rect.h, 10); g.stroke(); }
@@ -131,9 +147,9 @@ export function paintBoard(g: CanvasRenderingContext2D, b: BoardFace, strokes: C
   return lines.map((l) => l.rect);
 }
 
-function chalkTexture(b: BoardFace, strokes: ChalkStroke[]) {
+function chalkTexture(b: BoardFace, strokes: ChalkStroke[], text: ChalkText | null) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
-  paintBoard(c.getContext('2d')!, b, strokes);
+  paintBoard(c.getContext('2d')!, b, strokes, false, text);
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
@@ -170,13 +186,13 @@ export class Blackboard {
     this.group.add(this.face);
     this.group.traverse((o) => { o.userData.board = true; });
   }
-  set(b: BoardFace, chalk: { strokes: ChalkStroke[]; at: number } | null = null) {
-    const key = [b.small, b.big, b.sub, b.theme, chalk?.at ?? 0].join('|');
+  set(b: BoardFace, chalk: { strokes: ChalkStroke[]; text?: ChalkText | null; at: number } | null = null) {
+    const key = [b.small, b.big, b.sub, b.theme, chalk?.at ?? 0, JSON.stringify(chalk?.text)].join('|');
     if (key === this.key) return;
     this.key = key;
     const m = this.face.material as MeshStandardMaterial;
     m.map?.dispose();
-    m.map = chalkTexture(b, chalk?.strokes ?? []);
+    m.map = chalkTexture(b, chalk?.strokes ?? [], chalk?.text ?? null);
     m.emissiveMap = m.map; // chalk stays readable at dusk and at night
     m.needsUpdate = true;
   }
