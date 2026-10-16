@@ -5,7 +5,7 @@ import { HttpError } from './game-db.js';
 export const GH_REPO = process.env.GITHUB_REPO || 'yongkang-yang/game-center';
 export const githubReady = () => !!process.env.GITHUB_TOKEN;
 
-export interface GhIssue { number: number; html_url: string; state: 'open' | 'closed'; state_reason: string | null; labels: { name: string }[] }
+export interface GhIssue { number: number; html_url: string; state: 'open' | 'closed'; state_reason: string | null; labels: { name: string }[]; assignees?: { login: string }[] | null }
 
 async function gh<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = process.env.GITHUB_TOKEN;
@@ -42,6 +42,7 @@ export const closeGh = (n: number, reason: 'completed' | 'not_planned') => gh<Gh
 /** The wish board's view of a GitHub issue: 收到了 / 计划中 / 做好了 / 没做. */
 export function wishStateOf(i: GhIssue): { state: string; stateType: string } {
   if (i.state === 'closed') return i.state_reason === 'not_planned' ? { state: '没做', stateType: 'canceled' } : { state: '做好了', stateType: 'completed' };
-  if (i.labels.some((l) => ['planned', 'in progress', 'in-progress'].includes(l.name.toLowerCase()))) return { state: '计划中', stateType: 'started' };
+  // someone picked it up: an assignee counts as planned, same as the 'planned' / 'in progress' labels
+  if (i.assignees?.length || i.labels.some((l) => ['planned', 'in progress', 'in-progress'].includes(l.name.toLowerCase()))) return { state: '计划中', stateType: 'started' };
   return { state: '收到了', stateType: 'triage' };
 }
