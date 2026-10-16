@@ -1,3 +1,4 @@
+import { setupObservations } from './observations-ui';
 import { chalkTextError, chalkTextKeep, chalkCharacters, sameChalkText, CHALK_TEXT_LIMIT, type ChalkText } from './chalk-text';
 import { setupMysteries, collectionHtml } from './mysteries-ui';
 import { setupManor } from './manor-ui';
@@ -30,6 +31,7 @@ import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
 
+const observationsUI = setupObservations();
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** This browser's player id. Re-read before acting: another tab may have set it after this one loaded. */
 let me = getPlayer().id;
@@ -37,7 +39,7 @@ const syncMe = () => { me = getPlayer().id; };
 addEventListener('storage', (e) => {
   if (e.key !== 'gamecenter:player' && e.key !== 'garden:code' && e.key !== null) return;
   if (e.key === 'garden:code') code = e.newValue ?? '';
-  syncMe(); garden = null; mysteriesUI.reset();
+  syncMe(); garden = null; mysteriesUI.reset(); observationsUI.reset();
   document.querySelectorAll<HTMLElement>('.modal').forEach((el) => { el.hidden = true; });
   document.querySelectorAll('.mystery-discovery').forEach((el) => el.remove());
   $('albumBody').innerHTML = '';
@@ -357,6 +359,7 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
     const reply = await api.act(gardenCode, actions);
     if (getPlayer().id !== playerId || code !== gardenCode) return false;
     adopt(reply);
+    observationsUI.show(reply.observations);
     const action = actions.find((a) => a.op === 'clearLandscape' || a.op === 'plant' || a.op === 'water');
     let at: { x: number; y: number } | undefined;
     if (action?.op === 'clearLandscape') { const item = landscapeItem(action.id); if (item) at = world.toScreen(new Vector3(item.x, .8, item.z)); }
@@ -369,7 +372,7 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
 }
 
 function forget() {
-  code = ''; garden = null; mysteriesUI.reset();
+  code = ''; garden = null; mysteriesUI.reset(); observationsUI.reset();
   try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
 }
 
