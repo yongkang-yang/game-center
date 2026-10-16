@@ -1,3 +1,4 @@
+import { readHomeNews, type HomeMemory } from './home-news.js';
 import { normalizeIndustry, queueFactory, collectFactory, type Industry } from './industry.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
@@ -526,6 +527,8 @@ export interface Garden {
   memos: Memo[];               // dates on the little blackboard by the door
   mysteries?: Mysteries;
   stories?: Stories; // personal witnessed facts; filtered at every API boundary
+  newsRead?: Record<string, string[]>; // exact visible IDs, independent for each member
+  homeMemories?: HomeMemory[]; // dates actually celebrated during a visit; never backfilled
   chalkRevision?: number;     // survives clearing; guards whole-work edits
   chalk: Chalk | null;          // what you drew on it in chalk
   /** The shared warehouse of building materials (BD-211). */
@@ -538,6 +541,7 @@ export interface Garden {
 }
 
 export type Action =
+  | { op: 'readHomeNews'; ids: string[] }
   | { op: 'queueFactory'; factory: string; recipe: string }
   | { op: 'collectFactory'; factory: string; id: string }
   /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
@@ -659,6 +663,8 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.rainAt ??= 0;
   g.wishes ??= [];
   g.memos ??= [];
+  g.newsRead ??= {};
+  g.homeMemories ??= [];
   // the mysteries were redesigned (in-garden steps): older progress starts over
   if (g.mysteries && g.mysteries.version !== MYSTERIES_VERSION) g.mysteries = emptyMysteries();
   g.stories = normalizeStories(g.stories);
@@ -1053,7 +1059,6 @@ const PET_SCENERY: [number, number, number][] = [
   [4.4, 2.9, 0.4], [1.15, 4.55, 0.2],
   [...cottagePoint(-2.35, 0.8), 0.4], [...cottagePoint(2.25, -0.4), 0.4],
   [...cottagePoint(1.25, 3.4), 0.4], // daily gift
-  [...PLAN_AT, 0.45], // the building plan board
 ];
 function petSpaceOk(g: Garden, x: number, z: number, radius: number) {
   if (!petWalkable(g, x, z)) return false;
@@ -1117,6 +1122,9 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
   const me = g.members.find((m) => m.id === who);
   if (!me) throw new GardenError('你不是这个花园的主人');
   switch (a.op) {
+    case 'readHomeNews':
+      if (!readHomeNews(g, who, a.ids)) throw new GardenError('这条消息暂时无法阅读');
+      break;
     // Server-only observation policy is applied by applyStoryRequest; optimistic UI has no effect.
     case 'observe': fact?.({ source: 'observe', place: a.place }); break;
     case 'quest': questAction(g, a.instanceId, a.verb, who, now); break;
@@ -1649,6 +1657,19 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
   tick(g, now);
   actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined));
   settle(g, now);
+  // A visit/action witnesses today's celebration, not every missed date since the last session.
+  const member = g.members.find((m) => m.id === who);
+  if (member) {
+    const today = boardToday(g, now), day = localDate(g, now).day;
+    const titles = today.events.map((e) => e.line);
+    if (!titles.length && today.fireworks && today.theme !== 'build') titles.push(`${today.small} · ${today.big}`);
+    for (const title of titles) {
+      const id = `home:date:${day}:${encodeURIComponent(title)}`;
+      let memory = g.homeMemories!.find((e) => e.id === id);
+      if (!memory) { memory = { id, at: now, title, by: [], names: [] }; g.homeMemories!.push(memory); }
+      if (!memory.by.includes(who)) { memory.by.push(who); memory.names.push(member.nick); }
+    }
+  }
 }
 
 /** A sign stays on the map until everyone it was written for has read it. */

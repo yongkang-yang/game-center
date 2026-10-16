@@ -5,6 +5,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-16-home-notices', date: '2026-10-16', title: '家门口的小纸条', items: [
+    '门口小黑板现在能展开消息、建设和花园纪事；纪念日、粉笔画和庆祝还在原处。',
+    '纸条只提醒新消息的数量，两个人各自阅读；最近更新也可以从这里回看。',
+  ] },
   { id: '2026-10-16-tidy-fixes', date: '2026-10-16', title: '几处小修小补', items: [
     '整理掉的老树不会再飘落叶了；它长回来以后，秋天还会落叶',
     '草地上的小推车、木桶和喷壶变成了装饰：可以挪到别处，也可以收回仓库。原来的位置已经种了树的，它会先收进仓库，不会和树叠在一起',

@@ -3,7 +3,7 @@
 // 「花园需要你」. Everything goes through `act` like the rest of the garden.
 import {
   type Garden, type Action, type MaterialId, type AnimalKind, type Built, MATERIALS, materialOf, warehouseCap, have,
-  PROJECTS, projectOf, availableProjects, remaining, stonesMissing, buildProgress, deliveredShare, isBuilt,
+  projectOf, availableProjects, remaining, stonesMissing, buildProgress, deliveredShare, isBuilt,
   ANIMALS, animalState, canMilk, hensOut, farmHas, hasFarm, farmNight, SELL_PRICE, HOUR,
 } from './sim';
 import { addNeeds, type Need } from './needs';
@@ -16,6 +16,7 @@ export interface ManorContext {
   openInfo: (fn: () => string) => void;
   hideInfo: () => void;
   toast: (msg: string, kind?: '' | 'bad' | 'love', ms?: number) => void;
+  openConstruction: () => void;
   openShop: (tab: 'land') => void;
   flyToIsland: (id: string) => void;
   sfx: { tap: () => void; coin: () => void; harvest: () => void };
@@ -30,7 +31,15 @@ const nick = (g: Garden, id: string) => g.members.find((m) => m.id === id)?.nick
 export function setupManor(ctx: ManorContext) {
   // ---------- warehouse + building plan (shop tab and the notice board) ----------
   function warehouseHtml(g: Garden) {
-    const rows = MATERIALS.filter((m) => !m.soon).map((m) => {
+    const known = new Set<string>(['wood', 'stone']);
+    for (const p of availableProjects(g)) for (const id of Object.keys(p.materials)) known.add(id);
+    if (g.expansion.site) for (const id of Object.keys(projectOf(g.expansion.site.project)!.materials)) known.add(id);
+    if (isBuilt(g, 'farm')) known.add('egg');
+    if (isBuilt(g, 'pigsty')) known.add('fertilizer');
+    if (isBuilt(g, 'barn')) known.add('milk');
+    if (isBuilt(g, 'sawmill')) known.add('plank');
+    if (isBuilt(g, 'brick_kiln')) known.add('brick');
+    const rows = MATERIALS.filter((m) => !m.soon && (known.has(m.id) || have(g.warehouse, m.id) > 0)).map((m) => {
       const n = have(g.warehouse, m.id), price = SELL_PRICE[m.id];
       return `<div class="mat"><span class="mat-i">${m.icon}</span><b>${m.name}</b><span class="mat-n">${n}<small>/${warehouseCap(g.warehouse, m.id)}</small></span>
         ${price && n ? `<button class="pill tiny" data-manor="sell:${m.id}">卖 1 个 ✿${price}</button>` : `<small class="muted">${m.from}</small>`}</div>`;
@@ -72,11 +81,9 @@ export function setupManor(ctx: ManorContext) {
       const next = availableProjects(g);
       parts.push(next.length ? next.map((p) => `<div class="item"><div class="item-t"><b>${esc(p.name)}</b><small>${esc(p.blurb)}<br>需要 ${costLine(p)} · 工期约 ${p.hours} 小时</small></div>
         <button class="primary small" data-manor="stone:${p.id}">放奠基石开工</button></div>`).join('')
-        : '<p class="muted">计划板上的扩建都完成了，下一项敬请期待 ✿</p>');
+        : '<p class="muted">目前没有可开始的建设，先享受花园吧 ✿</p>');
       parts.push('<p class="muted small-print">两个人各放一块奠基石才能动工；材料谁都可以送，一点一点送也行。</p>');
     }
-    const later = PROJECTS.filter((p) => !p.closed && !isBuilt(g, p.id) && !availableProjects(g).includes(p) && g.expansion.site?.project !== p.id);
-    if (later.length) parts.push(`<p class="muted small-print">之后：${later.map((p) => esc(p.name)).join(' → ')}</p>`);
     if (g.expansion.built.length) parts.push(`<h3 class="sec">已完成</h3>${builtList(g.expansion.built)}`);
     return parts.join('');
   }
@@ -84,7 +91,7 @@ export function setupManor(ctx: ManorContext) {
   const fmt = (t: number) => { const d = new Date(t); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
   /** The shop's 扩建 tab: the building plan and the warehouse. */
   const shopHtml = () => { const g = ctx.garden(); return g ? `<div class="plan">${planHtml(g, ctx.now())}</div>${warehouseHtml(g)}` : ''; };
-  const showPlan = () => ctx.openInfo(() => { const g = ctx.garden(); return g ? `<h3>扩建计划</h3>${planHtml(g, ctx.now())}${warehouseHtml(g)}` : ''; });
+  const showPlan = () => ctx.openConstruction();
 
   // ---------- the farm's cards ----------
   function animalHtml(g: Garden, id: string, t: number) {
