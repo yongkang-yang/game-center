@@ -901,7 +901,12 @@ function tap(x: number, y: number, pointer: string) {
     case 'farm': void manorUI.onPick(hit.id!); return;
     case 'petBed': startPetInteraction('bed'); return;
     case 'dog':
-      if (tool === 'feed') feedPet(); else { const observation = world.dog.observe(); if (observation) toast(observation); showPet(); }
+      if (tool === 'feed') feedPet(); else {
+        // same 8-second window → same line; don't stack it while one is already on screen
+        const observation = world.dog.observe();
+        if (observation && !observationsUI.busy) observationsUI.show([{ id: `dog:${Date.now()}`, text: observation }]);
+        showPet();
+      }
       return;
     case 'problem': if (tool !== 'dig') fixProblem(hit.id!); return;
     case 'happening': claim(hit.id!); return;
