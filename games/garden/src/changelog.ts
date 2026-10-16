@@ -5,6 +5,8 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-16-care-pause', date: '2026-10-16', title: '照料时的小停顿',
+    items: ['照料时偶尔会有一句简短旁白，可以随手略过，继续忙手里的事'] },
   {
     id: '2026-10-16-wish-planned', date: '2026-10-16', title: '许愿板的进度更及时了',
     items: [
