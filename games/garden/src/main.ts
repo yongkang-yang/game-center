@@ -52,6 +52,7 @@ const world = new World($('stage'));
 const q = new URLSearchParams(location.search);
 if (q.has('h')) { world.hourOverride = Number(q.get('h')); world.applyTime(true); }
 let lastBark = 0;
+world.dog.observer = world.camera.position;
 world.dog.onBark = () => { if (performance.now() - lastBark > 900) { lastBark = performance.now(); sfx.bark(); } };
 world.wfx.onThunder = (d) => sfx.thunder(d);
 const forcedWeather = q.get('w') as WeatherKind | null; // ?w=snow etc. for previewing effects
@@ -188,6 +189,9 @@ function render() {
 
   // the dog
   const pet = garden.pet;
+  let habitStore: Storage | undefined;
+  try { habitStore = localStorage; } catch { /* local habits are optional */ }
+  world.dog.setLifeContext(`${code}:${me}`, t, habitStore);
   world.dog.setGarden(garden);
   world.dog.setState({ visible: !!pet, age: pet ? petAge(pet, t).t : 0, hungry: petHungry(garden, t), night, waiting: !!petWaiting(garden, t), mopey: !!pet && (petSick(pet, t) || petLonely(pet, t)) });
   for (const h of garden.happenings) {
@@ -897,7 +901,12 @@ function tap(x: number, y: number, pointer: string) {
     case 'farm': void manorUI.onPick(hit.id!); return;
     case 'petBed': startPetInteraction('bed'); return;
     case 'dog':
-      if (tool === 'feed') feedPet(); else showPet();
+      if (tool === 'feed') feedPet(); else {
+        // same 8-second window → same line; don't stack it while one is already on screen
+        const observation = world.dog.observe();
+        if (observation && !observationsUI.busy) observationsUI.show([{ id: `dog:${Date.now()}`, text: observation }]);
+        showPet();
+      }
       return;
     case 'problem': if (tool !== 'dig') fixProblem(hit.id!); return;
     case 'happening': claim(hit.id!); return;
