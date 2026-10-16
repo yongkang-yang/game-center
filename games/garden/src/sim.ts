@@ -683,6 +683,9 @@ export function progress(p: Plant, now: number) {
 }
 export const isWet = (p: Plant, now: number) => p.wateredUntil > now;
 export const isThirsty = (p: Plant, now: number) => now - p.wateredUntil > 2 * HOUR;
+/** Should `who` be nudged to water this plant? Still growing and dry; a starlight only asks its own gardener (rain and the partner can't water it). */
+export const needsWaterFrom = (p: Plant, who: string, now: number) =>
+  progress(p, now).stage < 4 && !isWet(p, now) && (p.species !== 'starlight' || p.plantedBy === who);
 export const fishHungry = (g: Garden, now: number) => now > g.fedUntil;
 export const plotOpen = (g: Garden, i: number) => i < MAIN_PLOTS || g.isletOpen;
 export const problemsAt = (g: Garden, plot: number) => g.problems.filter((p) => p.target === plot || (p.target === ALL && plot >= 0));
