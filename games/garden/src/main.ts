@@ -1714,11 +1714,12 @@ $('chalkSave').addEventListener('click', async () => {
   const textChanged = !sameChalkText(chalkText, chalkOriginalText);
   if (textChanged && chalkText && chalkTextError(chalkText, chalkFace)) return;
   chalkSaving = true;
+  const had = !!garden?.chalk, empty = !chalkDraft.length && !chalkText;
   const controls = $('chalkModal').querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement | HTMLSelectElement>('button, input, textarea, select');
   controls.forEach(c => { c.disabled = true; });
   try {
     if (await act([{ op: 'chalk', strokes: chalkDraft, ...(textChanged ? { text: chalkText } : {}), expectedRevision: chalkBaseRevision }])) {
-      $('chalkModal').hidden = true; toast('保存好了，黑板上留着呢 ✎');
+      $('chalkModal').hidden = true; toast(empty ? (had ? '黑板擦干净了' : '黑板还是空的') : '保存好了，黑板上留着呢 ✎');
     }
   } finally {
     chalkSaving = false; controls.forEach(c => { c.disabled = false; }); chalkTools(); updateChalkText();
