@@ -5,6 +5,8 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-16-easel-legs', date: '2026-10-16', title: '小黑板看得更清楚了',
+    items: ['画架前面的两根支架改短了，不再挡住黑板上的字和画'] },
   { id: '2026-10-16-care-pause', date: '2026-10-16', title: '照料时的小停顿',
     items: ['照料时偶尔会有一句简短旁白，可以随手略过，继续忙手里的事'] },
   { id: '2026-10-16-chalk-text', date: '2026-10-16', title: '小黑板也能打字啦', items: ['拿起粉笔后，可以选择手绘或键盘文字；点空白处放置，预览后保存，也能修改或删除。'] },
