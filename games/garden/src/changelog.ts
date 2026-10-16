@@ -3,6 +3,11 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-16-factory-garden', date: '2026-10-16', title: '工厂岛也有花园的模样', items: [
+    '做好的材料会在屋顶旁亮起小气泡，图案和数量一眼能看到，点一下就收进仓库',
+    '仓库、三间工厂和沙滩之间铺好了石板路，路边添了树、花草和垂在岛边的藤蔓',
+    '锯木坊转了个方向，木水轮和工作台现在更容易看清了',
+  ] },
   { id: '2026-10-16-factory', date: '2026-10-16', title: '云那头的工厂岛', items: [
     '牛棚盖好后，扩建计划板上会出现工厂岛：有沙滩和两个人共用的仓库',
     '锯木坊、砖窑和玻璃坊，先建哪间由你们选。木头做木板，石头烧砖，沙子熔成玻璃',

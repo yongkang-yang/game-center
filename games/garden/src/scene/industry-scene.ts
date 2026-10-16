@@ -1,12 +1,12 @@
 // Factory island: code terrain/warehouse/icons and the user's cleaned AI workshops.
 // Model requests start only after the camera moves into the industry region. Main and
 // LOD are cached separately; returning home swaps to LOD without a startup dependency.
-import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshBasicMaterial, MeshStandardMaterial, type Material } from 'three';
+import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, type Material } from 'three';
 import type { Garden } from '../sim';
 import { FACTORY, FACTORY_R, ISLAND_DESIGN } from '../islands';
 import { FACTORIES, SAND_AT, WAREHOUSE_AT, factoryBuilt, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
 import { projectOf, type Site } from '../expansion';
-import { Geo, P, lantern } from './artisan';
+import { Geo, Rand, P, lantern } from './artisan';
 import * as art from './scenery';
 import type { Season } from './scenery';
 import { badge } from './props';
@@ -14,6 +14,25 @@ import { cachedModel } from './model-cache';
 
 const outline = (a: number) => FACTORY_R + .22 * Math.sin(a * 3 + .8) + .14 * Math.sin(a * 5);
 const HEIGHTS = new Map<string, number>();
+// Turn the sawmill's waterwheel toward the island camera; preserve the source's scale and base.
+const SAWMILL_TURN = Math.PI / 3;
+type Point = readonly [number, number];
+// Branches meet on open ground, reaching each entrance without crossing another workshop.
+const WALKS: readonly (readonly Point[])[] = [
+  [[-.8, 1.8], [-2.6, 2.6], [-4.5, 2.6]],
+  [[-.8, 1.8], [-.8, .1], [-1.55, -1.15]],
+  [[-.8, .1], [-.55, -.7], [2, -.8]],
+  [[-.8, 1.8], [.4, 3.3], [2.6, 3.15]],
+  [[-2.6, 2.6], [-2.4, 4.2]],
+];
+const walks = WALKS.flatMap((points) => points.slice(1).map((b, i) => [points[i], b] as const));
+function pathDistance(x: number, z: number) {
+  return Math.min(...walks.map(([a, b]) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
+  }));
+}
 export class IndustryScene {
   private root = new Group();
   private structures = new Group();
@@ -25,6 +44,7 @@ export class IndustryScene {
   private clock = 0;
   private resolution: 'main' | 'lod' | 'none' = 'none';
   private visited = false;
+  private showFactoryLabels = true;
   private markWorld = new Vector3();
   private lights: PointLight[] = [];
   private flights: { object: Object3D; from: Vector3; t: number }[] = [];
@@ -56,7 +76,7 @@ export class IndustryScene {
   private buildTerrain() {
     this.terrain = true; this.island().add(this.root); this.root.add(this.structures, this.marks);
     const geo = new Geo();
-    art.island(geo, outline, 0, 0, 0, 4.6, 216, this.season, { vines: 12, pillars: 12, stones: 25 });
+    art.island(geo, outline, 0, 0, 0, 4.6, 216, this.season, { vines: 32, pillars: 12, stones: 25 });
     const mesh = new Mesh(geo.geometry('all')!, this.ground); mesh.receiveShadow = true; mesh.castShadow = true; this.root.add(mesh);
     const sand = new Geo();
     sand.ell(SAND_AT.x, .025, SAND_AT.z, 2.05, .07, 1.4, '#e9d5aa', 16, 3);
@@ -68,9 +88,29 @@ export class IndustryScene {
     }
     for (let k = 0; k < 7; k++) sand.ell(-3.7 + k * .45, .08, 4.4 + Math.sin(k) * .3, .15, .09, .1, P.white, 7, 3);
     this.root.add(this.geometry(sand));
-    const path = new Geo();
-    for (let k = 0; k < 9; k++) path.ell(-1 + Math.sin(k * .7) * .5, .02, -3.5 + k * .8, .48, .035, .45, '#c9b394', 7, 2);
+    const path = new Geo(), r = new Rand(2164);
+    for (const [a, b] of walks) {
+      const count = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .48);
+      for (let k = 0; k <= count; k++) {
+        const t = k / count, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+        const onSand = Math.hypot((x - SAND_AT.x) / 2.05, (z - SAND_AT.z) / 1.4) < 1;
+        path.ell(x + r.uniform(-.05, .05), onSand ? .12 : .045, z + r.uniform(-.05, .05), .34, .035, .28, r.choice([P.stone, P.stone2, '#c9c2aa']), 7, 3);
+      }
+    }
     this.root.add(this.geometry(path));
+    const planting = new Geo();
+    for (const [x, z, scale] of [[0, -4.2, .43], [4.9, -.2, .36], [-5.3, -2.6, .4]]) {
+      art.tree(planting, r, x, z, scale, art.TREE_BY_SEASON[this.season], this.season === 'winter');
+    }
+    // Low borders separate workshops without screening their entrances or waterwheel.
+    for (const [x, z] of [[-.2, -2.3], [.1, -3.1], [4.5, -.6], [4.5, .2], [-4.4, -3.9], [-1, 4.7], [.1, 4.7], [3.8, 4.2]]) {
+      art.shrub(planting, r, x, z, .85);
+    }
+    art.groundCover(planting, r, outline, 150, (x, z) =>
+      pathDistance(x, z) < .55 || Math.hypot((x - SAND_AT.x) / 2.25, (z - SAND_AT.z) / 1.65) < 1 ||
+      (Math.abs(x - WAREHOUSE_AT.x) < 1.25 && Math.abs(z - WAREHOUSE_AT.z) < 1.2) ||
+      FACTORIES.some((f) => Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9));
+    this.root.add(this.geometry(planting));
   }
   private buildStructures(g: Garden, site: Site | null) {
     this.clear(this.structures); this.lights = [];
@@ -100,11 +140,13 @@ export class IndustryScene {
       const light = new Geo(); lantern(light, f.x - 1.3, f.z + 1.2, 0, .9); this.structures.add(this.geometry(light, `factory:${f.id}`));
       const lamp = new PointLight('#ffca86', 0, 5.5, 1.5); lamp.position.set(f.x, 1.15, f.z + 1.65); this.structures.add(lamp); this.lights.push(lamp);
       const path = `industry/${f.id}${this.resolution === 'lod' ? '.lod' : ''}`;
-      const model = this.resolution === 'none' ? null : cachedModel(path, () => { this.structuresKey = ''; this.marksKey = ''; }, (o) => {
-        HEIGHTS.set(f.id, new Box3().setFromObject(o).max.y);
-      });
+      const model = this.resolution === 'none' ? null : cachedModel(path, () => { this.structuresKey = ''; this.marksKey = ''; });
       if (model) {
-        const o = model.clone(true); o.position.set(f.x, .04, f.z);
+        const bounds = new Box3().setFromObject(model);
+        const floor = .02 - bounds.min.y;
+        HEIGHTS.set(f.id, bounds.max.y + floor);
+        const o = model.clone(true); o.position.set(f.x, floor, f.z);
+        if (f.id === 'sawmill') o.rotation.y = SAWMILL_TURN;
         o.traverse((x) => { x.userData.industry = `factory:${f.id}`; }); this.structures.add(o);
       } else {
         // A labelled simple stand-in also keeps interaction available after a failed download.
@@ -127,17 +169,19 @@ export class IndustryScene {
     this.clear(this.marks); if (!hasIndustry(g)) return;
     for (const f of FACTORIES) {
       if (!factoryBuilt(g, f.id)) continue;
-      const ready = readyOrders(g, f.id, now), height = Math.max(2.1, HEIGHTS.get(f.id) ?? 2.5) + .5;
-      const sign = factoryLabel(f.name, `${ordersFor(g, f.id).length}/4`, ready.length > 0);
-      // Put queue signs on empty ground outside each facade. Portrait framing
-      // otherwise makes a readable billboard wider than the workshop's doorway.
-      const signX = f.x + (f.id === 'brick_kiln' ? 2.3 : 0);
-      const signZ = f.z + (f.id === 'brick_kiln' ? .9 : 3.0);
-      sign.position.set(signX, .25, signZ); sign.userData.industry = ready.length ? `collect:${f.id}:${ready[0].id}` : `factory:${f.id}`;
-      this.marks.add(sign);
+      const ready = readyOrders(g, f.id, now), height = (HEIGHTS.get(f.id) ?? f.height) + .55;
+      if (this.showFactoryLabels) {
+        const sign = factoryLabel(f.name, `${ordersFor(g, f.id).length}/4`, ready.length > 0);
+        // Put queue signs on empty ground outside each facade.
+        const signX = f.x + (f.id === 'brick_kiln' ? 2.3 : 0);
+        const signZ = f.z + (f.id === 'brick_kiln' ? .9 : 3.0);
+        sign.position.set(signX, .25, signZ); sign.userData.industry = ready.length ? `collect:${f.id}:${ready[0].id}` : `factory:${f.id}`;
+        this.marks.add(sign);
+      }
       if (ready.length) {
-        const object = materialIcon(ready[0].output); object.position.set(f.x, height + .55, f.z); object.userData.bob = height + .55; object.userData.materialIcon = true;
-        object.traverse((o) => { o.userData.industry = `collect:${f.id}:${ready[0].id}`; }); this.marks.add(object);
+        const object = collectionBadge(ready[0].output, ready.reduce((sum, o) => sum + o.amount, 0));
+        object.position.set(f.x, height, f.z); object.userData.bob = height; object.userData.collectionBadge = true;
+        object.userData.industry = `collect:${f.id}:${ready[0].id}`; this.marks.add(object);
       }
     }
     const sand = badge('沙', '#c3a675', .65); sand.position.set(SAND_AT.x, .7, SAND_AT.z); sand.userData.industry = 'sand'; this.marks.add(sand);
@@ -145,10 +189,10 @@ export class IndustryScene {
   }
   collectFx(id: FactoryId, material: string) {
     const f = FACTORIES.find((f) => f.id === id)!;
-    const object = materialIcon(material), from = new Vector3(f.x, (HEIGHTS.get(id) ?? 2.5) + .5, f.z);
+    const object = collectionBadge(material, 1), from = new Vector3(f.x, (HEIGHTS.get(id) ?? f.height) + .55, f.z);
     object.position.copy(from); this.root.add(object); this.flights.push({ object, from, t: 0 });
   }
-  update(dt: number, time: number, camera: Vector3, target: Vector3, low: boolean, night: boolean) {
+  update(dt: number, time: number, camera: Vector3, target: Vector3, low: boolean, night: boolean, portrait: boolean) {
     if (!this.root.visible || !this.garden) return;
     const at = ISLAND_DESIGN[FACTORY].at;
     const nearRegion = Math.hypot(target.x - at.x, target.z - at.z) < 22;
@@ -156,43 +200,72 @@ export class IndustryScene {
     this.marks.visible = nearRegion; // distant islands keep their silhouettes instead of full-size UI labels
     for (const light of this.lights) { light.visible = nearRegion && night; light.intensity = night ? 3.2 : 0; }
     const distance = camera.distanceTo(new Vector3(at.x, at.y, at.z));
+    // At the portrait overview the roof bubbles already communicate the job.
+    // Rebuild without redundant ground signs (and their hit targets); close-ups retain names.
+    const showLabels = !portrait || distance < 35;
+    if (showLabels !== this.showFactoryLabels) { this.showFactoryLabels = showLabels; this.marksKey = ''; }
     const resolution = !this.visited ? 'none' : !low && nearRegion && distance < 45 ? 'main' : 'lod';
     if (resolution !== this.resolution) { this.resolution = resolution; this.structuresKey = ''; }
     // Order completion, including after tab suspension, needs no server timer.
     this.sync(this.garden, Date.now() + this.clock);
     for (const o of this.marks.children) {
-      if (o.userData.bob) o.position.y = o.userData.bob + Math.sin(time * 2 + o.position.x) * .075;
+      if (o.userData.bob) o.position.y = o.userData.bob + Math.sin(time * 2.4 + o.position.x * 1.7) * .05;
       if ((o as Sprite).isSprite) {
         // Keep scene targets touchable when the portrait camera pulls back.
         const scale = Math.max(.18, camera.distanceTo(o.getWorldPosition(this.markWorld)) / 31);
         if (o.userData.label) o.scale.set(2.5 * scale, .76 * scale, 1);
+        else if (o.userData.collectionBadge) o.scale.set(1.95 * scale, 1.1556 * scale, 1);
         else o.scale.setScalar(.95 * scale);
-      } else if (o.userData.materialIcon) {
-        o.scale.setScalar(Math.max(.18, camera.distanceTo(o.getWorldPosition(this.markWorld)) / 31) * 1.25);
-        iconLighting(o, night);
       }
     }
     for (const f of [...this.flights]) {
-      iconLighting(f.object, night);
       f.t += dt; const t = Math.min(1, f.t / 1.15);
       f.object.position.lerpVectors(f.from, new Vector3(WAREHOUSE_AT.x, 1.1, WAREHOUSE_AT.z), t);
-      f.object.position.y += Math.sin(t * Math.PI) * 1.4; f.object.scale.setScalar(1 - t * .5);
+      f.object.position.y += Math.sin(t * Math.PI) * 1.4; f.object.scale.set(1.95 * (1 - t * .5), 1.1556 * (1 - t * .5), 1);
       if (t >= 1) { this.root.remove(f.object); f.object.traverse((o) => { if ((o as Mesh).isMesh) (o as Mesh).geometry.dispose(); }); this.flights.splice(this.flights.indexOf(f), 1); }
     }
   }
 }
-const ICON_DAY = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .9 });
-// A UI affordance at night: retain the material's colours instead of losing it in the sky.
-const ICON_NIGHT = new MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-function iconLighting(object: Object3D, night: boolean) {
-  object.traverse((o) => { if ((o as Mesh).isMesh) (o as Mesh).material = night ? ICON_NIGHT : ICON_DAY; });
-}
-function materialIcon(material: string) {
-  const g = new Geo();
-  if (material === 'plank') for (let i = 0; i < 3; i++) g.box(0, i * .1, 0, .65, .07, .24, i % 2 ? P.woodlight : P.woodmid, .12);
-  else if (material === 'brick') for (let i = 0; i < 3; i++) g.box((i % 2) * .12, i * .1, 0, .4, .09, .24, i % 2 ? P.roof2 : P.terra);
-  else { g.box(0, 0, 0, .4, .5, .06, P.blue); g.box(-.1, .15, .035, .04, .25, .01, P.white, -.4); }
-  const object = g.toGroup({ cast: false, receive: false }); iconLighting(object, false); return object;
+// A dedicated collection bubble with a hand-drawn material symbol and ready quantity.
+const collectionMaterials = new Map<string, SpriteMaterial>();
+function collectionBadge(material: string, amount: number) {
+  const key = `${material}:${amount}`;
+  let paint = collectionMaterials.get(key);
+  if (!paint) {
+    // A dedicated collection capsule: its own canvas, material, aspect and three icons.
+    // Only the warm palette / soft border language is inspired by the plant hint.
+    const canvas = document.createElement('canvas'); canvas.width = 216; canvas.height = 128;
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = 'rgba(40,30,20,.22)'; g.beginPath(); g.roundRect(14, 20, 188, 100, 50); g.fill();
+    g.fillStyle = '#fff8ec'; g.beginPath(); g.roundRect(14, 14, 188, 100, 50); g.fill();
+    g.lineWidth = 7; g.strokeStyle = '#9bb681'; g.stroke();
+    g.lineWidth = 3; g.lineJoin = 'round';
+    if (material === 'plank') {
+      for (let k = 2; k >= 0; k--) {
+        const x = 37 + k * 4, y = 43 + k * 12;
+        g.fillStyle = k % 2 ? '#d6ac73' : '#bc8b56'; g.strokeStyle = '#92663f';
+        g.beginPath(); g.roundRect(x, y, 58, 17, 4); g.fill(); g.stroke();
+        g.strokeStyle = '#a47747'; g.beginPath(); g.moveTo(x + 11, y + 8); g.lineTo(x + 43, y + 8); g.stroke();
+      }
+    } else if (material === 'brick') {
+      for (const [x, y] of [[35, 68], [66, 68], [49, 46]]) {
+        g.fillStyle = '#cf8d72'; g.strokeStyle = '#ab6b57';
+        g.beginPath(); g.roundRect(x, y, 31, 20, 4); g.fill(); g.stroke();
+        g.strokeStyle = '#e7b49b'; g.beginPath(); g.moveTo(x + 6, y + 6); g.lineTo(x + 24, y + 6); g.stroke();
+      }
+    } else {
+      g.fillStyle = '#9ccbd8'; g.strokeStyle = '#6c9fac';
+      g.beginPath(); g.roundRect(45, 37, 44, 55, 7); g.fill(); g.stroke();
+      g.strokeStyle = '#f1fbfa'; g.lineWidth = 5; g.beginPath(); g.moveTo(55, 69); g.lineTo(72, 47); g.moveTo(68, 80); g.lineTo(79, 64); g.stroke();
+    }
+    g.fillStyle = '#624d36'; g.font = '700 46px "PingFang SC", "Microsoft YaHei", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`×${amount}`, 149, 67);
+    const map = new CanvasTexture(canvas); map.colorSpace = SRGBColorSpace;
+    paint = new SpriteMaterial({ map, depthTest: false, transparent: true, toneMapped: false });
+    collectionMaterials.set(key, paint);
+  }
+  const icon = new Sprite(paint); icon.scale.set(1.95, 1.1556, 1); icon.renderOrder = 11;
+  return icon;
 }
 
 const labelMaterials = new Map<string, SpriteMaterial>();

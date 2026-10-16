@@ -4,7 +4,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[3]
 from playwright.async_api import async_playwright
 BASE='http://127.0.0.1:4321'
 OUT=ROOT/'work/industry-matrix';OUT.mkdir(parents=True,exist_ok=True)
-FIXTURE="g.expansion.site=null;g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln','glass_workshop'].map(project=>({project,at:now-86400000,by:['a','b'],names:['阿杨','小鱼']}));g.islands.push({id:'farm',theme:'farm',region:'manor',at:{x:16.5,y:-.6,z:-5.5},rot:0,level:3},{id:'factory',theme:'factory',region:'industry',at:{x:49,y:.4,z:-20},rot:0,level:1});g.loc=null;g.warehouse.stock={wood:40,stone:40,sand:40};g.industry.nextOrder=4;g.industry.queues={};for(const [i,f,output] of [[1,'sawmill','plank'],[2,'brick_kiln','brick'],[3,'glass_workshop','glass']])g.industry.queues[f]=[{id:'order-'+i,recipe:output,output,amount:1,by:g.members[0].id,orderedAt:now-9000000,startedAt:now-9000000,readyAt:now-3600000}];"
+FIXTURE="g.expansion.site=null;g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln','glass_workshop'].map(project=>({project,at:now-86400000,by:['a','b'],names:['阿杨','小鱼']}));g.islands.push({id:'farm',theme:'farm',region:'manor',at:{x:16.5,y:-.6,z:-5.5},rot:0,level:3},{id:'factory',theme:'factory',region:'industry',at:{x:49,y:.4,z:-20},rot:0,level:1});g.loc=null;g.warehouse.stock={wood:40,stone:40,sand:40};g.industry.nextOrder=10;g.industry.queues={};for(const [i,f,output] of [[1,'sawmill','plank'],[2,'brick_kiln','brick'],[3,'glass_workshop','glass']])g.industry.queues[f]=Array.from({length:i===1?2:i===2?3:1},(_,j)=>({id:'order-'+i+'-'+j,recipe:output,output,amount:1,by:g.members[0].id,orderedAt:now-9000000,startedAt:now-9000000,readyAt:now-3600000}));"
 args=argparse.ArgumentParser(description=__doc__);args.add_argument('--only',choices=['default','island','sawmill','brick_kiln','glass_workshop'],help='Capture one view');options=args.parse_args()
 async def main():
  async with async_playwright() as p:
@@ -39,6 +39,29 @@ async def main():
      frames.append({'file':filename,'viewport':[width,height],'hour':hour,'quality':'LOD' if device=='mobile' else 'main','camera':camera})
      print(filename,flush=True)
   (OUT/('matrix-'+options.only+'.json' if options.only else 'matrix.json')).write_text(json.dumps({'frames':frames,'browserErrors':errors,'note':'Browser viewport emulation; no physical-device performance claim.'},indent=2))
+  # Exercise the new sprite through the actual scene raycast and API, after evidence capture.
+  await page.evaluate("garden.world.flyTo('island:factory',true);garden.world.hourOverride=12;garden.world.applyTime(true)")
+  await page.wait_for_timeout(800)
+  probe=await page.evaluate('''()=>{const w=garden.world;const marks=w.industry.pickables[1].children.filter(o=>o.userData.collectionBadge);return marks.map(o=>{const point=w.toScreen(o.getWorldPosition(w.controls.target.clone()));return {id:o.userData.industry,isSprite:o.isSprite,point,hit:w.pick(point.x,point.y)}})}''')
+  assert len(probe)==3 and all(m['isSprite'] and m['hit']['id']==m['id'] for m in probe),probe
+  before=await page.evaluate('garden.state.warehouse.stock.plank||0')
+  saw=next(m for m in probe if ':sawmill:' in m['id'])
+  await page.evaluate('(p)=>garden.tap(p.x,p.y,"touch")',saw['point'])
+  await page.wait_for_function('(n)=>(garden.state.warehouse.stock.plank||0)===n+1',arg=before)
+  assert await page.evaluate('garden.state.industry.queues.sawmill.length')==1
+  # Full warehouse keeps the remaining finished output and the collection bubble.
+  await page.request.post(BASE+'/api/dev/js',data='g.warehouse.stock.plank=80*g.warehouse.level;')
+  await page.evaluate('garden.refresh()');await page.wait_for_timeout(300)
+  kept=await page.evaluate('''()=>{const w=garden.world;const s=w.industry.pickables[1].children.find(o=>o.userData.collectionBadge&&o.userData.industry.includes(':sawmill:'));const p=w.toScreen(s.getWorldPosition(w.controls.target.clone()));garden.tap(p.x,p.y,'touch');return s.userData.industry}''')
+  await page.wait_for_timeout(600)
+  assert await page.evaluate('garden.state.industry.queues.sawmill.length')==1
+  assert await page.evaluate('garden.world.industry.pickables[1].children.some(o=>o.userData.collectionBadge&&o.userData.industry.includes(":sawmill:"))')
+  (OUT/'collection-probe.json').write_text(json.dumps({'markers':probe,'tapToWarehouse':'passed','remainingReadyOrders':1,'fullWarehouseKeepsOutputAndBadge':True,'browserErrors':errors},indent=2))
+  # Reference: the existing plant-water hint in its real scene, using the same base painter.
+  await page.request.post(BASE+'/api/dev/js',data="g.plots[0]={species:'daisy',seed:216,plantedAt:now-3600000,plantedBy:g.members[0].id,growth:1,updatedAt:now,wateredUntil:now-1000};")
+  await page.evaluate('garden.refresh()');await page.set_viewport_size({'width':1280,'height':900})
+  await page.evaluate('''()=>{const w=garden.world;w.flyTo('garden',true);const m=w.plotMarks.children[0];const p=m.getWorldPosition(w.controls.target.clone());w.controls.target.copy(p);w.camera.position.set(p.x+2.2,p.y+3,p.z+4);w.controls.update();document.querySelectorAll('.modal').forEach(e=>e.hidden=true)}''')
+  await page.wait_for_timeout(800);await page.screenshot(path=str(OUT/'plant-water-reference.png'))
   await browser.close()
   assert not errors,errors
 asyncio.run(main())

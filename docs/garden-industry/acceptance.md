@@ -1,5 +1,7 @@
 # BD-216 implementation and acceptance
 
+Current PR feedback: [dedicated collection bubbles, island garden and sawmill check](feedback.md). The final screenshots below include this update; station and trains are not placed in the scene.
+
 ## Delivered behaviour
 
 The existing BD-211 plan unlocks the factory island after the barn, with the same foundation stones, material deliveries, construction time and completion celebration. After the island is built, sawmill, brick kiln and glass workshop are three independent choices on the plan. Terrain, beach, warehouse, construction props and material icons use code geometry (route A). Workshops reuse the user's supplied AI models (route C); no replacement factory models were generated.
@@ -45,15 +47,13 @@ Two independent Chromium contexts created/joined the same local memory-server ga
 
 - [Machine-readable verification evidence](verification.json)
 - Reproduce the UI/API story on an **isolated local memory server**: `npm run dev:garden:local`, then `python games/garden/scripts/verify-industry.py` (Python Playwright + Chromium required).
-- Desktop fixed frames use 1280 × 900; narrow viewport frames use 390 × 844 with low quality / LOD. The phone frames are browser emulation, not a physical phone. SwiftShader software rendering measured about 12 FPS in the final diagnostic; it cannot establish real-phone frame rate. Physical mobile performance and live-database device testing remain to be checked.
+- Desktop fixed frames use 1280 × 900; narrow viewport frames use 390 × 844 with low quality / LOD. The phone frames are browser emulation, not a physical phone. The initial implementation's SwiftShader diagnostic measured about 12 FPS; it predates this landscape update and cannot establish current or real-phone frame rate. Physical mobile performance and live-database device testing remain to be checked.
 
 ## Independent visual review
 
-The final supplemental review used a fresh agent, `industry_acceptance_blind`, with no implementation history. Its only inputs were the 20 final scene frames, three supplementary frames, the seven assets' 56 reference/preview PNGs and the verbatim AGENTS.md §2.3/2.4 excerpt. It received no source, implementation narrative, measured budgets or previous review conclusions. It actually viewed every image.
+The current feedback review uses a fresh agent, `factory_feedback_visual`, with no implementation history. It receives only the final 20 scene frames, the plant-water style reference, the three workshops' 24 reference/preview PNGs and AGENTS.md §2.3/2.4 verbatim. It receives no source, implementation narrative, budget data or previous review conclusions. **Final review passed with no mandatory fixes; all six criteria scored 4/5.** Scores and suggestions are preserved in [independent-review.md](independent-review.md); the [initial delivery review](independent-review-initial.md) is archived separately.
 
-The first pass required fixing portrait island labels that covered workshop facades. Labels were moved to empty ground, the application rebuilt, and the full 20-frame matrix recaptured. The independent agent then rechecked the final images before the supplemental commit. **Final result: passed; no remaining mandatory visual fixes.** Scores were 4/5 for every criterion: style, proportion, desktop occlusion, 390px occlusion, desktop readability, 390px readability and night effects. The [full independent report](independent-review.md) preserves its findings and nonblocking suggestions: round flower-wagon details, strengthen label/building association (including an offscreen noncurrent label in one mobile close-up), lower floating products and soften night label glow.
-
-Screenshot review does not verify texture/material implementation, polygon or byte budgets, loading behaviour or performance. Those are covered separately by programmatic checks; station/vehicle in-scene night effects and BD-217 train motion are outside this visual evidence.
+The screenshot review verifies visible style, proportions, occlusion, desktop/390px readability and night effects. It cannot verify material implementation, polygon/byte budgets, loading behaviour or performance; those are covered by the separate checks. Station/vehicle scene effects and BD-217 train motion are outside this delivery.
 
 ## Fixed camera evidence
 
@@ -69,7 +69,7 @@ Reproduce on an isolated local memory server with `python games/garden/scripts/c
 | Brick kiln close | [desktop day](screenshots/desktop-brick_kiln-day.png) | [desktop night](screenshots/desktop-brick_kiln-night.png) | [mobile day](screenshots/mobile-brick_kiln-day.png) | [mobile night](screenshots/mobile-brick_kiln-night.png) |
 | Glass workshop close | [desktop day](screenshots/desktop-glass_workshop-day.png) | [desktop night](screenshots/desktop-glass_workshop-night.png) | [mobile day](screenshots/mobile-glass_workshop-day.png) | [mobile night](screenshots/mobile-glass_workshop-night.png) |
 
-Additional evidence: [manor-to-industry distance](screenshots/desktop-manor-industry-distance.png), order/actor panels ([desktop](screenshots/desktop-order-queue.png), [390px](screenshots/mobile-order-queue.png)).
+Current [plant-water style reference](screenshots/plant-water-reference.png) and [collection-raycast/API probe](collection-probe.json). Earlier UI and far-view evidence is retained as the original delivery record in commit `f199c2a`; those three supplementary frames are not part of this update's visual acceptance.
 
 Each of the seven assets also has **four separate standard previews from `inspect_and_preview.py`** (front / side / three-quarter / top), in addition to the front/back/left/right orthographic set. These are rendered from the cleaned source meshes, not supplied concept art.
 

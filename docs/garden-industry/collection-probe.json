@@ -1,0 +1,47 @@
+{
+  "markers": [
+    {
+      "id": "collect:sawmill:order-1-0",
+      "isSprite": true,
+      "point": {
+        "x": 167.85295588826978,
+        "y": 346.6677851471193
+      },
+      "hit": {
+        "kind": "industry",
+        "plot": -1,
+        "id": "collect:sawmill:order-1-0"
+      }
+    },
+    {
+      "id": "collect:brick_kiln:order-2-0",
+      "isSprite": true,
+      "point": {
+        "x": 275.1916525242535,
+        "y": 364.4873688455219
+      },
+      "hit": {
+        "kind": "industry",
+        "plot": -1,
+        "id": "collect:brick_kiln:order-2-0"
+      }
+    },
+    {
+      "id": "collect:glass_workshop:order-3-0",
+      "isSprite": true,
+      "point": {
+        "x": 230.59833990291185,
+        "y": 390.63461133077925
+      },
+      "hit": {
+        "kind": "industry",
+        "plot": -1,
+        "id": "collect:glass_workshop:order-3-0"
+      }
+    }
+  ],
+  "tapToWarehouse": "passed",
+  "remainingReadyOrders": 1,
+  "fullWarehouseKeepsOutputAndBadge": true,
+  "browserErrors": []
+}
