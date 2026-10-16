@@ -875,7 +875,6 @@ function tap(x: number, y: number, pointer: string) {
   if (tool === 'look' && !document.querySelector('.modal:not([hidden])')) {
     const at = !hit ? world.pickPoint(x, y) ?? world.pickPetGround(x, y) : null;
     const target = hit?.kind === 'landscape' ? { kind: 'landscape' as const, id: hit.id! }
-      : hit?.kind === 'dog' ? { kind: 'dog' as const, x: world.dog.group.position.x, z: world.dog.group.position.z }
       : at ? { kind: 'ground' as const, x: at.x, z: at.z } : null;
     if (target) gardenObservations.observe(garden, target, now(), kind => {
       const point = target.kind === 'landscape' ? landscapeItem(target.id) : target;

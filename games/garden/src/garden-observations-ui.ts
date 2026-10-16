@@ -17,12 +17,11 @@ export function setupGardenObservations(suggest: ObservationSuggestionPort = ign
   return {
     hide,
     reset() { hide(); pacing.reset(); },
-    observe(g: Garden, target: ObservationTarget, now: number, motion: (kind: 'sniff' | 'glance') => boolean) {
+    observe(g: Garden, target: ObservationTarget, now: number, motion: (kind: 'sniff') => boolean) {
       const observation = ordinaryObservation(g, target, now);
       if (!observation || !pacing.ready(performance.now())) return;
-      // Door text must describe an action actually performed. Other observations stand alone.
-      const performed = observation.motion && motion(observation.motion);
-      if (observation.motion === 'glance' && !performed) return;
+      // The dog joins in with a short sniff if it is idle nearby; the line stands on its own either way.
+      if (observation.motion) motion(observation.motion);
       pacing.take(performance.now());
       hide(); line.textContent = observation.line; panel.hidden = false;
       timer = setTimeout(hide, 6500);

@@ -26,15 +26,13 @@ if (bridge) {
   assert.match(ordinaryObservation(g, { kind: 'ground', ...mid }, now)!.line, /木板/);
   assert.equal(ordinaryObservation(g, { kind: 'ground', x: mid.x, z: mid.z + 3 }, now), null);
 }
-assert.equal(ordinaryObservation(g, { kind: 'dog', ...PET_DOOR }, now), null);
 const pacing = new ObservationPacing();
 assert(pacing.take(0)); assert(!pacing.take(89_999)); assert(pacing.take(90_000));
 const dog = new Dog();
 assert.equal(dog.observeNearby('sniff', mushroom), false, 'absent dog performs no action');
 dog.visible = true; dog.group.position.set(PET_DOOR.x, 0, PET_DOOR.z);
-assert(dog.observeNearby('glance', PET_DOOR), 'no schedule needed for ordinary door glance');
-dog.update(1, 1);
-assert(dog.observeNearby('sniff', PET_DOOR));
+assert(dog.observeNearby('sniff', PET_DOOR), 'an idle dog nearby joins in with a short sniff');
+dog.update(2, 2);
 dog.feed();
-assert(!dog.observeNearby('glance', PET_DOOR), 'feeding is never interrupted');
+assert(!dog.observeNearby('sniff', PET_DOOR), 'feeding is never interrupted');
 console.log('garden observations: pass');

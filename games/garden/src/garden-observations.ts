@@ -1,12 +1,13 @@
 // Ordinary, public scene descriptions only. No story names, identities or unlock data.
 import { LANDSCAPE, landscapeItem } from './landscape';
 import { alongLink, linksFor, HOME, FLOWER_ISLET } from './islands';
-import { PET_DOOR, HOUR, regrown, type Garden } from './sim';
+import { HOUR, regrown, type Garden } from './sim';
 
-export type ObservationTarget = { kind: 'landscape'; id: string } | { kind: 'ground'; x: number; z: number } | { kind: 'dog'; x: number; z: number };
+// Tapping the dog itself belongs to BD-284 (scene/dog.ts observe()), so it is not a target here.
+export type ObservationTarget = { kind: 'landscape'; id: string } | { kind: 'ground'; x: number; z: number };
 export interface GardenObservation {
   line: string;
-  motion?: 'sniff' | 'glance';
+  motion?: 'sniff';
   target: ObservationTarget;
 }
 /** BD-283 integration seam: a suggestion is NOT a discovery or an authorized fact.
@@ -18,10 +19,6 @@ export const ignoreObservationSuggestion: ObservationSuggestionPort = () => {};
 
 export function ordinaryObservation(g: Garden, target: ObservationTarget, now: number): GardenObservation | null {
   const result = (line: string, motion?: GardenObservation['motion']) => ({ line, motion, target });
-  if (target.kind === 'dog') {
-    if (!g.pet || Math.hypot(target.x - PET_DOOR.x, target.z - PET_DOOR.z) > 1.4) return null;
-    return result('它先望了一眼门，才转过头来。', 'glance');
-  }
   if (target.kind === 'landscape') {
     const item = landscapeItem(target.id);
     if (!item || item.kind !== 'mushroom' || (g.cleared.includes(item.id) && !regrown(g, now).has(item.id))) return null;
