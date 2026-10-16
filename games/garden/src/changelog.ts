@@ -5,6 +5,12 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  {
+    id: '2026-10-16-bug-report', date: '2026-10-16', title: '可以反馈问题了',
+    items: [
+      '留言板里多了「反馈问题」，遇到不对劲的地方写下来就好，修好了会显示「修好了」',
+    ],
+  },
   { id: '2026-10-16-easel-legs', date: '2026-10-16', title: '小黑板看得更清楚了',
     items: ['画架前面的两根支架改短了，不再挡住黑板上的字和画'] },
   { id: '2026-10-16-care-pause', date: '2026-10-16', title: '照料时的小停顿',

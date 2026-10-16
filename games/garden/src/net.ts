@@ -1,6 +1,7 @@
 // Talks to /api/garden as the game center's anonymous player (shared id + secret in localStorage).
 import type { Garden, Action, Wish, Weather } from './sim';
 import type { Station } from './weather';
+import type { WishKind, BugInfo } from './feedback';
 
 const PLAYER_KEY = 'gamecenter:player';
 export interface Player { id: string; secret: string }
@@ -62,5 +63,6 @@ export const api = {
   stations: () => call<{ stations: Station[] }>('GET', undefined, '', '/weather'),
   preview: (lat: number, lon: number) => call<{ weather: Weather | null }>('GET', undefined, `?lat=${lat}&lon=${lon}`, '/weather'),
   wishes: (code: string) => call<{ wishes: Wish[]; linked: boolean }>('GET', undefined, `?code=${encodeURIComponent(code)}`, '/wishes'),
-  wish: (code: string, title: string, body: string) => call<{ wishes: Wish[]; linked: boolean }>('POST', { code, title, body }, '', '/wishes'),
+  wish: (code: string, title: string, body: string, kind: WishKind = 'wish', info?: BugInfo) =>
+    call<{ wishes: Wish[]; linked: boolean }>('POST', { code, title, body, kind, info }, '', '/wishes'),
 };
