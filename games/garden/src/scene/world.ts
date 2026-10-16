@@ -27,7 +27,7 @@ import { Debris } from './debris';
 import { treeModel, treeTop, TREE_MODEL_SCALE, seasonMaple } from './trees';
 import { cachedModel } from './model-cache';
 import { Blackboard, Fireworks } from './blackboard';
-import { BOARD_AT, PLAN_AT, type Garden } from '../sim';
+import { BOARD_AT, type Garden } from '../sim';
 import { FarmScene } from './farm-scene';
 import { CHEST_AT } from '../mysteries';
 import { porchFacade } from './decor-fancy';
@@ -51,8 +51,6 @@ export const ISLET_C = new Vector3(ISLET_AT_.x, ISLET_AT_.y, ISLET_AT_.z);
 const PAN_RADIUS = 13.5;
 /** The overview's focus and viewing direction; it was tuned for the main island with the flower islet. */
 const OVERVIEW_TARGET = new Vector3(0.6, 0.4, 0.8), OVERVIEW_DIR = new Vector3(12, 8.8, 17).normalize();
-/** A box by its centre (Geo.box takes the bottom). */
-const cbox = (g: Geo, x: number, y: number, z: number, w: number, h: number, d: number, c: string, rot = 0) => g.box(x, y - h / 2, z, w, h, d, c, rot);
 /** Bounding box (centre and half sizes) of some islands, seen from above. */
 /**
  * How far the islands reach across the overview picture and into it: their discs measured along the camera's
@@ -372,7 +370,7 @@ export class World {
     this.buildDistant();
     this.industry = new IndustryScene(() => this.islandGroup('factory'), this.groundMat, this.lanternMat, SEASON);
     this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, SEASON, LEAVES_NOW);
-    this.buildPlanBoard();
+    this.buildMilkCup();
     this.scene.add(this.clouds, this.signs);
     this.buildClouds();
     this.buildStormClouds();
@@ -1349,20 +1347,11 @@ export class World {
   // ---------- the manor's building plan and the farm (BD-211 / BD-201) ----------
   farm!: FarmScene;
   industry!: IndustryScene;
-  private plan = new Group();
   private cup = new Group();
   private farmClock = 0;
-  /** A wooden notice board on the grass by the cottage, with little paper cards pinned to it: the building plan. */
-  private buildPlanBoard() {
-    const g = new Geo(), [x, z] = PLAN_AT, rot = COTTAGE_AT.rot - 0.5;
-    const at = (lx: number, y: number) => [x + Math.cos(rot) * lx, y, z - Math.sin(rot) * lx] as const;
-    for (const s of [-1, 1]) { const [px, , pz] = at(s * 0.32, 0); cbox(g, px, 0.42, pz, 0.07, 0.84, 0.07, P.wooddark, rot); }
-    { const [bx, , bz] = at(0, 0); cbox(g, bx, 0.62, bz, 0.78, 0.46, 0.05, P.woodlight, rot); cbox(g, bx, 0.88, bz, 0.86, 0.06, 0.1, P.roof3, rot); }
-    for (const [lx, y, c] of [[-0.2, 0.68, P.white], [0.12, 0.6, '#ffe9a8'], [0.24, 0.72, '#d9ecf7']] as const) { const [cx, , cz] = at(lx, 0); cbox(g, cx + Math.sin(rot) * 0.03, y, cz + Math.cos(rot) * 0.03, 0.2, 0.16, 0.01, c, rot); }
-    const grp = g.toGroup({ glow: this.lanternMat, cast: true, receive: true });
-    grp.traverse((o) => { o.userData.farm = 'plan'; });
-    this.plan.add(grp);
-    this.scene.add(this.plan, this.cup);
+  /** The milk cup stays by the door; construction now opens from the anniversary slate. */
+  private buildMilkCup() {
+    this.scene.add(this.cup);
     // the glass of milk left for the other one, on the porch step by the door
     const cg = new Geo(), [gx, gz] = cottagePoint(0.75, 2.62);
     cg.cyl([gx, PORCH_Y, gz], [gx, PORCH_Y + 0.16, gz], 0.055, '#fbf7ee', 8, 0.06);
@@ -1397,7 +1386,7 @@ export class World {
     if (this.insideHome) return home ? {kind:'home',plot:-1,id:home.id} : null;
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
-      ...this.industry.pickables, ...this.farm.pickables, ...this.plan.children, ...(this.cup.visible ? this.cup.children : []),
+      ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
       ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
