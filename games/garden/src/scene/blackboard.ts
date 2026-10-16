@@ -160,9 +160,10 @@ export class Blackboard {
   private key = '';
   constructor() {
     const g = new Geo();
-    // an A-frame easel: two front legs, a back leg, the board with a wooden frame, a chalk tray
-    g.cyl([-0.42, 0, 0.12], [-0.36, 1.32, 0], 0.035, P.wood, 6, 0.03);
-    g.cyl([0.42, 0, 0.12], [0.36, 1.32, 0], 0.035, P.wood, 6, 0.03);
+    // an easel: two short front legs that stop under the chalk tray (so nothing crosses the slate), a back leg,
+    // the board with a wooden frame, a chalk tray
+    g.cyl([-0.46, 0, 0.1], [-0.43, 0.56, 0.04], 0.035, P.wood, 6, 0.03);
+    g.cyl([0.46, 0, 0.1], [0.43, 0.56, 0.04], 0.035, P.wood, 6, 0.03);
     g.cyl([0, 0, -0.42], [0, 1.25, -0.04], 0.03, P.wooddark, 6, 0.025);
     g.box(0, 0.56, 0.0, 0.98, 0.74, 0.05, P.wood);            // frame (behind the slate); box y is its bottom
     g.box(0, 0.52, 0.08, 0.86, 0.05, 0.12, P.woodlight);      // chalk tray
