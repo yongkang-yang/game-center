@@ -5,6 +5,17 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-16-care-pause', date: '2026-10-16', title: '照料时的小停顿',
+    items: ['照料时偶尔会有一句简短旁白，可以随手略过，继续忙手里的事'] },
+  { id: '2026-10-16-chalk-text', date: '2026-10-16', title: '小黑板也能打字啦', items: ['拿起粉笔后，可以选择手绘或键盘文字；点空白处放置，预览后保存，也能修改或删除。'] },
+  {
+    id: '2026-10-16-dog-camera', date: '2026-10-16', title: '跟着小狗看看花园',
+    items: ['小狗面板里可以选择「跟它看看」，用低一些的视角环视四周；随时可以回到原来的视角'],
+  },
+  {
+    id: '2026-10-16-flower-layers', date: '2026-10-16', title: '花朵舒展开了',
+    items: ['绣球的小花更饱满、花团错落有层次；玫瑰和蓝玫瑰的花瓣轻轻包拢，枝叶间也留出了空隙'],
+  },
   {
     id: '2026-10-16-dog-daily-life', date: '2026-10-16', title: '小狗也有自己的散步习惯',
     items: ['散步时偶尔会停下来闻闻、看看；在门口等你时，也会回头张望', '照料、玩球和移动狗窝仍和往常一样'],
