@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { CHANGELOG, LATEST_CHANGE, type ChangeEntry } from '../src/changelog';
-import { hasUnreadNews, renderNewsEntries } from '../src/news';
+import { hasUnreadNews, previouslyReadEvent, renderNewsEntries } from '../src/news';
 
 assert.equal(LATEST_CHANGE, CHANGELOG[0]?.id, 'newest release controls the release read marker');
 assert.equal(new Set(CHANGELOG.map((entry) => entry.id)).size, CHANGELOG.length, 'release ids must be unique');
@@ -27,6 +27,10 @@ assert.equal(hasUnreadNews('r2', 'r2', 'b2', 'b1'), true, 'a new completed event
 assert.equal(hasUnreadNews('r2', 'r2', 'b2', 'b2'), false, 'reading both categories clears the dot');
 assert.equal(hasUnreadNews('r2', 'r2', '', ''), false, 'no event means no phantom dot');
 assert.equal(hasUnreadNews('', '', '', ''), false, 'empty history means no dot');
+
+assert.equal(previouslyReadEvent('', 'built:farm:123'), 'built:farm:123', 'legacy event read marker remains valid');
+assert.equal(previouslyReadEvent('built:farm:456', 'built:farm:123'), 'built:farm:456');
+assert.equal(previouslyReadEvent('', 'old-release'), '');
 
 // Event names include player-entered text; never place raw text into innerHTML.
 const hostile: ChangeEntry = {
