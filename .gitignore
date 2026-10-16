@@ -4,3 +4,6 @@ dist
 .env*
 games/woodslide/scripts/out
 .blender-venv/
+
+# Local acceptance captures and scratch scripts
+/work/

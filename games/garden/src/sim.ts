@@ -1,4 +1,6 @@
 import { normalizeIndustry, queueFactory, collectFactory, type Industry } from './industry.js';
+import { normalizeWarehouse, settleDeliveries, warehouseAction, recordStockChange, type WarehouseAction } from './warehouse.js';
+import { freeSP, stockSP } from './warehouse-capacity.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
@@ -538,6 +540,7 @@ export interface Garden {
 }
 
 export type Action =
+  | WarehouseAction
   | { op: 'queueFactory'; factory: string; recipe: string }
   | { op: 'collectFactory'; factory: string; id: string }
   /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
@@ -669,6 +672,8 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.expansion ??= emptyExpansion();
   g.farm ??= emptyFarm();
   normalizeIndustry(g);
+  normalizeWarehouse(g.warehouse);
+  settleDeliveries(g.warehouse, now);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
@@ -1114,9 +1119,29 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState = {}) {
 
 /** Applies one action by `who` at `now`. Throws GardenError for actions that make no sense. */
 export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void): void {
+  if (!g.members.some((m) => m.id === who)) throw new GardenError('你不是这个花园的主人');
+  normalizeWarehouse(g.warehouse);
+  const before = { ...g.warehouse.stock };
+  applyCore(g, a, who, now, fact);
+  recordStockChange(g, before, a, who, now);
+}
+function requireStorage(g: Garden, stock: Stock) {
+  if (stockSP(stock) > freeSP(g.warehouse)) throw new GardenError('仓库空间不足，先使用材料或预交升级材料吧');
+}
+function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void): void {
   const me = g.members.find((m) => m.id === who);
   if (!me) throw new GardenError('你不是这个花园的主人');
   switch (a.op) {
+    case 'warehouseDonate': case 'warehouseUpgrade': case 'warehouseDeposit':
+      warehouseAction(g, a, who, now); break;
+    case 'supplyFactory':
+      warehouseAction(g, a, who, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${a.recipe}:1` }); break;
+    case 'dispatchFactory': {
+      const o = g.industry.queues[a.factory as keyof typeof g.industry.queues]?.find((o) => o.id === a.id);
+      warehouseAction(g, a, who, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `dispatch:${a.factory}:${o!.output}:${o!.amount}` }); break;
+    }
     // Server-only observation policy is applied by applyStoryRequest; optimistic UI has no effect.
     case 'observe': fact?.({ source: 'observe', place: a.place }); break;
     case 'quest': questAction(g, a.instanceId, a.verb, who, now); break;
@@ -1333,6 +1358,7 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
         const scale = regrown(g, now).get(item.id);
         if (!scale) throw new GardenError('这里已经整理过了，过些日子才会再长出来');
         const r = regrowReward(item, scale);
+        requireStorage(g, r.materials);
         g.regrow[item.id] = now;
         fact?.({ source: 'cleanup', place: 'meadow', objectId: item.id });
         g.petals += r.petals;
@@ -1342,6 +1368,7 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
       }
       const reason = landscapeClearReason(g, item);
       if (reason) throw new GardenError(reason);
+      requireStorage(g, landscapeMaterials(item));
       g.cleared.push(item.id);
       g.landscapeEvents.push(landscapeClearEvent(item.id, who, now));
       g.petals += item.reward;
@@ -1365,6 +1392,7 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
       if (treeAge(t, now).stage < 2) throw new GardenError(`${treeOf(t.kind).name}还小，等它长大再摇`);
       if (t.shaken[who] === dayOf(g, now)) throw new GardenError('今天已经摇过这棵树了，明天再来');
       const got = shakePetals(g, t, who, now);
+      requireStorage(g, { wood: 1 });
       t.shaken[who] = dayOf(g, now);
       g.petals += got;
       store(g.warehouse, 'wood', 1); // a twig or two falls with the petals
@@ -1423,6 +1451,7 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
       const day = dayOf(g, now);
       if (g.daily[who] === day) throw new GardenError('今天的惊喜已经拆过啦，明天再来');
       const gift = dailyGift(g, who, day);
+      if (gift.materials) requireStorage(g, gift.materials);
       g.daily[who] = day;
       g.petals += gift.petals;
       if (gift.decor) g.inventory[gift.decor] = (g.inventory[gift.decor] ?? 0) + 1;

@@ -1,17 +1,22 @@
 // Shared material catalogue/storage for manor construction and workshop production.
 // Raw-material sources belong to their feature; new sand acquisition is reserved for BD-223.
 import type { LandscapeItem } from './landscape.js';
+import { freeSP, SP, type StorageState } from './warehouse-capacity.js';
+export { capacity, usedSP, reservedSP, freeSP, stockSP, SP } from './warehouse-capacity.js';
 
 export type MaterialId =
-  | 'wood' | 'stone' | 'sand' | 'milk' | 'egg' | 'fertilizer'           // tier 1: raw and farm materials
+  | 'wood' | 'stone' | 'sand' | 'ore' | 'seed' | 'ice' | 'milk' | 'egg' | 'fertilizer' // tier 1
   | 'plank' | 'brick' | 'glass' | 'metal'                      // tier 2: workshop products
   | 'cement' | 'steel' | 'asphalt' | 'fuel';                   // tier 3: heavy materials (later)
 export interface MaterialInfo { id: MaterialId; name: string; icon: string; tier: 1 | 2 | 3; from: string; soon?: boolean }
 export const MATERIALS: MaterialInfo[] = [
-  { id: 'wood', name: '木头', icon: '🪵', tier: 1, from: '每日小惊喜、摇长大的树、整理灌木和旧树（整理过的地方过几天会再长出来）' },
+  { id: 'wood', name: '原木', icon: '🪵', tier: 1, from: '每日小惊喜、摇长大的树、整理灌木和旧树（整理过的地方过几天会再长出来）' },
   { id: 'stone', name: '石头', icon: '🪨', tier: 1, from: '每日小惊喜、整理石头和碎石（整理过的地方过几天会再长出来）' },
   // sand has no source yet (BD-223) and glass needs it, so both stay out of the warehouse list for now
   { id: 'sand', name: '沙子', icon: '🏖️', tier: 1, from: '暂时还找不到', soon: true },
+  { id: 'ore', name: '金属矿', icon: '⛏️', tier: 1, from: '资源岛矿区', soon: true },
+  { id: 'seed', name: '种子', icon: '🌰', tier: 1, from: '资源岛种植区', soon: true },
+  { id: 'ice', name: '冰晶', icon: '🧊', tier: 1, from: '资源岛冰晶区', soon: true },
   { id: 'milk', name: '牛奶', icon: '🥛', tier: 1, from: '农场的奶牛' },
   { id: 'egg', name: '鸡蛋', icon: '🥚', tier: 1, from: '农场的母鸡' },
   { id: 'fertilizer', name: '肥料', icon: '💩', tier: 1, from: '清理猪圈' },
@@ -28,13 +33,15 @@ export const materialOf = (id: string) => MATERIALS.find((m) => m.id === id);
 export const isMaterial = (id: string): id is MaterialId => !!materialOf(id);
 
 export type Stock = Partial<Record<MaterialId, number>>;
-/** The shared warehouse. Every kind has its own cap; upgrading the warehouse (later) raises all of them. */
-export interface Warehouse { level: number; stock: Stock }
+/** One canonical shared stock, migrated in place. Decorations remain in Garden.inventory. */
+export interface Warehouse { level: number; stock: Stock; central?: StorageState }
 export const emptyWarehouse = (): Warehouse => ({ level: 1, stock: {} });
-export const warehouseCap = (w: Warehouse, _id: MaterialId) => 80 * Math.max(1, w.level);
+// Quantity limit for legacy callers (not an independent per-kind capacity).
+export const warehouseCap = (w: Warehouse, id: MaterialId) => have(w, id) + Math.floor(freeSP(w) / SP[id]);
 export const have = (w: Warehouse, id: MaterialId) => w.stock[id] ?? 0;
 /** Puts materials in, up to the cap; returns how many actually fit. */
 export function store(w: Warehouse, id: MaterialId, n: number) {
+  if (!Number.isFinite(n) || n <= 0 || !isMaterial(id)) return 0;
   const fit = Math.max(0, Math.min(Math.floor(n), warehouseCap(w, id) - have(w, id)));
   if (fit) w.stock[id] = have(w, id) + fit;
   return fit;

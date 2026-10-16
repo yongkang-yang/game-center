@@ -99,6 +99,7 @@ function witness(g: Garden, who: string, fact: GardenFact, sourceId: string, now
 export function applyStoryRequest(g: Garden, actions: Action[], who: string, requestId: string, now: number): Observation[] {
   const copy = structuredClone(g), observations: Observation[] = [];
   const validId = /^[a-zA-Z0-9-]{12,80}$/.test(requestId);
+  if (actions.some((a) => ['warehouseDonate', 'warehouseUpgrade', 'warehouseDeposit', 'dispatchFactory', 'supplyFactory'].includes(a.op)) && !validId) throw new GardenError('请刷新页面后再使用仓库');
   if (actions.some((a) => a.op === 'observe') && !validId) throw new GardenError('请刷新页面后再观察');
   applyRequest(copy, actions, who, requestId, now, (garden, batch, member, at) => {
     applyAll(garden, batch, member, at, (fact, index) => {
