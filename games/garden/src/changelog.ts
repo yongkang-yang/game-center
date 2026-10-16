@@ -5,6 +5,12 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  {
+    id: '2026-10-16-bug-report', date: '2026-10-16', title: '可以反馈问题了',
+    items: [
+      '留言板里多了「反馈问题」，遇到不对劲的地方写下来就好，修好了会显示「修好了」',
+    ],
+  },
   { id: '2026-10-16-manor-next', date: '2026-10-16', title: '扩建还在继续', items: [
     '完成前面的扩建后，计划板上还会出现新的选择',
     '新盖好的地方会记进「花园纪事」，在那里慢慢介绍',
