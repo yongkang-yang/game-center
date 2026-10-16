@@ -35,7 +35,7 @@ function checkBuild(res: Response) {
 }
 
 export class ApiError extends Error { constructor(public status: number, msg: string) { super(msg); } }
-export interface Reply { garden: Garden; now: number; code?: string }
+export interface Reply { garden: Garden; now: number; code?: string; observations?: import('./stories').Observation[] }
 
 async function call<T = Reply>(method: 'GET' | 'POST', body?: unknown, query = '', path = ''): Promise<T> {
   const p = getPlayer();

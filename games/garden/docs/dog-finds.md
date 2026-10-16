@@ -10,6 +10,11 @@ Foreground play allows a first roll after 90 seconds, then at most one roll ever
 eight minutes (35% chance), capped at three ordinary presentations per session.
 These are local scenery, never permanent facts. Care, fetch, chase, waiting,
 sleep, and scope changes can interrupt the return. A blocked return is abandoned.
+
+The card is the shared narration (`src/observations-ui.ts`, from BD-283) with a
+`teaser`: 「小狗在身旁放下了什么。」 plus 「看看」, then the line. It shares that queue with
+server observations, ordinary scene lines and the dog's reactions, and a find is not
+offered while another line is on screen ("card busy" below means exactly that).
 Removing trees or tidying the garden does not consume an object or a story chance.
 
 ## BD-283 handoff (not implemented here)
