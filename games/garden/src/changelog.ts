@@ -6,6 +6,12 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-16-wish-planned', date: '2026-10-16', title: '许愿板的进度更及时了',
+    items: [
+      '愿望一旦有人认领开始准备，许愿板上就会显示「计划中」，不用再等很久',
+    ],
+  },
+  {
     id: '2026-10-16-idle-camera', date: '2026-10-16', title: '放着不动时画面不再突然跳变',
     items: [
       '打开花园后一段时间不操作，镜头会突然拉近、画面变亮（阴天时最明显）——现在修好了，放着不动画面会保持原样',
