@@ -366,6 +366,17 @@ export class Dog {
   // ---------- commands ----------
   happy() { this.lifeAction = null; this.mode = 'happy'; this.timer = 1.6; this.hop = 0; this.barkOnce(); }
 
+  /** A disposable local micro-action; never reports a persistent story fact. */
+  observeNearby(kind: 'sniff', at: { x: number; z: number }): boolean {
+    if (!this.visible || this.night || this.hungry || this.mopey || this.feeding || SPECIAL.includes(this.mode)) return false;
+    if (Math.hypot(this.group.position.x - at.x, this.group.position.z - at.z) > 1.4) return false;
+    // Never interrupt a walk (especially on the narrow bridge) or scheduled waiting.
+    if (this.mode === 'walk' || this.waiting) return false;
+    this.lifeAction = null; // BD-284's own interest walk yields to the player's tap
+    this.mode = kind; this.timer = 1.4; this.lastMode = null;
+    return true;
+  }
+
   pet() { this.lifeAction = null; this.mode = 'pet'; this.timer = 2; this.lastMode = null; }
   shake() {
     if (!this.visible || this.night || this.hungry || SPECIAL.includes(this.mode)) return;
