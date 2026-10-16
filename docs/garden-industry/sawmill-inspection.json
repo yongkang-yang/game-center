@@ -1,0 +1,48 @@
+{
+  "inspection": "Blender import of cleaned main and LOD GLBs; dimensions in glTF XYZ, metres",
+  "models": [
+    {
+      "variant": "main",
+      "dimensionsGltf": [
+        3.2767906188964844,
+        1.8405665159225464,
+        3.1031923294067383
+      ],
+      "baseY": -0.00017130270134657621,
+      "triangles": 18000,
+      "colourAttribute": "Color",
+      "colourRangeLinear": [
+        0.042311422526836395,
+        0.871367335319519
+      ],
+      "imageTextureNodes": 0
+    },
+    {
+      "variant": "LOD",
+      "dimensionsGltf": [
+        3.2790775299072266,
+        1.8479523658752441,
+        3.102105140686035
+      ],
+      "baseY": -0.007557169534265995,
+      "triangles": 3500,
+      "colourAttribute": "Color",
+      "colourRangeLinear": [
+        0.042311422526836395,
+        0.7912981510162354
+      ],
+      "imageTextureNodes": 0
+    }
+  ],
+  "sourceBaseColourCheck": {
+    "meanAbsoluteDifferenceVsEncodedPng": 8.56467289681954e-09,
+    "meanAbsoluteDifferenceVsLinearPng": 0.199601186846511,
+    "conclusion": "Blender source image pixels are encoded sRGB here. The existing explicit sRGB-to-linear conversion is correct; no colour rebake is needed."
+  },
+  "scenePlacement": {
+    "rotationYDegrees": 60,
+    "baseY": 0.02,
+    "method": "Read the active main/LOD Box3, subtract its minimum Y from the scene floor, preserve uniform scale 1.",
+    "sourceGeometryChanged": false
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "initialIndustryRequests": [],
+  "warehouseModelRequests": [
+    "industry/warehouse.glb",
+    "industry/warehouse.lod.glb"
+  ],
+  "warehouse": {
+    "loaded": true,
+    "point": {
+      "x": 75.90024363662071,
+      "y": 377.1046675334571
+    },
+    "hit": {
+      "kind": "industry",
+      "plot": -1,
+      "id": "warehouse"
+    },
+    "floor": 0.02262006813144522,
+    "materials": [
+      {
+        "vertexColors": true,
+        "hasMap": false,
+        "hasNormalMap": false
+      }
+    ]
+  },
+  "tapOpensExistingWarehousePanel": true,
+  "stockUnchangedByModelReplacement": true,
+  "browserErrors": []
+}

@@ -1,0 +1,534 @@
+{
+  "frames": [
+    {
+      "file": "desktop-default-day.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 12,
+      "quality": "main",
+      "camera": {
+        "position": [
+          29.382771135205466,
+          17.86725623797172,
+          31.039714700294486
+        ],
+        "target": [
+          5.56378535615313,
+          0.4,
+          -2.7038484866963275
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-default-night.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 22,
+      "quality": "main",
+      "camera": {
+        "position": [
+          29.382771135205466,
+          17.86725623797172,
+          31.039714700294486
+        ],
+        "target": [
+          5.56378535615313,
+          0.4,
+          -2.7038484866963275
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-island-day.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 12,
+      "quality": "main",
+      "camera": {
+        "position": [
+          61.74735667755134,
+          10.148061563537652,
+          -1.9412447068022658
+        ],
+        "target": [
+          49,
+          0.8,
+          -20
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-island-night.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 22,
+      "quality": "main",
+      "camera": {
+        "position": [
+          61.74735667755134,
+          10.148061563537652,
+          -1.9412447068022658
+        ],
+        "target": [
+          49,
+          0.8,
+          -20
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-sawmill-day.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 12,
+      "quality": "main",
+      "camera": {
+        "position": [
+          51.4,
+          6.799999999999998,
+          -13.799999999999999
+        ],
+        "target": [
+          46.4,
+          1,
+          -21.8
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-sawmill-night.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 22,
+      "quality": "main",
+      "camera": {
+        "position": [
+          51.4,
+          6.799999999999998,
+          -13.799999999999999
+        ],
+        "target": [
+          46.4,
+          1,
+          -21.8
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-brick_kiln-day.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 12,
+      "quality": "main",
+      "camera": {
+        "position": [
+          55.99999999999999,
+          6.799999999999998,
+          -14.499999999999995
+        ],
+        "target": [
+          50.99999999999999,
+          1,
+          -22.499999999999996
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-brick_kiln-night.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 22,
+      "quality": "main",
+      "camera": {
+        "position": [
+          55.99999999999999,
+          6.799999999999998,
+          -14.499999999999995
+        ],
+        "target": [
+          50.99999999999999,
+          1,
+          -22.499999999999996
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-glass_workshop-day.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 12,
+      "quality": "main",
+      "camera": {
+        "position": [
+          52.349999999999994,
+          3.7999999999999994,
+          -9.3
+        ],
+        "target": [
+          51.599999999999994,
+          1.1,
+          -18.5
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-glass_workshop-night.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 22,
+      "quality": "main",
+      "camera": {
+        "position": [
+          52.349999999999994,
+          3.7999999999999994,
+          -9.3
+        ],
+        "target": [
+          51.599999999999994,
+          1.1,
+          -18.5
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-warehouse-day.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 12,
+      "quality": "main",
+      "camera": {
+        "position": [
+          49.5,
+          6.799999999999998,
+          -10.35
+        ],
+        "target": [
+          44.5,
+          1,
+          -18.35
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-warehouse-night.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 22,
+      "quality": "main",
+      "camera": {
+        "position": [
+          49.5,
+          6.799999999999998,
+          -10.35
+        ],
+        "target": [
+          44.5,
+          1,
+          -18.35
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "mobile-default-day.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 12,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          44.21848341625225,
+          28.746778577406026,
+          52.05697376511075
+        ],
+        "target": [
+          5.56378535615313,
+          0.4,
+          -2.7038484866963275
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-default-night.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 22,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          44.21848341625225,
+          28.746778577406026,
+          52.05697376511075
+        ],
+        "target": [
+          5.56378535615313,
+          0.4,
+          -2.7038484866963275
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-island-day.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 12,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          72.60181375473803,
+          18.107996753474563,
+          13.435902819212217
+        ],
+        "target": [
+          49,
+          0.8,
+          -20
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-island-night.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 22,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          72.60181375473803,
+          18.107996753474563,
+          13.435902819212217
+        ],
+        "target": [
+          49,
+          0.8,
+          -20
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-sawmill-day.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 12,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          53.4,
+          8.800000000000004,
+          -10.599999999999998
+        ],
+        "target": [
+          46.4,
+          1,
+          -21.8
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-sawmill-night.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 22,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          53.4,
+          8.800000000000004,
+          -10.599999999999998
+        ],
+        "target": [
+          46.4,
+          1,
+          -21.8
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-brick_kiln-day.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 12,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          57.99999999999999,
+          8.800000000000004,
+          -11.299999999999994
+        ],
+        "target": [
+          50.99999999999999,
+          1,
+          -22.499999999999996
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-brick_kiln-night.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 22,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          57.99999999999999,
+          8.800000000000004,
+          -11.299999999999994
+        ],
+        "target": [
+          50.99999999999999,
+          1,
+          -22.499999999999996
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-glass_workshop-day.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 12,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          52.599999999999994,
+          4.299999999999999,
+          -6.6999999999999975
+        ],
+        "target": [
+          51.599999999999994,
+          1.1,
+          -18.5
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-glass_workshop-night.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 22,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          52.599999999999994,
+          4.299999999999999,
+          -6.6999999999999975
+        ],
+        "target": [
+          51.599999999999994,
+          1.1,
+          -18.5
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-warehouse-day.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 12,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          51.5,
+          8.800000000000004,
+          -7.149999999999999
+        ],
+        "target": [
+          44.5,
+          1,
+          -18.35
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-warehouse-night.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 22,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          51.5,
+          8.800000000000004,
+          -7.149999999999999
+        ],
+        "target": [
+          44.5,
+          1,
+          -18.35
+        ],
+        "fov": 40
+      }
+    }
+  ],
+  "browserErrors": [],
+  "note": "Browser viewport emulation; no physical-device performance claim."
+}
