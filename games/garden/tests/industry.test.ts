@@ -24,10 +24,13 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
 {
   const g = make(['farm', 'pigsty', 'barn']); const p = projectOf('factory')!;
   assert.equal(availableProjects(g)[0].id, 'factory');
-  g.petals = 999; for (const [id, n] of Object.entries(p.materials)) store(g.warehouse, id as never, n!);
+  g.petals = 999;
   act(g, { op: 'layStone', project: 'factory' });
   assert.ok(shownIslands(g).some((i) => i.id === FACTORY && i.level === 0));
-  for (const what of [...Object.keys(p.materials), 'petals']) act(g, { op: 'deliver', what: what as never, n: 999 });
+  for (const what of [...Object.keys(p.materials), 'petals']) {
+    if (what !== 'petals') store(g.warehouse, what as never, p.materials[what as keyof typeof p.materials]!);
+    act(g, { op: 'deliver', what: what as never, n: 999 });
+  }
   assert.equal(g.expansion.site?.startedAt, null);
   act(g, { op: 'layStone', project: 'factory' }, 'b'); tick(g, now + p.hours * HOUR);
   assert.ok(g.islands.some((i) => i.id === FACTORY && i.region === 'industry'));

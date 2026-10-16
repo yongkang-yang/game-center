@@ -14,7 +14,8 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   const g = make() as Garden & Record<string, unknown>;
   delete g.warehouse; delete g.expansion;
   normalize(g, t0);
-  assert.deepEqual(g.warehouse, { level: 1, stock: {} });
+  assert.equal(g.warehouse.level, 1); assert.deepEqual(g.warehouse.stock, {});
+  assert.equal(g.warehouse.central?.location, 'home');
   assert.deepEqual(g.expansion, { site: null, built: [] });
   assert.deepEqual(availableProjects(g).map((p) => p.id), ['farm'], 'the farm comes first');
 }
@@ -36,11 +37,11 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   apply(g, { op: 'deliver', what: 'wood', n: 99 }, 'a', t0);
   assert.equal(g.expansion.site!.delivered.wood, 10);
   assert.equal(have(g.warehouse, 'wood'), 0);
-  assert.throws(() => apply(g, { op: 'deliver', what: 'wood', n: 1 }, 'a', t0), /仓库里没有木头/);
-  store(g.warehouse, 'wood', 40); store(g.warehouse, 'stone', 40); g.petals = 1000;
+  assert.throws(() => apply(g, { op: 'deliver', what: 'wood', n: 1 }, 'a', t0), /仓库里没有原木/);
+  store(g.warehouse, 'wood', 20); store(g.warehouse, 'stone', 20); g.petals = 1000;
   for (const what of ['wood', 'stone', 'petals'] as const) apply(g, { op: 'deliver', what, n: 999 }, 'a', t0);
   assert.deepEqual(remaining(g.expansion.site!), {});
-  assert.equal(have(g.warehouse, 'wood'), 40 - (farm.materials.wood! - 10), 'only what was still needed left the warehouse');
+  assert.equal(have(g.warehouse, 'wood'), 20 - (farm.materials.wood! - 10), 'only what was still needed left the warehouse');
   assert.equal(g.petals, 1000 - farm.petals);
   assert.equal(g.expansion.site!.startedAt, null, 'everything is delivered, but one stone is still missing: no work yet');
   assert.throws(() => apply(g, { op: 'deliver', what: 'stone', n: 1 }, 'a', t0), /够了/);
@@ -96,7 +97,8 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   assert.deepEqual(landscapeMaterials({ kind: 'grass', size: 1.5 }), {});
   const total = LANDSCAPE.reduce((s, x) => { const m = landscapeMaterials(x); return { wood: s.wood + (m.wood ?? 0), stone: s.stone + (m.stone ?? 0) }; }, { wood: 0, stone: 0 });
   assert.ok(total.wood < 80 && total.stone < 90, `tidying the whole island gives a bounded amount (${JSON.stringify(total)})`);
-  // the daily surprise brings a little wood or stone
+  // Make room after checking the cap; the daily surprise is kept intact until it fits.
+  g.warehouse.stock = {};
   apply(g, { op: 'daily' }, 'a', t0);
   assert.ok((have(g.warehouse, 'wood') + have(g.warehouse, 'stone')) >= 1);
 }
@@ -108,15 +110,20 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   const order = LANDSCAPE.filter((x) => x.kind !== 'grass').map((x, i) => ({ x, k: (i * 7919) % 1009 })).sort((a, b) => a.k - b.k).map((o) => o.x);
   let day = 0;
   const farm = projectOf('farm')!;
-  const ready = () => (['wood', 'stone'] as const).every((id) => have(g.warehouse, id) >= farm.materials[id]!) && g.petals >= farm.petals;
+  apply(g, { op: 'layStone', project: 'farm' }, 'a', t0);
+  const ready = () => (['wood', 'stone'] as const).every((id) => (g.expansion.site!.delivered[id] ?? 0) >= farm.materials[id]!) && g.petals >= farm.petals;
+  const prepay = (t: number) => {
+    for (const what of ['wood', 'stone'] as const) if ((remaining(g.expansion.site!)[what] ?? 0) && have(g.warehouse, what)) apply(g, { op: 'deliver', what, n: 999 }, 'a', t);
+  };
   while (!ready() && day < 40) {
     const t = t0 + day * 24 * HOUR;
     for (const who of ['a', 'b']) {
       applyAll(g, [{ op: 'daily' }], who, t);
+      prepay(t);
       // a couple of small tidy-ups a day each, and some petals from flowers
       for (let k = 0; k < 2; k++) {
         const item = order.find((x) => !landscapeClearReason(g, x));
-        if (item) apply(g, { op: 'clearLandscape', id: item.id }, who, t);
+        if (item) { apply(g, { op: 'clearLandscape', id: item.id }, who, t); prepay(t); }
       }
       g.petals += 12;
     }
