@@ -185,7 +185,7 @@ export function nextQuestStep(g: Garden, who: string): QuestNudge | null {
     if (q.questId === 'two_stars' && q.participants.includes(who)) {
       const s = (what: 'seed' | 'plant' | 'bloom') => starStep(q, who, what);
       if (has(s('seed')) && !has(s('plant'))) return { questId: q.questId, text: '🏴 星光种子：种进花圃', detail: '在「种花」里选星光种子，种进一个空花圃', tool: 'plant' };
-      if (has(s('plant')) && !has(s('bloom'))) return { questId: q.questId, text: '🏴 星光花：亲手浇水让它开花', detail: '星光花只认主人亲手浇的水，下雨不算', tool: 'water' };
+      if (has(s('plant')) && !has(s('bloom'))) return { questId: q.questId, text: '🏴 你的星光：亲手浇水让它开花', detail: '星光只认主人亲手浇的水，下雨不算', tool: 'water' };
     }
   }
   return null;
