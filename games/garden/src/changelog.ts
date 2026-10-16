@@ -6,6 +6,12 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-16-idle-camera', date: '2026-10-16', title: '放着不动时画面不再突然跳变',
+    items: [
+      '打开花园后一段时间不操作，镜头会突然拉近、画面变亮（阴天时最明显）——现在修好了，放着不动画面会保持原样',
+    ],
+  },
+  {
     id: '2026-10-16-news-policy', date: '2026-10-16', title: '最近更新更清楚了',
     items: [
       '最近更新主要说明使用方法和画面变化，其他事情留给你在花园里慢慢发现',
