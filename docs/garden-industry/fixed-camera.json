@@ -1,0 +1,446 @@
+{
+  "frames": [
+    {
+      "file": "desktop-default-day.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 12,
+      "quality": "main",
+      "camera": {
+        "position": [
+          16.501085872647884,
+          11.396223391156543,
+          21.403008423924902
+        ],
+        "target": [
+          1.506235793798055,
+          0.4,
+          0.16030414555431427
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-default-night.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 22,
+      "quality": "main",
+      "camera": {
+        "position": [
+          24.646857435735768,
+          15.488200044289668,
+          27.496807981040963
+        ],
+        "target": [
+          4.0720391935225875,
+          0.4,
+          -1.6508511954277088
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-island-day.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 12,
+      "quality": "main",
+      "camera": {
+        "position": [
+          61.74735667755134,
+          10.148061563537652,
+          -1.9412447068022658
+        ],
+        "target": [
+          49,
+          0.8,
+          -20
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-island-night.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 22,
+      "quality": "main",
+      "camera": {
+        "position": [
+          61.74735667755134,
+          10.148061563537652,
+          -1.9412447068022658
+        ],
+        "target": [
+          49,
+          0.8,
+          -20
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-sawmill-day.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 12,
+      "quality": "main",
+      "camera": {
+        "position": [
+          51.4,
+          6.799999999999998,
+          -13.799999999999999
+        ],
+        "target": [
+          46.4,
+          1,
+          -21.8
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-sawmill-night.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 22,
+      "quality": "main",
+      "camera": {
+        "position": [
+          51.4,
+          6.799999999999998,
+          -13.799999999999999
+        ],
+        "target": [
+          46.4,
+          1,
+          -21.8
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-brick_kiln-day.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 12,
+      "quality": "main",
+      "camera": {
+        "position": [
+          55.99999999999999,
+          6.799999999999998,
+          -14.499999999999995
+        ],
+        "target": [
+          50.99999999999999,
+          1,
+          -22.499999999999996
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-brick_kiln-night.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 22,
+      "quality": "main",
+      "camera": {
+        "position": [
+          55.99999999999999,
+          6.799999999999998,
+          -14.499999999999995
+        ],
+        "target": [
+          50.99999999999999,
+          1,
+          -22.499999999999996
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-glass_workshop-day.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 12,
+      "quality": "main",
+      "camera": {
+        "position": [
+          56.6,
+          6.799999999999999,
+          -10.500000000000005
+        ],
+        "target": [
+          51.6,
+          1.0000000000000004,
+          -18.500000000000007
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-glass_workshop-night.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 22,
+      "quality": "main",
+      "camera": {
+        "position": [
+          56.6,
+          6.799999999999999,
+          -10.500000000000005
+        ],
+        "target": [
+          51.6,
+          1.0000000000000004,
+          -18.500000000000007
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "mobile-default-day.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 12,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          44.21848341625225,
+          28.746778577406026,
+          52.05697376511075
+        ],
+        "target": [
+          5.56378535615313,
+          0.4,
+          -2.7038484866963275
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-default-night.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 22,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          44.21848341625225,
+          28.746778577406026,
+          52.05697376511075
+        ],
+        "target": [
+          5.56378535615313,
+          0.4,
+          -2.7038484866963275
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-island-day.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 12,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          72.60181375473803,
+          18.107996753474563,
+          13.435902819212217
+        ],
+        "target": [
+          49,
+          0.8,
+          -20
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-island-night.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 22,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          72.60181375473803,
+          18.107996753474563,
+          13.435902819212217
+        ],
+        "target": [
+          49,
+          0.8,
+          -20
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-sawmill-day.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 12,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          53.4,
+          8.800000000000004,
+          -10.599999999999998
+        ],
+        "target": [
+          46.4,
+          1,
+          -21.8
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-sawmill-night.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 22,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          53.4,
+          8.800000000000004,
+          -10.599999999999998
+        ],
+        "target": [
+          46.4,
+          1,
+          -21.8
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-brick_kiln-day.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 12,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          57.99999999999999,
+          8.800000000000004,
+          -11.299999999999994
+        ],
+        "target": [
+          50.99999999999999,
+          1,
+          -22.499999999999996
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-brick_kiln-night.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 22,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          57.99999999999999,
+          8.800000000000004,
+          -11.299999999999994
+        ],
+        "target": [
+          50.99999999999999,
+          1,
+          -22.499999999999996
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-glass_workshop-day.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 12,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          58.6,
+          8.800000000000008,
+          -7.300000000000004
+        ],
+        "target": [
+          51.6,
+          1.0000000000000004,
+          -18.500000000000007
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-glass_workshop-night.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 22,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          58.6,
+          8.800000000000008,
+          -7.300000000000004
+        ],
+        "target": [
+          51.6,
+          1.0000000000000004,
+          -18.500000000000007
+        ],
+        "fov": 40
+      }
+    }
+  ],
+  "browserErrors": [],
+  "note": "Browser viewport emulation; no physical-device performance claim."
+}

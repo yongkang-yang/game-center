@@ -1,0 +1,44 @@
+"""Acceptance matrix on the isolated local memory server; no production data."""
+import argparse, asyncio, json, pathlib
+ROOT=pathlib.Path(__file__).resolve().parents[3]
+from playwright.async_api import async_playwright
+BASE='http://127.0.0.1:4321'
+OUT=ROOT/'work/industry-matrix';OUT.mkdir(parents=True,exist_ok=True)
+FIXTURE="g.expansion.site=null;g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln','glass_workshop'].map(project=>({project,at:now-86400000,by:['a','b'],names:['阿杨','小鱼']}));g.islands.push({id:'farm',theme:'farm',region:'manor',at:{x:16.5,y:-.6,z:-5.5},rot:0,level:3},{id:'factory',theme:'factory',region:'industry',at:{x:49,y:.4,z:-20},rot:0,level:1});g.loc=null;g.warehouse.stock={wood:40,stone:40,sand:40};g.industry.nextOrder=4;g.industry.queues={};for(const [i,f,output] of [[1,'sawmill','plank'],[2,'brick_kiln','brick'],[3,'glass_workshop','glass']])g.industry.queues[f]=[{id:'order-'+i,recipe:output,output,amount:1,by:g.members[0].id,orderedAt:now-9000000,startedAt:now-9000000,readyAt:now-3600000}];"
+args=argparse.ArgumentParser(description=__doc__);args.add_argument('--only',choices=['default','island','sawmill','brick_kiln','glass_workshop'],help='Capture one view');options=args.parse_args()
+async def main():
+ async with async_playwright() as p:
+  browser=await p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox','--enable-unsafe-swiftshader'])
+  context=await browser.new_context(viewport={'width':1280,'height':900},device_scale_factor=1)
+  await context.route('https://fonts.googleapis.com/**',lambda r:r.abort())
+  page=await context.new_page();errors=[];frames=[]
+  page.on('pageerror',lambda e:errors.append(str(e)))
+  await page.goto(BASE+'/garden/?h=12&w=clear&low=1',wait_until='domcontentloaded',timeout=90000)
+  await page.locator('#cName').fill('云边工厂');await page.locator('#cNick').fill('阿杨');await page.locator('#createForm button').dispatch_event('click')
+  await page.wait_for_function('window.garden?.state && document.querySelector("#loading").classList.contains("gone")',timeout=90000)
+  await page.evaluate('document.querySelectorAll(".modal").forEach(e=>e.hidden=true)')
+  response=await page.request.post(BASE+'/api/dev/js',data=FIXTURE)
+  assert response.ok,await response.text()
+  await page.evaluate('garden.refresh()')
+  for device,width,height in [('desktop',1280,900),('mobile',390,844)]:
+   await page.set_viewport_size({'width':width,'height':height})
+   await page.evaluate('(low)=>garden.world.setQuality(low)',device=='mobile')
+   for view in ([options.only] if options.only else ['default','island','sawmill','brick_kiln','glass_workshop']):
+    await page.evaluate('(view)=>garden.world.flyTo(view==="default"?"overview":"island:factory",true)',view)
+    if view != 'default':
+     await page.wait_for_function('garden.world.industry.pickables[0]?.children.filter(o=>o.userData.shared).length===3',timeout=90000)
+    if view not in ['default','island']:
+     x,z={'sawmill':(-2.6,-1.8),'brick_kiln':(2,-2.5),'glass_workshop':(2.6,1.5)}[view]
+     await page.evaluate('''([x,z,mobile])=>{const w=garden.world;w.camera.position.set(49+x+(mobile?7:5),mobile?8.8:6.8,-20+z+(mobile?11.2:8));w.controls.target.set(49+x,1,-20+z);w.controls.update()}''',[x,z,device=='mobile'])
+    for period,hour in [('day',12),('night',22)]:
+     await page.evaluate('(h)=>{garden.world.hourOverride=h;garden.world.applyTime(true)}',hour)
+     await page.wait_for_timeout(1800 if period=='day' else 800)
+     filename=f'{device}-{view}-{period}.png'
+     await page.screenshot(path=str(OUT/filename))
+     camera=await page.evaluate('({position:garden.world.camera.position.toArray(),target:garden.world.controls.target.toArray(),fov:garden.world.camera.fov})')
+     frames.append({'file':filename,'viewport':[width,height],'hour':hour,'quality':'LOD' if device=='mobile' else 'main','camera':camera})
+     print(filename,flush=True)
+  (OUT/('matrix-'+options.only+'.json' if options.only else 'matrix.json')).write_text(json.dumps({'frames':frames,'browserErrors':errors,'note':'Browser viewport emulation; no physical-device performance claim.'},indent=2))
+  await browser.close()
+  assert not errors,errors
+asyncio.run(main())

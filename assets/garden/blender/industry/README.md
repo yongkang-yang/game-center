@@ -17,11 +17,20 @@ npm run build
 
 `clean_industry.py` bakes the original base-colour image into vertex colours before welding and decimation, then assigns solid flat face colours, removes UVs/images/old materials, applies scale, and saves compact `.blend` sources. Raw GLBs go to `work/industry-cleaned/`; `import-industry-models.mjs` compresses and checks them before writing runtime files. `scripts/build.mjs` understands already compressed inputs and checks budgets again against the actual distribution.
 
+The route C material conversion happens inside Blender: sample each original UV's base-colour texel into linear vertex colours, weld and decimate, average and quantize those colours per face, and write the corner `Col` colour attribute. Faces use flat normals. A new matte material uses only vertex colour for base colour, roughness 0.9 and metallic 0; original normal, metallic/roughness and image nodes are removed along with every image and UV layer. Exports contain **zero image textures**; the source PBR appearance is reduced to solid face colours rather than retained as a texture. This keeps the supplied geometry and recognizable colour blocks while following AGENTS.md §2.2 route C and §2.3.
+
 The separate orthographic front/back/left/right images in `assets/garden/reference/industry/<asset>/` were rendered from those cleaned meshes, with equal framing and actual opposite views:
 
 ```sh
 .blender-venv/bin/python games/garden/scripts/blender/inspect_and_preview.py --four-views \
   work/industry-cleaned/sawmill.glb assets/garden/reference/industry/sawmill/
+```
+
+The additional `previews/` directory under each asset contains the script's standard front / side / three-quarter / top previews, as requested by §3 (four independent files, not a collage):
+
+```sh
+.blender-venv/bin/python games/garden/scripts/blender/inspect_and_preview.py \
+  work/industry-cleaned/sawmill.glb assets/garden/reference/industry/sawmill/previews/
 ```
 
 ## Budget choices

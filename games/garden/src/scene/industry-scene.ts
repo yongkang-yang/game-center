@@ -129,7 +129,11 @@ export class IndustryScene {
       if (!factoryBuilt(g, f.id)) continue;
       const ready = readyOrders(g, f.id, now), height = Math.max(2.1, HEIGHTS.get(f.id) ?? 2.5) + .5;
       const sign = factoryLabel(f.name, `${ordersFor(g, f.id).length}/4`, ready.length > 0);
-      sign.position.set(f.x + (f.id === 'brick_kiln' ? 1.5 : 0), .65, f.z + 1.65); sign.userData.industry = ready.length ? `collect:${f.id}:${ready[0].id}` : `factory:${f.id}`;
+      // Put queue signs on empty ground outside each facade. Portrait framing
+      // otherwise makes a readable billboard wider than the workshop's doorway.
+      const signX = f.x + (f.id === 'brick_kiln' ? 2.3 : 0);
+      const signZ = f.z + (f.id === 'brick_kiln' ? .9 : 3.0);
+      sign.position.set(signX, .25, signZ); sign.userData.industry = ready.length ? `collect:${f.id}:${ready[0].id}` : `factory:${f.id}`;
       this.marks.add(sign);
       if (ready.length) {
         const object = materialIcon(ready[0].output); object.position.set(f.x, height + .55, f.z); object.userData.bob = height + .55; object.userData.materialIcon = true;
