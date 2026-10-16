@@ -2,7 +2,7 @@
 // carries its immutable recipe and schedule; collection is the only warehouse credit.
 import type { Garden } from './sim.js';
 import { GardenError } from './sim.js';
-import { isBuilt, type ProjectId } from './expansion.js';
+import { isBuilt, projectOf, type ProjectId } from './expansion.js';
 import { have, store, take, warehouseCap, type MaterialId, type Stock } from './materials.js';
 
 export type FactoryId = 'sawmill' | 'brick_kiln' | 'glass_workshop';
@@ -41,6 +41,8 @@ export function normalizeIndustry(g: Garden) {
 export const factoryOf = (id: string) => FACTORIES.find((f) => f.id === id);
 export const hasIndustry = (g: Garden) => isBuilt(g, 'factory');
 export const factoryBuilt = (g: Garden, id: FactoryId) => hasIndustry(g) && isBuilt(g, id as ProjectId);
+/** A workshop that can't be started yet (see `closed` in expansion.ts). */
+export const factoryClosed = (id: FactoryId) => !!projectOf(id)?.closed;
 export const ordersFor = (g: Garden, id: FactoryId) => g.industry.queues[id] ?? [];
 export const readyOrders = (g: Garden, id: FactoryId, now: number) => ordersFor(g, id).filter((o) => o.readyAt <= now);
 export const orderProgress = (o: FactoryOrder, now: number) => Math.max(0, Math.min(1, (now - o.startedAt) / (o.readyAt - o.startedAt)));

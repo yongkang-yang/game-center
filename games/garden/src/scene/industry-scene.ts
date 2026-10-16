@@ -4,7 +4,7 @@
 import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, type Material } from 'three';
 import type { Garden } from '../sim';
 import { FACTORY, FACTORY_R, ISLAND_DESIGN } from '../islands';
-import { FACTORIES, WAREHOUSE_AT, factoryBuilt, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
+import { FACTORIES, WAREHOUSE_AT, factoryBuilt, factoryClosed, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
 import { projectOf, type Site } from '../expansion';
 import { Geo, Rand, P, lantern } from './artisan';
 import * as art from './scenery';
@@ -141,7 +141,8 @@ export class IndustryScene {
       if (!factoryBuilt(g, f.id)) {
         const geo = new Geo(); geo.box(f.x, .03, f.z, 2.4, .1, 2.1, P.stone);
         for (const dx of [-.9, .9]) geo.box(f.x + dx, .1, f.z, .1, .5, .1, P.wood);
-        this.structures.add(this.geometry(geo, 'plan'));
+        // a lot that can't be started yet stays as scenery and doesn't send you to the plan board
+        this.structures.add(this.geometry(geo, factoryClosed(f.id) ? undefined : 'plan'));
         continue;
       }
       const light = new Geo(); lantern(light, f.x - 1.3, f.z + 1.2, 0, .9); this.structures.add(this.geometry(light, `factory:${f.id}`));

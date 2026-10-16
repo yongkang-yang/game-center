@@ -29,8 +29,8 @@ The [fixed camera matrix](fixed-camera.json) contains 24 frames: desktop 1280×9
 
 The [warehouse four orthographic views](../../assets/garden/reference/industry/warehouse/) and [four standard `inspect_and_preview.py` previews](../../assets/garden/reference/industry/warehouse/previews/) are rendered from the cleaned supplied mesh. The user's design four-view PNGs were not included in this handoff or its Drive folder; these renders are inspection evidence, not the original design references.
 
-- [Desktop warehouse day](screenshots/desktop-warehouse-day.png) · [night](screenshots/desktop-warehouse-night.png)
-- [390px warehouse day](screenshots/mobile-warehouse-day.png) · [night](screenshots/mobile-warehouse-night.png)
+- [Desktop warehouse day](https://github.com/yongkang-yang/game-center/blob/56b5be23e6a366e79df47b6fa424beb30674bd66/docs/garden-industry/screenshots/desktop-warehouse-day.png) · [night](https://github.com/yongkang-yang/game-center/blob/56b5be23e6a366e79df47b6fa424beb30674bd66/docs/garden-industry/screenshots/desktop-warehouse-night.png)
+- [390px warehouse day](https://github.com/yongkang-yang/game-center/blob/56b5be23e6a366e79df47b6fa424beb30674bd66/docs/garden-industry/screenshots/mobile-warehouse-day.png) · [night](https://github.com/yongkang-yang/game-center/blob/56b5be23e6a366e79df47b6fa424beb30674bd66/docs/garden-industry/screenshots/mobile-warehouse-night.png)
 - [Independent screenshot review](independent-review.md)
 - [Warehouse browser/load/raycast probe](warehouse-probe.json)
 - [Forced-download-failure fallback probe](warehouse-fallback-probe.json)

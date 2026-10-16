@@ -31,10 +31,13 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
   assert.equal(g.expansion.site?.startedAt, null);
   act(g, { op: 'layStone', project: 'factory' }, 'b'); tick(g, now + p.hours * HOUR);
   assert.ok(g.islands.some((i) => i.id === FACTORY && i.region === 'industry'));
-  assert.deepEqual(availableProjects(g).map((p) => p.id), FACTORIES.map((f) => f.id));
-  // Choose glass first, without having built the other two.
-  act(g, { op: 'layStone', project: 'glass_workshop' }, 'b', now + 25 * HOUR);
-  assert.equal(g.expansion.site?.project, 'glass_workshop');
+  // The glass workshop stays closed until sand has a source (BD-223): not offered, and refused if asked for.
+  assert.deepEqual(availableProjects(g).map((p) => p.id), ['sawmill', 'brick_kiln']);
+  assert.throws(() => act(g, { op: 'layStone', project: 'glass_workshop' }, 'b', now + 25 * HOUR), /暂时还不能开工/);
+  assert.equal(g.expansion.site, null);
+  // Choose the kiln first, without having built the sawmill.
+  act(g, { op: 'layStone', project: 'brick_kiln' }, 'b', now + 25 * HOUR);
+  assert.equal(g.expansion.site?.project, 'brick_kiln');
 }
 // Shared stock is consumed once. Jobs run sequentially and keep their schedules across collection/offline.
 {

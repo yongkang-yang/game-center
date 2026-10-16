@@ -19,6 +19,8 @@ export interface ProjectInfo {
   materials: Stock;
   hours: number;
   requires: ProjectId[];
+  /** Not offered yet: hidden from the plan board and refused by layStone (a built one keeps working). */
+  closed?: true;
 }
 /** Each step takes roughly one to two weeks of the two of you playing normally (see tests/expansion.test.ts). */
 export const PROJECTS: ProjectInfo[] = [
@@ -28,7 +30,9 @@ export const PROJECTS: ProjectInfo[] = [
   { id: 'factory', name: '工厂岛', blurb: '云那头的工业小岛，有共享仓库，可以自己选先建哪间工厂', island: 'factory', level: 1, petals: 220, materials: { wood: 36, stone: 28, fertilizer: 8 }, hours: 24, requires: ['barn'] },
   { id: 'sawmill', name: '锯木坊', blurb: '木头慢慢锯成木板，五分钟做好一块', island: 'factory', level: 1, petals: 80, materials: { wood: 12, stone: 8 }, hours: 12, requires: ['factory'] },
   { id: 'brick_kiln', name: '砖窑', blurb: '把石头烧成暖红色的砖块', island: 'factory', level: 1, petals: 80, materials: { wood: 8, stone: 12 }, hours: 12, requires: ['factory'] },
-  { id: 'glass_workshop', name: '玻璃坊', blurb: '把仓库里的沙子在炉火里熔成玻璃', island: 'factory', level: 1, petals: 80, materials: { wood: 10, stone: 10 }, hours: 12, requires: ['factory'] },
+  { id: 'glass_workshop', name: '玻璃坊', blurb: '把仓库里的沙子在炉火里熔成玻璃', island: 'factory', level: 1, petals: 80, materials: { wood: 10, stone: 10 }, hours: 12, requires: ['factory'],
+    // glass needs sand, which has no source until BD-223's resource island
+    closed: true },
 ];
 export const projectOf = (id: string) => PROJECTS.find((p) => p.id === id);
 
@@ -50,7 +54,7 @@ export const emptyExpansion = (): Expansion => ({ site: null, built: [] });
 export const isBuilt = (g: Pick<Garden, 'expansion'>, id: ProjectId) => g.expansion.built.some((b) => b.project === id);
 /** Projects that can be started now (their prerequisites are done and nothing else is being built). */
 export function availableProjects(g: Pick<Garden, 'expansion'>) {
-  return PROJECTS.filter((p) => !isBuilt(g, p.id) && p.requires.every((r) => isBuilt(g, r)));
+  return PROJECTS.filter((p) => !p.closed && !isBuilt(g, p.id) && p.requires.every((r) => isBuilt(g, r)));
 }
 /** What a site still needs: petals and materials, by kind. */
 export function remaining(site: Site) {
@@ -107,7 +111,7 @@ export function layStone(g: Garden, who: string, project: ProjectId, now: number
   const s = g.expansion.site;
   if (s && s.project !== project) throw new GardenError(`工地上正在盖${projectOf(s.project)!.name}，盖好了再开始下一项`);
   if (!s) {
-    if (!availableProjects(g).some((x) => x.id === project)) throw new GardenError(isBuilt(g, project) ? '这一项已经盖好啦' : '还要先完成前面的扩建');
+    if (!availableProjects(g).some((x) => x.id === project)) throw new GardenError(isBuilt(g, project) ? '这一项已经盖好啦' : p.closed ? '这一项暂时还不能开工' : '还要先完成前面的扩建');
     g.expansion.site = { project, openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
   }
   const site = g.expansion.site!;

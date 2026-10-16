@@ -31,7 +31,7 @@ The latest update removes the usable sand collection feature while preserving th
 
 ## Acceptance
 
-The 20-frame fixed camera matrix is replaced for this update: desktop 1280×900 and mobile 390×844, default manor, industry overview and three workshop close-ups, each at 12:00 and 22:00. [Camera metadata](fixed-camera.json) records the exact transforms. [Plant-water style reference](screenshots/plant-water-reference.png) shows the existing game hint used for comparison. The existing four independent model previews remain valid because model geometry/colours were not changed.
+The 20-frame fixed camera matrix is replaced for this update: desktop 1280×900 and mobile 390×844, default manor, industry overview and three workshop close-ups, each at 12:00 and 22:00. [Camera metadata](fixed-camera.json) records the exact transforms. [Plant-water style reference](https://github.com/yongkang-yang/game-center/blob/56b5be23e6a366e79df47b6fa424beb30674bd66/docs/garden-industry/screenshots/plant-water-reference.png) shows the existing game hint used for comparison. The existing four independent model previews remain valid because model geometry/colours were not changed.
 
 Final independent review: see [independent-review.md](independent-review.md). The reviewer receives only scene screenshots, water-hint/model reference PNGs and AGENTS.md §2.3/2.4, with a fresh context and no production involvement.
 

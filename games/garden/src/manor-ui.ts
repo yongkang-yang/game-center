@@ -73,7 +73,7 @@ export function setupManor(ctx: ManorContext) {
         : '<p class="muted">计划板上的扩建都完成了，下一项敬请期待 ✿</p>');
       parts.push('<p class="muted small-print">两个人各放一块奠基石才能动工；材料谁都可以送，一点一点送也行。</p>');
     }
-    const later = PROJECTS.filter((p) => !isBuilt(g, p.id) && !availableProjects(g).includes(p) && g.expansion.site?.project !== p.id);
+    const later = PROJECTS.filter((p) => !p.closed && !isBuilt(g, p.id) && !availableProjects(g).includes(p) && g.expansion.site?.project !== p.id);
     if (later.length) parts.push(`<p class="muted small-print">之后：${later.map((p) => esc(p.name)).join(' → ')}</p>`);
     if (g.expansion.built.length) parts.push(`<h3 class="sec">已完成</h3>${builtList(g.expansion.built)}`);
     return parts.join('');
