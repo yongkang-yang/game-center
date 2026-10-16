@@ -69,8 +69,9 @@ function checkPlace(g: Garden, f: GardenFact) {
     || (f.place === 'bridge' && !g.islands.some((i) => i.id === FLOWER_ISLET))) throw new GardenError('这里暂时无法观察');
 }
 
+// Places of rule-generated facts (plant, water…) come from the rules themselves; only an explicit
+// 'observe' is checked (in applyStoryRequest), so ordinary care can never be blocked here.
 function witness(g: Garden, who: string, fact: GardenFact, sourceId: string, now: number): Observation | null {
-  checkPlace(g, fact);
   if (g.stories?.version !== 1) return null;
   const personal = g.stories.members[who] ??= { memories: [] };
   if (personal.memories.some((m) => m.occurrences.some((x) => x.sourceId === sourceId))) return null;
