@@ -1,6 +1,6 @@
-import { personalStories } from './stories.js';
 // Versioned quest catalogue and deterministic rules. The complete state stays on the server;
 // only memberView() may cross the API boundary. Stored atomically with the garden row.
+import { personalStories } from './stories.js';
 import type { Garden, DecorKind, Action } from './sim.js';
 import { GardenError } from './sim.js';
 import { LANDSCAPE, landscapeItem } from './landscape.js';
