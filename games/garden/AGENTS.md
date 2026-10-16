@@ -205,9 +205,23 @@ bash games/garden/scripts/blender/setup.sh   # 一次性安装到 .blender-venv/
   在提示条里给出一键操作；场景里能直接点的标记优先于藏在面板里的按钮。
 - **改动要让玩家知道**：玩家看得到的变化，在 `changelog.ts` 顶部加一条（新 `id` 会让菜单出现小红点），用玩家的语言写，不写技术细节。
 - **纪念日与庆祝**：重要日子通过门口的小黑板表现。
-- **许愿流程**：游戏里的许愿会建成 Linear issue（团队 Build，项目 Duet Garden），状态回传到许愿板。
-  规划和讨论记在 Linear 对应 issue 里。
+- **许愿流程**：玩家在游戏内提交的心愿以 **GitHub Issue** 作为原始反馈和许愿板可见的记录；**Linear（团队 Build，项目 Duet Garden）负责跨功能的开发规划与讨论**。不要把所有单独小需求自动新建为 Linear issue。以下第 4.1 节是固定分流规则。
 - **规则改动**：改 `sim.ts` 时保证老存档能被 `normalize()` 正常读入；要重置某个系统就提升它的版本号，不要直接改数据库。
+
+### 4.1 GitHub 许愿板 → Linear 分流与双向追踪
+
+收到或盘点 GitHub `wish` / `garden` Issue 时，先看实际问题、历史处理状态、已有 Linear 承接及相似愿望，再分类，避免重复派工：
+
+1. **已有明确 Linear 承接**：复用对应 Linear（必要时补充范围或增加子任务）；在该 GitHub Issue 上添加 `planned` 标签，并在正文标注**当前 Linear 编号与链接**。原始留言、作者及历史来源必须保留。一个 Linear 可以承接多条相关 GitHub 愿望。
+2. **尚无承接，但多条相关或需要系统设计**：按体验目标合并规划到**同一个** Linear issue（或既有任务的子任务），逐一记录所有 GitHub 来源、差异和验收；在所有对应 GitHub Issues 添加 `planned`，逐一写入当前 Linear 链接。复杂的单独需求（如家政雇佣系统）也可走 Linear，而非强行当作简单修复。
+3. **尚无承接，独立且简单**：不新建 Linear、不加 `planned`，直接指派给仓库协作者 **`xyzhang570`（小鱼）**，在 GitHub 中跟踪实现。若后来发现涉及跨系统设计，重新分流时先建立 Linear 承接再加 `planned`。
+4. **已关闭 / 已完成 / 已取消**：不得为整理而自动重新打开；先核实既有结果，避免重复指派或重新规划。已解决的 Bug 直接保留关闭状态。对历史已完成但尚未明确关联的记录，仅在确有意义时补录来源，不因它们已完成而重新排期。
+5. **`planned` 的语义**：它是 **GitHub Label**，用于游戏内许愿板反映“已纳入 Linear 规划”；**不等同于完成、开工，也不是 GitHub 的 Open/Closed 状态**。仅在存在真实、可访问的 Linear 承接时添加；独立简单问题由小鱼直接处理，不使用该标签。
+6. **双向关联**：Linear 正文或来源列表放所有 GitHub Issue 的链接；每个 GitHub Issue 的正文注明**当前有效**的 Linear 编号与链接。重新合并或迁移时更新当前承接，历史编号以“旧来源”保留，不得用失效编号冒充当前任务。保留一条玩家反馈与一个当前处理路径的明确对应关系。
+7. **执行边界**：整理 Issue 时不要擅自修改玩家愿望本身、关闭仍在规划中的愿望或改变游戏逻辑。任务分流、状态和指派按用户确认的规则执行；涉及代码的功能实现依旧走 PR、独立验收，由用户批准合并。
+
+示例：[GitHub #8](https://github.com/yongkang-yang/game-center/issues/8) → [BD-206](https://linear.app/yongkang/issue/BD-206)（`planned`）；[GitHub #29](https://github.com/yongkang-yang/game-center/issues/29)（简单反馈指派给 `xyzhang570`，已解决则保留关闭）。
+
 - **线上客户端可能是旧版本**：服务器要能接受旧客户端的请求；新部署后页面会提示刷新。
 
 ## 5. 安全规则
