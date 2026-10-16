@@ -1,3 +1,4 @@
+import { setupDogFinds } from './dog-finds-ui';
 import { setupGardenObservations } from './garden-observations-ui';
 import { setupObservations } from './observations-ui';
 import { chalkTextError, chalkTextKeep, chalkCharacters, sameChalkText, CHALK_TEXT_LIMIT, type ChalkText } from './chalk-text';
@@ -41,7 +42,7 @@ const syncMe = () => { me = getPlayer().id; };
 addEventListener('storage', (e) => {
   if (e.key !== 'gamecenter:player' && e.key !== 'garden:code' && e.key !== null) return;
   if (e.key === 'garden:code') code = e.newValue ?? '';
-  syncMe(); garden = null; mysteriesUI.reset(); observationsUI.reset(); gardenObservations.reset();
+  syncMe(); garden = null; mysteriesUI.reset(); observationsUI.reset(); gardenObservations.reset(); dogFinds.sync('', '');
   document.querySelectorAll<HTMLElement>('.modal').forEach((el) => { el.hidden = true; });
   document.querySelectorAll('.mystery-discovery').forEach((el) => el.remove());
   $('albumBody').innerHTML = '';
@@ -51,6 +52,8 @@ const CODE_KEY = 'garden:code';
 
 // ---------- 3D ----------
 const world = new World($('stage'));
+const dogFinds = setupDogFinds(world.dog, observationsUI);
+world.dog.onFindTime = (dt) => dogFinds.advance(dt);
 const q = new URLSearchParams(location.search);
 if (q.has('h')) { world.hourOverride = Number(q.get('h')); world.applyTime(true); }
 let lastBark = 0;
@@ -190,6 +193,7 @@ function render() {
   setRain(kind === 'heavy' || kind === 'thunder' ? 1 : kind === 'rain' || kind === 'hail' ? 0.7 : kind === 'drizzle' || kind === 'sleet' ? 0.4 : 0);
 
   // the dog
+  dogFinds.sync(code, me);
   const pet = garden.pet;
   let habitStore: Storage | undefined;
   try { habitStore = localStorage; } catch { /* local habits are optional */ }
@@ -378,7 +382,7 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
 }
 
 function forget() {
-  code = ''; garden = null; mysteriesUI.reset(); observationsUI.reset();
+  code = ''; garden = null; mysteriesUI.reset(); observationsUI.reset(); dogFinds.sync('', '');
   try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
 }
 
