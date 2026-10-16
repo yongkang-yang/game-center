@@ -1,0 +1,26 @@
+[
+  {
+    "kind": "scarecrow",
+    "triangles": 50000,
+    "sourceBytes": 1199520,
+    "compressedBytes": 375392
+  },
+  {
+    "kind": "arch",
+    "triangles": 50000,
+    "sourceBytes": 1131612,
+    "compressedBytes": 376128
+  },
+  {
+    "kind": "swing",
+    "triangles": 50000,
+    "sourceBytes": 1208480,
+    "compressedBytes": 402752
+  },
+  {
+    "kind": "windmill",
+    "triangles": 50000,
+    "sourceBytes": 1204416,
+    "compressedBytes": 394404
+  }
+]
