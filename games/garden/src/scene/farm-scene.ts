@@ -47,7 +47,7 @@ export class FarmScene {
   private marks = new Group();
   private garden: Garden | null = null;
 
-  constructor(private island: () => Group, private ground: Material, private glow: MeshStandardMaterial, private season: Season) {}
+  constructor(private island: () => Group, private ground: Material, private glow: MeshStandardMaterial, private season: Season, private leaves: string[]) {}
 
   /** Bring the scene in line with the garden (cheap when nothing changed). */
   sync(g: Garden, now: number) {
@@ -99,7 +99,8 @@ export class FarmScene {
         if (model) { const o = model.clone(true); o.position.set(b.x, 0.004, b.z); this.structures.add(o); continue; }
         if (b.id === 'coop') coop(geo, b); else if (b.id === 'pen') pen(geo, b, r); else barn(geo, b, r);
       }
-      for (const [x, z] of [[-3.6, -0.9], [0.3, -3.9], [-2.6, 3.1]]) art.tree(geo, r, x, z, 0.7, [P.leaf2, P.leaf3, '#a3b953'], this.season === 'winter');
+      for (const [x, z] of [[0.3, -3.9], [-2.6, 3.1]]) art.tree(geo, r, x, z, 0.7, this.leaves, this.season === 'winter');
+      lanterns(geo, level);
     }
     if (site) siteProps(geo, site, g.members.map((m) => m.id), level, now);
     const grp = geo.toGroup({ glow: this.glow, cast: true, receive: true });
@@ -166,11 +167,12 @@ export class FarmScene {
       this.marks.add(m);
     }
     const mark = (char: string, color: string, id: string, b: Building) => { const y = b.id === 'barn' ? 2.6 : 1.5, s = badge(char, color, 0.6); s.position.set(b.x, y, b.z); s.userData.farm = id; s.userData.bob = y; this.marks.add(s); };
-    if (canMilk(g, now)) mark('奶', '#7fb0d8', 'milk', B('barn'));
+    if (canMilk(g, now)) mark('奶', '#7fb0d8', 'milk', { ...B('barn'), id: 'barn', x: -2.0, z: -0.2 });
+    if (farmHas(g, 'pen') && g.farm.manure >= 3) mark('扫', '#a07a52', 'manure', { ...B('pen'), x: B('pen').x - 0.5 });
     const hungry = (k: AnimalKind) => g.farm.animals.some((a) => a.kind === k && animalState(a, now).hungry);
     if (hungry('hen')) mark('喂', '#e8a33a', 'feed:hen', B('coop'));
     if (hungry('pig')) mark('喂', '#e8a33a', 'feed:pig', { ...B('pen'), x: B('pen').x + 0.6 });
-    if (hungry('cow') && !canMilk(g, now)) mark('喂', '#e8a33a', 'feed:cow', B('barn'));
+    if (hungry('cow') && !canMilk(g, now)) mark('喂', '#e8a33a', 'feed:cow', { ...B('barn'), x: -2.0, z: -0.2 });
     if (hensOut(g, now)) mark('窝', '#9482cb', 'herd', { ...B('coop'), x: B('coop').x - 0.7 });
     this.refreshPickables();
   }
@@ -218,6 +220,20 @@ export class FarmScene {
 // ---------- the buildings (island-local, code-modelled: route A) ----------
 /** A box by its centre (Geo.box takes the bottom). */
 const cbox = (g: Geo, x: number, y: number, z: number, w: number, h: number, d: number, c: string, rot = 0) => g.box(x, y - h / 2, z, w, h, d, c, rot);
+/** Lanterns by the coop and barn doors and on the pen post: they light up at night (glass uses the glow material). */
+function lanterns(g: Geo, level: number) {
+  const lamp = (x: number, z: number, h: number) => {
+    g.cyl([x, 0, z], [x, h, z], 0.025, P.wooddark, 5);
+    cbox(g, x, h + 0.07, z, 0.11, 0.13, 0.11, P.window);
+    cbox(g, x, h + 0.16, z, 0.15, 0.04, 0.15, P.wooddark);
+  };
+  for (const b of FARM_BUILDINGS) {
+    if (level < b.level) continue;
+    if (b.id === 'coop') lamp(b.x - 0.55, b.z + b.hz + 0.1, 0.55);
+    if (b.id === 'barn') lamp(b.x + 0.75, b.z + b.hz + 0.15, 0.85);
+    if (b.id === 'pen') lamp(b.x - b.hx - 0.12, b.z - b.hz + 0.2, 0.7);
+  }
+}
 /** The creek: a muddy bank, the water on top, pebbles, a plank bridge where the path crosses, and a little fall at each edge. */
 function creek(g: Geo, r: Rand) {
   const ribbon = (half: number, y: number, color: string) => {
@@ -243,8 +259,12 @@ function creek(g: Geo, r: Rand) {
   for (const end of [CREEK[0], CREEK[CREEK.length - 1]]) { // over the edge
     const [x, z] = end, l = Math.hypot(x, z), ox = x / l, oz = z / l, tx = -oz * CREEK_HALF, tz = ox * CREEK_HALF;
     const a: [number, number, number] = [x - tx, 0.016, z - tz], b: [number, number, number] = [x + tx, 0.016, z + tz];
-    const c: [number, number, number] = [x + tx + ox * 0.3, -1.3, z + tz + oz * 0.3], d: [number, number, number] = [x - tx + ox * 0.3, -1.3, z - tz + oz * 0.3];
-    g.quad(a, b, c, d, '#a9d6e2'); g.quad(d, c, b, a, '#a9d6e2');
+    // two steps down the cliff, narrowing and paling as it falls
+    const at = (f: number, w: number, y: number): [[number, number, number], [number, number, number]] =>
+      [[x - tx * w + ox * f, y, z - tz * w + oz * f], [x + tx * w + ox * f, y, z + tz * w + oz * f]];
+    const [m0, m1] = at(0.22, 0.85, -0.6), [e0, e1] = at(0.34, 0.55, -1.3);
+    for (const [p, q, rr, s, col] of [[a, b, m1, m0, '#9ccfdd'], [m0, m1, e1, e0, '#c3e4ec']] as [[number, number, number], [number, number, number], [number, number, number], [number, number, number], string][]) { g.quad(p, q, rr, s, col); g.quad(s, rr, q, p, col); }
+    g.ell(e0[0] / 2 + e1[0] / 2, -1.32, e0[2] / 2 + e1[2] / 2, 0.18, 0.08, 0.14, '#e4f2f5', 6, 3); // a puff of spray
   }
   // the plank bridge (the creek runs north-south here, the path east-west)
   const { x, z } = FOOTBRIDGE;
@@ -316,12 +336,20 @@ function siteProps(g: Geo, site: Site, members: string[], level: number, now: nu
   const share = deliveredShare(site);
   for (let k = 0; k < Math.round(share * 6); k++) g.cyl([x + 0.55, 0.07 + Math.floor(k / 3) * 0.13, z - 0.45 + (k % 3) * 0.14], [x + 1.05, 0.07 + Math.floor(k / 3) * 0.13, z - 0.45 + (k % 3) * 0.14], 0.065, k % 2 ? P.wood : P.woodmid, 6);
   for (let k = 0; k < Math.round(share * 5); k++) g.ell(x - 0.85 + r.uniform(-0.15, 0.15), 0.07 + Math.floor(k / 3) * 0.1, z - 0.3 + r.uniform(-0.2, 0.2), 0.14, 0.09, 0.12, r.choice([P.stone, P.stone2, P.rock2]), 6, 3);
-  // scaffolding rises while the work goes on
+  // pegs and string mark out the footprint; scaffolding with crossed braces rises while the work goes on
+  const hx = 0.95, hz = 0.75;
+  for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cbox(g, x + dx * hx, 0.08, z + dz * hz, 0.04, 0.16, 0.04, P.woodlight);
+  for (const [ax, az, bx, bz] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) g.cyl([x + ax * hx, 0.12, z + az * hz], [x + bx * hx, 0.12, z + bz * hz], 0.008, P.white, 3);
   if (site.startedAt) {
-    const p = buildProgress(site, now), h = 0.4 + 1.2 * p;
-    for (const [dx, dz] of [[-0.5, -0.4], [0.5, -0.4], [-0.5, 0.4], [0.5, 0.4]]) cbox(g, x + dx, h / 2, z + dz, 0.06, h, 0.06, P.woodlight);
-    for (let y = 0.35; y < h; y += 0.4) { cbox(g, x, y, z - 0.4, 1.06, 0.05, 0.08, P.wood); cbox(g, x, y, z + 0.4, 1.06, 0.05, 0.08, P.wood); }
-    cbox(g, x, h * 0.45, z, 0.8 * p + 0.1, h * 0.9, 0.7, P.walls2);
+    const p = buildProgress(site, now), h = 0.6 + 1.6 * p;
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1]]) cbox(g, x + dx * hx, h / 2, z + dz * hz, 0.07, h, 0.07, P.woodlight);
+    for (let y = 0.45; y < h; y += 0.5) for (const s2 of [-1, 1]) {
+      cbox(g, x, y, z + s2 * hz, hx * 2 + 0.1, 0.05, 0.1, P.wood);
+      cbox(g, x + s2 * hx, y, z, 0.1, 0.05, hz * 2 + 0.1, P.wood);
+    }
+    for (const s2 of [-1, 1]) g.cyl([x - hx, 0.05, z + s2 * (hz + 0.04)], [x + hx, Math.min(h, 1.4), z + s2 * (hz + 0.04)], 0.025, P.woodmid, 4); // braces
+    cbox(g, x, h * 0.42, z, (hx * 2 - 0.3) * (0.3 + 0.7 * p), h * 0.84, hz * 2 - 0.3, P.walls2);
+    cbox(g, x + 0.3, 0.5, z + hz + 0.3, 0.12, 1.0, 0.12, P.wooddark); g.cyl([x + 0.3, 1.0, z + hz + 0.3], [x - 0.4, 1.0, z + hz + 0.3], 0.02, P.wooddark, 4); // a little crane
   }
   // a little progress board on a post
   cbox(g, x - 0.95, 0.35, z + 0.6, 0.05, 0.7, 0.05, P.wooddark);

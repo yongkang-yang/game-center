@@ -1,6 +1,7 @@
-"""Clean an AI-generated farm animal (route C in AGENTS.md) into a static, vertex-coloured mesh at game scale.
+"""Clean an AI-generated model (route C in AGENTS.md: farm animals, farm buildings, decorations, trees) into a static,
+vertex-coloured mesh at game scale.
 
-  .blender-venv/bin/python games/garden/scripts/blender/farm_animal_from_ai.py <ai.glb> games/garden/public/models/farm/<kind>.glb --height 1.8 --name cow
+  .blender-venv/bin/python games/garden/scripts/blender/clean_ai_model.py <ai.glb> games/garden/public/models/farm/<kind>.glb --height 1.8 --name cow
 
 The AI export is one textured mesh already facing glTF +Z (Blender -Y). Like golden_from_ai.py: weld coincident
 vertices, feet centred on the origin, scaled to `--height` garden units (the game places it at scale 1), the
@@ -8,9 +9,12 @@ base-colour texture sampled into one linear colour per vertex (no textures in th
 The triangle count is kept as delivered (the animal budget is 50k).
 
 Farm buildings go through the same steps, sized to their footprint instead of a height:
-  ... farm_animal_from_ai.py <ai.glb> games/garden/public/models/farm/barn.glb --fit 2.9x2.2 --name barn
+  ... clean_ai_model.py <ai.glb> games/garden/public/models/farm/barn.glb --fit 2.9x2.2 --name barn
 (`--fit WxD`: the largest uniform scale that keeps the model within W by D garden units, centred on its base;
 `--stretch-y 1.4` then makes a too-low building that much taller, e.g. the pigsty's fence next to the pigs).
+
+Moving parts (the game animates them by node name): `--part windmill-rotor:x0,x1,y0,y1,z0,z1:px,py,pz` splits the faces
+inside that box (garden units, glTF axes: x right, y up, z front) into their own node with its origin at the pivot.
 """
 import bpy, sys, numpy as np
 from mathutils import Matrix
@@ -57,6 +61,22 @@ cn = m.node_tree.nodes.new('ShaderNodeVertexColor'); cn.layer_name = 'Col'; m.no
 o.data.materials.clear(); o.data.materials.append(m)
 for p in o.data.polygons: p.use_smooth = True
 o.name = f'{NAME}-body'
+for spec in [a for i, a in enumerate(argv) if i and argv[i - 1] == '--part']:
+    pname, box, piv = spec.split(':'); b = [float(x) for x in box.split(',')]; pv = [float(x) for x in piv.split(',')]
+    inside = lambda c: b[0] <= c.x <= b[1] and b[2] <= c.z <= b[3] and b[4] <= -c.y <= b[5]  # Blender -> glTF axes
+    for v in o.data.vertices: v.select = inside(v.co)
+    for e in o.data.edges: e.select = all(o.data.vertices[i].select for i in e.vertices)
+    for p in o.data.polygons: p.select = all(o.data.vertices[i].select for i in p.vertices)
+    for x in bpy.data.objects: x.select_set(x is o)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
+    part = next(x for x in bpy.data.objects if x.name.startswith(o.name + '.'))  # separate() names it <body>.001
+    part.name = pname; part.data.name = pname
+    print('part', pname, 'faces', len(part.data.polygons))
+    bpy.context.scene.cursor.location = (pv[0], -pv[2], pv[1])
+    for x in bpy.data.objects: x.select_set(x is part)
+    bpy.context.view_layer.objects.active = part
+    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
 for im in list(bpy.data.images): bpy.data.images.remove(im)
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', use_selection=False, export_animations=False, export_vertex_color='ACTIVE')
 print('wrote', out)

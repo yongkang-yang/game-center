@@ -20,7 +20,8 @@ import { landscapeBlocked, LANDSCAPE_GRASS_COUNT } from '../landscape';
 import { Dog } from './dog';
 import { Post } from './post';
 import { Debris } from './debris';
-import { treeModel, treeTop } from './trees';
+import { treeModel, treeTop, TREE_MODEL_SCALE, seasonMaple } from './trees';
+import { cachedModel } from './model-cache';
 import { Blackboard, Fireworks } from './blackboard';
 import { BOARD_AT, PLAN_AT, type Garden } from '../sim';
 import { FarmScene } from './farm-scene';
@@ -79,6 +80,8 @@ export const SPOT_POS: Record<string, { p: Vector3; r: number }> = {
 /** Season from the viewer's month: tree colours, grass tint, snow. */
 /** Top of the cottage's stone porch deck (where the coffee table stands). */
 const PORCH_Y = 0.37 * 0.8;
+/** Decorations drawn from Yongkang's models (models/decor/<kind>.glb); the rest stay code-built. */
+const MODEL_DECOR = new Set<DecorKind>(['arch', 'swing', 'windmill', 'scarecrow']);
 export const SEASON: 'spring' | 'summer' | 'autumn' | 'winter' = seasonAt().season;
 /** Leaves turn gradually: over a season's last weeks part of the canopy takes the next season's colours. */
 const LEAVES_NOW = (() => { const s = seasonAt(); return blendPalette(TREE_BY_SEASON[s.season], TREE_BY_SEASON[s.next], s.w); })();
@@ -315,7 +318,7 @@ export class World {
     this.scene.add(this.isletBadge);
     this.sea = this.makeSea();
     this.buildDistant();
-    this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, SEASON);
+    this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, SEASON, LEAVES_NOW);
     this.buildPlanBoard();
     this.scene.add(this.clouds, this.signs);
     this.buildClouds();
@@ -872,13 +875,16 @@ export class World {
     }
   }
 
+  private decorList: Parameters<World['setDecor']>[0] = [];
   setDecor(list: { id: string; kind: DecorKind; island?: IslandId; x: number; z: number; rot: number }[]) {
     const key = list.map((d) => `${d.id}${d.island}${d.x}${d.z}${d.rot}`).join(',');
     if (this.decor.userData.key === key) return;
-    this.decor.userData.key = key;
+    this.decor.userData.key = key; this.decorList = list;
     this.clearGroup(this.decor);
+    const redo = () => { this.decor.userData.key = ''; this.setDecor(this.decorList); };
     for (const d of list) {
-      const m = decorModel(d.kind, d.id.length * 13 + 1, this.lanternMat);
+      const glb = MODEL_DECOR.has(d.kind) ? cachedModel(`decor/${d.kind}`, redo) : null;
+      const m = glb ? glb.clone(true) : decorModel(d.kind, d.id.length * 13 + 1, this.lanternMat);
       const w = toWorld(d.island ?? HOME, d.x, d.z);
       m.position.set(w.x, w.y, w.z);
       m.rotation.y = d.rot + ISLAND_DESIGN[d.island ?? HOME].rot;
@@ -892,17 +898,22 @@ export class World {
   private problemsReady = false;
   private treeShake = new Map<string, number>();
   private petalFx: { m: Mesh; v: Vector3; t: number; spin: number }[] = [];
+  private treeList: Parameters<World['setTrees']>[0] = [];
   setTrees(list: { id: string; kind: TreeKind; island?: IslandId; x: number; z: number; stage: 0 | 1 | 2; ready: boolean }[]) {
     const key = list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}`).join('|');
     if (this.trees.userData.key === key) return;
-    this.trees.userData.key = key;
+    this.trees.userData.key = key; this.treeList = list;
+    const redo = () => { this.trees.userData.key = ''; this.setTrees(this.treeList); };
     const at = (t: { island?: IslandId; x: number; z: number }) => toWorld(t.island ?? HOME, t.x, t.z);
     this.seasonFx?.setTrees(list.map((t) => ({ x: at(t).x, z: at(t).z, stage: t.stage, kind: t.kind })));
     this.clearGroup(this.trees);
     for (const t of list) {
       const holder = new Group();
       holder.position.set(at(t).x, at(t).y, at(t).z);
-      const m = treeModel(t.kind, t.stage, t.id.length * 31 + t.id.charCodeAt(0), SEASON);
+      // grown and young trees use the models (not in winter: the code-built ones lose their leaves); saplings stay code-built
+      const glb = t.stage && SEASON !== 'winter' ? cachedModel(`trees/${t.kind}`, redo, t.kind === 'maple' ? (o) => seasonMaple(o, SEASON) : undefined) : null;
+      const m = glb ? glb.clone(true) : treeModel(t.kind, t.stage, t.id.length * 31 + t.id.charCodeAt(0), SEASON);
+      if (glb) m.scale.setScalar(TREE_MODEL_SCALE[t.stage]);
       m.rotation.y = (t.id.charCodeAt(t.id.length - 1) % 12) * 0.5;
       holder.add(m);
       if (t.ready) {
@@ -1304,7 +1315,7 @@ export class World {
   }
 
   private clearGroup(g: Group) {
-    for (const c of [...g.children]) { g.remove(c); c.traverse((o) => { const m = o as Mesh; if (m.geometry && !(o as unknown as { isSprite?: boolean }).isSprite) m.geometry.dispose(); }); }
+    for (const c of [...g.children]) { g.remove(c); c.traverse((o) => { const m = o as Mesh; if (m.geometry && !o.userData.shared && !(o as unknown as { isSprite?: boolean }).isSprite) m.geometry.dispose(); }); }
   }
 
   pick(clientX: number, clientY: number): Pick | null {

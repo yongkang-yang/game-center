@@ -38,15 +38,15 @@ export const FARM_BUILDINGS: { id: 'coop' | 'pen' | 'barn'; level: number; x: nu
   // footprints of the models in models/farm/ (coop.glb, pigsty.glb, barn.glb), fronts facing +Z
   { id: 'coop', level: 1, x: 2.35, z: -2.0, hx: 1.2, hz: 1.2 },
   { id: 'pen', level: 2, x: 1.5, z: 1.5, hx: 1.45, hz: 1.44 },
-  { id: 'barn', level: 3, x: -1.0, z: -2.2, hx: 1.7, hz: 0.9 },
+  { id: 'barn', level: 3, x: -1.2, z: -2.2, hx: 1.7, hz: 0.9 },
 ];
 /**
  * A little creek winding across the farm (island-local), cows on the west bank, hens on the east. It runs between
  * the barn and the coop, past the pen and off both edges of the island; the path crosses it on a plank bridge.
  */
-const CREEK_KNOTS: readonly [number, number][] = [[0.9, -4.9], [0.92, -3.3], [0.9, -1.75], [0.45, -0.95], [-0.35, -0.35], [-0.45, 0.7], [-0.15, 1.9], [-0.6, 3.1], [-0.45, 4.9]];
+const CREEK_KNOTS: readonly [number, number][] = [[0.9, -4.9], [0.92, -3.3], [0.9, -1.75], [0.4, -0.95], [-0.55, -0.4], [-0.7, 0.7], [-0.3, 1.9], [-0.6, 3.1], [-0.45, 4.9]];
 export const CREEK_HALF = 0.2;
-export const FOOTBRIDGE = { x: -0.41, z: 0.3 };
+export const FOOTBRIDGE = { x: -0.66, z: 0.3 };
 /** The creek's centre line (Catmull-Rom through the knots), cut where it leaves the island. */
 export const CREEK: readonly [number, number][] = (() => {
   const k = [CREEK_KNOTS[0], ...CREEK_KNOTS, CREEK_KNOTS[CREEK_KNOTS.length - 1]], out: [number, number][] = [];
