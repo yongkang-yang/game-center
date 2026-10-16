@@ -4,7 +4,7 @@
 // browser's preview and the server agree on the moment.
 import type { Garden } from './sim.js';
 import { GardenError } from './sim.js';
-import { HOME, ISLAND_DESIGN, type IslandId } from './islands.js';
+import { HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
 import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
 
 export type ProjectId = 'farm' | 'pigsty' | 'barn';
@@ -137,3 +137,13 @@ export function deliver(g: Garden, what: MaterialId | 'petals', n: number, now: 
 
 /** The construction site's spot: on the island being built (or grown), near its dock. */
 export const siteIsland = (site: Pick<Site, 'project'>) => projectOf(site.project)?.island ?? HOME;
+
+/**
+ * The islands to show, frame and fly to: the built ones, plus a new island whose building site is open (its ground
+ * and the site already stand there, level 0, before it joins `g.islands` on completion).
+ */
+export function shownIslands(g: Pick<Garden, 'islands' | 'expansion'>): Island[] {
+  const site = g.expansion.site, id = site ? projectOf(site.project)?.island : undefined;
+  if (!id || g.islands.some((i) => i.id === id) || !ISLAND_DESIGN[id]) return g.islands;
+  return [...g.islands, { ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: 0 }];
+}

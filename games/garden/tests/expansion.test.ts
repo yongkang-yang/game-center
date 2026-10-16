@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { shownIslands } from '../src/expansion';
 import { apply, applyAll, newGarden, join, normalize, tick, boardToday, Garden, HOUR, landscapeClearReason } from '../src/sim';
 import { PROJECTS, availableProjects, remaining, stonesMissing, buildProgress, projectOf } from '../src/expansion';
 import { landscapeMaterials, warehouseCap, have, store } from '../src/materials';
@@ -25,6 +26,7 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   assert.throws(() => apply(g, { op: 'deliver', what: 'wood', n: 1 }, 'a', t0), /没有在盖/);
   assert.throws(() => apply(g, { op: 'layStone', project: 'pigsty' }, 'a', t0), /先完成前面/);
   apply(g, { op: 'layStone', project: 'farm' }, 'a', t0);
+  assert.ok(!g.islands.some((i) => i.id === 'farm') && shownIslands(g).some((i) => i.id === 'farm' && i.level === 0), 'the island being built is shown (camera button, overview) before it is finished');
   assert.deepEqual(stonesMissing(g), ['b']);
   assert.throws(() => apply(g, { op: 'layStone', project: 'farm' }, 'a', t0), /已经放过/);
   assert.throws(() => apply(g, { op: 'layStone', project: 'pigsty' }, 'b', t0), /正在盖农场岛/);

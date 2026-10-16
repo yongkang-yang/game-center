@@ -50,10 +50,17 @@ const OVERVIEW_TARGET = new Vector3(0.6, 0.4, 0.8), OVERVIEW_DIR = new Vector3(1
 /** A box by its centre (Geo.box takes the bottom). */
 const cbox = (g: Geo, x: number, y: number, z: number, w: number, h: number, d: number, c: string, rot = 0) => g.box(x, y - h / 2, z, w, h, d, c, rot);
 /** Bounding box (centre and half sizes) of some islands, seen from above. */
+/**
+ * How far the islands reach across the overview picture and into it: their discs measured along the camera's
+ * right-hand direction and along its (level) view direction, so an island off to the side is really in frame.
+ */
 function bounds(list: Island[]) {
-  const ds = list.map(islandDisc), xs = ds.flatMap((d) => [d.x - d.r, d.x + d.r]), zs = ds.flatMap((d) => [d.z - d.r, d.z + d.r]);
-  const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-  return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 };
+  const back = new Vector3(OVERVIEW_DIR.x, 0, OVERVIEW_DIR.z).normalize(), right = new Vector3(back.z, 0, -back.x);
+  const ds = list.map(islandDisc), across = ds.map((d) => d.x * right.x + d.z * right.z), along = ds.map((d) => d.x * back.x + d.z * back.z);
+  const r0 = Math.min(...across.map((a, k) => a - ds[k].r)), r1 = Math.max(...across.map((a, k) => a + ds[k].r));
+  const f0 = Math.min(...along.map((a, k) => a - ds[k].r)), f1 = Math.max(...along.map((a, k) => a + ds[k].r));
+  const c = right.clone().multiplyScalar((r0 + r1) / 2).addScaledVector(back, (f0 + f1) / 2);
+  return { cx: c.x, cz: c.z, hx: (r1 - r0) / 2, hz: (f1 - f0) / 2 };
 }
 /** The flower islet's four beds, in its own coordinates (2 × 2 around its centre). */
 const isletBedLocal = (k: number) => ({ x: (k % 2 - 0.5) * 0.98, z: (Math.floor(k / 2) - 0.5) * 0.9 });
@@ -1184,6 +1191,7 @@ export class World {
     } else { const f = this.overviewFrame(); target = f.target; offset = OVERVIEW_DIR.clone().multiplyScalar(this.overviewDist() * f.scale); }
     if (view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
     const to = target.clone().add(offset);
+    this.controls.maxDistance = Math.max(this.controls.maxDistance, offset.length() + 8); // a wider manor: let the overview pull back that far
     if (instant) { this.camera.position.copy(to); this.controls.target.copy(target); this.controls.update(); this.tween = null; return; }
     this.tween = { t: 0, dur: 1.1, from: this.camera.position.clone(), to, fromT: this.controls.target.clone(), toT: target };
   }
@@ -1214,10 +1222,17 @@ export class World {
     const manor = this.islands.filter((i) => i.region === 'manor');
     const base = defaultIslands();
     if (manor.every((i) => base.some((b) => b.id === i.id && b.level === i.level))) return { target: OVERVIEW_TARGET.clone(), scale: 1 };
-    // more of the manor: move the focus by as much as the islands' bounding box moved, and pull back by as much as it grew
+    // more of the manor: move the focus by as much as the islands' extent in the picture moved, and pull back by as much as it grew
     const now = bounds(manor), was = bounds(base);
     const target = OVERVIEW_TARGET.clone().add(new Vector3(now.cx - was.cx, 0, now.cz - was.cz));
-    return { target, scale: Math.max(1, now.hx / was.hx, now.hz / was.hz) * 1.12 };
+    let scale = Math.max(1, now.hx / was.hx, now.hz / was.hz) * 1.12;
+    if (this.camera.aspect < 1) {
+      // portrait: the base view already crops the main island's sides, so growing it in proportion still leaves the new
+      // island cut off; pull back until the islands' width fits (up to 1.8×, so they don't get too small to read)
+      const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * this.camera.aspect);
+      scale = Math.min(1.8, Math.max(scale, now.hx * 1.05 / Math.tan(hfov / 2) / this.overviewDist()));
+    }
+    return { target, scale };
   }
   /**
    * How far the focus may be panned from the main island (OrbitControls' maxTargetRadius around its cursor):
@@ -1376,6 +1391,7 @@ export class World {
     this.camera.position.copy(this.controls.target).addScaledVector(dir, dist);
     this.controls.maxDistance = Math.max(46, dist + 8);
     if (this.view !== 'overview') this.flyTo(this.view, true);
+    else if (this.framed && !this.userMoved && !this.insideHome) { this.frameScale = this.overviewFrame().scale; this.flyTo('overview', true); } // keep the manor in frame
   }
 
   private lastPal = -1;
