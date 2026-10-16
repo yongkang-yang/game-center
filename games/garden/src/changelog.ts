@@ -13,14 +13,14 @@ export const CHANGELOG: ChangeEntry[] = [
     ],
   },
   {
-    id: '2026-10-16-starlight-hints', date: '2026-10-16', title: '花圃提醒更清楚了',
+    id: '2026-10-16-flower-care', date: '2026-10-16', title: '花圃提醒更清楚了',
     items: [
       '需要照顾的花会在花圃里显示提醒，自己和 TA 的提醒各自分开',
       '可以从「花园需要你」直接处理浇水或收获，不用逐个寻找',
     ],
   },
   {
-    id: '2026-10-16-manor-farm', date: '2026-10-16', title: '庄园里有了一些新变化',
+    id: '2026-10-16-manor', date: '2026-10-16', title: '庄园里有了一些新变化',
     items: [
       '小屋旁多了一个查看扩建进展的地方，走近可以了解目前能做什么',
       '日常照料、整理花园时获得的部分材料会收进两人共用的仓库',
@@ -29,7 +29,7 @@ export const CHANGELOG: ChangeEntry[] = [
     ],
   },
   {
-    id: '2026-10-15-islands', date: '2026-10-15', title: '镜头切换更方便',
+    id: '2026-10-15-navigation', date: '2026-10-15', title: '镜头切换更方便',
     items: [
       '镜头面板可以快速前往已经开放的区域',
       '不同区域的摆设会分别保存，重新打开也不会跑错地方',
@@ -47,7 +47,7 @@ export const CHANGELOG: ChangeEntry[] = [
     ],
   },
   {
-    id: '2026-10-15-quest-next-step', date: '2026-10-15', title: '探索提示更顺手',
+    id: '2026-10-15-guidance', date: '2026-10-15', title: '探索提示更顺手',
     items: [
       '进行中的探索会保留当前进度，必要时可以从提示栏回到正在进行的事',
       '两个人先后整理过的地方，现在都能正常继续探索',
@@ -87,7 +87,7 @@ export const CHANGELOG: ChangeEntry[] = [
     ],
   },
   {
-    id: '2026-10-15-mysteries-v2', date: '2026-10-15', title: '探索体验调整',
+    id: '2026-10-15-exploration-update', date: '2026-10-15', title: '探索体验调整',
     items: [
       '花园里有些旧事值得重新留意，探索过程现在更适合亲手完成',
       '之前未完成的探索进度会重新开始，已经拥有的普通花园物品不受影响',
@@ -95,7 +95,7 @@ export const CHANGELOG: ChangeEntry[] = [
     ],
   },
   {
-    id: '2026-10-15-islet-dog', date: '2026-10-15', title: '小狗散步更自在了',
+    id: '2026-10-15-dog-walks', date: '2026-10-15', title: '小狗散步更自在了',
     items: [
       '小狗现在会沿着更多道路散步，活动范围比以前更大',
       '玩球和追逐小动物时，行动路线也更自然',
@@ -110,7 +110,7 @@ export const CHANGELOG: ChangeEntry[] = [
     ],
   },
   {
-    id: '2026-10-15-mysteries', date: '2026-10-15', title: '花园的角落有些不同了',
+    id: '2026-10-15-exploration', date: '2026-10-15', title: '花园的角落有些不同了',
     items: [
       '平常经过的地方，偶尔也值得停下来仔细看看',
       '你亲手发现和留下的纪念，会在图鉴里保存',
