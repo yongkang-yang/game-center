@@ -250,7 +250,7 @@ addNeeds(() => {
     const wilting = dry.some((i) => isThirsty(garden!.plots[i]!, t));
     out.push({ id: 'water', tone: wilting ? 'warn' : 'water', priority: wilting ? 90 : 70, text: `💧 ${dry.length} 株花${wilting ? '口渴了' : '要浇水'} · 一键浇`, run: () => waterPlots(dry) });
   }
-  if (dryStars.length) out.push({ id: 'water-starlight', tone: 'water', priority: 88, text: `💧 ${stars(dryStars.length)}口渴了 · 一键浇`, run: () => waterPlots(dryStars) });
+  if (dryStars.length) out.push({ id: 'water-starlight', tone: 'water', priority: 88, text: `💧 你的${stars(dryStars.length)}口渴了 · 一键浇`, run: () => waterPlots(dryStars) });
   const ripeAll = plotsWhere((p, _i, tt) => progress(p, tt).stage === 4);
   const ripe = ripeAll.filter((i) => !isStar(i)), ripeStars = ripeAll.filter(isStar);
   if (ripe.length) out.push({ id: 'harvest', tone: 'gold', priority: 75, text: `✿ ${ripe.length} 株花开了 · 一键收获`, run: () => harvestPlots(ripe) });
