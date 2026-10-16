@@ -171,7 +171,7 @@ function render() {
   );
   world.setDecor(garden.decor);
   { const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me && x.status === 'active');
-    world.setQuestMarks({ mound: !!q?.progress.key && !q.progress.dig, chest: !!q?.progress.dig && !q.progress.open }); }
+    world.setQuestMarks({ mound: q?.presentation?.digSpot, chest: q?.presentation?.chest }); }
   world.setLandscape(garden.cleared, regrown(garden, t));
   { // the chalkboard by the door, and fireworks on birthdays / anniversaries
     const bt = boardToday(garden, t);
@@ -265,7 +265,7 @@ addNeeds(() => {
   const t = now(), out: Need[] = [];
   // the quest's starlight is special, so it gets its own chips instead of being counted as 「花」
   const isStar = (i: number) => garden!.plots[i]!.species === 'starlight';
-  const stars = (n: number) => `星光${n > 1 ? ` ×${n}` : ''}`;
+  const stars = (n: number) => `发光的小花${n > 1 ? ` ×${n}` : ''}`;
   const dryAll = plotsWhere((p, _i, tt) => needsWater(p, tt) && canWater(p, tt, garden!.droughtUntil > tt));
   const dry = dryAll.filter((i) => !isStar(i)), dryStars = dryAll.filter(isStar);
   if (dry.length) {
@@ -299,10 +299,8 @@ addNeeds(() => {
   if (garden.fish.length && fishHungry(garden, t)) out.push({ id: 'fish', tone: '', priority: 50, text: '🐟 鱼饿了', run: () => setTool('feed') });
   if (garden.mysteries?.instances.some((q) => q.status === 'claimable')) out.push({ id: 'quest', tone: 'gold', priority: 55, text: '🏴 探索奖励可以领了', run: () => $('btnQuests').click() });
   const nudge = nextQuestStep(garden, me);
-  const nudgeRepeats = nudge?.questId === 'two_stars' && nudge.tool === 'water' && dryStars.length > 0; // 「星光口渴了」 already says it
-  if (nudge && !nudgeRepeats) out.push({ id: `quest-next:${nudge.questId}`, tone: '', priority: 30, text: nudge.text, run: () => {
-    if (nudge.tool) setTool(nudge.tool);
-    toast(nudge.detail, '', 5000);
+  if (nudge) out.push({ id: `quest-next:${nudge.questId}`, tone: '', priority: 30, text: nudge.text, run: () => {
+    $('btnQuests').click();
   } });
   if (giftReady(garden, me, t)) out.push({ id: 'gift', tone: 'gold', priority: 40, text: '🎁 今日小惊喜', run: () => openGift() });
   if (!garden.pet) out.push({ id: 'adopt', tone: 'love', priority: 10, text: '🐕 领养小狗', run: () => openAdopt() });
@@ -448,7 +446,7 @@ document.querySelector('.tools')!.addEventListener('click', (e) => {
 function renderSeeds() {
   const owned = garden?.species ?? [];
   const star = garden && starlightSeedFor(garden, me)
-    ? `<button class="seed starlight${seed === 'starlight' ? ' on' : ''}" data-seed="starlight">${img(flowerThumb('starlight'), '星光种子')}<b>星光种子</b><small>探索任务 · 只能你亲手浇</small></button>` : '';
+    ? `<button class="seed starlight${seed === 'starlight' ? ' on' : ''}" data-seed="starlight">${img(flowerThumb('starlight'), garden.mysteries?.catalog?.find(it => it.id === 'starlight_seed')?.name ?? '收好的种子')}<b>${esc(garden.mysteries?.catalog?.find(it => it.id === 'starlight_seed')?.name ?? '收好的种子')}</b><small>收好的种子</small></button>` : '';
   $('seedBar').innerHTML = star + SPECIES.map((s) => {
     const locked = !owned.includes(s.id);
     return `<button class="seed${s.id === seed ? ' on' : ''}${locked ? ' locked' : ''}" data-seed="${s.id}">
@@ -710,7 +708,7 @@ function findNote(n: Note) {
   act([{ op: 'find', id: n.id }], undefined, sfx.paper).then((ok) => {
     if (!ok) return;
     $('foundMeta').textContent = `${nickOf(n.by)} ${ago(n.at)}藏在${spotName(n.spot)}的纸条 · ✿ +5`;
-    $('foundText').textContent = n.text;
+    $('foundText').textContent = garden?.notes.find(x => x.id === n.id)?.text ?? '';
     $('foundModal').hidden = false;
   });
 }
@@ -725,7 +723,7 @@ function plotAction(i: number) {
     case 'plant':
       if (p) { toast('这里已经种了东西'); return; }
       if (seed === 'starlight' && !starlightSeedFor(garden, me)) seed = 'tulip';
-      act([{ op: 'plant', plot: i, species: seed, seed: Math.floor(Math.random() * 1e9) }], seed === 'starlight' ? '星光种下了。要你亲手浇水，它才会开' : `种下了${speciesOf(seed).name}，记得浇水`, sfx.plant)
+      act([{ op: 'plant', plot: i, species: seed, seed: Math.floor(Math.random() * 1e9) }], seed === 'starlight' ? '种下了，记得照顾它' : `种下了${speciesOf(seed).name}，记得浇水`, sfx.plant)
         .then((ok) => { if (ok && seed === 'starlight') { seed = 'tulip'; renderSeeds(); } });
       break;
     case 'water': waterPlots([i]); break;
@@ -910,6 +908,15 @@ function tap(x: number, y: number, pointer: string) {
       const ground = world.pickGround(x, y);
       const id = ground && world.landscape.grassAt(ground.x, ground.z);
       if (id) { showLandscape(id); return; }
+      // Search the chosen ground on the server; unknown locations are never preloaded.
+      if (ground && garden?.mysteries?.instances.some(q => q.status === 'active')) {
+        const before = garden.mysteries.instances.filter(q => q.progress.dig).length;
+        void act([{ op: 'questSearch', x: ground.x, z: ground.z }]).then(ok => {
+          if (ok && (garden?.mysteries?.instances.filter(q => q.progress.dig).length ?? 0) > before) {
+            toast('挖到了！✨ 右上角旗帜里看看'); sfx.harvest();
+          }
+        });
+      }
     }
     // looking around under stones etc.: a gentle nudge when nothing is there
     if (tool === 'look' && hidden.length && world.spotAt(x, y, Object.keys(SPOT_POS))) toast('这里什么也没有……');
@@ -946,7 +953,7 @@ function tap(x: number, y: number, pointer: string) {
       return;
     case 'questChest': {
       const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me);
-      if (q) act([{ op: 'quest', instanceId: q.id, verb: 'open' }], '咔哒，叶子钥匙转动了！箱子打开了 ✨ 去右上角旗帜领取奖励', sfx.harvest);
+      if (q) act([{ op: 'quest', instanceId: q.id, verb: 'open' }], '打开了，去记录里看看 ✨', sfx.harvest);
       return;
     }
     case 'chalk': openChalk(); return;
