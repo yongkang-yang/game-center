@@ -216,7 +216,11 @@ export function memberView(g: Garden, who: string): Garden {
   const instances = m.instances.filter(q => discovered(q, who)).map(q => {
     const progress = Object.fromEntries(Object.entries(q.progress).filter(([, c]) => c.memberId === who));
     return { id: q.id, questId: q.questId, version: q.version, scope: q.scope, ownerMemberId: q.ownerMemberId,
-      status: q.status, progress, participants: q.status === 'completed' ? q.participants : [who],
+      status: q.status, progress,
+      // Old open pages derive their seed role from indexOf(who). Fixed anonymous slots
+      // retain that role without exposing who occupies the other slot or when they discover it.
+      participants: q.status === 'completed' ? q.participants : q.scope === 'personal' ? [who]
+        : q.progress.seedB?.memberId === who ? ['', who] : [who, ''],
       createdAt: Math.min(...Object.values(progress).map(c => c.at)),
       updatedAt: q.status === 'active' ? Math.max(...Object.values(progress).map(c => c.at)) : q.updatedAt,
       presentation: presentation(g, q, who), ...(q.status === 'completed' ? { completedAt: q.completedAt, nicknameSnapshot: q.nicknameSnapshot } : {}) };

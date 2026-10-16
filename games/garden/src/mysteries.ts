@@ -20,6 +20,7 @@ export interface Contribution { memberId: string; eventId: string; at: number }
 export interface QuestInstance {
   id: string; questId: QuestId; version: number; scope: Scope; ownerMemberId: string | null;
   status: 'active' | 'claimable' | 'completed'; progress: Record<string, Contribution>;
+  // Active shared member views use an empty anonymous slot to preserve legacy A/B indices.
   participants: string[]; createdAt: number; updatedAt: number; completedAt?: number;
   nicknameSnapshot?: string[];
   presentation?: QuestPresentation;
