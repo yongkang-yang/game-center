@@ -1,5 +1,7 @@
 import { normalizeIndustry, queueFactory, collectFactory, type Industry } from './industry.js';
 export * from './industry.js';
+import { normalizeStories, type Stories, type GardenFact } from './stories.js';
+import { chalkTextError, type ChalkText } from './chalk-text.js';
 import { mysteryEvent, questAction, questDig, starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb } from './mysteries.js';
 import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
@@ -373,7 +375,7 @@ export const CHALK_COLORS = ['#f4f1e6', '#f9c5d5', '#ffe08a', '#9fd3f0', '#b9e48
 export const CHALK_SIZES = [5, 10];
 export const MAX_CHALK_STROKES = 200, MAX_CHALK_POINTS = 5000;
 export interface ChalkStroke { c: number; w: number; p: number[] }
-export interface Chalk { strokes: ChalkStroke[]; by: string; at: number }
+export interface Chalk { strokes: ChalkStroke[]; text?: ChalkText | null; by: string; at: number }
 const DAY_MS = 24 * HOUR;
 const parseDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return null; const y = +m[1], mo = +m[2], da = +m[3];
   const t = Date.UTC(y, mo - 1, da); const c = new Date(t); return c.getUTCFullYear() === y && c.getUTCMonth() === mo - 1 && c.getUTCDate() === da ? { y, mo, da, day: t / DAY_MS } : null; };
@@ -516,6 +518,8 @@ export interface Garden {
   wishes: Wish[];
   memos: Memo[];               // dates on the little blackboard by the door
   mysteries?: Mysteries;
+  stories?: Stories; // personal witnessed facts; filtered at every API boundary
+  chalkRevision?: number;     // survives clearing; guards whole-work edits
   chalk: Chalk | null;          // what you drew on it in chalk
   /** The shared warehouse of building materials (BD-211). */
   warehouse: Warehouse;
@@ -531,6 +535,7 @@ export type Action =
   | { op: 'collectFactory'; factory: string; id: string }
   /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
   | { op: 'gatherSand' }
+  | { op: 'observe'; place: import('./stories.js').ObservationPlace }
   | { op: 'quest'; instanceId: string; verb: QuestVerb }
   | { op: 'questRead'; at: number }
   | { op: 'questDig'; x: number; z: number }
@@ -572,7 +577,7 @@ export type Action =
   | { op: 'avatar'; avatar: string }
   | { op: 'rename'; name: string }
   | { op: 'setMemos'; memos: Memo[] }
-  | { op: 'chalk'; strokes: ChalkStroke[] }
+  | { op: 'chalk'; strokes: ChalkStroke[]; text?: ChalkText | null; expectedRevision?: number }
   | { op: 'layStone'; project: ProjectId }
   | { op: 'deliver'; what: MaterialId | 'petals'; n: number }
   | { op: 'feedAnimals'; kind: AnimalKind }
@@ -649,7 +654,9 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.memos ??= [];
   // the mysteries were redesigned (in-garden steps): older progress starts over
   if (g.mysteries && g.mysteries.version !== MYSTERIES_VERSION) g.mysteries = emptyMysteries();
+  g.stories = normalizeStories(g.stories);
   g.chalk ??= null;
+  g.chalkRevision ??= 0;
   g.warehouse ??= emptyWarehouse();
   g.warehouse.stock ??= {};
   g.expansion ??= emptyExpansion();
@@ -691,6 +698,9 @@ export function progress(p: Plant, now: number) {
 }
 export const isWet = (p: Plant, now: number) => p.wateredUntil > now;
 export const isThirsty = (p: Plant, now: number) => now - p.wateredUntil > 2 * HOUR;
+/** Should `who` be nudged to water this plant? Still growing and dry; a starlight only asks its own gardener (rain and the partner can't water it). */
+export const needsWaterFrom = (p: Plant, who: string, now: number) =>
+  progress(p, now).stage < 4 && !isWet(p, now) && (p.species !== 'starlight' || p.plantedBy === who);
 export const fishHungry = (g: Garden, now: number) => now > g.fedUntil;
 export const plotOpen = (g: Garden, i: number) => i < MAIN_PLOTS || g.isletOpen;
 export const problemsAt = (g: Garden, plot: number) => g.problems.filter((p) => p.target === plot || (p.target === ALL && plot >= 0));
@@ -1075,10 +1085,12 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState = {}) {
 }
 
 /** Applies one action by `who` at `now`. Throws GardenError for actions that make no sense. */
-export function apply(g: Garden, a: Action, who: string, now: number): void {
+export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void): void {
   const me = g.members.find((m) => m.id === who);
   if (!me) throw new GardenError('你不是这个花园的主人');
   switch (a.op) {
+    // Server-only observation policy is applied by applyStoryRequest; optimistic UI has no effect.
+    case 'observe': fact?.({ source: 'observe', place: a.place }); break;
     case 'quest': questAction(g, a.instanceId, a.verb, who, now); break;
     case 'questDig': {
       if (!Number.isFinite(a.x) || !Number.isFinite(a.z)) throw new GardenError('这里挖不到东西');
@@ -1099,6 +1111,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.plots[a.plot] = { species: a.species, seed: a.seed >>> 0, plantedAt: now, plantedBy: who, growth: 0, updatedAt: now, wateredUntil: now };
       rerate(g, a.plot, now);
       pushLog(g, { by: who, kind: 'plant', at: now, plot: a.plot, species: a.species });
+      fact?.({ source: 'plant', place: 'beds', objectId: String(a.plot) });
       break;
     }
     case 'water': {
@@ -1118,7 +1131,10 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       }
       if (!done.length && notMine) throw new GardenError('这是 TA 的星光，要 TA 亲手来浇');
       if (done.length) { const h = localHour(g, now); mysteryEvent(g, 'water', who, now, { night: h >= 20 || h < 6 }); }
-      if (done.length) pushLog(g, { by: who, kind: 'water', at: now, plot: done.length === 1 ? done[0] : undefined });
+      if (done.length) {
+        pushLog(g, { by: who, kind: 'water', at: now, plot: done.length === 1 ? done[0] : undefined });
+        fact?.({ source: 'water', place: 'beds' });
+      }
       break;
     }
     case 'clear': {
@@ -1148,6 +1164,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.petals += got;
       g.album.harvested += n;
       mysteryEvent(g, 'harvest', who, now);
+      fact?.({ source: 'harvest', place: 'beds' });
       pushLog(g, { by: who, kind: 'harvest', at: now, what: `${n}:${got}` });
       break;
     }
@@ -1189,6 +1206,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.fedUntil = Math.min(now + 36 * HOUR, Math.max(g.fedUntil, now) + FEED_HOURS * HOUR);
       pushLog(g, { by: who, kind: 'feed', at: now });
       mysteryEvent(g, 'feed', who, now);
+      fact?.({ source: 'feed', place: 'pond' });
       break;
     }
     case 'fix': {
@@ -1288,6 +1306,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         if (!scale) throw new GardenError('这里已经整理过了，过些日子才会再长出来');
         const r = regrowReward(item, scale);
         g.regrow[item.id] = now;
+        fact?.({ source: 'cleanup', place: 'meadow', objectId: item.id });
         g.petals += r.petals;
         storeAll(g.warehouse, r.materials);
         pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
@@ -1300,6 +1319,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.petals += item.reward;
       storeAll(g.warehouse, landscapeMaterials(item));
       mysteryEvent(g, 'cleanup', who, now, { objectId: item.id });
+      fact?.({ source: 'cleanup', place: 'meadow', objectId: item.id });
       pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
       break;
     }
@@ -1402,6 +1422,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         bump(p.treats ??= {}, who, day);
         p.affection = Math.min(100, p.affection + f.love);
         pushLog(g, { by: who, kind: 'pet', at: now, what: 'treat' });
+        fact?.({ source: 'pet', place: 'door' });
         break;
       }
       if (petMealsLeft(g, p, who, now) <= 0) throw new GardenError(`你今天已经喂过${p.name}了，明天再来`);
@@ -1411,6 +1432,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       p.affection = Math.min(100, p.affection + f.love);
       p.meal = { food: f.id, by: who, at: now };
       pushLog(g, { by: who, kind: 'pet', at: now, what: 'feed' });
+      fact?.({ source: 'pet', place: 'door' });
       break;
     }
     case 'buyTreat': {
@@ -1439,6 +1461,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         p.affection = Math.min(100, p.affection + 3);
         if (n === 1) g.petals += 2;
         pushLog(g, { by: who, kind: 'pet', at: now, what: 'pet' });
+        fact?.({ source: 'pet', place: 'door' });
       }
       break;
     }
@@ -1456,6 +1479,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         p.affection = Math.min(100, p.affection + 5);
         p.health = Math.min(100, petHealth(p) + PLAY_HEALTH);
         pushLog(g, { by: who, kind: 'pet', at: now, what: 'ball' });
+        fact?.({ source: 'pet', place: 'door' });
       }
       break;
     }
@@ -1529,6 +1553,17 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       break;
     }
     case 'chalk': {
+      if (a.expectedRevision !== undefined && a.expectedRevision !== (g.chalkRevision ?? 0)) throw new GardenError('另一位成员修改了黑板，草稿还在。请先复制文字，再重新打开黑板查看新作品');
+      // Legacy drawing-only clients must not erase keyboard text.
+      let text = g.chalk?.text ?? null;
+      if (a.text !== undefined) {
+        text = a.text;
+        if (text !== null) {
+          const error = chalkTextError(text, boardToday(g, now));
+          if (error) throw new GardenError(error);
+          text = { text: text.text.replace(/\r\n?/g, '\n'), x: text.x, y: text.y, size: text.size, columns: text.columns, c: text.c };
+        }
+      }
       const list = Array.isArray(a.strokes) ? a.strokes : [];
       if (list.length > MAX_CHALK_STROKES) throw new GardenError('画得太满啦，擦掉一些再画');
       const out: ChalkStroke[] = [];
@@ -1547,7 +1582,8 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         const c = Math.floor(Number(st.c)), w = Math.floor(Number(st.w));
         out.push({ c: c >= 0 && c < CHALK_COLORS.length ? c : 0, w: w >= 0 && w < CHALK_SIZES.length ? w : 0, p: pts });
       }
-      g.chalk = out.length ? { strokes: out, by: who, at: now } : null;
+      g.chalk = out.length || text ? { strokes: out, text, by: who, at: now } : null;
+      g.chalkRevision = (g.chalkRevision ?? 0) + 1;
       break;
     }
     case 'rename': {
@@ -1580,10 +1616,10 @@ export function applyWeather(g: Garden, w: Weather, now: number) {
 }
 
 /** Brings the garden up to `now` (events, blooms), then applies the actions. Used by server and client alike. */
-export function applyAll(g: Garden, actions: Action[], who: string, now: number) {
+export function applyAll(g: Garden, actions: Action[], who: string, now: number, fact?: (f: GardenFact, index: number) => void) {
   normalize(g, now);
   tick(g, now);
-  for (const a of actions) apply(g, a, who, now);
+  actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined));
   settle(g, now);
 }
 

@@ -20,6 +20,8 @@ import { HOME, FLOWER_ISLET, FARM, ISLAND_DESIGN, LINKS, homeOutline, isletOutli
 import { Landscape } from './landscape';
 import { landscapeBlocked, LANDSCAPE_GRASS_COUNT } from '../landscape';
 import { Dog } from './dog';
+import { DogObservation, type DogObservationSuggestion } from './dog-observation';
+import { safeDogCamera } from './dog-camera-safety';
 import { Post } from './post';
 import { Debris } from './debris';
 import { treeModel, treeTop, TREE_MODEL_SCALE, seasonMaple } from './trees';
@@ -238,6 +240,46 @@ export class World {
   onUserMove: (() => void) | null = null;
   private giftObj = giftBox();
   dog = new Dog();
+  dogObservation!: DogObservation;
+  onDogObservationChange: ((active: boolean) => void) | null = null;
+  onDogObservationDetail: ((text: string) => void) | null = null;
+  /** Reserved for BD-283 validation. Never writes local/server story state. */
+  onDogObservationSuggestion: ((suggestion: DogObservationSuggestion) => void) | null = null;
+  private observedBridge: string | null = null;
+  private observationGarden: Garden | null = null;
+
+  followDog() {
+    if (this.insideHome || !this.dog.visible) return false;
+    this.tween = null;
+    this.dogObservation.enter(this.dog.position, this.dog.group.rotation.y, matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.onDogObservationChange?.(true);
+    this.updateDogObservation();
+    return this.dogObservation.active;
+  }
+
+  stopFollowingDog() {
+    if (!this.dogObservation.active) return;
+    this.dogObservation.exit();
+    this.observedBridge = null;
+    this.onDogObservationDetail?.('');
+    this.onDogObservationChange?.(false);
+  }
+
+  private updateDogObservation(dt = 0) {
+    if (!this.dogObservation.active) return;
+    if (!this.dog.visible || this.insideHome || !this.observationGarden) { this.stopFollowingDog(); return; }
+    this.dogObservation.update(this.dog.position, (target, desired) =>
+      safeDogCamera(this.scene, this.dog.group, this.dog.props, this.sea, this.observationGarden!, target, desired), dt);
+    if (!this.dogObservation.active) {
+      this.observedBridge = null; this.onDogObservationDetail?.(''); this.onDogObservationChange?.(false); return;
+    }
+    const id = this.dog.sniffingBridge;
+    if (id !== this.observedBridge) {
+      this.observedBridge = id;
+      this.onDogObservationDetail?.(id ? '小狗低头嗅着桥板间的缝隙，绳结贴在木柱上。' : '');
+      if (id && document.visibilityState === 'visible') this.onDogObservationSuggestion?.({ source: 'dog-follow', bridgeId: id });
+    }
+  }
   wfx = new WeatherFx();
   private weatherKind: WeatherKind | null = null;
   private wind = 0;
@@ -275,6 +317,7 @@ export class World {
 
     this.camera = new PerspectiveCamera(32, 1, 0.5, 900);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.dogObservation = new DogObservation(this.camera, this.controls);
     this.controls.target.set(0.6, 0.4, 0.8);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
@@ -1086,6 +1129,7 @@ export class World {
     await this.home.ensureLoaded();
     await this.home.ensureFurnished();
     if (this.insideHome) return true;
+    this.stopFollowingDog();
     this.outdoorCamera = { position:this.camera.position.clone(),target:this.controls.target.clone(),cursor:this.controls.cursor.clone(),
       near:this.camera.near,fov:this.camera.fov,min:this.controls.minDistance,max:this.controls.maxDistance,
       radius:this.controls.maxTargetRadius,background:this.scene.background,view:this.view };
@@ -1176,6 +1220,7 @@ export class World {
   view: CamView = 'overview';
   /** Glide the camera to one of the preset views. */
   flyTo(view: CamView, instant = false) {
+    this.stopFollowingDog();
     if (this.insideHome) this.exitHome();
     this.view = view;
     this.userMoved = false;
@@ -1296,7 +1341,10 @@ export class World {
     (this.sun.shadow as { map: unknown }).map = null;
     this.wfx.set(this.weatherKind, this.wind, low);
     if (this.grass) setGrassCleared(this.grass, this.clearedLandscape, low, this.regrownLandscape);
-    this.resize();
+    // only the drawing buffers change size here; a full resize() would reframe the camera mid-session
+    const w = this.canvasParent.clientWidth, h = this.canvasParent.clientHeight;
+    this.renderer.setSize(w, h);
+    this.post?.setSize(w, h, this.renderer.getPixelRatio());
   }
   get lowQuality() { return this.low; }
 
@@ -1330,6 +1378,7 @@ export class World {
   syncManor(g: Garden, now: number, cupForMe: boolean) {
     this.farmClock = now - Date.now();
     const building = g.expansion.site && projectOf(g.expansion.site.project)?.island === FARM && !g.islands.some((i) => i.id === FARM) ? FARM : null;
+    this.observationGarden = g;
     this.syncBridges(g.islands, building);
     this.farm.sync(g, now);
     this.industry.sync(g, now);
@@ -1392,7 +1441,7 @@ export class World {
     this.renderer.setSize(w, h);
     this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
-    if (this.insideHome) { this.camera.updateProjectionMatrix();return; }
+    if (this.insideHome || this.dogObservation.active) { this.camera.updateProjectionMatrix();return; }
     // keep roughly the same slice of island in view on any screen shape: portrait screens move the camera back
     this.camera.fov = w < h ? 40 : 32;
     this.camera.updateProjectionMatrix();
@@ -1515,6 +1564,7 @@ export class World {
     this.snowCover += (wantSnow - this.snowCover) * Math.min(1, dt * (wantSnow > this.snowCover ? 0.03 : 0.08));
     this.snowU.value = Math.min(1, this.snowCover / 0.42) * 0.85;
     this.dog.update(dt, t);
+    this.updateDogObservation(dt);
     this.signs.traverse((o) => { if (o.userData.bob) { o.position.y = 0.98 + Math.sin(t * 3) * 0.05; o.rotation.y = t * 2; } });
     this.glowMat.emissiveIntensity *= 0.98 + Math.random() * 0.04;
     if (this.lighthouseLamp.visible) (this.lighthouseLamp.material as MeshBasicMaterial).color.setScalar(0.6 + 0.4 * Math.max(0, Math.sin(t * 2)));

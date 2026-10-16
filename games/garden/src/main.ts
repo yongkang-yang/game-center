@@ -1,4 +1,8 @@
 import { setupIndustry } from './industry-ui';
+import { setupDogFinds } from './dog-finds-ui';
+import { setupGardenObservations } from './garden-observations-ui';
+import { setupObservations } from './observations-ui';
+import { chalkTextError, chalkTextKeep, chalkCharacters, sameChalkText, CHALK_TEXT_LIMIT, type ChalkText } from './chalk-text';
 import { setupMysteries, collectionHtml } from './mysteries-ui';
 import { setupManor } from './manor-ui';
 import { digTarget, digNear, starlightSeedFor, nextQuestStep } from './mysteries';
@@ -11,7 +15,7 @@ import { Vector3 } from 'three';
 import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/world';
 import { buildPlant } from './scene/plants';
 import {
-  Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty,
+  Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom,
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, WeatherKind, CRITTERS,
@@ -21,13 +25,17 @@ import {
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
+import { FramePacer, IDLE_MS } from './pacing';
 import { api, getPlayer, ApiError } from './net';
 import { CHANGELOG, LATEST_CHANGE } from './changelog';
+import { hasUnreadNews, previouslyReadEvent, renderNewsEntries } from './news';
 import { loadProgress } from './loading';
 import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
 
+const observationsUI = setupObservations();
+const gardenObservations = setupGardenObservations(observationsUI);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** This browser's player id. Re-read before acting: another tab may have set it after this one loaded. */
 let me = getPlayer().id;
@@ -35,7 +43,7 @@ const syncMe = () => { me = getPlayer().id; };
 addEventListener('storage', (e) => {
   if (e.key !== 'gamecenter:player' && e.key !== 'garden:code' && e.key !== null) return;
   if (e.key === 'garden:code') code = e.newValue ?? '';
-  syncMe(); garden = null; mysteriesUI.reset();
+  syncMe(); garden = null; mysteriesUI.reset(); observationsUI.reset(); gardenObservations.reset(); dogFinds.sync('', '');
   document.querySelectorAll<HTMLElement>('.modal').forEach((el) => { el.hidden = true; });
   document.querySelectorAll('.mystery-discovery').forEach((el) => el.remove());
   $('albumBody').innerHTML = '';
@@ -45,9 +53,12 @@ const CODE_KEY = 'garden:code';
 
 // ---------- 3D ----------
 const world = new World($('stage'));
+const dogFinds = setupDogFinds(world.dog, observationsUI);
+world.dog.onFindTime = (dt) => dogFinds.advance(dt);
 const q = new URLSearchParams(location.search);
 if (q.has('h')) { world.hourOverride = Number(q.get('h')); world.applyTime(true); }
 let lastBark = 0;
+world.dog.observer = world.camera.position;
 world.dog.onBark = () => { if (performance.now() - lastBark > 900) { lastBark = performance.now(); sfx.bark(); } };
 world.wfx.onThunder = (d) => sfx.thunder(d);
 const forcedWeather = q.get('w') as WeatherKind | null; // ?w=snow etc. for previewing effects
@@ -188,7 +199,11 @@ function render() {
   setRain(kind === 'heavy' || kind === 'thunder' ? 1 : kind === 'rain' || kind === 'hail' ? 0.7 : kind === 'drizzle' || kind === 'sleet' ? 0.4 : 0);
 
   // the dog
+  dogFinds.sync(code, me);
   const pet = garden.pet;
+  let habitStore: Storage | undefined;
+  try { habitStore = localStorage; } catch { /* local habits are optional */ }
+  world.dog.setLifeContext(`${code}:${me}`, t, habitStore);
   world.dog.setGarden(garden);
   world.dog.setState({ visible: !!pet, age: pet ? petAge(pet, t).t : 0, hungry: petHungry(garden, t), night, waiting: !!petWaiting(garden, t), mopey: !!pet && (petSick(pet, t) || petLonely(pet, t)) });
   for (const h of garden.happenings) {
@@ -244,17 +259,24 @@ const plotsWhere = (f: (p: Plant, i: number, t: number) => boolean) => {
   const t = now();
   return garden ? garden.plots.map((p, i) => (p && plotOpen(garden!, i) && f(p, i, t) ? i : -1)).filter((i) => i >= 0) : [];
 };
-const needsWater = (p: Plant, t: number) => progress(p, t).stage < 4 && !isWet(p, t) && p.species !== 'starlight';
+const needsWater = (p: Plant, t: number) => needsWaterFrom(p, me, t);
 addNeeds(() => {
   if (!garden) return [];
   const t = now(), out: Need[] = [];
-  const dry = plotsWhere((p, _i, tt) => needsWater(p, tt) && canWater(p, tt, garden!.droughtUntil > tt));
+  // the quest's starlight is special, so it gets its own chips instead of being counted as 「花」
+  const isStar = (i: number) => garden!.plots[i]!.species === 'starlight';
+  const stars = (n: number) => `星光${n > 1 ? ` ×${n}` : ''}`;
+  const dryAll = plotsWhere((p, _i, tt) => needsWater(p, tt) && canWater(p, tt, garden!.droughtUntil > tt));
+  const dry = dryAll.filter((i) => !isStar(i)), dryStars = dryAll.filter(isStar);
   if (dry.length) {
     const wilting = dry.some((i) => isThirsty(garden!.plots[i]!, t));
     out.push({ id: 'water', tone: wilting ? 'warn' : 'water', priority: wilting ? 90 : 70, text: `💧 ${dry.length} 株花${wilting ? '口渴了' : '要浇水'} · 一键浇`, run: () => waterPlots(dry) });
   }
-  const ripe = plotsWhere((p, _i, tt) => progress(p, tt).stage === 4);
+  if (dryStars.length) out.push({ id: 'water-starlight', tone: 'water', priority: 88, text: `💧 你的${stars(dryStars.length)}口渴了 · 一键浇`, run: () => waterPlots(dryStars) });
+  const ripeAll = plotsWhere((p, _i, tt) => progress(p, tt).stage === 4);
+  const ripe = ripeAll.filter((i) => !isStar(i)), ripeStars = ripeAll.filter(isStar);
   if (ripe.length) out.push({ id: 'harvest', tone: 'gold', priority: 75, text: `✿ ${ripe.length} 株花开了 · 一键收获`, run: () => harvestPlots(ripe) });
+  if (ripeStars.length) out.push({ id: 'harvest-starlight', tone: 'gold', priority: 76, text: `✦ ${stars(ripeStars.length)}开了 · 一键收获`, run: () => harvestPlots(ripeStars) });
   const notes = hiddenForMe();
   if (notes.length) out.push({ id: 'note', tone: 'love', priority: 60, text: `✉ TA 藏了 ${notes.length} 张纸条`, run: () => {
     const hints = notes.map((n) => n.hint).filter(Boolean);
@@ -277,7 +299,8 @@ addNeeds(() => {
   if (garden.fish.length && fishHungry(garden, t)) out.push({ id: 'fish', tone: '', priority: 50, text: '🐟 鱼饿了', run: () => setTool('feed') });
   if (garden.mysteries?.instances.some((q) => q.status === 'claimable')) out.push({ id: 'quest', tone: 'gold', priority: 55, text: '🏴 探索奖励可以领了', run: () => $('btnQuests').click() });
   const nudge = nextQuestStep(garden, me);
-  if (nudge) out.push({ id: `quest-next:${nudge.questId}`, tone: '', priority: 30, text: nudge.text, run: () => {
+  const nudgeRepeats = nudge?.questId === 'two_stars' && nudge.tool === 'water' && dryStars.length > 0; // 「星光口渴了」 already says it
+  if (nudge && !nudgeRepeats) out.push({ id: `quest-next:${nudge.questId}`, tone: '', priority: 30, text: nudge.text, run: () => {
     if (nudge.tool) setTool(nudge.tool);
     toast(nudge.detail, '', 5000);
   } });
@@ -353,6 +376,7 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
     const reply = await api.act(gardenCode, actions);
     if (getPlayer().id !== playerId || code !== gardenCode) return false;
     adopt(reply);
+    observationsUI.show(reply.observations);
     const action = actions.find((a) => a.op === 'clearLandscape' || a.op === 'plant' || a.op === 'water');
     let at: { x: number; y: number } | undefined;
     if (action?.op === 'clearLandscape') { const item = landscapeItem(action.id); if (item) at = world.toScreen(new Vector3(item.x, .8, item.z)); }
@@ -365,7 +389,7 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
 }
 
 function forget() {
-  code = ''; garden = null; mysteriesUI.reset();
+  code = ''; garden = null; mysteriesUI.reset(); observationsUI.reset(); dogFinds.sync('', '');
   try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
 }
 
@@ -394,6 +418,7 @@ const HINTS: Record<Tool, string> = {
   dig: '点野花、石头、草丛或草坪整理换花瓣；种下自己的树后可移除原树。装饰仍可收回仓库',
 };
 function setTool(t: Tool) {
+  world.stopFollowingDog();
   cancelPetInteraction();
   tool = t;
   document.querySelectorAll<HTMLButtonElement>('.tools button[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
@@ -581,8 +606,8 @@ function showBoardCard() {
       <p><b>${esc(bt.big)}</b>${bt.small && bt.small !== '在一起' && bt.small !== '今天是' ? ` · ${esc(bt.small)}` : ''}${bt.sub && bt.sub !== '在一起' ? `<br><span class="muted">${esc(bt.sub)}</span>` : ''}</p>
       ${nm ? `<p class="muted">再过 ${nm.inDays} 天是在一起第 ${nm.day} 天（${esc(nm.label)}）。</p>` : ''}
       ${list ? `<div class="memo-list">${list}</div>` : '<p class="muted">还没有记下日子。</p>'}
-      ${garden.chalk ? `<p class="muted">黑板上的粉笔画是${esc(nickOf(garden.chalk.by))}${ago(garden.chalk.at)}画的。</p>` : ''}
-      <div class="btns"><button class="pill small" data-chalk="1">✎ 拿粉笔画画</button><button class="pill small" data-memos="1">编辑日子</button></div>`;
+      ${garden.chalk ? `<p class="muted">黑板上的作品是${esc(nickOf(garden.chalk.by))}${ago(garden.chalk.at)}留下的。</p>` : ''}
+      <div class="btns"><button class="pill small" data-chalk="1">✎ 拿粉笔写写画画</button><button class="pill small" data-memos="1">编辑日子</button></div>`;
   });
 }
 
@@ -752,7 +777,7 @@ canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
   const hit = world.pick(e.clientX, e.clientY);
   // dragging across plots with the watering can (or while harvesting) does them all, instead of rotating the view
-  const painting = (tool === 'water' || tool === 'harvest') && hit?.kind === 'plot';
+  const painting = !world.dogObservation.active && (tool === 'water' || tool === 'harvest') && hit?.kind === 'plot';
   down = { x: e.clientX, y: e.clientY, id: e.pointerId, painting, plots: painting ? [hit!.plot] : [] };
   if(world.insideHome) { indoorDrag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);return; }
   if (painting) { world.controls.enabled = false; world.highlight(hit!.plot); }
@@ -797,6 +822,7 @@ canvas.addEventListener('pointerup', up);
 canvas.addEventListener('pointercancel', () => { down = null;indoorDrag=null;world.controls.enabled = !world.insideHome;world.highlight(-1); });
 
 function tap(x: number, y: number, pointer: string) {
+  if (world.dogObservation.active) return;
   if (!garden) return;
   const homeHit = world.pick(x,y);
   if (world.insideHome) {
@@ -866,6 +892,15 @@ function tap(x: number, y: number, pointer: string) {
   }
 
   const hit = world.pick(x, y);
+  if (tool === 'look' && !document.querySelector('.modal:not([hidden])')) {
+    const at = !hit ? world.pickPoint(x, y) ?? world.pickPetGround(x, y) : null;
+    const target = hit?.kind === 'landscape' ? { kind: 'landscape' as const, id: hit.id! }
+      : at ? { kind: 'ground' as const, x: at.x, z: at.z } : null;
+    if (target) gardenObservations.observe(garden, target, now(), kind => {
+      const point = target.kind === 'landscape' ? landscapeItem(target.id) : target;
+      return !!point && world.dog.observeNearby(kind, point);
+    });
+  }
   if (!hit) {
     if (tool === 'dig' && garden) {
       const ground = world.pickGround(x, y);
@@ -889,7 +924,12 @@ function tap(x: number, y: number, pointer: string) {
     case 'farm': void manorUI.onPick(hit.id!); return;
     case 'petBed': startPetInteraction('bed'); return;
     case 'dog':
-      if (tool === 'feed') feedPet(); else showPet();
+      if (tool === 'feed') feedPet(); else {
+        // same 8-second window → same line; don't stack it while one is already on screen
+        const observation = world.dog.observe();
+        if (observation && !observationsUI.busy) observationsUI.show([{ id: `dog:${Date.now()}`, text: observation }]);
+        showPet();
+      }
       return;
     case 'problem': if (tool !== 'dig') fixProblem(hit.id!); return;
     case 'happening': claim(hit.id!); return;
@@ -1203,6 +1243,7 @@ function showPet() {
           <button class="primary small gold${canBall ? '' : ' off'}" data-pet="ball">扔球</button>
           <button class="primary small wood" data-pet="bed">移动狗窝</button>
           <button class="primary small wood" data-pet="rename">改名</button>
+          <button class="primary small wood" data-pet="follow">跟它看看</button>
         </div>
         <div class="sec-foot">${pets >= PETS_COUNTED && plays >= PLAYS_COUNTED ? '今天的亲密度加满了，想摸多少都可以' : `今天计入亲密度：摸摸 ${Math.min(pets, PETS_COUNTED)}/${PETS_COUNTED} · 玩球 ${Math.min(plays, PLAYS_COUNTED)}/${PLAYS_COUNTED}`}</div>
       </div>
@@ -1302,6 +1343,10 @@ $('info').addEventListener('click', (e) => {
       act([{ op: 'petPet' }], n > PETS_COUNTED ? `${p.name}${msg}` : msg).then((ok) => { if (ok) { world.dog.pet(); showPet(); } });
       break;
     }
+    case 'follow':
+      cancelPetInteraction(); setTool('look'); hideInfo(); closePops();
+      if (world.followDog()) $('dogFollowExit').focus({ preventScroll: true });
+      break;
     case 'ball': startPetInteraction('ball'); break;
     case 'bed': startPetInteraction('bed'); break;
     case 'rename': openRename(); break;
@@ -1553,29 +1598,52 @@ const chalkCv = $('chalkCanvas') as HTMLCanvasElement;
 const chalkCtx = chalkCv.getContext('2d')!;
 let chalkDraft: ChalkStroke[] = [], chalkHist: ChalkStroke[][] = [], chalkCur: ChalkStroke | null = null;
 let chalkColor = 0, chalkSize = 0, chalkErase = false, chalkDown = false, chalkKeep: Rect[] = [];
+let chalkOriginalText: ChalkText | null = null;
+let chalkText: ChalkText | null = null, chalkTextMode = false, chalkBaseRevision = 0, chalkSaving = false;
+const chalkInput = $('chalkTextInput') as HTMLTextAreaElement;
+let chalkTextX = 16, chalkTextY = 8;
 let chalkFace: BoardFace = { small: '', big: '', sub: '', theme: 'plain' };
 const chalkPoints = (list: ChalkStroke[]) => list.reduce((n, s) => n + s.p.length / 2, 0);
 function chalkDraw() {
-  chalkKeep = paintBoard(chalkCtx, chalkFace, chalkCur ? [...chalkDraft, chalkCur] : chalkDraft, true);
+  chalkKeep = paintBoard(chalkCtx, chalkFace, chalkCur ? [...chalkDraft, chalkCur] : chalkDraft, true, chalkText);
+  if (chalkTextMode) {
+    chalkCtx.save(); chalkCtx.setLineDash([6, 6]); chalkCtx.strokeStyle = "rgba(244,241,230,.35)";
+    for (const r of chalkTextKeep(chalkFace)) chalkCtx.strokeRect(r.x, r.y, r.w, r.h);
+    chalkCtx.restore();
+  }
 }
 function chalkTools() {
   $('chalkTools').querySelectorAll<HTMLElement>('[data-c]').forEach((b) => b.classList.toggle('on', !chalkErase && Number(b.dataset.c) === chalkColor));
   $('chalkTools').querySelectorAll<HTMLElement>('[data-w]').forEach((b) => b.classList.toggle('on', Number(b.dataset.w) === chalkSize));
   $('chalkEraser').classList.toggle('on', chalkErase);
   ($('chalkUndo') as HTMLButtonElement).disabled = !chalkHist.length;
+  $('chalkTools').querySelectorAll<HTMLElement>('[data-w], #chalkEraser, #chalkUndo, #chalkClear').forEach(b => { b.hidden = chalkTextMode; });
 }
 function openChalk() {
   if (!garden) return;
   const bt = boardToday(garden, now());
   chalkFace = { small: bt.small, big: bt.big, sub: bt.sub, theme: bt.theme };
   chalkDraft = (garden.chalk?.strokes ?? []).map((s) => ({ ...s, p: [...s.p] }));
-  chalkHist = []; chalkCur = null; chalkErase = false;
+  chalkHist = []; chalkCur = null; chalkErase = false; chalkDown = false;
+  chalkBaseRevision = garden.chalkRevision ?? 0;
+  chalkText = garden.chalk?.text ? { ...garden.chalk.text } : null;
+  chalkOriginalText = chalkText ? { ...chalkText } : null;
+  chalkInput.value = chalkText?.text ?? '';
+  ($('chalkTextSize') as HTMLSelectElement).value = String(chalkText?.size ?? 18);
+  ($('chalkTextColumns') as HTMLInputElement).value = String(chalkText?.columns ?? 20);
+  const special = chalkFace.theme !== 'plain';
+  if (!chalkText && special) {
+    ($('chalkTextSize') as HTMLSelectElement).value = '14';
+    ($('chalkTextColumns') as HTMLInputElement).value = '2';
+  }
+  chalkTextX = chalkText?.x ?? (special ? 8 : 16); chalkTextY = chalkText?.y ?? (special ? 120 : 8);
   if (!$('chalkTools').childElementCount) {
     $('chalkTools').innerHTML = CHALK_COLORS.map((c, i) => `<button type="button" class="chalk-sw" data-c="${i}" style="--c:${c}" aria-label="粉笔颜色 ${i + 1}"></button>`).join('')
       + '<span class="chalk-gap"></span>'
       + CHALK_SIZES.map((w, i) => `<button type="button" class="chalk-size" data-w="${i}" aria-label="${i ? '粗' : '细'}"><i style="width:${w + 2}px;height:${w + 2}px"></i></button>`).join('')
-      + '<span class="chalk-gap"></span><button type="button" class="pill small" id="chalkEraser">板擦</button><button type="button" class="pill small" id="chalkUndo">撤销</button><button type="button" class="pill small" id="chalkClear">擦干净</button>';
+      + '<span class="chalk-gap"></span><button type="button" class="pill small" id="chalkEraser">板擦</button><button type="button" class="pill small" id="chalkUndo">撤销</button><button type="button" class="pill small" id="chalkClear">擦净手绘</button>';
   }
+  setChalkMode(false);
   chalkTools(); chalkDraw();
   $('chalkModal').hidden = false;
   sfx.tap();
@@ -1583,7 +1651,9 @@ function openChalk() {
 const inKeep = (x: number, y: number) => chalkKeep.some((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h);
 function chalkAt(e: PointerEvent) {
   const r = chalkCv.getBoundingClientRect();
-  return [Math.round((e.clientX - r.left) / r.width * CHALK_W), Math.round((e.clientY - r.top) / r.height * CHALK_H)] as const;
+  // Canvas has a CSS border; map only its actual content box to slate pixels.
+  const style = getComputedStyle(chalkCv), bx = parseFloat(style.borderLeftWidth), by = parseFloat(style.borderTopWidth);
+  return [Math.round((e.clientX - r.left - bx) / (r.width - bx * 2) * CHALK_W), Math.round((e.clientY - r.top - by) / (r.height - by * 2) * CHALK_H)] as const;
 }
 function chalkEraseAt(x: number, y: number) {
   const before = chalkDraft.length;
@@ -1596,6 +1666,12 @@ function chalkEnd() {
   chalkCur = null;
 }
 chalkCv.addEventListener('pointerdown', (e) => {
+  if (chalkSaving) return;
+  if (chalkTextMode) {
+    e.preventDefault();
+    [chalkTextX, chalkTextY] = chalkAt(e);
+    updateChalkText(); chalkInput.focus(); return;
+  }
   e.preventDefault();
   chalkCv.setPointerCapture(e.pointerId);
   chalkDown = true;
@@ -1628,21 +1704,68 @@ const chalkUp = () => {
   if (last && last.length === chalkDraft.length && last.every((s, i) => s === chalkDraft[i])) chalkHist.pop();
   chalkTools(); chalkDraw();
 };
+chalkCv.addEventListener('keydown', (e) => {
+  if (!chalkTextMode || chalkSaving) return;
+  const step = e.shiftKey ? 10 : 1;
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.key === 'ArrowLeft') chalkTextX -= step;
+  if (e.key === 'ArrowRight') chalkTextX += step;
+  if (e.key === 'ArrowUp') chalkTextY -= step;
+  if (e.key === 'ArrowDown') chalkTextY += step;
+  updateChalkText();
+});
 chalkCv.addEventListener('pointerup', chalkUp);
 chalkCv.addEventListener('pointercancel', chalkUp);
 $('chalkTools').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('button');
-  if (!b) return;
+  if (!b || chalkSaving) return;
   if (b.dataset.c) { chalkColor = Number(b.dataset.c); chalkErase = false; }
   else if (b.dataset.w) chalkSize = Number(b.dataset.w);
   else if (b.id === 'chalkEraser') chalkErase = !chalkErase;
   else if (b.id === 'chalkUndo') { const prev = chalkHist.pop(); if (prev) chalkDraft = prev; }
   else if (b.id === 'chalkClear') { if (chalkDraft.length) { chalkHist.push(chalkDraft.slice()); chalkDraft = []; } }
+  if (chalkTextMode) updateChalkText();
   sfx.tap(); chalkTools(); chalkDraw();
 });
+function setChalkMode(text: boolean) {
+  chalkUp(); chalkTextMode = text;
+  $('chalkTextEditor').hidden = !text;
+  for (const [id, on] of [['chalkTextMode', text], ['chalkDrawMode', !text]] as const) {
+    $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on));
+  }
+  if (text && chalkText) chalkColor = chalkText.c;
+  chalkTools(); updateChalkText();
+}
+function updateChalkText() {
+  chalkText = chalkInput.value.length ? { text: chalkInput.value, x: chalkTextX, y: chalkTextY, size: Number(($('chalkTextSize') as HTMLSelectElement).value), columns: Number(($('chalkTextColumns') as HTMLInputElement).value), c: chalkTextMode ? chalkColor : (chalkText?.c ?? chalkColor) } : null;
+  const error = chalkText ? chalkTextError(chalkText, chalkFace) : '';
+  const changed = !sameChalkText(chalkText, chalkOriginalText);
+  const hint = error && !changed ? '今天的版面有变化，原文字会避让保留；重新排版后可修改文字。' : error;
+  $('chalkTextStatus').textContent = `${chalkCharacters(chalkInput.value).length}/${CHALK_TEXT_LIMIT} · ${hint || '点黑板空白处放置；聚焦黑板后方向键微调（Shift 加速）。回车换行，每字一格。'}`;
+  ($('chalkSave') as HTMLButtonElement).disabled = (!!error && changed) || chalkSaving;
+  chalkDraw();
+}
+$('chalkDrawMode').addEventListener('click', () => setChalkMode(false));
+$('chalkTextMode').addEventListener('click', () => { setChalkMode(true); chalkInput.focus(); });
+for (const id of ['chalkTextInput', 'chalkTextSize', 'chalkTextColumns']) $(id).addEventListener('input', updateChalkText);
+$('chalkTextDelete').addEventListener('click', () => { chalkInput.value = ''; updateChalkText(); chalkInput.focus(); });
 $('chalkSave').addEventListener('click', async () => {
-  const had = !!garden?.chalk;
-  if (await act([{ op: 'chalk', strokes: chalkDraft }], chalkDraft.length ? '画好啦，黑板上留着呢 ✎' : had ? '黑板擦干净了' : '黑板还是空的')) $('chalkModal').hidden = true;
+  if (chalkSaving) return;
+  chalkUp(); updateChalkText();
+  const textChanged = !sameChalkText(chalkText, chalkOriginalText);
+  if (textChanged && chalkText && chalkTextError(chalkText, chalkFace)) return;
+  chalkSaving = true;
+  const had = !!garden?.chalk, empty = !chalkDraft.length && !chalkText;
+  const controls = $('chalkModal').querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement | HTMLSelectElement>('button, input, textarea, select');
+  controls.forEach(c => { c.disabled = true; });
+  try {
+    if (await act([{ op: 'chalk', strokes: chalkDraft, ...(textChanged ? { text: chalkText } : {}), expectedRevision: chalkBaseRevision }])) {
+      $('chalkModal').hidden = true; toast(empty ? (had ? '黑板擦干净了' : '黑板还是空的') : '保存好了，黑板上留着呢 ✎');
+    }
+  } finally {
+    chalkSaving = false; controls.forEach(c => { c.disabled = false; }); chalkTools(); updateChalkText();
+  }
 });
 
 // ---------- a newer version is live: offer a refresh (and take it quietly when you come back to the tab) ----------
@@ -1659,24 +1782,33 @@ addEventListener('garden:stale', () => {
 const pageBusy = () => [...document.querySelectorAll<HTMLElement>('.modal')].some((m) => !m.hidden) || document.body.dataset.home === 'inside';
 document.addEventListener('visibilitychange', () => { if (stale && document.visibilityState === "visible" && !pageBusy()) location.reload(); });
 
-// ---------- 最近更新 ----------
-const NEWS_KEY = 'garden.newsSeen';
-const newsSeen = () => { try { return localStorage.getItem(NEWS_KEY) ?? ''; } catch { return ''; } };
-/** The garden's own news: every finished expansion goes to the top of 最近更新 (and lights the dot once). */
+// ---------- 最近更新：公开版本公告与已经完成的花园纪事分开记录 ----------
+const NEWS_KEY = 'garden.newsSeen'; // keep existing clients' read position
+const EVENT_NEWS_KEY = 'garden.eventSeen';
+const readNews = (key: string) => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
+/** Only a finished expansion becomes an entry. A plan never appears here. */
 const builtNews = () => (garden?.expansion.built ?? []).map((b) => {
   const d = new Date(b.at), p = projectOf(b.project);
   return { id: `built:${b.project}:${b.at}`, date: `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, title: `庄园扩建完成：${p?.name ?? b.project}`, items: [`${b.names.filter(Boolean).join(' 和 ')}一起盖好了${p?.name ?? ''}。${p?.blurb ?? ''}`] };
 }).reverse();
-const latestNews = () => builtNews()[0]?.id ?? LATEST_CHANGE;
 function syncNewsDot() {
-  const unseen = !!latestNews() && newsSeen() !== latestNews();
+  const latestBuilt = builtNews()[0]?.id ?? '';
+  const legacySeen = readNews(NEWS_KEY);
+  // Earlier clients saved completed expansion ids in the release key.
+  const eventSeen = previouslyReadEvent(readNews(EVENT_NEWS_KEY), legacySeen);
+  const unseen = hasUnreadNews(LATEST_CHANGE, legacySeen, latestBuilt, eventSeen);
   $('newsDot').hidden = !unseen; $('moreDot').hidden = !unseen;
 }
-const fmtDay = (d: string) => { const [, m, day] = d.split('-').map(Number); return `${m} 月 ${day} 日`; };
 $('btnNews').addEventListener('click', () => {
-  $('newsList').innerHTML = [...builtNews(), ...CHANGELOG].map((c) => `<section class="news-item"><h3><span>${c.title}</span><small>${fmtDay(c.date)}</small></h3><ul>${c.items.map((i) => `<li>${i}</li>`).join('')}</ul></section>`).join('');
+  const completed = builtNews();
+  $('newsList').innerHTML =
+    '<h3 class="news-group-title">功能与画面</h3>' + renderNewsEntries(CHANGELOG) +
+    (completed.length ? '<h3 class="news-group-title">花园纪事 · 已完成</h3>' + renderNewsEntries(completed) : '');
   $('newsModal').hidden = false;
-  try { localStorage.setItem(NEWS_KEY, latestNews()); } catch { /* private mode */ }
+  try {
+    localStorage.setItem(NEWS_KEY, LATEST_CHANGE);
+    if (completed.length) localStorage.setItem(EVENT_NEWS_KEY, completed[0].id);
+  } catch { /* private mode */ }
   syncNewsDot();
 });
 syncNewsDot();
@@ -1736,6 +1868,7 @@ world.onHomeChange=(inside)=>{
   $('homeCrosshair').hidden=!inside;
   down=null;indoorDrag=null;
   if(inside) {
+    gardenObservations.hide();
     setTool('look');hideInfo();closePops();
     $('btnReset').hidden=true;
     $('homeStatus').textContent='到家了，沿玄关向前走';
@@ -1746,6 +1879,20 @@ world.onHomeChange=(inside)=>{
   updateHint();
 };
 $('homeToggle').addEventListener('click',()=>{const id=homeTarget();if(id)useHomePart(id);});
+world.onDogObservationChange = active => {
+  $('dogFollowPanel').hidden = !active;
+  document.body.toggleAttribute('data-dog-follow', active);
+  if (!active) {
+    $('dogFollowDetail').textContent = '';
+    $('btnSpin').classList.toggle('on', world.spin);
+    if (document.activeElement?.closest('#dogFollowPanel')) $('btnReset').focus({ preventScroll: true });
+  }
+};
+world.onDogObservationDetail = text => { $('dogFollowDetail').textContent = text; };
+$('dogFollowExit').addEventListener('click', () => world.stopFollowingDog());
+$('dogFollowLeft').addEventListener('click', () => world.dogObservation.orbit(-1));
+$('dogFollowRight').addEventListener('click', () => world.dogObservation.orbit(1));
+
 $('homeExit').addEventListener('click',()=>{world.exitHome();sfx.tap();});
 const homeDirections:Record<string,[number,number]>={w:[0,-1],ArrowUp:[0,-1],s:[0,1],ArrowDown:[0,1],a:[-1,0],ArrowLeft:[-1,0],d:[1,0],ArrowRight:[1,0]};
 for(const button of document.querySelectorAll<HTMLButtonElement>('[data-home-move]')) {
@@ -1761,7 +1908,7 @@ for(const button of document.querySelectorAll<HTMLButtonElement>('[data-home-mov
 addEventListener('keyup',e=>world.indoorWalk?.input(`key:${e.key.toLowerCase()}`,null));
 addEventListener('blur',()=>{world.indoorWalk?.clear();down=null;indoorDrag=null;});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)world.indoorWalk?.clear();});
-function setSpin(on: boolean) { world.spin = on; $('btnSpin').classList.toggle('on', on); }
+function setSpin(on: boolean) { if (on) world.stopFollowingDog(); world.spin = on; $('btnSpin').classList.toggle('on', on); }
 for (const id of ['camSeg', 'islandSeg']) $(id).addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-view]');
   if (b) { setView(b.dataset.view as CamView); sfx.tap(); }
@@ -1778,11 +1925,12 @@ function renderIslandButtons(list: Island[]) {
   seg.hidden = list.length < 2;
 }
 $('btnSpin').addEventListener('click', () => { setSpin(!world.spin); sfx.tap(); });
-$('btnReset').addEventListener('click', () => { setView('overview'); sfx.tap(); });
+$('btnReset').addEventListener('click', () => { if (world.dogObservation.active) world.stopFollowingDog(); else setView('overview'); sfx.tap(); });
 // zooming with the wheel or a pinch also counts as looking around freely
 world.onUserMove = () => { if (!down?.painting) { $('btnReset').hidden = false; setSpin(false); } };
 /** After the player drags the view themselves, no preset is selected any more. */
 function userMovedView() {
+  if (world.dogObservation.active) return;
   $('btnReset').hidden = false;
   setSpin(false);
   world.view = 'overview';
@@ -1911,6 +2059,12 @@ addEventListener('keydown', (e) => {
     if(e.key.toLowerCase()==='e' && !e.repeat) { e.preventDefault();const id=homeTarget();if(id)useHomePart(id); }
     return;
   }
+  if (world.dogObservation.active) {
+    if (e.key === 'Escape') { world.stopFollowingDog(); e.preventDefault(); return; }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault(); world.dogObservation.orbit(e.key === 'ArrowLeft' ? -1 : 1); return;
+    }
+  }
   const n = Number(e.key);
   if (n >= 1 && n <= TOOLS.length) setTool(TOOLS[n - 1]);
   if ((e.key === 'r' || e.key === 'R') && tool === 'decor') rotateGhost();
@@ -1926,28 +2080,21 @@ addEventListener('keydown', (e) => {
 
 // ---------- loop (with automatic low-quality fallback on slow devices) ----------
 let last = performance.now();
-let slowFrames = 0, sampled = 0;
 // when nobody has touched the garden for a while, draw at half rate (the island moves slowly anyway):
 // less GPU, cooler laptops, longer phone batteries
-let lastInput = performance.now(), skip = false;
+const pacer = new FramePacer();
+let lastInput = performance.now();
 for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart']) addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true });
 function frame(t: number) {
-  if (t - lastInput > 20_000 && !world.insideHome) {
-    skip = !skip;
-    if (skip) { requestAnimationFrame(frame); return; }
-  }
+  const idle = t - lastInput > IDLE_MS && !world.insideHome;
+  if (pacer.shouldSkip(idle)) { requestAnimationFrame(frame); return; }
   // A delayed first frame may have a timestamp from before module initialization finished.
   const dt = Math.max(0, (t - last) / 1000);
   last = t;
   world.update(Math.min(0.1, dt));
   if(world.insideHome)updateHomeTarget();
-  if (!world.lowQuality && document.visibilityState === 'visible' && dt < 1) {
-    sampled++;
-    if (dt > 1 / 28) slowFrames++;
-    if (sampled >= 240) {
-      if (slowFrames > 150) { world.setQuality(true); console.info('[garden] switched to low quality'); }
-      sampled = 0; slowFrames = 0;
-    }
+  if (!world.lowQuality && document.visibilityState === 'visible' && pacer.sample(dt, idle)) {
+    world.setQuality(true); console.info('[garden] switched to low quality');
   }
   requestAnimationFrame(frame);
 }
