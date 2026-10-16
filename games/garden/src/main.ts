@@ -1,4 +1,5 @@
 import { setupObservations } from './observations-ui';
+import { chalkTextError, chalkTextKeep, chalkCharacters, sameChalkText, CHALK_TEXT_LIMIT, type ChalkText } from './chalk-text';
 import { setupMysteries, collectionHtml } from './mysteries-ui';
 import { setupManor } from './manor-ui';
 import { digTarget, digNear, starlightSeedFor, nextQuestStep } from './mysteries';
@@ -587,8 +588,8 @@ function showBoardCard() {
       <p><b>${esc(bt.big)}</b>${bt.small && bt.small !== '在一起' && bt.small !== '今天是' ? ` · ${esc(bt.small)}` : ''}${bt.sub && bt.sub !== '在一起' ? `<br><span class="muted">${esc(bt.sub)}</span>` : ''}</p>
       ${nm ? `<p class="muted">再过 ${nm.inDays} 天是在一起第 ${nm.day} 天（${esc(nm.label)}）。</p>` : ''}
       ${list ? `<div class="memo-list">${list}</div>` : '<p class="muted">还没有记下日子。</p>'}
-      ${garden.chalk ? `<p class="muted">黑板上的粉笔画是${esc(nickOf(garden.chalk.by))}${ago(garden.chalk.at)}画的。</p>` : ''}
-      <div class="btns"><button class="pill small" data-chalk="1">✎ 拿粉笔画画</button><button class="pill small" data-memos="1">编辑日子</button></div>`;
+      ${garden.chalk ? `<p class="muted">黑板上的作品是${esc(nickOf(garden.chalk.by))}${ago(garden.chalk.at)}留下的。</p>` : ''}
+      <div class="btns"><button class="pill small" data-chalk="1">✎ 拿粉笔写写画画</button><button class="pill small" data-memos="1">编辑日子</button></div>`;
   });
 }
 
@@ -1558,29 +1559,52 @@ const chalkCv = $('chalkCanvas') as HTMLCanvasElement;
 const chalkCtx = chalkCv.getContext('2d')!;
 let chalkDraft: ChalkStroke[] = [], chalkHist: ChalkStroke[][] = [], chalkCur: ChalkStroke | null = null;
 let chalkColor = 0, chalkSize = 0, chalkErase = false, chalkDown = false, chalkKeep: Rect[] = [];
+let chalkOriginalText: ChalkText | null = null;
+let chalkText: ChalkText | null = null, chalkTextMode = false, chalkBaseRevision = 0, chalkSaving = false;
+const chalkInput = $('chalkTextInput') as HTMLTextAreaElement;
+let chalkTextX = 16, chalkTextY = 8;
 let chalkFace: BoardFace = { small: '', big: '', sub: '', theme: 'plain' };
 const chalkPoints = (list: ChalkStroke[]) => list.reduce((n, s) => n + s.p.length / 2, 0);
 function chalkDraw() {
-  chalkKeep = paintBoard(chalkCtx, chalkFace, chalkCur ? [...chalkDraft, chalkCur] : chalkDraft, true);
+  chalkKeep = paintBoard(chalkCtx, chalkFace, chalkCur ? [...chalkDraft, chalkCur] : chalkDraft, true, chalkText);
+  if (chalkTextMode) {
+    chalkCtx.save(); chalkCtx.setLineDash([6, 6]); chalkCtx.strokeStyle = "rgba(244,241,230,.35)";
+    for (const r of chalkTextKeep(chalkFace)) chalkCtx.strokeRect(r.x, r.y, r.w, r.h);
+    chalkCtx.restore();
+  }
 }
 function chalkTools() {
   $('chalkTools').querySelectorAll<HTMLElement>('[data-c]').forEach((b) => b.classList.toggle('on', !chalkErase && Number(b.dataset.c) === chalkColor));
   $('chalkTools').querySelectorAll<HTMLElement>('[data-w]').forEach((b) => b.classList.toggle('on', Number(b.dataset.w) === chalkSize));
   $('chalkEraser').classList.toggle('on', chalkErase);
   ($('chalkUndo') as HTMLButtonElement).disabled = !chalkHist.length;
+  $('chalkTools').querySelectorAll<HTMLElement>('[data-w], #chalkEraser, #chalkUndo, #chalkClear').forEach(b => { b.hidden = chalkTextMode; });
 }
 function openChalk() {
   if (!garden) return;
   const bt = boardToday(garden, now());
   chalkFace = { small: bt.small, big: bt.big, sub: bt.sub, theme: bt.theme };
   chalkDraft = (garden.chalk?.strokes ?? []).map((s) => ({ ...s, p: [...s.p] }));
-  chalkHist = []; chalkCur = null; chalkErase = false;
+  chalkHist = []; chalkCur = null; chalkErase = false; chalkDown = false;
+  chalkBaseRevision = garden.chalkRevision ?? 0;
+  chalkText = garden.chalk?.text ? { ...garden.chalk.text } : null;
+  chalkOriginalText = chalkText ? { ...chalkText } : null;
+  chalkInput.value = chalkText?.text ?? '';
+  ($('chalkTextSize') as HTMLSelectElement).value = String(chalkText?.size ?? 18);
+  ($('chalkTextColumns') as HTMLInputElement).value = String(chalkText?.columns ?? 20);
+  const special = chalkFace.theme !== 'plain';
+  if (!chalkText && special) {
+    ($('chalkTextSize') as HTMLSelectElement).value = '14';
+    ($('chalkTextColumns') as HTMLInputElement).value = '2';
+  }
+  chalkTextX = chalkText?.x ?? (special ? 8 : 16); chalkTextY = chalkText?.y ?? (special ? 120 : 8);
   if (!$('chalkTools').childElementCount) {
     $('chalkTools').innerHTML = CHALK_COLORS.map((c, i) => `<button type="button" class="chalk-sw" data-c="${i}" style="--c:${c}" aria-label="粉笔颜色 ${i + 1}"></button>`).join('')
       + '<span class="chalk-gap"></span>'
       + CHALK_SIZES.map((w, i) => `<button type="button" class="chalk-size" data-w="${i}" aria-label="${i ? '粗' : '细'}"><i style="width:${w + 2}px;height:${w + 2}px"></i></button>`).join('')
-      + '<span class="chalk-gap"></span><button type="button" class="pill small" id="chalkEraser">板擦</button><button type="button" class="pill small" id="chalkUndo">撤销</button><button type="button" class="pill small" id="chalkClear">擦干净</button>';
+      + '<span class="chalk-gap"></span><button type="button" class="pill small" id="chalkEraser">板擦</button><button type="button" class="pill small" id="chalkUndo">撤销</button><button type="button" class="pill small" id="chalkClear">擦净手绘</button>';
   }
+  setChalkMode(false);
   chalkTools(); chalkDraw();
   $('chalkModal').hidden = false;
   sfx.tap();
@@ -1588,7 +1612,9 @@ function openChalk() {
 const inKeep = (x: number, y: number) => chalkKeep.some((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h);
 function chalkAt(e: PointerEvent) {
   const r = chalkCv.getBoundingClientRect();
-  return [Math.round((e.clientX - r.left) / r.width * CHALK_W), Math.round((e.clientY - r.top) / r.height * CHALK_H)] as const;
+  // Canvas has a CSS border; map only its actual content box to slate pixels.
+  const style = getComputedStyle(chalkCv), bx = parseFloat(style.borderLeftWidth), by = parseFloat(style.borderTopWidth);
+  return [Math.round((e.clientX - r.left - bx) / (r.width - bx * 2) * CHALK_W), Math.round((e.clientY - r.top - by) / (r.height - by * 2) * CHALK_H)] as const;
 }
 function chalkEraseAt(x: number, y: number) {
   const before = chalkDraft.length;
@@ -1601,6 +1627,12 @@ function chalkEnd() {
   chalkCur = null;
 }
 chalkCv.addEventListener('pointerdown', (e) => {
+  if (chalkSaving) return;
+  if (chalkTextMode) {
+    e.preventDefault();
+    [chalkTextX, chalkTextY] = chalkAt(e);
+    updateChalkText(); chalkInput.focus(); return;
+  }
   e.preventDefault();
   chalkCv.setPointerCapture(e.pointerId);
   chalkDown = true;
@@ -1633,21 +1665,68 @@ const chalkUp = () => {
   if (last && last.length === chalkDraft.length && last.every((s, i) => s === chalkDraft[i])) chalkHist.pop();
   chalkTools(); chalkDraw();
 };
+chalkCv.addEventListener('keydown', (e) => {
+  if (!chalkTextMode || chalkSaving) return;
+  const step = e.shiftKey ? 10 : 1;
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.key === 'ArrowLeft') chalkTextX -= step;
+  if (e.key === 'ArrowRight') chalkTextX += step;
+  if (e.key === 'ArrowUp') chalkTextY -= step;
+  if (e.key === 'ArrowDown') chalkTextY += step;
+  updateChalkText();
+});
 chalkCv.addEventListener('pointerup', chalkUp);
 chalkCv.addEventListener('pointercancel', chalkUp);
 $('chalkTools').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('button');
-  if (!b) return;
+  if (!b || chalkSaving) return;
   if (b.dataset.c) { chalkColor = Number(b.dataset.c); chalkErase = false; }
   else if (b.dataset.w) chalkSize = Number(b.dataset.w);
   else if (b.id === 'chalkEraser') chalkErase = !chalkErase;
   else if (b.id === 'chalkUndo') { const prev = chalkHist.pop(); if (prev) chalkDraft = prev; }
   else if (b.id === 'chalkClear') { if (chalkDraft.length) { chalkHist.push(chalkDraft.slice()); chalkDraft = []; } }
+  if (chalkTextMode) updateChalkText();
   sfx.tap(); chalkTools(); chalkDraw();
 });
+function setChalkMode(text: boolean) {
+  chalkUp(); chalkTextMode = text;
+  $('chalkTextEditor').hidden = !text;
+  for (const [id, on] of [['chalkTextMode', text], ['chalkDrawMode', !text]] as const) {
+    $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on));
+  }
+  if (text && chalkText) chalkColor = chalkText.c;
+  chalkTools(); updateChalkText();
+}
+function updateChalkText() {
+  chalkText = chalkInput.value.length ? { text: chalkInput.value, x: chalkTextX, y: chalkTextY, size: Number(($('chalkTextSize') as HTMLSelectElement).value), columns: Number(($('chalkTextColumns') as HTMLInputElement).value), c: chalkTextMode ? chalkColor : (chalkText?.c ?? chalkColor) } : null;
+  const error = chalkText ? chalkTextError(chalkText, chalkFace) : '';
+  const changed = !sameChalkText(chalkText, chalkOriginalText);
+  const hint = error && !changed ? '今天的版面有变化，原文字会避让保留；重新排版后可修改文字。' : error;
+  $('chalkTextStatus').textContent = `${chalkCharacters(chalkInput.value).length}/${CHALK_TEXT_LIMIT} · ${hint || '点黑板空白处放置；聚焦黑板后方向键微调（Shift 加速）。回车换行，每字一格。'}`;
+  ($('chalkSave') as HTMLButtonElement).disabled = (!!error && changed) || chalkSaving;
+  chalkDraw();
+}
+$('chalkDrawMode').addEventListener('click', () => setChalkMode(false));
+$('chalkTextMode').addEventListener('click', () => { setChalkMode(true); chalkInput.focus(); });
+for (const id of ['chalkTextInput', 'chalkTextSize', 'chalkTextColumns']) $(id).addEventListener('input', updateChalkText);
+$('chalkTextDelete').addEventListener('click', () => { chalkInput.value = ''; updateChalkText(); chalkInput.focus(); });
 $('chalkSave').addEventListener('click', async () => {
-  const had = !!garden?.chalk;
-  if (await act([{ op: 'chalk', strokes: chalkDraft }], chalkDraft.length ? '画好啦，黑板上留着呢 ✎' : had ? '黑板擦干净了' : '黑板还是空的')) $('chalkModal').hidden = true;
+  if (chalkSaving) return;
+  chalkUp(); updateChalkText();
+  const textChanged = !sameChalkText(chalkText, chalkOriginalText);
+  if (textChanged && chalkText && chalkTextError(chalkText, chalkFace)) return;
+  chalkSaving = true;
+  const had = !!garden?.chalk, empty = !chalkDraft.length && !chalkText;
+  const controls = $('chalkModal').querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement | HTMLSelectElement>('button, input, textarea, select');
+  controls.forEach(c => { c.disabled = true; });
+  try {
+    if (await act([{ op: 'chalk', strokes: chalkDraft, ...(textChanged ? { text: chalkText } : {}), expectedRevision: chalkBaseRevision }])) {
+      $('chalkModal').hidden = true; toast(empty ? (had ? '黑板擦干净了' : '黑板还是空的') : '保存好了，黑板上留着呢 ✎');
+    }
+  } finally {
+    chalkSaving = false; controls.forEach(c => { c.disabled = false; }); chalkTools(); updateChalkText();
+  }
 });
 
 // ---------- a newer version is live: offer a refresh (and take it quietly when you come back to the tab) ----------
