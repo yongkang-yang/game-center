@@ -3,6 +3,8 @@
 //   npm run build && npm run dev:garden:local   → http://localhost:4321/garden/?h=12&w=clear&low=1
 // Dev routes: /api/dev/skip?h=3 (clock), /api/dev/weather?desc=onbewolkt&rain=0, /api/dev/petals?n=999,
 //   /api/dev/growth?plot=0&t=1 (bloom fraction), POST /api/dev/js (body: JS run with (g, now) on every garden).
+import { applyStoryRequest } from '../lib/garden-stories.ts';
+import { memberView } from '../games/garden/src/mysteries.ts';
 import http from 'node:http'; import { readFileSync, existsSync, statSync } from 'node:fs'; import { join as pjoin, extname } from 'node:path';
 import { newGarden, join, applyAll, normalize, Garden, applyWeather, speciesOf } from '../games/garden/src/sim.ts';
 import { weatherFrom, listStations } from '../games/garden/src/weather.ts';
@@ -58,16 +60,16 @@ http.createServer(async (req, res) => {
         if (!g.members.some((m) => m.id === id)) return send(res, 403, { error: '你还不是这个花园的成员' });
         normalize(g, now);
         if (g.loc && (!g.weather || now - g.weather.at > 600_000)) { applyAll(g, [], id, now); const w = weatherFrom(feed(), g.loc.lat, g.loc.lon, now); if (w) applyWeather(g, w, now); }
-        return send(res, 200, { garden: g, now });
+        return send(res, 200, { garden: memberView(g, id), now });
       }
       const b = JSON.parse(body);
-      if (b.op === 'create') { const code = Math.random().toString(36).slice(2, 8).toUpperCase(); const g = newGarden(b.name, { id, nick: b.nick }, now, b.tz ?? 0); gardens.set(code, g); return send(res, 200, { code, garden: g, now }); }
+      if (b.op === 'create') { const code = Math.random().toString(36).slice(2, 8).toUpperCase(); const g = newGarden(b.name, { id, nick: b.nick }, now, b.tz ?? 0); gardens.set(code, g); return send(res, 200, { code, garden: memberView(g, id), now }); }
       const g = gardens.get(b.code); if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
       const copy = structuredClone(g);
       if (b.op === 'join') { normalize(copy, now); join(copy, { id, nick: b.nick }, now); }
-      else applyAll(copy, b.actions, id, now);
+      const observations = b.op === 'join' ? [] : applyStoryRequest(copy, b.actions ?? [], id, String(b.requestId ?? ''), now);
       gardens.set(b.code, copy);
-      return send(res, 200, { code: b.code, garden: copy, now });
+      return send(res, 200, { code: b.code, garden: memberView(copy, id), now, observations });
     } catch (e) { return send(res, 400, { error: (e as Error).message }); }
   }
   let p = pjoin(dist, decodeURIComponent(url.pathname)); if (existsSync(p) && statSync(p).isDirectory()) p = pjoin(p, 'index.html');
