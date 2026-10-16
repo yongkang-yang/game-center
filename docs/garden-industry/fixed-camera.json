@@ -221,6 +221,50 @@
       }
     },
     {
+      "file": "desktop-warehouse-day.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 12,
+      "quality": "main",
+      "camera": {
+        "position": [
+          49.5,
+          6.799999999999998,
+          -10.35
+        ],
+        "target": [
+          44.5,
+          1,
+          -18.35
+        ],
+        "fov": 32
+      }
+    },
+    {
+      "file": "desktop-warehouse-night.png",
+      "viewport": [
+        1280,
+        900
+      ],
+      "hour": 22,
+      "quality": "main",
+      "camera": {
+        "position": [
+          49.5,
+          6.799999999999998,
+          -10.35
+        ],
+        "target": [
+          44.5,
+          1,
+          -18.35
+        ],
+        "fov": 32
+      }
+    },
+    {
       "file": "mobile-default-day.png",
       "viewport": [
         390,
@@ -436,6 +480,50 @@
           51.599999999999994,
           1.1,
           -18.5
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-warehouse-day.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 12,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          51.5,
+          8.800000000000004,
+          -7.149999999999999
+        ],
+        "target": [
+          44.5,
+          1,
+          -18.35
+        ],
+        "fov": 40
+      }
+    },
+    {
+      "file": "mobile-warehouse-night.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "hour": 22,
+      "quality": "LOD",
+      "camera": {
+        "position": [
+          51.5,
+          8.800000000000004,
+          -7.149999999999999
+        ],
+        "target": [
+          44.5,
+          1,
+          -18.35
         ],
         "fov": 40
       }

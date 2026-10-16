@@ -1,22 +1,31 @@
-"""BD-216 route C: clean the seven supplied AI GLBs, never generate replacement models.
+"""BD-216 route C: clean supplied AI GLBs, never generate replacement models.
 Usage: .blender-venv/bin/python games/garden/scripts/blender/clean_industry.py work/industry-source
+       ... clean_industry.py work/industry-source --only warehouse
 Verifies SHA256SUMS.txt, bakes base colour to flat face colours, removes textures/UVs,
 centres the base, fits metre-scale footprints, decimates main + LOD, saves .blend and GLB.
 Run `node scripts/import-industry-models.mjs` afterwards to compress before repository import.
 Compression and byte/triangle budgets are checked by scripts/check-industry-models.mjs.
 Vehicles are static assets for BD-217; this does not infer wheel or coupling interfaces.
 """
-import bpy, sys, pathlib, hashlib, json, numpy as np
+import bpy, sys, pathlib, hashlib, json, argparse, numpy as np
 from mathutils import Matrix
 ROOT=pathlib.Path(__file__).resolve().parents[4]
-SRC=pathlib.Path(sys.argv[-1]).resolve()
-OUT=ROOT/'work/industry-cleaned'; OUT.mkdir(parents=True,exist_ok=True)
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('source',type=pathlib.Path)
+parser.add_argument('--only',help='Clean one asset without changing other source files')
+args=parser.parse_args()
+SRC=args.source.resolve()
+OUT=ROOT/('work/industry-cleaned-'+args.only if args.only else 'work/industry-cleaned'); OUT.mkdir(parents=True,exist_ok=True)
 BLEND=ROOT/'assets/garden/blender/industry'; BLEND.mkdir(parents=True,exist_ok=True)
 CONFIG={
  'sawmill':(3.5,3.1,18000), 'brick_kiln':(3.0,2.9,18000), 'glass_workshop':(3.2,2.9,18000),
  'train_station':(3.4,2.6,18000), 'locomotive':(1.2,2.8,7000),
  'cargo_wagon':(1.2,2.1,4500), 'flower_wagon':(1.2,2.1,4500),
+ 'warehouse':(2.2,2.7,18000),
 }
+if args.only:
+ if args.only not in CONFIG: parser.error('Unknown asset: '+args.only)
+ CONFIG={args.only:CONFIG[args.only]}
 checks={name:digest for digest,name in (l.split() for l in (SRC/'SHA256SUMS.txt').read_text().splitlines())}
 report=[]
 for name,(width,depth,target) in CONFIG.items():
@@ -76,4 +85,8 @@ for name,(width,depth,target) in CONFIG.items():
  bpy.ops.wm.save_as_mainfile(filepath=str(BLEND/(name+'.blend')),compress=True)
  report.append({'name':name,'sourceSha256':digest,'sourceBytes':path.stat().st_size,'triangles':counts,'fit':[width,depth],'dimensionsGltf':[o.dimensions.x,o.dimensions.z,o.dimensions.y]})
  print('CLEANED',name,counts,flush=True)
+manifest=ROOT/'games/garden/public/models/industry/source-manifest.json'
+if args.only and manifest.exists():
+ previous=json.loads(manifest.read_text())['assets']
+ report=[a for a in previous if a['name']!=args.only]+report
 (OUT/'source-manifest.json').write_text(json.dumps({'sourceFolder':'https://drive.google.com/drive/folders/1Aj7CGdseytl2oguDRgZ1czFvl5_Y17lU','assets':report},indent=2)+'\n')

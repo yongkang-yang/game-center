@@ -1,4 +1,4 @@
-// Factory island: code terrain/warehouse/icons and the user's cleaned AI workshops.
+// Factory island: code terrain/icons and the user's cleaned AI warehouse/workshops.
 // Model requests start only after the camera moves into the industry region. Main and
 // LOD are cached separately; returning home swaps to LOD without a startup dependency.
 import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, type Material } from 'three';
@@ -103,20 +103,39 @@ export class IndustryScene {
   private buildStructures(g: Garden, site: Site | null) {
     this.clear(this.structures); this.lights = [];
     if (hasIndustry(g)) {
-      const geo = new Geo(), { x, z } = WAREHOUSE_AT;
-      geo.box(x, .02, z, 2.0, .18, 1.65, P.stone);
-      geo.box(x, .2, z, 1.8, 1.25, 1.5, P.woodlight);
-      geo.box(x, .22, z + .76, .82, 1.1, .05, '#886344');
-      geo.box(x - .72, .2, z + .9, .08, 1.4, .08, P.wood);
-      geo.box(x + .72, .2, z + .9, .08, 1.4, .08, P.wood);
-      geo.tri([x-1,1.4,z+.78], [x+1,1.4,z+.78], [x,1.95,z+.78], P.woodlight);
-      geo.tri([x+1,1.4,z-.78], [x-1,1.4,z-.78], [x,1.95,z-.78], P.woodlight);
-      geo.quad([x-1.1,1.42,z-.95], [x-1.1,1.42,z+.95], [x,2.02,z+.95], [x,2.02,z-.95], P.roof2);
-      geo.quad([x,2.02,z-.95], [x,2.02,z+.95], [x+1.1,1.42,z+.95], [x+1.1,1.42,z-.95], P.roof4);
-      geo.cyl([x+.7,.2,z+1.0], [x+.7,.64,z+1.0], .22, P.woodmid, 8);
-      for (const dx of [-.55, .55]) geo.box(x + dx, .5, z + .8, .32, .45, .05, P.window);
-      for (let k = 0; k < 3; k++) geo.box(x - .9 + k * .38, .2, z + 1.0, .32, .32, .32, P.woodmid);
-      this.structures.add(this.geometry(geo, 'warehouse'));
+      const { x, z } = WAREHOUSE_AT;
+      const path = `industry/warehouse${this.resolution === 'lod' ? '.lod' : ''}`;
+      const model = this.resolution === 'none' ? null : cachedModel(path, () => { this.structuresKey = ''; this.marksKey = ''; });
+      if (model) {
+        const bounds = new Box3().setFromObject(model);
+        const floor = .02 - bounds.min.y;
+        HEIGHTS.set('warehouse', bounds.max.y + floor);
+        const o = model.clone(true); o.position.set(x, floor, z);
+        o.traverse((node) => { node.userData.industry = 'warehouse'; }); this.structures.add(o);
+        // A tiny core beneath the supplied porch lamp uses the world's separate night-glow material.
+        const core = new Geo(); core.ell(x, floor + .79, z + 1.025, .055, .025, .045, P.window2, 7, 3);
+        this.structures.add(this.geometry(core, 'warehouse'));
+        const lamp = new PointLight('#ffca86', 0, 3, 1.5);
+        lamp.position.set(x, floor + .76, z + 1.18); lamp.userData.nightIntensity = 1.6;
+        this.structures.add(lamp); this.lights.push(lamp);
+      } else {
+        // Keep the existing warehouse interactive while loading or after a failed download.
+        HEIGHTS.set('warehouse', 2.02);
+        const geo = new Geo();
+        geo.box(x, .02, z, 2.0, .18, 1.65, P.stone);
+        geo.box(x, .2, z, 1.8, 1.25, 1.5, P.woodlight);
+        geo.box(x, .22, z + .76, .82, 1.1, .05, '#886344');
+        geo.box(x - .72, .2, z + .9, .08, 1.4, .08, P.wood);
+        geo.box(x + .72, .2, z + .9, .08, 1.4, .08, P.wood);
+        geo.tri([x-1,1.4,z+.78], [x+1,1.4,z+.78], [x,1.95,z+.78], P.woodlight);
+        geo.tri([x+1,1.4,z-.78], [x-1,1.4,z-.78], [x,1.95,z-.78], P.woodlight);
+        geo.quad([x-1.1,1.42,z-.95], [x-1.1,1.42,z+.95], [x,2.02,z+.95], [x,2.02,z-.95], P.roof2);
+        geo.quad([x,2.02,z-.95], [x,2.02,z+.95], [x+1.1,1.42,z+.95], [x+1.1,1.42,z-.95], P.roof4);
+        geo.cyl([x+.7,.2,z+1.0], [x+.7,.64,z+1.0], .22, P.woodmid, 8);
+        for (const dx of [-.55, .55]) geo.box(x + dx, .5, z + .8, .32, .45, .05, P.window);
+        for (let k = 0; k < 3; k++) geo.box(x - .9 + k * .38, .2, z + 1.0, .32, .32, .32, P.woodmid);
+        this.structures.add(this.geometry(geo, 'warehouse'));
+      }
     }
     for (const f of FACTORIES) {
       if (!factoryBuilt(g, f.id)) {
@@ -172,7 +191,7 @@ export class IndustryScene {
         object.userData.industry = `collect:${f.id}:${ready[0].id}`; this.marks.add(object);
       }
     }
-    const warehouse = badge('仓', '#78936a', .55); warehouse.position.set(WAREHOUSE_AT.x, 2.45, WAREHOUSE_AT.z); warehouse.userData.industry = 'warehouse'; this.marks.add(warehouse);
+    const warehouse = badge('仓', '#78936a', .55); warehouse.position.set(WAREHOUSE_AT.x, (HEIGHTS.get('warehouse') ?? 2.02) + .43, WAREHOUSE_AT.z); warehouse.userData.industry = 'warehouse'; this.marks.add(warehouse);
   }
   collectFx(id: FactoryId, material: string) {
     const f = FACTORIES.find((f) => f.id === id)!;
@@ -185,7 +204,7 @@ export class IndustryScene {
     const nearRegion = Math.hypot(target.x - at.x, target.z - at.z) < 22;
     this.visited ||= nearRegion;
     this.marks.visible = nearRegion; // distant islands keep their silhouettes instead of full-size UI labels
-    for (const light of this.lights) { light.visible = nearRegion && night; light.intensity = night ? 3.2 : 0; }
+    for (const light of this.lights) { light.visible = nearRegion && night; light.intensity = night ? (light.userData.nightIntensity ?? 3.2) : 0; }
     const distance = camera.distanceTo(new Vector3(at.x, at.y, at.z));
     // At the portrait overview the roof bubbles already communicate the job.
     // Rebuild without redundant ground signs (and their hit targets); close-ups retain names.

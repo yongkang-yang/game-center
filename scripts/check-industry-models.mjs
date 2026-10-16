@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 export async function checkIndustryModels(dir, reportPath) {
   await MeshoptDecoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
-  const names = ['sawmill', 'brick_kiln', 'glass_workshop', 'train_station', 'locomotive', 'cargo_wagon', 'flower_wagon'];
+  const names = ['sawmill', 'brick_kiln', 'glass_workshop', 'train_station', 'locomotive', 'cargo_wagon', 'flower_wagon', 'warehouse'];
   const rows = [];
   for (const name of names) for (const lod of [false, true]) {
     const path = join(dir, `${name}${lod ? '.lod' : ''}.glb`), bytes = statSync(path).size;
@@ -26,7 +26,7 @@ export async function checkIndustryModels(dir, reportPath) {
   const total = { triangles: train.reduce((n, r) => n + r.triangles, 0), bytes: train.reduce((n, r) => n + r.bytes, 0) };
   if (total.triangles > 50_000 || total.bytes > 600_000) throw new Error(`Train set exceeds BD-217 budget: ${JSON.stringify(total)}`);
   if (reportPath) writeFileSync(reportPath, JSON.stringify({ models: rows, trainTotal: total }, null, 2) + '\n');
-  console.log(`✓ industry: all 14 GLBs within budgets; static train set ${total.triangles} triangles, ${Math.round(total.bytes / 1000)} KB`);
+  console.log(`✓ industry: all ${rows.length} GLBs within budgets; static train set ${total.triangles} triangles, ${Math.round(total.bytes / 1000)} KB`);
   return { models: rows, trainTotal: total };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

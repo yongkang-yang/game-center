@@ -3,6 +3,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-16-factory-warehouse', date: '2026-10-16', title: '工厂岛换了一间木仓库', items: [
+    '工厂岛的共享仓库换上了木屋和小门廊的新模样，点它仍能查看两个人的材料',
+  ] },
   { id: '2026-10-16-factory-grass', date: '2026-10-16', title: '工厂岛连成一片小花园', items: [
     '工厂岛上的沙滩和捡沙入口收起了，换回连片草地，石板路连接仓库和三间工坊',
     '已有原料和正在制作的订单会保留，做好的材料仍可照常收进仓库',

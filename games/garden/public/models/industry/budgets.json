@@ -97,6 +97,20 @@
       "triangles": 3500,
       "bytes": 117848,
       "textures": 0
+    },
+    {
+      "name": "warehouse",
+      "lod": false,
+      "triangles": 18000,
+      "bytes": 534168,
+      "textures": 0
+    },
+    {
+      "name": "warehouse",
+      "lod": true,
+      "triangles": 3500,
+      "bytes": 113176,
+      "textures": 0
     }
   ],
   "trainTotal": {

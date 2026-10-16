@@ -1,6 +1,6 @@
 # BD-216 supplied AI industry models
 
-Route C: the user's seven original models from the [public Drive folder](https://drive.google.com/drive/folders/1Aj7CGdseytl2oguDRgZ1czFvl5_Y17lU). All 14 parts were concatenated in part00 / part01 order and all seven complete GLBs passed the supplied `SHA256SUMS.txt`. Original 30–42 MB files and intermediate raw exports remain in ignored `work/`, outside version control.
+Route C: the user's eight original models from the [public Drive folder](https://drive.google.com/drive/folders/1Aj7CGdseytl2oguDRgZ1czFvl5_Y17lU). All 16 parts were concatenated in part00 / part01 order and all eight complete GLBs passed the supplied `SHA256SUMS.txt`. Original 30–42 MB files and intermediate raw exports remain in ignored `work/`, outside version control.
 
 The `.blend` files here are the cleaned, flat shaded, texture-free sources. Runtime main and LOD files in `games/garden/public/models/industry/` are **already meshopt compressed before import**, as requested. `source-manifest.json` records the original SHA256 hashes and metre-scale footprints; `budgets.json` records measured compressed bytes and triangle counts. All nodes use lowercase hyphenated names; exports use glTF Y-up / +Z-front, with the base centred at the origin.
 
@@ -32,6 +32,22 @@ The additional `previews/` directory under each asset contains the script's stan
 .blender-venv/bin/python games/garden/scripts/blender/inspect_and_preview.py \
   work/industry-cleaned/sawmill.glb assets/garden/reference/industry/sawmill/previews/
 ```
+
+## Warehouse-only replacement (2026-10-16)
+
+The supplied Hunyuan warehouse is a new route-C source, not a recreation from images. Its two parts total 36,872,076 bytes; SHA256 is `05f21a01c82c5be6c40dbf075cf319750b7d8c3df97ffbac44b2c945e1179f45`, verified against the updated Drive checksum file and the user-provided hash. The original has 50,000 triangles and base-colour, normal and metallic/roughness images. The same Blender conversion above removes all three image maps, every UV layer and the old PBR material. Only flat face vertex colours remain, using a nonmetallic roughness-0.9 material.
+
+To replace only this source without regenerating the previous seven assets:
+
+```sh
+.blender-venv/bin/python games/garden/scripts/blender/clean_industry.py work/industry-source --only warehouse
+node scripts/import-industry-models.mjs work/industry-cleaned-warehouse
+npm run build
+```
+
+The main warehouse is 18,000 triangles / 534,168 bytes; LOD is 3,500 / 113,176. Main dimensions are about 2.160 × 1.314 × 2.700 m (X/Y/Z); LOD differs by less than 1 cm per axis. Both are centred on the original warehouse scene location, front +Z, scale 1. Each runtime bounding box is separately grounded at local Y=0.02, with the existing warehouse badge anchored 0.43 m above its roof. The original code warehouse remains only as the loading/download-failure fallback. The porch lamp has a tiny code glow core on the existing separate world-controlled material and a local warm night light, added after independent review found the entrance unreadable at night. No workshop, terrain, recipe, inventory or queue is changed. All 14 previous runtime GLBs are byte-identical.
+
+The `warehouse/` orthographic PNGs and `warehouse/previews/` are inspection renders of the cleaned supplied mesh. The user’s new design four-view images were not included in this handoff; these rendered views are not claimed to be those original design images.
 
 ## Budget choices
 
