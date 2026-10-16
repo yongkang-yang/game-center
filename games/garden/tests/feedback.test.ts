@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { issueFor } from '../src/feedback';
+import { progressNote } from '../../../lib/wish-sync';
 
 const footer = '来自 Duet Garden 游戏内许愿板 · 花园「小岛」· 甲 提交';
 
@@ -22,5 +23,13 @@ assert(bug.body.endsWith('来自 Duet Garden 游戏内问题反馈 · 花园「�
 // without details (the player unticked the box) there is no device section; oversized fields are cut
 assert(!issueFor('bug', 'x', '', footer).body.includes('设备信息'));
 assert(issueFor('bug', 'x', '', footer, { ua: 'u'.repeat(5000) }).body.length < 600);
+
+// the sync's comments on the issue match what was filed
+const labels = (...names: string[]) => ({ labels: names.map((name) => ({ name })) });
+assert.match(progressNote(labels('wish', 'garden'), 'planned'), /愿望/);
+assert.match(progressNote(labels('wish', 'garden'), 'done'), /愿望/);
+assert.match(progressNote(labels('bug', 'garden'), 'planned'), /问题已经在修/);
+assert.match(progressNote(labels('Bug', 'garden', 'planned'), 'done'), /问题修好了/);
+assert.doesNotMatch(progressNote(labels('bug'), 'done'), /愿望/);
 
 console.log('feedback: bug reports become labelled issues with device details');
