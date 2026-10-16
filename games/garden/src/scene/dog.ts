@@ -27,7 +27,7 @@ export const DOOR_WAIT = new Vector3(PET_DOOR.x, 0, PET_DOOR.z);
 const DOOR_OUT = new Vector3(PET_DOOR.outX, 0, PET_DOOR.outZ);
 const SCALE = 1.8; // model units → world (the golden is 0.724 tall in its file)
 
-type Mode = 'idle' | 'walk' | 'sit' | 'wait' | 'sniff' | 'sleep' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy' | 'eat' | 'pet' | 'shake' | 'roll_over';
+type Mode = 'idle' | 'walk' | 'sit' | 'wait' | 'sniff' | 'sleep' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy' | 'eat' | 'pet' | 'shake' | 'roll_over' | 'glance';
 const SPECIAL: Mode[] = ['chase', 'fetch', 'bring', 'happy', 'eat', 'pet', 'shake', 'roll_over'];
 
 export class Dog {
@@ -65,6 +65,7 @@ export class Dog {
   private loadVersion = 0;
   private lastMode: Mode | null = null;
   private feeding = false;
+  private glanceHeading = 0;
   private resumeBark: DogClip | null = null;
   private ballHideAt = Infinity;
   hungry = false;
@@ -260,6 +261,18 @@ export class Dog {
 
   // ---------- commands ----------
   happy() { this.mode = 'happy'; this.timer = 1.6; this.hop = 0; this.barkOnce(); }
+
+  /** A disposable local micro-action; never reports a persistent story fact. */
+  observeNearby(kind: 'sniff' | 'glance', at: { x: number; z: number }): boolean {
+    if (!this.visible || this.night || this.hungry || this.mopey || this.feeding || SPECIAL.includes(this.mode) || this.mode === 'glance') return false;
+    if (Math.hypot(this.group.position.x - at.x, this.group.position.z - at.z) > 1.4) return false;
+    // Never interrupt a walk (especially on the narrow bridge) or scheduled waiting.
+    if (this.mode === 'walk' || kind === 'sniff' && this.waiting) return false;
+    this.glanceHeading = this.heading;
+    if (kind === 'glance') this.faceToward(DOOR_WAIT.clone().multiplyScalar(2).sub(DOOR_OUT));
+    this.mode = kind; this.timer = kind === 'glance' ? 0.7 : 1.4; this.lastMode = null;
+    return true;
+  }
 
   pet() { this.mode = 'pet'; this.timer = 2; this.lastMode = null; }
   shake() {
@@ -491,6 +504,10 @@ export class Dog {
       }
       case 'sit': pose = 'sit'; wag = 3; if (this.timer < 0) this.decide(); break;
       case 'wait': pose = 'sit'; wag = 6; if (this.timer < 0) { if (this.waiting) this.timer = 20; else this.decide(); } break;
+      case 'glance':
+        pose = 'sit'; wag = 4;
+        if (this.timer < 0) { this.heading = this.glanceHeading; this.group.rotation.y = this.heading; this.mode = this.waiting ? 'wait' : 'idle'; this.timer = 2; }
+        break;
       case 'sniff': headDown = 0.7; wag = 6; if (this.timer < 0) this.decide(); break;
       case 'idle': if (this.timer < 0) this.decide(); break;
       case 'sleep': pose = 'curl'; wag = 0; tailUp = -0.2; if (this.timer < 0 && !this.night) this.decide(); else if (this.timer < 0) this.timer = 60; break;
@@ -588,7 +605,7 @@ export class Dog {
     animation.group.position.y = MathUtils.damp(animation.group.position.y, cushion, 8, dt);
     const changed = this.lastMode !== this.mode;
     this.lastMode = this.mode;
-    if (this.mode === 'sit' || this.mode === 'wait') {
+    if (this.mode === 'sit' || this.mode === 'wait' || this.mode === 'glance') {
       if (changed) animation.play('sit', true, true);
       else if (animation.clip === 'sit' && animation.finished) animation.play('sit_idle');
     } else {

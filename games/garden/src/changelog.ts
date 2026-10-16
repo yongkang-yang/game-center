@@ -6,6 +6,10 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-16-garden-observation', date: '2026-10-16', title: '看看花园',
+    items: ['用「看看」点点花园，有时会出现一句日常描述，随时可以收起，继续照料。'],
+  },
+  {
     id: '2026-10-16-wish-planned', date: '2026-10-16', title: '许愿板的进度更及时了',
     items: [
       '愿望一旦有人认领开始准备，许愿板上就会显示「计划中」，不用再等很久',

@@ -1,3 +1,4 @@
+import { setupGardenObservations } from './garden-observations-ui';
 import { setupMysteries, collectionHtml } from './mysteries-ui';
 import { setupManor } from './manor-ui';
 import { digTarget, digNear, starlightSeedFor, nextQuestStep } from './mysteries';
@@ -29,6 +30,8 @@ import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
 
+const gardenObservations = setupGardenObservations();
+
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** This browser's player id. Re-read before acting: another tab may have set it after this one loaded. */
 let me = getPlayer().id;
@@ -36,7 +39,7 @@ const syncMe = () => { me = getPlayer().id; };
 addEventListener('storage', (e) => {
   if (e.key !== 'gamecenter:player' && e.key !== 'garden:code' && e.key !== null) return;
   if (e.key === 'garden:code') code = e.newValue ?? '';
-  syncMe(); garden = null; mysteriesUI.reset();
+  syncMe(); garden = null; mysteriesUI.reset(); gardenObservations.reset();
   document.querySelectorAll<HTMLElement>('.modal').forEach((el) => { el.hidden = true; });
   document.querySelectorAll('.mystery-discovery').forEach((el) => el.remove());
   $('albumBody').innerHTML = '';
@@ -869,6 +872,16 @@ function tap(x: number, y: number, pointer: string) {
   }
 
   const hit = world.pick(x, y);
+  if (tool === 'look' && !document.querySelector('.modal:not([hidden])')) {
+    const at = !hit ? world.pickPoint(x, y) ?? world.pickPetGround(x, y) : null;
+    const target = hit?.kind === 'landscape' ? { kind: 'landscape' as const, id: hit.id! }
+      : hit?.kind === 'dog' ? { kind: 'dog' as const, x: world.dog.group.position.x, z: world.dog.group.position.z }
+      : at ? { kind: 'ground' as const, x: at.x, z: at.z } : null;
+    if (target) gardenObservations.observe(garden, target, now(), kind => {
+      const point = target.kind === 'landscape' ? landscapeItem(target.id) : target;
+      return !!point && world.dog.observeNearby(kind, point);
+    });
+  }
   if (!hit) {
     if (tool === 'dig' && garden) {
       const ground = world.pickGround(x, y);
@@ -1747,6 +1760,7 @@ world.onHomeChange=(inside)=>{
   $('homeCrosshair').hidden=!inside;
   down=null;indoorDrag=null;
   if(inside) {
+    gardenObservations.hide();
     setTool('look');hideInfo();closePops();
     $('btnReset').hidden=true;
     $('homeStatus').textContent='到家了，沿玄关向前走';
