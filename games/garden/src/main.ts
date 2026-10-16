@@ -22,7 +22,7 @@ import {
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { api, getPlayer, ApiError } from './net';
 import { CHANGELOG, LATEST_CHANGE } from './changelog';
-import { hasUnreadNews, renderNewsEntries } from './news';
+import { hasUnreadNews, previouslyReadEvent, renderNewsEntries } from './news';
 import { loadProgress } from './loading';
 import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
@@ -1673,7 +1673,7 @@ function syncNewsDot() {
   const latestBuilt = builtNews()[0]?.id ?? '';
   const legacySeen = readNews(NEWS_KEY);
   // Earlier clients saved completed expansion ids in the release key.
-  const eventSeen = readNews(EVENT_NEWS_KEY) || (legacySeen.startsWith('built:') ? legacySeen : '');
+  const eventSeen = previouslyReadEvent(readNews(EVENT_NEWS_KEY), legacySeen);
   const unseen = hasUnreadNews(LATEST_CHANGE, legacySeen, latestBuilt, eventSeen);
   $('newsDot').hidden = !unseen; $('moreDot').hidden = !unseen;
 }
