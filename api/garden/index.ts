@@ -1,4 +1,6 @@
-import { memberView, applyRequest } from '../../games/garden/src/mysteries.js';
+import { applyStoryRequest } from '../../lib/garden-stories.js';
+import type { Observation } from '../../games/garden/src/stories.js';
+import { memberView } from '../../games/garden/src/mysteries.js';
 // Duet Garden API. One row per garden; both members' actions are applied here with the shared rules,
 // using optimistic concurrency (version column) so two people acting at once never overwrite each other.
 //   GET  /api/garden?code=XXXXXX           -> { garden, now }
@@ -73,11 +75,12 @@ export async function POST(req: Request) {
     }
     if (body.op === 'act') {
       const actions = Array.isArray(body.actions) ? body.actions.slice(0, 40) : [];
+      let observations: Observation[] = [];
       const { g, now } = await update(sql, code, (g, now) => {
         if (!validGarden(g)) throw new HttpError(500, '花园数据损坏');
-        applyRequest(g, actions, id, String(body.requestId ?? ''), now, applyAll);
+        observations = applyStoryRequest(g, actions, id, String(body.requestId ?? ''), now);
       });
-      return json({ garden: memberView(g, id), now });
+      return json({ garden: memberView(g, id), now, observations });
     }
     throw new HttpError(400, '未知操作');
   } catch (e) { return fail(e instanceof GardenError ? new HttpError(403, e.message) : e); }

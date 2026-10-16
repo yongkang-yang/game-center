@@ -1,3 +1,4 @@
+import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { mysteryEvent, questAction, questDig, starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb } from './mysteries.js';
 import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
@@ -514,6 +515,7 @@ export interface Garden {
   wishes: Wish[];
   memos: Memo[];               // dates on the little blackboard by the door
   mysteries?: Mysteries;
+  stories?: Stories; // personal witnessed facts; filtered at every API boundary
   chalk: Chalk | null;          // what you drew on it in chalk
   /** The shared warehouse of building materials (BD-211). */
   warehouse: Warehouse;
@@ -524,6 +526,7 @@ export interface Garden {
 }
 
 export type Action =
+  | { op: 'observe'; place: import('./stories.js').ObservationPlace }
   | { op: 'quest'; instanceId: string; verb: QuestVerb }
   | { op: 'questRead'; at: number }
   | { op: 'questDig'; x: number; z: number }
@@ -642,6 +645,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.memos ??= [];
   // the mysteries were redesigned (in-garden steps): older progress starts over
   if (g.mysteries && g.mysteries.version !== MYSTERIES_VERSION) g.mysteries = emptyMysteries();
+  g.stories = normalizeStories(g.stories);
   g.chalk ??= null;
   g.warehouse ??= emptyWarehouse();
   g.warehouse.stock ??= {};
@@ -1070,10 +1074,12 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState = {}) {
 }
 
 /** Applies one action by `who` at `now`. Throws GardenError for actions that make no sense. */
-export function apply(g: Garden, a: Action, who: string, now: number): void {
+export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void): void {
   const me = g.members.find((m) => m.id === who);
   if (!me) throw new GardenError('你不是这个花园的主人');
   switch (a.op) {
+    // Server-only observation policy is applied by applyStoryRequest; optimistic UI has no effect.
+    case 'observe': fact?.({ source: 'observe', place: a.place }); break;
     case 'quest': questAction(g, a.instanceId, a.verb, who, now); break;
     case 'questDig': {
       if (!Number.isFinite(a.x) || !Number.isFinite(a.z)) throw new GardenError('这里挖不到东西');
@@ -1094,6 +1100,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.plots[a.plot] = { species: a.species, seed: a.seed >>> 0, plantedAt: now, plantedBy: who, growth: 0, updatedAt: now, wateredUntil: now };
       rerate(g, a.plot, now);
       pushLog(g, { by: who, kind: 'plant', at: now, plot: a.plot, species: a.species });
+      fact?.({ source: 'plant', place: 'beds', objectId: String(a.plot) });
       break;
     }
     case 'water': {
@@ -1113,7 +1120,10 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       }
       if (!done.length && notMine) throw new GardenError('这是 TA 的星光，要 TA 亲手来浇');
       if (done.length) { const h = localHour(g, now); mysteryEvent(g, 'water', who, now, { night: h >= 20 || h < 6 }); }
-      if (done.length) pushLog(g, { by: who, kind: 'water', at: now, plot: done.length === 1 ? done[0] : undefined });
+      if (done.length) {
+        pushLog(g, { by: who, kind: 'water', at: now, plot: done.length === 1 ? done[0] : undefined });
+        fact?.({ source: 'water', place: 'beds' });
+      }
       break;
     }
     case 'clear': {
@@ -1143,6 +1153,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.petals += got;
       g.album.harvested += n;
       mysteryEvent(g, 'harvest', who, now);
+      fact?.({ source: 'harvest', place: 'beds' });
       pushLog(g, { by: who, kind: 'harvest', at: now, what: `${n}:${got}` });
       break;
     }
@@ -1184,6 +1195,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.fedUntil = Math.min(now + 36 * HOUR, Math.max(g.fedUntil, now) + FEED_HOURS * HOUR);
       pushLog(g, { by: who, kind: 'feed', at: now });
       mysteryEvent(g, 'feed', who, now);
+      fact?.({ source: 'feed', place: 'pond' });
       break;
     }
     case 'fix': {
@@ -1283,6 +1295,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         if (!scale) throw new GardenError('这里已经整理过了，过些日子才会再长出来');
         const r = regrowReward(item, scale);
         g.regrow[item.id] = now;
+        fact?.({ source: 'cleanup', place: 'meadow', objectId: item.id });
         g.petals += r.petals;
         storeAll(g.warehouse, r.materials);
         pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
@@ -1295,6 +1308,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.petals += item.reward;
       storeAll(g.warehouse, landscapeMaterials(item));
       mysteryEvent(g, 'cleanup', who, now, { objectId: item.id });
+      fact?.({ source: 'cleanup', place: 'meadow', objectId: item.id });
       pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
       break;
     }
@@ -1387,6 +1401,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         bump(p.treats ??= {}, who, day);
         p.affection = Math.min(100, p.affection + f.love);
         pushLog(g, { by: who, kind: 'pet', at: now, what: 'treat' });
+        fact?.({ source: 'pet', place: 'door' });
         break;
       }
       if (petMealsLeft(g, p, who, now) <= 0) throw new GardenError(`你今天已经喂过${p.name}了，明天再来`);
@@ -1396,6 +1411,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       p.affection = Math.min(100, p.affection + f.love);
       p.meal = { food: f.id, by: who, at: now };
       pushLog(g, { by: who, kind: 'pet', at: now, what: 'feed' });
+      fact?.({ source: 'pet', place: 'door' });
       break;
     }
     case 'buyTreat': {
@@ -1424,6 +1440,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         p.affection = Math.min(100, p.affection + 3);
         if (n === 1) g.petals += 2;
         pushLog(g, { by: who, kind: 'pet', at: now, what: 'pet' });
+        fact?.({ source: 'pet', place: 'door' });
       }
       break;
     }
@@ -1441,6 +1458,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         p.affection = Math.min(100, p.affection + 5);
         p.health = Math.min(100, petHealth(p) + PLAY_HEALTH);
         pushLog(g, { by: who, kind: 'pet', at: now, what: 'ball' });
+        fact?.({ source: 'pet', place: 'door' });
       }
       break;
     }
@@ -1565,10 +1583,10 @@ export function applyWeather(g: Garden, w: Weather, now: number) {
 }
 
 /** Brings the garden up to `now` (events, blooms), then applies the actions. Used by server and client alike. */
-export function applyAll(g: Garden, actions: Action[], who: string, now: number) {
+export function applyAll(g: Garden, actions: Action[], who: string, now: number, fact?: (f: GardenFact, index: number) => void) {
   normalize(g, now);
   tick(g, now);
-  for (const a of actions) apply(g, a, who, now);
+  actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined));
   settle(g, now);
 }
 
