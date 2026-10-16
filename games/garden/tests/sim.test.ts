@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {
   newGarden, join, apply, applyAll, progress, HOUR, isThirsty, isWet, partnerSummary, GardenError, speciesOf, tick, normalize,
   signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, petHealth, petSick, petLonely, petWaiting, PLAY_HEALTH, VET_PRICE, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
-  wxz, DEFAULT_PET_BED, PET_DOOR, petWalkable,
+  wxz, DEFAULT_PET_BED, PET_DOOR, petWalkable, FIXED_PROPS, fixedPropCovered, treeSpotOk, decorSpotOk,
 } from '../src/sim';
 
 const t0 = Date.UTC(2026, 9, 14, 8);
@@ -260,12 +260,26 @@ console.log('garden sim tests passed');
   apply(d, { op: 'adopt', name: '豆豆' }, 'a', t0);
   d.saplings = { sakura: 3, maple: 1 };
   apply(d, { op: 'plantTree', id: 'door', kind: 'sakura', x: -5.8, z: 1.8 }, 'a', t0); // in front of the porch
-  apply(d, { op: 'plantTree', id: 'side', kind: 'sakura', x: -7.3, z: 1.3 }, 'a', t0); // beside the dog's bed, near the edge
+  apply(d, { op: 'plantTree', id: 'side', kind: 'sakura', x: -4.8, z: 0.3 }, 'a', t0); // beside the dog's bed (the wheelbarrow takes the rim side)
   apply(d, { op: 'plantTree', id: 'rim', kind: 'maple', x: 7.4, z: 0.5 }, 'a', t0); // open grass toward the edge
   const bed = wxz(d.pet!.bed ?? DEFAULT_PET_BED);
   assert.throws(() => apply(d, { op: 'plantTree', id: 'bed', kind: 'sakura', x: bed.x + 0.5, z: bed.z }, 'a', t0), /种不下/);
   assert.throws(() => apply(d, { op: 'plantTree', id: 'door2', kind: 'sakura', x: PET_DOOR.x, z: PET_DOOR.z + 0.3 }, 'a', t0), /种不下/);
   assert(petWalkable(d, bed.x, bed.z) && petWalkable(d, PET_DOOR.x, PET_DOOR.z), 'the dog still reaches its bed and the door');
+}
+
+// The wheelbarrow, barrel and watering can on the lawn: new trees and decorations keep clear of them, and one
+// that an older save already planted a tree on steps aside instead of clipping through it.
+{
+  const d = newGarden('推车', { id: 'a', nick: 'A' }, t0, 0);
+  const cart = FIXED_PROPS.find((p) => p.id === 'wheelbarrow')!;
+  assert(!treeSpotOk(d, -7.3, 1.3), 'a trunk right next to the wheelbarrow is refused');
+  assert(!decorSpotOk(cart.x, cart.z, d), 'no decoration on top of the wheelbarrow');
+  assert(treeSpotOk(d, -5.8, 1.8), 'its long side leaves room for a tree a metre away');
+  for (const p of FIXED_PROPS) assert(!treeSpotOk(d, p.x, p.z) && !decorSpotOk(p.x, p.z, d), `${p.id} is kept clear`);
+  assert(fixedPropCovered(cart, [{ x: -7.3, z: 1.3 }], []), 'an old tree on the wheelbarrow hides it');
+  assert(!fixedPropCovered(cart, [{ x: -5.8, z: 1.8 }], []), 'a tree beside it does not');
+  assert(fixedPropCovered(cart, [], [{ x: cart.x, z: cart.z + 0.5 }]), 'an old decoration on it hides it too');
 }
 
 // Old saves: sakura in a bed (or just unlocked) becomes a sapling.

@@ -51,7 +51,9 @@ export function setupManor(ctx: ManorContext) {
       const left = remaining(s);
       const items = (Object.entries(left) as [MaterialId | 'petals', number][]).map(([id, n]) => {
         const mine = id === 'petals' ? g.petals : have(g.warehouse, id as MaterialId), k = Math.min(n, mine);
-        return `<div class="need"><span>${icon(id)} ${label(id)} 还差 <b>${n}</b> <small class="muted">（有 ${mine}）</small></span>
+        // short of a material: say where it comes from, so an empty-looking garden isn't a dead end
+        const from = id !== 'petals' && mine < n ? materialOf(id)?.from : '';
+        return `<div class="need"><span>${icon(id)} ${label(id)} 还差 <b>${n}</b> <small class="muted">（有 ${mine}）</small>${from ? `<br><small class="muted">从哪来：${esc(from)}</small>` : ''}</span>
           <button class="primary small${k ? '' : ' off'}" data-manor="deliver:${id}:${n}" ${k ? '' : 'disabled'}>送 ${k || ''}</button></div>`;
       }).join('');
       body = `<div class="bar"><i style="width:${Math.round(deliveredShare(s) * 100)}%"></i></div>

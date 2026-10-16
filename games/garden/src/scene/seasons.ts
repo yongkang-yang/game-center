@@ -37,7 +37,8 @@ const LEAF: Record<Season, string[]> = {
   winter: [],
 };
 
-type Emitter = { x: number; y: number; z: number; r: number; kind?: 'sakura' | 'maple' | 'orange' | 'tree' };
+/** `id`: the landscape piece a fixed emitter belongs to (an original tree), so clearing it stops the leaves. */
+type Emitter = { x: number; y: number; z: number; r: number; kind?: 'sakura' | 'maple' | 'orange' | 'tree'; id?: string };
 
 function smokeTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -53,6 +54,9 @@ export class SeasonFx {
   private leaves: InstancedMesh;
   private leafState: { p: Vector3; v: Vector3; rot: Euler; spin: Vector3; life: number; age: number; on: boolean }[] = [];
   private emitters: Emitter[] = [];
+  private fixed: Emitter[] = [];
+  private planted: Emitter[] = [];
+  private gone = new Set<string>();
   private smoke: { s: Sprite; age: number }[] = [];
   private smokeOn = false;
   private chimney: Vector3;
@@ -61,7 +65,7 @@ export class SeasonFx {
   private acc = 0; private smokeAcc = 0;
   constructor(public season: Season, chimney: Vector3, fixed: Emitter[]) {
     this.chimney = chimney;
-    this.emitters = fixed;
+    this.fixed = fixed; this.emitters = [...fixed];
     const N = 70;
     this.leaves = new InstancedMesh(new PlaneGeometry(0.11, 0.075), new MeshStandardMaterial({ side: DoubleSide, roughness: 0.9 }), N);
     const col = new Color();
@@ -93,9 +97,15 @@ export class SeasonFx {
 
   /** Player-planted trees also drop petals or leaves. */
   setTrees(list: { x: number; z: number; stage: number; kind: 'sakura' | 'maple' | 'orange' }[]) {
-    this.emitters = this.emitters.filter((e) => e.kind === 'tree');
-    for (const t of list) if (t.stage >= 1) this.emitters.push({ x: t.x, y: t.stage === 2 ? 2.2 : 1.3, z: t.z, r: t.stage === 2 ? 0.8 : 0.45, kind: t.kind });
+    this.planted = list.filter((t) => t.stage >= 1).map((t) => ({ x: t.x, y: t.stage === 2 ? 2.2 : 1.3, z: t.z, r: t.stage === 2 ? 0.8 : 0.45, kind: t.kind }));
+    this.rebuild();
   }
+  /** Original trees that are cleared right now (and haven't grown back) drop nothing. */
+  setGone(ids: Iterable<string>) {
+    this.gone = new Set(ids);
+    this.rebuild();
+  }
+  private rebuild() { this.emitters = [...this.fixed.filter((e) => !e.id || !this.gone.has(e.id)), ...this.planted]; }
 
   /** Cold or late evening in autumn/winter: smoke from the chimney. */
   setSmoke(on: boolean) { this.smokeOn = on; }
