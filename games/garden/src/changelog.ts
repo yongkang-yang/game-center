@@ -6,6 +6,10 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-16-dog-daily-life', date: '2026-10-16', title: '小狗也有自己的散步习惯',
+    items: ['散步时偶尔会停下来闻闻、看看；在门口等你时，也会回头张望', '照料、玩球和移动狗窝仍和往常一样'],
+  },
+  {
     id: '2026-10-16-wish-planned', date: '2026-10-16', title: '许愿板的进度更及时了',
     items: [
       '愿望一旦有人认领开始准备，许愿板上就会显示「计划中」，不用再等很久',
