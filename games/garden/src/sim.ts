@@ -915,8 +915,6 @@ const spend = (g: Garden, n: number) => {
 
 /** The chalkboard stands on the porch, left of the door (same deck as the coffee table). */
 export const BOARD_AT: [number, number] = cottagePoint(-0.72, 1.98);
-/** The building-plan notice board on the grass by the cottage (BD-211). */
-export const PLAN_AT: [number, number] = cottagePoint(2.95, 2.25);
 const bedPoint = cottagePoint(-1.4, 3.55), bowlPoint = cottagePoint(-2.15, 3.0);
 export const DEFAULT_PET_BED = { island: HOME, x: bedPoint[0], z: bedPoint[1] };
 export const PET_BOWL = { x: bowlPoint[0], z: bowlPoint[1] };
@@ -1664,7 +1662,7 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
     const titles = today.events.map((e) => e.line);
     if (!titles.length && today.fireworks && today.theme !== 'build') titles.push(`${today.small} · ${today.big}`);
     for (const title of titles) {
-      const id = `home:date:${day}:${encodeURIComponent(title)}`;
+      const id = `home:date:${day}:${title}`;
       let memory = g.homeMemories!.find((e) => e.id === id);
       if (!memory) { memory = { id, at: now, title, by: [], names: [] }; g.homeMemories!.push(memory); }
       if (!memory.by.includes(who)) { memory.by.push(who); memory.names.push(member.nick); }

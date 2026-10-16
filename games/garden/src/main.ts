@@ -949,7 +949,7 @@ function tap(x: number, y: number, pointer: string) {
       if (q) act([{ op: 'quest', instanceId: q.id, verb: 'open' }], '咔哒，叶子钥匙转动了！箱子打开了 ✨ 去右上角旗帜领取奖励', sfx.harvest);
       return;
     }
-    case 'chalk': openChalk(); return;
+    case 'chalk': showBoardCard(); return;
     case 'board': showBoardCard(); return;
     case 'tree': {
       const tr = garden.trees.find((x) => x.id === hit.id);
@@ -1834,7 +1834,9 @@ function positionBoardAccess() {
   if (projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) { access.hidden = true; return; }
   const pos = world.toScreen(wp), notePos = world.toScreen(board.localToWorld(new Vector3(.43, .58, .1)));
   $('boardRead').style.left = `${pos.x}px`; $('boardRead').style.top = `${pos.y}px`;
-  $('boardNotice').style.left = `${notePos.x + 22}px`; $('boardNotice').style.top = `${notePos.y + 14}px`;
+  $('boardNotice').style.left = `${notePos.x + 8}px`; $('boardNotice').style.top = `${notePos.y + 8}px`;
+  const corner = world.toScreen(board.localToWorld(new Vector3(-.43, .58, .1)));
+  $('boardNotice').style.setProperty('--notice-scale', String(Math.min(1, Math.max(.5, Math.hypot(notePos.x - corner.x, notePos.y - corner.y) / 72))));
 }
 syncNewsDot();
 

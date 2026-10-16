@@ -17,7 +17,7 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
 {
   const g = make(); delete (g as Partial<Garden>).industry; normalize(g, now);
   assert.deepEqual(g.industry, emptyIndustry()); normalize(g, now); assert.deepEqual(g.industry, emptyIndustry());
-  assert.throws(() => queue(g), /先在扩建/);
+  assert.throws(() => queue(g), /小黑板的「建设」栏/);
   assert.throws(() => act(g, { op: 'gatherSand' }), /不再提供沙子采集/);
 }
 // Existing two-stone expansion flow unlocks the far island and three independent workshop choices.

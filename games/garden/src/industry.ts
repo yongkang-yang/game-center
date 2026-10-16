@@ -51,7 +51,7 @@ export const orderFits = (g: Garden, o: FactoryOrder) => warehouseCap(g.warehous
 export function queueFactory(g: Garden, factory: string, recipe: string, who: string, now: number) {
   const f = factoryOf(factory);
   if (!f) throw new GardenError('没有这间工厂');
-  if (!factoryBuilt(g, f.id)) throw new GardenError('先在扩建计划板上建好这间工厂');
+  if (!factoryBuilt(g, f.id)) throw new GardenError('先在小黑板的「建设」栏建好这间工厂');
   const r = f.recipes.find((x) => x.id === recipe);
   if (!r) throw new GardenError('这间工厂不能做这个订单');
   const queue = ordersFor(g, f.id);

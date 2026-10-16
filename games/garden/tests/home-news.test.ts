@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { newGarden, join, normalize, applyAll, boardToday, PROJECTS, HOUR } from '../src/sim';
-import { homeNews, unreadHomeNews } from '../src/home-news';
+import { homeNews, unreadHomeNews, readHomeNews } from '../src/home-news';
 import { memberView } from '../src/mysteries';
+import { update, type Sql } from '../../../lib/garden-store';
 import { applyStoryRequest } from '../../../lib/garden-stories';
 
 const now = Date.parse('2026-10-16T12:00:00Z');
@@ -12,6 +13,8 @@ normalize(g, now);
 assert.deepEqual(g.newsRead, {});
 assert.deepEqual(g.homeMemories, []);
 assert.deepEqual(homeNews(g, 'outsider'), []);
+assert.equal(readHomeNews(g, 'outsider', []), false);
+assert.equal(homeNews(g, 'a').filter(e => e.category === 'messages')[0].id, `release:${(await import('../src/changelog')).LATEST_CHANGE}`, 'same-day releases keep editorial newest-first order');
 const release = homeNews(g, 'a').find(e => e.category === 'messages')!;
 applyAll(g, [{ op: 'readHomeNews', ids: [release.id] }], 'a', now);
 assert.ok(!unreadHomeNews(g, 'a').some(e => e.id === release.id));
@@ -65,4 +68,30 @@ assert.deepEqual(dates.homeMemories![0].names, ['甲', '乙']);
 assert.ok(!JSON.stringify(homeNews(dates, 'a')).includes('未来日子'));
 applyAll(dates, [], 'a', now + 7 * 24 * HOUR);
 assert.equal(dates.homeMemories!.length, 1, 'no catch-up anniversary history');
+dates.memos = [{ id: 'unicode', title: '\ud800', date: '2000-10-16', kind: 'birthday' }];
+assert.doesNotThrow(() => applyAll(dates, [{ op: 'seen' }], 'a', now), 'player-entered date titles cannot break visit recording');
 console.log('home news: old saves, real construction, isolated reads, rollback/replay and witnessed dates passed');
+
+// Both devices start from the same database version; the real CAS retry must preserve both reads.
+{
+  let state = structuredClone(g), version = 1, first = true, releaseGate!: () => void;
+  const gate = new Promise<void>(resolve => { releaseGate = resolve; });
+  const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    if (strings[0].startsWith('SELECT')) {
+      const row = { state: structuredClone(state), version };
+      if (first) { first = false; await gate; } else releaseGate();
+      return [row];
+    }
+    if (values[2] !== version) return [];
+    state = JSON.parse(values[0] as string); version++;
+    return [{ version }];
+  }) as unknown as Sql;
+  const ids = homeNews(g, 'a').filter(e => e.category === 'messages').slice(1, 3).map(e => e.id);
+  await Promise.all(['a', 'b'].map((who, i) => update(sql, 'TEST12', (copy, at) => {
+    applyStoryRequest(copy, [{ op: 'readHomeNews', ids: [ids[i]] }], who, `news-cas-${who}-00001`, at);
+  })));
+  assert.ok(state.newsRead!.a.includes(ids[0]));
+  assert.ok(state.newsRead!.b.includes(ids[1]));
+  assert.ok(!state.newsRead!.a.includes(ids[1]));
+  console.log('home news: database CAS retry preserves simultaneous independent reads');
+}

@@ -630,11 +630,15 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
 #boardRead { background: transparent; border: 0; border-radius: 8px; }
 #boardRead:focus-visible, #boardNotice:focus-visible { outline: 3px solid #9dc7b3; outline-offset: 3px; }
 #boardNotice { border: 0; background: transparent; color: #6f6653; font-size: 16px; }
-#boardNotice.unread { max-width: 88px; padding: 6px 9px; background: #fff4cc; border: 1px solid #d7bf8f; border-radius: 2px 2px 9px 2px; box-shadow: 0 2px 5px #493e3726; color: #574a38; font-size: 12px; line-height: 1.4; transform: translate(-50%, -50%) rotate(-5deg); }
+#boardNotice { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; }
+#boardNotice span { pointer-events: none; display: block; width: 60px; padding: 5px 6px; font-size: 12px; line-height: 1.4; transform: scale(var(--notice-scale, .6)) rotate(-5deg); }
+#boardNotice.unread span { background: #fff4cc; border: 1px solid #d7bf8f; border-radius: 2px 2px 7px 2px; box-shadow: 0 2px 5px #493e3726; color: #574a38; }
+#boardNotice:not(.unread) span { opacity: .45; }
 .notice-sheet { width: min(580px, 100%); }
 .notice-heading, .notice-pages { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .notice-heading span { color: var(--muted); font-size: 13px; }
-#newsTabs { margin-top: 12px; }
+#newsTabs { margin-top: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#newsModal button { min-height: 44px; }
 #newsTabs button, .notice-home button, .notice-pages button, #newsModal summary { min-height: 44px; }
 .notice-home { display: flex; flex-wrap: wrap; gap: 8px; }
 #newsModal summary { cursor: pointer; line-height: 1.5; }
@@ -645,3 +649,8 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
 #newsModal [hidden] { display: none; }
 #newsModal .need { flex-wrap: wrap; }
 @media (max-width: 480px) { #newsModal .sheet { padding: 18px 14px; } #newsTabs button { padding-inline: 12px; } }
+
+@media (max-width: 480px) {
+  #boardNotice.unread span { width: auto; min-width: 40px; padding: 5px; font-size: 0; line-height: 1; white-space: nowrap; transform: rotate(-5deg); }
+  #boardNotice.unread span::before { content: "✉ " attr(data-count); font-size: 13px; line-height: 1.3; }
+}

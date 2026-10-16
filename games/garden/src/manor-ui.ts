@@ -1,5 +1,5 @@
 // UI for building the manor (BD-211) and the farm (BD-201): the warehouse and building plan (in the shop's
-// 扩建 tab and on the notice board by the cottage), the site, the animals' cards and the farm's chips in
+// 扩建 tab and in the cottage blackboard's notice center), the site, the animals' cards and the farm's chips in
 // 「花园需要你」. Everything goes through `act` like the rest of the garden.
 import {
   type Garden, type Action, type MaterialId, type AnimalKind, type Built, MATERIALS, materialOf, warehouseCap, have,

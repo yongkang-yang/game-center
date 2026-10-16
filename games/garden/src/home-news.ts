@@ -37,11 +37,12 @@ export function homeNews(g: Garden, who: string): HomeNewsEntry[] {
   const partner = g.members[1];
   const joined: HomeNewsEntry[] = partner ? [{ id: `home:joined:${partner.joinedAt}`, category: 'memories', at: partner.joinedAt,
     title: '一起照料花园', items: [`${g.members.map((m) => m.nick).join(' 和 ')}成为了花园的两位主人。`] }] : [];
-  return [...releases, ...builds, ...dates, ...joined].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
+  return [...releases, ...builds, ...dates, ...joined].sort((a, b) => b.at - a.at);
 }
 
 /** Merge exact IDs, never a last-read cursor: concurrent releases/completions cannot clear each other. */
 export function readHomeNews(g: Garden, who: string, ids: unknown): boolean {
+  if (!g.members.some((m) => m.id === who)) return false;
   if (!Array.isArray(ids) || ids.length > 100 || ids.some((id) => typeof id !== 'string')) return false;
   const visible = new Set(homeNews(g, who).map((e) => e.id));
   if (ids.some((id) => !visible.has(id))) return false;
