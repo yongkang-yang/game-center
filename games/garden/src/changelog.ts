@@ -5,6 +5,7 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-16-chalk-text', date: '2026-10-16', title: '小黑板也能打字啦', items: ['拿起粉笔后，可以选择手绘或键盘文字；点空白处放置，预览后保存，也能修改或删除。'] },
   {
     id: '2026-10-16-wish-planned', date: '2026-10-16', title: '许愿板的进度更及时了',
     items: [
