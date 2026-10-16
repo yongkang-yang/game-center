@@ -20,6 +20,7 @@ import {
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
+import { FramePacer, IDLE_MS } from './pacing';
 import { api, getPlayer, ApiError } from './net';
 import { CHANGELOG, LATEST_CHANGE } from './changelog';
 import { loadProgress } from './loading';
@@ -1926,28 +1927,21 @@ addEventListener('keydown', (e) => {
 
 // ---------- loop (with automatic low-quality fallback on slow devices) ----------
 let last = performance.now();
-let slowFrames = 0, sampled = 0;
 // when nobody has touched the garden for a while, draw at half rate (the island moves slowly anyway):
 // less GPU, cooler laptops, longer phone batteries
-let lastInput = performance.now(), skip = false;
+const pacer = new FramePacer();
+let lastInput = performance.now();
 for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart']) addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true });
 function frame(t: number) {
-  if (t - lastInput > 20_000 && !world.insideHome) {
-    skip = !skip;
-    if (skip) { requestAnimationFrame(frame); return; }
-  }
+  const idle = t - lastInput > IDLE_MS && !world.insideHome;
+  if (pacer.shouldSkip(idle)) { requestAnimationFrame(frame); return; }
   // A delayed first frame may have a timestamp from before module initialization finished.
   const dt = Math.max(0, (t - last) / 1000);
   last = t;
   world.update(Math.min(0.1, dt));
   if(world.insideHome)updateHomeTarget();
-  if (!world.lowQuality && document.visibilityState === 'visible' && dt < 1) {
-    sampled++;
-    if (dt > 1 / 28) slowFrames++;
-    if (sampled >= 240) {
-      if (slowFrames > 150) { world.setQuality(true); console.info('[garden] switched to low quality'); }
-      sampled = 0; slowFrames = 0;
-    }
+  if (!world.lowQuality && document.visibilityState === 'visible' && pacer.sample(dt, idle)) {
+    world.setQuality(true); console.info('[garden] switched to low quality');
   }
   requestAnimationFrame(frame);
 }

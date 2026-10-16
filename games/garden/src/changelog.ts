@@ -4,6 +4,12 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: '2026-10-16-idle-camera', date: '2026-10-16', title: '放着不动时画面不再突然跳变',
+    items: [
+      '打开花园后一段时间不操作，镜头会突然拉近、画面变亮（阴天时最明显）——现在修好了，放着不动画面会保持原样',
+    ],
+  },
+  {
     id: '2026-10-16-starlight-hints', date: '2026-10-16', title: '星光也会提醒浇水了',
     items: [
       '自己种的星光土干了，花圃上会冒出小水滴，「花园需要你」里会单独提示「你的星光口渴了 · 一键浇」；TA 的星光只提醒 TA，不会打扰你',
