@@ -17,7 +17,7 @@ import {
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, spotAvailable,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
-  TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, type Island,
+  TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { api, getPlayer, ApiError } from './net';
@@ -114,10 +114,10 @@ function render() {
   setNight(night);
 
   world.setIsletOpen(garden.isletOpen);
-  world.setIslands(garden.islands);
+  world.setIslands(shownIslands(garden)); // a new island under construction counts too
   world.syncManor(garden, t, !!garden.farm.cup && garden.farm.cup.by !== me);
   if (garden.expansion.built.length) syncNewsDot();
-  renderIslandButtons(garden.islands);
+  renderIslandButtons(shownIslands(garden));
   world.setFrost(garden.problems.some((p) => p.kind === 'frost'));
   garden.plots.forEach((p, i) => {
     const fallen = !!p && problemsAt(garden!, i).some((x) => x.kind === 'fallen');
