@@ -585,3 +585,16 @@ body[data-pet-interaction] .reset-view { bottom: calc(220px + env(safe-area-inse
 .bar.mood i { background: #f2a6c0; }
 ul.built { margin: 4px 0 0; padding-left: 18px; }
 ul.built li { margin: 3px 0; }
+
+/* The observation controls stay reachable on touch screens and in immersion. */
+.dog-follow-panel { position: fixed; z-index: 35; left: 50%; transform: translateX(-50%); bottom: calc(130px + env(safe-area-inset-bottom)); width: min(360px, calc(100vw - 24px)); padding: 12px; display: grid; gap: 6px; }
+.dog-follow-panel[hidden] { display: none; }
+.dog-follow-panel .muted { font-size: 12px; }
+.dog-follow-panel .pill { min-width: 44px; min-height: 44px; }
+#dogFollowDetail:empty { display: none; }
+body[data-dog-follow] .reset-view { bottom: calc(320px + env(safe-area-inset-bottom)); }
+
+.dog-follow-reduced { display: none; }
+@media (prefers-reduced-motion: reduce) { .dog-follow-reduced { display: block; } }
+
+body[data-dog-follow] .hint { display: none; }
