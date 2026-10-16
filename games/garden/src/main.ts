@@ -1,6 +1,8 @@
 import { setupMysteries, collectionHtml } from './mysteries-ui';
+import { setupManor } from './manor-ui';
 import { digTarget, digNear, starlightSeedFor, nextQuestStep } from './mysteries';
 import { landscapeItem } from './landscape';
+import { stockText } from './materials';
 import { AVATARS, avatarSvg } from './avatars';
 import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, img } from './scene/thumbs';
 import './style.css';
@@ -12,10 +14,10 @@ import {
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, WeatherKind, CRITTERS,
-  petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, spotAvailable,
+  petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, spotAvailable,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
-  TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, type Island,
+  TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, type Island,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { api, getPlayer, ApiError } from './net';
@@ -98,6 +100,8 @@ const hiddenForMe = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by
 const mineHidden = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by === me);
 const freeSpots = () => SPOTS.filter((s) => (!garden || spotAvailable(garden, s.id)) && !garden?.notes.some((n) => n.spot === s.id && !n.foundAt)).map((s) => s.id);
 
+const manorUI = setupManor({ garden: () => garden, me: () => me, now: () => now(), act: (a, ok, snd) => act(a, ok, snd), openInfo: (fn) => openInfo(fn), hideInfo: () => hideInfo(),
+  toast: (m, k, ms) => toast(m, k, ms), openShop: (t) => openShop(t), flyToIsland: (id) => setView(`island:${id}`), sfx });
 const mysteriesUI = setupMysteries({ state: () => ({ garden, me }), act: (actions) => act(actions), place: () => { if (world.insideHome) world.exitHome(); setTool('decor'); }, toast });
 
 function render() {
@@ -111,6 +115,8 @@ function render() {
 
   world.setIsletOpen(garden.isletOpen);
   world.setIslands(garden.islands);
+  world.syncManor(garden, t, !!garden.farm.cup && garden.farm.cup.by !== me);
+  if (garden.expansion.built.length) syncNewsDot();
   renderIslandButtons(garden.islands);
   world.setFrost(garden.problems.some((p) => p.kind === 'frost'));
   garden.plots.forEach((p, i) => {
@@ -149,7 +155,7 @@ function render() {
   world.setDecor(garden.decor);
   { const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me && x.status === 'active');
     world.setQuestMarks({ mound: !!q?.progress.key && !q.progress.dig, chest: !!q?.progress.dig && !q.progress.open }); }
-  world.setLandscape(garden.cleared);
+  world.setLandscape(garden.cleared, regrown(garden, t));
   { // the chalkboard by the door, and fireworks on birthdays / anniversaries
     const bt = boardToday(garden, t);
     world.board.set(bt, garden.chalk);
@@ -254,6 +260,13 @@ addNeeds(() => {
   if (garden.pet && petHungry(garden, t)) out.push({ id: 'dog', tone: 'warn', priority: 80, text: `🐕 ${garden.pet.name}饿了`, run: () => showPet() });
   if (garden.pet && petSick(garden.pet, t)) out.push({ id: 'dogSick', tone: 'warn', priority: 78, text: `🤒 ${garden.pet.name}有点感冒`, run: () => showPet() });
   else if (garden.pet && petLonely(garden.pet, t)) out.push({ id: 'dogLonely', tone: 'love', priority: 60, text: `🥺 ${garden.pet.name}想要摸摸`, run: () => showPet() });
+  { // tidied scenery that grew back: a quiet reminder once a few pieces are back
+    const back = [...regrown(garden, t)].filter(([id]) => landscapeItem(id)!.kind !== 'grass');
+    if (back.length >= 5) {
+      const big = back.sort((a, b) => landscapeItem(b[0])!.size * b[1] - landscapeItem(a[0])!.size * a[1])[0][0];
+      out.push({ id: 'regrow', tone: '', priority: 12, text: `🌿 又长出了 ${back.length} 处杂草和石头 · 去整理`, run: () => showLandscape(big) });
+    }
+  }
   if (garden.fish.length && fishHungry(garden, t)) out.push({ id: 'fish', tone: '', priority: 50, text: '🐟 鱼饿了', run: () => setTool('feed') });
   if (garden.mysteries?.instances.some((q) => q.status === 'claimable')) out.push({ id: 'quest', tone: 'gold', priority: 55, text: '🏴 探索奖励可以领了', run: () => $('btnQuests').click() });
   const nudge = nextQuestStep(garden, me);
@@ -498,7 +511,7 @@ function showPlot(i: number) {
         <div class="bar"><i style="width:${Math.round(pr.t * 100)}%"></i></div>
         <p>${water}</p>${eta}${(() => { if (pr.stage === 4) return ''; const more = Math.max(0, Math.ceil((sp.hours - growthAt(p, t) - Math.max(0, p.wateredUntil - t) / HOUR) / waterHours(p) - 0.01)); return `<p class="muted small-print">每次浇水够长 ${Math.round(waterHours(p) * 10) / 10} 小时，${more ? `这一轮还要再浇大约 ${more} 次。` : '这一轮的水已经够了。'}</p>`; })()}
         <p class="muted">${nickOf(p.plantedBy)}在 ${ago(p.plantedAt)}种下${p.lastWateredBy ? `，上次是${nickOf(p.lastWateredBy)}浇的水` : ''}。</p>
-        <div class="btns">${!wet ? `<button class="primary small" data-water="${i}">浇水</button>` : ''}${pr.stage === 4 ? `<button class="primary small gold" data-harvest="${i}">收获</button>` : ''}</div>`;
+        <div class="btns">${!wet ? `<button class="primary small" data-water="${i}">浇水</button>` : ''}${pr.stage === 4 ? `<button class="primary small gold" data-harvest="${i}">收获</button>` : ''}${pr.stage < 4 && !p.fertilized && (garden.warehouse.stock.fertilizer ?? 0) ? `<button class="primary small wood" data-manor="fert:${i}">施肥 💩</button>` : ''}</div>`;
     }
     html += problemRows(probs);
     // only messages you haven't read yet (as of opening this card); read ones are kept on the message board
@@ -865,6 +878,7 @@ function tap(x: number, y: number, pointer: string) {
       if (tool === 'look' || tool === 'dig') showLandscape(hit.id!);
       return;
     case 'gift': openGift(); return;
+    case 'farm': void manorUI.onPick(hit.id!); return;
     case 'petBed': startPetInteraction('bed'); return;
     case 'dog':
       if (tool === 'feed') feedPet(); else showPet();
@@ -912,13 +926,15 @@ function showLandscape(id: string) {
   if (!garden || !item) return;
   openInfo(() => {
     if (!garden) return '';
-    const reason = landscapeClearReason(garden, item);
+    const c = landscapeCleanup(garden, item, now()), reason = c.reason, mats = stockText(c.materials);
     world.landscape.highlight(reason === '这里已经整理过了' ? null : id);
-    return `<h3>${esc(item.name)}<small>花园整理</small></h3>
-      <p>${item.kind === 'grass' ? '修掉选中范围内的草叶，留下平整的草地。' : '移除选中的环境对象，腾出位置布置花园。'}整理后不会重新长回来。</p>
-      <p>整理可获得 <b>✿ ${item.reward} 片花瓣</b>${item.kind === 'tree' ? ' · 已种下自己的树，就能替换原树' : ''}</p>
+    const sized = c.regrown ? `又长出来的${item.name.replace(/^原来的/, '')}` : item.name;
+    return `<h3>${esc(sized)}<small>花园整理</small></h3>
+      <p>${item.kind === 'grass' ? '修掉选中范围内的草叶，留下平整的草地。' : '移除选中的环境对象，腾出位置布置花园。'}过几天会在原地慢慢长回来，最多长到原来那么大；放了装饰或种了树的地方就不会再长。</p>
+      ${c.regrown ? `<p class="muted">现在大约是原来的 ${Math.round(c.regrown * 100)}%，越大整理得越多。</p>` : ''}
+      <p>整理可获得 <b>✿ ${c.petals} 片花瓣</b>${mats ? ` · <b>${mats}</b>` : ''}${item.kind === 'tree' && !c.regrown ? ' · 已种下自己的树，就能替换原树' : ''}</p>
       ${reason ? `<p class="muted" role="status">${esc(reason)}</p>` : ''}
-      <div class="btns"><button class="primary small" data-cleanup="${esc(id)}" ${reason || cleanupPending ? 'disabled' : ''}>整理这里 · ✿ +${item.reward}</button>
+      <div class="btns"><button class="primary small" data-cleanup="${esc(id)}" ${reason || cleanupPending ? 'disabled' : ''}>整理这里 · ✿ +${c.petals}</button>
       <button class="pill small" data-cancel-cleanup>取消</button></div>`;
   });
   $('info').classList.add('cleanup');
@@ -929,13 +945,15 @@ $('info').addEventListener('click', async (e) => {
   const button = el.closest<HTMLButtonElement>('[data-cleanup]');
   if (!button || button.disabled || cleanupPending || busy || !garden) return;
   const id = button.dataset.cleanup!, item = landscapeItem(id);
-  if (!item || landscapeClearReason(garden, item)) return;
+  const c = item && landscapeCleanup(garden, item, now());
+  if (!item || !c || c.reason) return;
   cleanupPending = true; button.disabled = true;
   const currentInfo = info;
   try {
     const ok = await act([{ op: 'clearLandscape', id }]);
     if (ok) {
-      toast(`整理了${item.name} · ✿ +${item.reward}`); sfx.coin();
+      const mats = stockText(c.materials);
+      toast(`整理了${item.name} · ✿ +${c.petals}${mats ? ` ${mats}` : ''}`); sfx.coin();
       if (info === currentInfo) hideInfo();
     }
   } finally { cleanupPending = false; if (info) info(); }
@@ -1023,7 +1041,7 @@ function renderShop() {
         + `<p class="muted small-print">零食放在储物柜里，在小狗面板里给它；每人每天最多给 2 次。</p>`;
       break;
     case 'land':
-      html = card('小岛花圃', '吊桥那边的小岛，多 4 块地', g.isletOpen ? 0 : ISLET_PRICE, g.isletOpen ? '已开垦' : '开垦', 'data-expand="1"', g.isletOpen, img(isletThumb(), '小岛'));
+      html = manorUI.shopHtml() + `<h3 class="sec">花圃</h3>` + card('小岛花圃', '吊桥那边的小岛，多 4 块地', g.isletOpen ? 0 : ISLET_PRICE, g.isletOpen ? '已开垦' : '开垦', 'data-expand="1"', g.isletOpen, img(isletThumb(), '小岛'));
       break;
   }
   $('shopList').innerHTML = html;
@@ -1434,7 +1452,8 @@ function openAlbum() {
       <div><b>${a.fixed}</b><small>个麻烦</small></div><div><b>${a.notesFound}</b><small>张纸条</small></div><div><b>${a.claimed}</b><small>次奇遇</small></div>
     </div>
     <h3 class="sec">花 · ${SPECIES.filter((s) => a.bloomed[s.id]).length} / ${SPECIES.length}</h3><div class="album">${flowers}</div>
-    <h3 class="sec">鱼 · ${a.fishKinds.length} / ${FISH.length}</h3><div class="album">${fish}</div>${collectionHtml(garden)}`;
+    <h3 class="sec">鱼 · ${a.fishKinds.length} / ${FISH.length}</h3><div class="album">${fish}</div>${collectionHtml(garden)}
+    ${garden.expansion.built.length ? `<h3 class="sec">庄园扩建</h3>${manorUI.builtList(garden.expansion.built)}` : ''}`;
   $('albumModal').hidden = false;
 }
 $('btnAlbum').addEventListener('click', openAlbum);
@@ -1635,15 +1654,21 @@ document.addEventListener('visibilitychange', () => { if (stale && document.visi
 // ---------- 最近更新 ----------
 const NEWS_KEY = 'garden.newsSeen';
 const newsSeen = () => { try { return localStorage.getItem(NEWS_KEY) ?? ''; } catch { return ''; } };
+/** The garden's own news: every finished expansion goes to the top of 最近更新 (and lights the dot once). */
+const builtNews = () => (garden?.expansion.built ?? []).map((b) => {
+  const d = new Date(b.at), p = projectOf(b.project);
+  return { id: `built:${b.project}:${b.at}`, date: `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, title: `庄园扩建完成：${p?.name ?? b.project}`, items: [`${b.names.filter(Boolean).join(' 和 ')}一起盖好了${p?.name ?? ''}。${p?.blurb ?? ''}`] };
+}).reverse();
+const latestNews = () => builtNews()[0]?.id ?? LATEST_CHANGE;
 function syncNewsDot() {
-  const unseen = !!LATEST_CHANGE && newsSeen() !== LATEST_CHANGE;
+  const unseen = !!latestNews() && newsSeen() !== latestNews();
   $('newsDot').hidden = !unseen; $('moreDot').hidden = !unseen;
 }
 const fmtDay = (d: string) => { const [, m, day] = d.split('-').map(Number); return `${m} 月 ${day} 日`; };
 $('btnNews').addEventListener('click', () => {
-  $('newsList').innerHTML = CHANGELOG.map((c) => `<section class="news-item"><h3><span>${c.title}</span><small>${fmtDay(c.date)}</small></h3><ul>${c.items.map((i) => `<li>${i}</li>`).join('')}</ul></section>`).join('');
+  $('newsList').innerHTML = [...builtNews(), ...CHANGELOG].map((c) => `<section class="news-item"><h3><span>${c.title}</span><small>${fmtDay(c.date)}</small></h3><ul>${c.items.map((i) => `<li>${i}</li>`).join('')}</ul></section>`).join('');
   $('newsModal').hidden = false;
-  try { localStorage.setItem(NEWS_KEY, LATEST_CHANGE); } catch { /* private mode */ }
+  try { localStorage.setItem(NEWS_KEY, latestNews()); } catch { /* private mode */ }
   syncNewsDot();
 });
 syncNewsDot();

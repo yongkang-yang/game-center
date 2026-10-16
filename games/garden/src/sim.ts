@@ -8,6 +8,14 @@ import {
   alongLink, linkDeckY, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
 } from './islands.js';
 export * from './islands.js';
+import { regrown, regrowReward } from './regrow.js';
+export { regrown, regrowReward, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
+import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
+import { emptyExpansion, settleExpansion, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
+export * from './materials.js';
+export * from './expansion.js';
+import { emptyFarm, settleFarm, feedAnimals, petAnimal, milkCow, collectEgg, cleanPen, herdHens, leaveMilk, drinkMilk, sell, FARM_BUILDINGS, inCreek, type Farm, type AnimalKind } from './farm.js';
+export * from './farm.js';
 /** World x/z of something stored on an island (older objects without an island are on the main island). */
 export const wxz = (p: { island?: IslandId; x: number; z: number }) => (!p.island || p.island === HOME ? { x: p.x, z: p.z } : toWorld(p.island, p.x, p.z));
 /** Which island an old world-space point belongs to, and its local x/z there (exact on the main island). */
@@ -170,6 +178,7 @@ export interface Plant {
   bloomed?: boolean;     // counted in the album for the current bloom
   cut?: number;          // times it has been harvested (it regrows from a trimmed clump, not a seed)
   lastWateredBy?: string;
+  fertilized?: boolean;  // fed with fertilizer this bloom
 }
 export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[] }
 export interface Note { id: string; spot: string; text: string; hint: string; by: string; at: number; foundAt?: number; foundBy?: string }
@@ -213,7 +222,7 @@ export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; rew
   realrain: { name: '下雨了', desc: '外面真的下雨了，花园里的植物都喝饱了水', reward: 0 },
 };
 
-export type LogKind = 'landscape' | 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
+export type LogKind = 'farm' | 'build' | 'landscape' | 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
 export interface LogEntry { by: string; kind: LogKind; at: number; plot?: number; species?: SpeciesId; what?: string }
 
 // ---------- pet ----------
@@ -378,7 +387,7 @@ function onDay(m: { mo: number; da: number }, y: number, mo: number, da: number)
   if (m.mo === 2 && m.da === 29 && !isLeap(y)) return mo === 2 && da === 28;
   return m.mo === mo && m.da === da;
 }
-export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary';
+export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary' | 'build';
 export interface BoardToday {
   small: string; big: string; sub: string; theme: BoardTheme; fireworks: boolean; together: number | null;
   events: { title: string; line: string; kind: MemoKind }[];
@@ -410,6 +419,12 @@ export function boardToday(g: Garden, now: number): BoardToday {
     events.push({ title: m.title, line, kind: m.kind });
   }
   const ms = dayMilestone(together);
+  // the manor grew today: the board says so all day, with fireworks (birthdays and anniversaries still come first)
+  const built = (g.expansion?.built ?? []).filter((b) => localDate(g, b.at).day === today.day).at(-1);
+  if (built && !events.length) {
+    const p = projectOf(built.project);
+    return { small: '庄园扩建完成', big: p?.name ?? '新地方', sub: built.names.filter(Boolean).join(' & ') + (countLine ? ` · ${countLine}` : ''), theme: 'build', fireworks: true, together, events };
+  }
   if (events.length) {
     const e = events[0];
     return { small: events.length > 1 ? events.slice(1).map((x) => x.line).join(' · ') : '今天是', big: e.line, sub: ms ? `${countLine} · ${ms.label}` : countLine,
@@ -483,6 +498,8 @@ export interface Garden {
   trees: Tree[];
   cleared: string[];           // permanent landscape catalogue IDs; each rewards the garden once
   landscapeEvents: LandscapeClearEvent[]; // durable public facts; discoveries live in member-filtered mysteries
+  /** Cleared scenery grows back (regrow.ts): when a piece that had grown back was last tidied again. */
+  regrow: Record<string, number>;
   saplings: Partial<Record<TreeKind, number>>;
   problems: Problem[];
   happenings: Happening[];
@@ -498,6 +515,12 @@ export interface Garden {
   memos: Memo[];               // dates on the little blackboard by the door
   mysteries?: Mysteries;
   chalk: Chalk | null;          // what you drew on it in chalk
+  /** The shared warehouse of building materials (BD-211). */
+  warehouse: Warehouse;
+  /** The manor's building plan: the current site and everything built so far. */
+  expansion: Expansion;
+  /** The farm island's animals and what they leave around (BD-201). */
+  farm: Farm;
 }
 
 export type Action =
@@ -542,7 +565,19 @@ export type Action =
   | { op: 'avatar'; avatar: string }
   | { op: 'rename'; name: string }
   | { op: 'setMemos'; memos: Memo[] }
-  | { op: 'chalk'; strokes: ChalkStroke[] };
+  | { op: 'chalk'; strokes: ChalkStroke[] }
+  | { op: 'layStone'; project: ProjectId }
+  | { op: 'deliver'; what: MaterialId | 'petals'; n: number }
+  | { op: 'feedAnimals'; kind: AnimalKind }
+  | { op: 'petAnimal'; id: string }
+  | { op: 'milk' }
+  | { op: 'collectEgg'; id: string }
+  | { op: 'cleanPen' }
+  | { op: 'herdHens' }
+  | { op: 'leaveMilk' }
+  | { op: 'drinkMilk' }
+  | { op: 'sell'; what: MaterialId; n: number }
+  | { op: 'fertilize'; plot: number };
 
 export class GardenError extends Error {}
 
@@ -580,6 +615,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
     const entry = g.log.find((e) => e.kind === 'landscape' && e.what === id);
     return entry ? [landscapeClearEvent(id, entry.by, entry.at)] : [];
   });
+  g.regrow ??= {};
   g.saplings ??= {};
   // sakura moved out of the beds: planted ones (and an unlocked-but-unplanted one) become saplings
   if (g.species.includes('sakura' as SpeciesId) || g.plots.some((p) => p?.species === 'sakura')) {
@@ -607,6 +643,10 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   // the mysteries were redesigned (in-garden steps): older progress starts over
   if (g.mysteries && g.mysteries.version !== MYSTERIES_VERSION) g.mysteries = emptyMysteries();
   g.chalk ??= null;
+  g.warehouse ??= emptyWarehouse();
+  g.warehouse.stock ??= {};
+  g.expansion ??= emptyExpansion();
+  g.farm ??= emptyFarm();
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   return g;
 }
@@ -699,6 +739,9 @@ export function tick(g: Garden, now: number) {
   g.happenings = g.happenings.filter((h) => h.until > now - 3 * 24 * HOUR).slice(-30);
   settle(g, now);
   settlePet(g, now);
+  const built = settleExpansion(g, now);
+  if (built) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
+  settleFarm(g, now);
 }
 
 function roll(g: Garden, t: number) {
@@ -800,7 +843,7 @@ function waterAll(g: Garden, now: number) {
 }
 
 // ---------- daily surprise ----------
-export interface Gift { petals: number; decor?: DecorKind; text: string }
+export interface Gift { petals: number; decor?: DecorKind; text: string; materials?: Stock }
 const GIFT_LINES = ['花园里捡到一个小布袋', '门口放着一个系着丝带的小盒子', '信箱里多了一个信封', '树下有一个小包裹', '风吹来一个小纸包'];
 /** Today's surprise for `who`: deterministic per person and day, so the preview matches the server. */
 export function dailyGift(g: Garden, who: string, day: number): Gift {
@@ -809,13 +852,18 @@ export function dailyGift(g: Garden, who: string, day: number): Gift {
   const r = rngFor((h ^ Math.imul(day, 2654435761) ^ (g.createdAt % 2147483647)) >>> 0);
   const line = GIFT_LINES[Math.floor(r() * GIFT_LINES.length)];
   const x = r();
+  // a little wood or stone for building, from its own dice so the petals and decorations stay as they were
+  const rm = rngFor((h ^ Math.imul(day, 2246822519) ^ 0x5bd1e995) >>> 0);
+  const materials: Stock = { wood: 1, stone: 1 };
+  if (rm() < 0.5) { const k = rm() < 0.55 ? 'wood' : 'stone'; materials[k] = materials[k]! + 1; }
+  const extra = `，还有 ${stockText(materials)}`;
   if (x < 0.2) {
     const cheap = DECOR.filter((d) => !d.questOnly && d.price <= 25);
     const d = cheap[Math.floor(r() * cheap.length)];
-    return { petals: 3, decor: d.kind, text: `${line}，里面是一个${d.name}和 3 片花瓣` };
+    return { petals: 3, decor: d.kind, materials, text: `${line}，里面是一个${d.name}和 3 片花瓣${extra}` };
   }
   const petals = x > 0.95 ? 30 : 5 + Math.floor(r() * 11);
-  return { petals, text: `${line}，里面有 ${petals} 片花瓣${petals >= 30 ? '，大丰收！' : ''}` };
+  return { petals, materials, text: `${line}，里面有 ${petals} 片花瓣${petals >= 30 ? '，大丰收！' : ''}${extra}` };
 }
 export const giftReady = (g: Garden, who: string, now: number) => g.daily[who] !== dayOf(g, now);
 
@@ -835,6 +883,8 @@ const spend = (g: Garden, n: number) => {
 
 /** The chalkboard stands on the porch, left of the door (same deck as the coffee table). */
 export const BOARD_AT: [number, number] = cottagePoint(-0.72, 1.98);
+/** The building-plan notice board on the grass by the cottage (BD-211). */
+export const PLAN_AT: [number, number] = cottagePoint(2.95, 2.25);
 const bedPoint = cottagePoint(-1.4, 3.55), bowlPoint = cottagePoint(-2.15, 3.0);
 export const DEFAULT_PET_BED = { island: HOME, x: bedPoint[0], z: bedPoint[1] };
 export const PET_BOWL = { x: bowlPoint[0], z: bowlPoint[1] };
@@ -847,6 +897,13 @@ export const originalPresent = (g: LandscapeState, id: string) => !g.cleared?.in
 export function spotAvailable(g: LandscapeState, spot: string) {
   const id = LANDSCAPE_SPOTS.get(spot as NonNullable<LandscapeItem['spot']>);
   return !id || originalPresent(g, id);
+}
+/** What the cleanup card shows: the original piece, or one that grew back (with its current size), or nothing. */
+export function landscapeCleanup(g: Garden, item: LandscapeItem, now: number) {
+  if (originalPresent(g, item.id)) return { regrown: 0, petals: item.reward, materials: landscapeMaterials(item), reason: landscapeClearReason(g, item) };
+  const scale = regrown(g, now).get(item.id) ?? 0;
+  const r = scale ? regrowReward(item, scale) : { petals: 0, materials: {} };
+  return { regrown: scale, ...r, reason: scale ? null : '这里已经整理过了' };
 }
 export function landscapeClearReason(g: Garden, item: LandscapeItem): string | null {
   if (!originalPresent(g, item.id)) return '这里已经整理过了';
@@ -872,6 +929,11 @@ const onAnyBridge = (islands: Island[], x: number, z: number) => linksFor(island
 function onGrass(island: Island, x: number, z: number) {
   if (!insideIsland(island, x, z)) return false;
   if (island.theme === 'flower-islet') { const l = toLocal(island.id, x, z); return !(Math.abs(l.x) < ISLET_BEDS.hx && Math.abs(l.z) < ISLET_BEDS.hz); }
+  if (island.theme === 'farm') { // around the coop, pen and barn that are built so far
+    const l = toLocal(island.id, x, z);
+    if (island.level >= 1 && inCreek(l.x, l.z)) return false; // the dog crosses the creek on the plank bridge
+    return !FARM_BUILDINGS.some((b) => island.level >= b.level && Math.abs(l.x - b.x) < b.hx + 0.15 && Math.abs(l.z - b.z) < b.hz + 0.15);
+  }
   return true;
 }
 const satellites = (islands: Island[]) => islands.filter((i) => i.id !== HOME);
@@ -965,6 +1027,7 @@ const PET_SCENERY: [number, number, number][] = [
   [4.4, 2.9, 0.4], [1.15, 4.55, 0.2],
   [...cottagePoint(-2.35, 0.8), 0.4], [...cottagePoint(2.25, -0.4), 0.4],
   [...cottagePoint(1.25, 3.4), 0.4], // daily gift
+  [...PLAN_AT, 0.45], // the building plan board
 ];
 function petSpaceOk(g: Garden, x: number, z: number, radius: number) {
   if (!petWalkable(g, x, z)) return false;
@@ -1070,6 +1133,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
         p.growth = 0; // cut back to a short leafy clump; the next bloom takes another 3 waterings
         p.cut = (p.cut ?? 0) + 1;
         p.bloomed = false;
+        p.fertilized = false;
         got += sp.yield; n++;
       }
       if (!n) throw new GardenError('还没有开好的花可以收获');
@@ -1210,11 +1274,23 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
     case 'clearLandscape': {
       const item = landscapeItem(a.id);
       if (!item) throw new GardenError('没有这个环境对象');
+      if (!originalPresent(g, item.id)) {
+        // a piece that grew back: tidy it again (it will come back once more in a few days)
+        const scale = regrown(g, now).get(item.id);
+        if (!scale) throw new GardenError('这里已经整理过了，过些日子才会再长出来');
+        const r = regrowReward(item, scale);
+        g.regrow[item.id] = now;
+        g.petals += r.petals;
+        storeAll(g.warehouse, r.materials);
+        pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
+        break;
+      }
       const reason = landscapeClearReason(g, item);
       if (reason) throw new GardenError(reason);
       g.cleared.push(item.id);
       g.landscapeEvents.push(landscapeClearEvent(item.id, who, now));
       g.petals += item.reward;
+      storeAll(g.warehouse, landscapeMaterials(item));
       mysteryEvent(g, 'cleanup', who, now, { objectId: item.id });
       pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
       break;
@@ -1235,7 +1311,40 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       const got = shakePetals(g, t, who, now);
       t.shaken[who] = dayOf(g, now);
       g.petals += got;
+      store(g.warehouse, 'wood', 1); // a twig or two falls with the petals
       pushLog(g, { by: who, kind: 'tree', at: now, what: `shake:${got}` });
+      break;
+    }
+    case 'layStone':
+      layStone(g, who, a.project, now);
+      pushLog(g, { by: who, kind: 'build', at: now, what: `stone:${a.project}` });
+      break;
+    case 'deliver':
+      if (a.what !== 'petals' && !isMaterial(a.what)) throw new GardenError('没有这种材料');
+      deliver(g, a.what, a.n, now);
+      break;
+    case 'feedAnimals': feedAnimals(g, a.kind, now); pushLog(g, { by: who, kind: 'farm', at: now, what: `feed:${a.kind}` }); break;
+    case 'petAnimal': petAnimal(g, a.id, now); break;
+    case 'milk': pushLog(g, { by: who, kind: 'farm', at: now, what: `milk:${milkCow(g, now)}` }); break;
+    case 'collectEgg': collectEgg(g, a.id); break;
+    case 'cleanPen': pushLog(g, { by: who, kind: 'farm', at: now, what: `clean:${cleanPen(g, now)}` }); break;
+    case 'herdHens': herdHens(g, now); break;
+    case 'leaveMilk': leaveMilk(g, who, now); pushLog(g, { by: who, kind: 'farm', at: now, what: 'cup' }); break;
+    case 'drinkMilk': drinkMilk(g, who); pushLog(g, { by: who, kind: 'farm', at: now, what: 'drink' }); break;
+    case 'sell': sell(g, a.what, a.n); break;
+    case 'fertilize': {
+      // a scoop of the pigs' fertilizer: this bloom grows a quarter of its time at once (once per bloom)
+      checkPlot(g, a.plot);
+      const p = g.plots[a.plot];
+      if (!p) throw new GardenError('这块地还空着');
+      if (progress(p, now).stage === 4) throw new GardenError('已经开花了');
+      if (p.fertilized) throw new GardenError('这一株已经施过肥了');
+      if (!(g.warehouse.stock.fertilizer ?? 0)) throw new GardenError('仓库里没有肥料');
+      advance(p, now);
+      p.growth = Math.min(speciesOf(p.species).hours, p.growth + speciesOf(p.species).hours * 0.25);
+      p.fertilized = true;
+      g.warehouse.stock.fertilizer! -= 1;
+      if (!g.warehouse.stock.fertilizer) delete g.warehouse.stock.fertilizer;
       break;
     }
     case 'expand':
@@ -1251,6 +1360,7 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       g.daily[who] = day;
       g.petals += gift.petals;
       if (gift.decor) g.inventory[gift.decor] = (g.inventory[gift.decor] ?? 0) + 1;
+      if (gift.materials) storeAll(g.warehouse, gift.materials);
       pushLog(g, { by: who, kind: 'gift', at: now });
       break;
     }
