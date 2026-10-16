@@ -3,7 +3,7 @@
 // Blender clips animate the approved age models; procedural parts remain a loading fallback.
 import {
   BufferGeometry, Group, Mesh, MeshStandardMaterial, IcosahedronGeometry, CylinderGeometry, ConeGeometry, BoxGeometry,
-  OctahedronGeometry, SphereGeometry, Vector3, MathUtils, Object3D, Line, LineBasicMaterial, RingGeometry, MeshBasicMaterial, DoubleSide,
+  OctahedronGeometry, SphereGeometry, TorusGeometry, Vector3, MathUtils, Object3D, Line, LineBasicMaterial, RingGeometry, MeshBasicMaterial, DoubleSide,
 } from 'three';
 import { paint, place, merge, rng, jitter } from './lowpoly';
 import { DEFAULT_PET_BED, PET_BOWL, PET_DOOR, petWalkable, petPathClear, petGround, bridgePaths, islandRing, wxz, Garden } from '../sim';
@@ -172,10 +172,21 @@ export class Dog {
     bed.position.copy(BED);
     bed.userData.petBed = true;
     this.bed = bed;
+    // The bowl must not read as a second, smaller bed (a flat octagon with a filling looked just like the
+    // cushion): a classic pet bowl flares out at the foot, has a rolled rim and a darker well, and the food
+    // is a little heap of kibble. When the dog is hungry the kibble goes and the empty well shows.
     const bowl = new Group();
-    bowl.add(part([paint(place(new CylinderGeometry(0.16, 0.12, 0.08, 8), [0, 0.04, 0]), '#5f8fd0', 0.05, b)]));
-    const food = new Mesh(new CylinderGeometry(0.13, 0.13, 0.02, 8), new MeshStandardMaterial({ color: '#8a5a32', flatShading: true }));
-    food.position.y = 0.075;
+    bowl.add(part([
+      paint(place(new CylinderGeometry(0.13, 0.17, 0.07, 14), [0, 0.035, 0]), '#5f8fd0', 0.04, b),
+      paint(place(new TorusGeometry(0.128, 0.02, 6, 14), [0, 0.07, 0], [Math.PI / 2, 0, 0]), '#86aee3', 0.03, b),
+      paint(place(new CylinderGeometry(0.108, 0.1, 0.012, 14), [0, 0.068, 0]), '#3c5f94', 0.03, b),
+    ]));
+    const kibble: BufferGeometry[] = [];
+    for (let i = 0; i < 11; i++) {
+      const a = i * 2.4, r = i === 0 ? 0 : 0.035 + (i % 3) * 0.022;
+      kibble.push(paint(place(new IcosahedronGeometry(0.019, 0), [Math.cos(a) * r, 0.083 + (i < 4 ? 0.014 : 0), Math.sin(a) * r], [a, i, 0]), i % 2 ? '#9a6436' : '#7d4f2a', 0.08, b));
+    }
+    const food = part(kibble);
     food.name = 'food';
     bowl.add(food);
     bowl.position.copy(BOWL);

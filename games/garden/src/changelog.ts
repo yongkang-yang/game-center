@@ -5,6 +5,8 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-16-dog-bowl', date: '2026-10-16', title: '小狗的饭碗认得出来了',
+    items: ['小屋旁的饭碗换了新模样：有碗沿，碗里是一粒粒的狗粮，不会再被当成第二个狗窝。点它仍然可以喂小狗'] },
   { id: '2026-10-16-easel-legs', date: '2026-10-16', title: '小黑板看得更清楚了',
     items: ['画架前面的两根支架改短了，不再挡住黑板上的字和画'] },
   { id: '2026-10-16-care-pause', date: '2026-10-16', title: '照料时的小停顿',
