@@ -504,6 +504,8 @@ export interface Garden {
   fedUntil: number;
   decor: Decor[];
   inventory: Partial<Record<DecorKind, number>>;
+  /** 1 once the starter wheelbarrow, barrel and watering can have been placed (or stored). */
+  starterDecor?: number;
   trees: Tree[];
   cleared: string[];           // permanent landscape catalogue IDs; each rewards the garden once
   landscapeEvents: LandscapeClearEvent[]; // durable public facts; discoveries live in member-filtered mysteries
@@ -668,6 +670,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.farm ??= emptyFarm();
   normalizeIndustry(g);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
+  placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
 }
 
@@ -1078,6 +1081,26 @@ export function petPropsClear(g: Garden, x: number, z: number, radius: number) {
     && Math.hypot(x - PET_BOWL.x, z - PET_BOWL.z) >= radius + 0.2;
 }
 /** Where decorations may stand: on the grass, clear of the garden, house, tree and pond. */
+/** The wheelbarrow, barrel and watering can that used to be fixed scenery on the home island's lawn. They are
+ *  ordinary decorations now (move them, put them away): placed once per garden by `placeStarterDecor`. */
+export const STARTER_DECOR: readonly { kind: DecorKind; x: number; z: number }[] = [
+  { kind: 'wheelbarrow', x: -6.9, z: 1.7 },
+  { kind: 'barrel', x: 4.4, z: 2.9 },
+  { kind: 'can', x: 1.15, z: 4.55 },
+];
+/** Once per garden: each starter piece stands where it always did if that spot is still free by the usual
+ *  placement rules, otherwise (an older save planted a tree there, say) it goes to the decoration storage. */
+function placeStarterDecor(g: Garden) {
+  if (g.starterDecor) return;
+  g.starterDecor = 1;
+  for (const s of STARTER_DECOR) {
+    const free = g.decor.length < MAX_DECOR && decorSpotOk(s.x, s.z, g) && petPropsClear(g, s.x, s.z, petDecorRadius(s.kind))
+      && !g.decor.some((d) => Math.hypot(wxz(d).x - s.x, wxz(d).z - s.z) < 0.7)
+      && !g.trees.some((t) => Math.hypot(wxz(t).x - s.x, wxz(t).z - s.z) < 0.9);
+    if (free) g.decor.push({ id: `starter-${s.kind}`, kind: s.kind, ...onIslandPoint(g, s.x, s.z), rot: 0, by: '', at: g.createdAt });
+    else g.inventory[s.kind] = (g.inventory[s.kind] ?? 0) + 1;
+  }
+}
 export function decorSpotOk(x: number, z: number, g: LandscapeState = {}) {
   if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 1) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
