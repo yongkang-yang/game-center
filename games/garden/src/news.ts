@@ -9,6 +9,11 @@ export function hasUnreadNews(latestRelease: string, readRelease: string, latest
   return (!!latestRelease && latestRelease !== readRelease) || (!!latestEvent && latestEvent !== readEvent);
 }
 
+/** Older clients put a completed event id in the release read key. */
+export function previouslyReadEvent(eventRead: string, legacyRead: string): string {
+  return eventRead || (legacyRead.startsWith('built:') ? legacyRead : '');
+}
+
 /** Only render text from the already public changelog, or from completed garden events. */
 export function renderNewsEntries(entries: readonly ChangeEntry[]): string {
   return entries.map((entry) => {
