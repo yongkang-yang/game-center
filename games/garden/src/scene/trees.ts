@@ -1,6 +1,6 @@
 // Trees the two of you plant on the grass: sakura, maple, orange. Three sizes (sapling, young, grown),
 // coloured by season. Built with the same Geo toolkit as the island so they match the scenery.
-import { Group } from 'three';
+import { Color, Group, type Mesh } from 'three';
 import { Geo, P, Rand } from './artisan';
 import * as art from './scenery';
 import type { Season } from './scenery';
@@ -67,3 +67,27 @@ export function treeModel(kind: TreeKind, stage: 0 | 1 | 2, seed: number, season
 
 /** Height of the canopy top, for placing the "shake me" badge. */
 export const treeTop = (stage: 0 | 1 | 2) => (stage === 0 ? 0.9 : SIZE[stage] * 4.2);
+
+/** Size of the grown-tree model for each stage (models/trees/*.glb are 2.6 tall: the grown tree). */
+export const TREE_MODEL_SCALE = [0, 0.6, 1] as const;
+/**
+ * The maple model is painted in its autumn reds; outside autumn its leaves (the strongly red-orange vertices above
+ * the trunk) take the season's colours instead, keeping each vertex's light and shade.
+ */
+export function seasonMaple(o: import('three').Object3D, season: Season) {
+  if (season === 'autumn') return;
+  const sa = seasonAt();
+  const pal = (sa.season === season ? blendPalette(LEAVES.maple[season], LEAVES.maple[sa.next], sa.w) : LEAVES.maple[season]).map((c) => new Color(c));
+  o.traverse((x) => {
+    const m = x as Mesh;
+    const col = m.isMesh ? m.geometry.getAttribute('color') : null, pos = m.isMesh ? m.geometry.getAttribute('position') : null;
+    if (!col || !pos) return;
+    for (let i = 0; i < col.count; i++) {
+      const r = col.getX(i), g = col.getY(i), b = col.getZ(i), hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+      if (pos.getY(i) < 0.9 || r !== hi || hi - lo < 0.6 * hi || r < 0.08) continue; // trunk, bark and pale bits stay
+      const c = pal[i % pal.length], k = (r + g + b) / 3 / ((c.r + c.g + c.b) / 3 || 1);
+      col.setXYZ(i, c.r * Math.min(1.4, k), c.g * Math.min(1.4, k), c.b * Math.min(1.4, k));
+    }
+    col.needsUpdate = true;
+  });
+}

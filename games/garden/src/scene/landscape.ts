@@ -12,6 +12,10 @@ export class Landscape {
   private batches: Batch[] = [];
   private trees = new Map<string, Group>();
   private cleared = new Set<string>();
+  /** Cleared pieces that grew back → their size relative to the original (regrow.ts). */
+  private back = new Map<string, number>();
+  private shown = (id: string) => !this.cleared.has(id) || this.back.has(id);
+  private scaleOf = (id: string) => this.cleared.has(id) ? this.back.get(id) ?? 0 : 1;
   private key = '';
   private selection = new LineLoop(new BufferGeometry(), new LineBasicMaterial({ color: '#ffde87', depthTest: false }));
 
@@ -47,23 +51,25 @@ export class Landscape {
     this.refill();
   }
 
-  setCleared(ids: readonly string[]) {
-    const key = ids.join('|');
+  setCleared(ids: readonly string[], back: ReadonlyMap<string, number> = new Map()) {
+    const key = ids.join('|') + '#' + [...back].join('|');
     if (key === this.key) return;
     this.key = key;
     this.cleared = new Set(ids);
+    this.back = new Map(back);
     this.refill();
-    if (this.selection.userData.id && this.cleared.has(this.selection.userData.id)) this.highlight(null);
+    const sel = this.selection.userData.id as string | undefined;
+    if (sel) this.highlight(this.shown(sel) ? sel : null);
   }
 
   private refill() {
     const transform = new Object3D();
     for (const batch of this.batches) {
-      batch.active = batch.items.filter((x) => !this.cleared.has(x.id));
+      batch.active = batch.items.filter((x) => this.shown(x.id));
       batch.active.forEach((item, i) => {
         transform.position.set(item.x, item.y ?? (item.kind === 'stone' ? (item.id === 'native-rock:large' ? 0.15 : 0.04) : 0), item.z);
         transform.rotation.y = (item.seed % 628) / 100;
-        transform.scale.setScalar(item.size);
+        transform.scale.setScalar(item.size * this.scaleOf(item.id));
         transform.updateMatrix();
         batch.mesh.setMatrixAt(i, transform.matrix);
       });
@@ -71,7 +77,7 @@ export class Landscape {
       batch.mesh.instanceMatrix.needsUpdate = true;
       batch.mesh.computeBoundingSphere();
     }
-    for (const [id, tree] of this.trees) tree.visible = !this.cleared.has(id);
+    for (const [id, tree] of this.trees) { tree.visible = this.shown(id); tree.scale.setScalar(this.scaleOf(id) || 1); }
   }
 
   get pickables(): Object3D[] {
@@ -84,14 +90,14 @@ export class Landscape {
   }
   grassAt(x: number, z: number) {
     const item = landscapeItem(grassPatchId(x, z));
-    return !landscapeBlocked(x, z) && item && !this.cleared.has(item.id) ? item.id : undefined;
+    return !landscapeBlocked(x, z) && item && this.shown(item.id) ? item.id : undefined;
   }
   highlight(id: string | null) {
     const item = id ? landscapeItem(id) : undefined;
-    this.selection.visible = !!item && !this.cleared.has(item.id);
+    this.selection.visible = !!item && this.shown(item.id);
     if (!item) return;
     this.selection.userData.id = item.id;
-    const r = item.kind === 'grass' ? GRASS_PATCH_SIZE / 2 : Math.max(0.25, item.radius + 0.08);
+    const r = item.kind === 'grass' ? GRASS_PATCH_SIZE / 2 : Math.max(0.25, item.radius * (this.scaleOf(item.id) || 1) + 0.08);
     const points = item.kind === 'grass'
       ? [[-r, -r], [r, -r], [r, r], [-r, r]]
       : Array.from({ length: 48 }, (_, i) => [Math.cos(i * Math.PI / 24) * r, Math.sin(i * Math.PI / 24) * r]);

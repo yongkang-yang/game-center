@@ -1,0 +1,139 @@
+// Building the manor (BD-211): a plan of projects, a building site where both of you lay a foundation stone,
+// anyone delivers materials, then half a day to a day of work, and a celebration on the blackboard.
+// Shared by the browser and the API. Completion happens in `settleExpansion`, called from `tick`, so the
+// browser's preview and the server agree on the moment.
+import type { Garden } from './sim.js';
+import { GardenError } from './sim.js';
+import { HOME, ISLAND_DESIGN, type IslandId } from './islands.js';
+import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
+
+export type ProjectId = 'farm' | 'pigsty' | 'barn';
+export interface ProjectInfo {
+  id: ProjectId;
+  name: string;
+  blurb: string;
+  /** The island it is built on (a new island appears when it is done) and the level it brings that island to. */
+  island: IslandId;
+  level: number;
+  petals: number;
+  materials: Stock;
+  hours: number;
+  requires: ProjectId[];
+}
+/** Each step takes roughly one to two weeks of the two of you playing normally (see tests/expansion.test.ts). */
+export const PROJECTS: ProjectInfo[] = [
+  { id: 'farm', name: '农场岛', blurb: '吊桥那头的一座小岛，先盖一间鸡舍，养三只母鸡', island: 'farm', level: 1, petals: 150, materials: { wood: 24, stone: 18 }, hours: 12, requires: [] },
+  { id: 'pigsty', name: '猪圈', blurb: '农场上的猪圈和泥坑，住进两只小猪', island: 'farm', level: 2, petals: 120, materials: { wood: 20, stone: 10, egg: 6 }, hours: 12, requires: ['farm'] },
+  { id: 'barn', name: '牛棚', blurb: '一座小红牛棚和一头奶牛，晚上可以喝到新鲜牛奶', island: 'farm', level: 3, petals: 180, materials: { wood: 30, stone: 16, egg: 8, fertilizer: 6 }, hours: 24, requires: ['pigsty'] },
+];
+export const projectOf = (id: string) => PROJECTS.find((p) => p.id === id);
+
+export interface Site {
+  project: ProjectId;
+  openedAt: number;
+  /** Who laid a foundation stone, and when. */
+  stones: Record<string, number>;
+  /** Materials (and petals) delivered so far; anyone can deliver, a little at a time. */
+  delivered: Stock & { petals?: number };
+  /** Set once every member laid a stone and everything is delivered. */
+  startedAt: number | null;
+  readyAt: number | null;
+}
+export interface Built { project: ProjectId; at: number; by: string[]; names: string[] }
+export interface Expansion { site: Site | null; built: Built[] }
+export const emptyExpansion = (): Expansion => ({ site: null, built: [] });
+
+export const isBuilt = (g: Pick<Garden, 'expansion'>, id: ProjectId) => g.expansion.built.some((b) => b.project === id);
+/** Projects that can be started now (their prerequisites are done and nothing else is being built). */
+export function availableProjects(g: Pick<Garden, 'expansion'>) {
+  return PROJECTS.filter((p) => !isBuilt(g, p.id) && p.requires.every((r) => isBuilt(g, r)));
+}
+/** What a site still needs: petals and materials, by kind. */
+export function remaining(site: Site) {
+  const p = projectOf(site.project)!;
+  const out: Stock & { petals?: number } = {};
+  const left = (need: number, got = 0) => Math.max(0, need - got);
+  if (left(p.petals, site.delivered.petals)) out.petals = left(p.petals, site.delivered.petals);
+  for (const [id, n] of Object.entries(p.materials) as [MaterialId, number][]) if (left(n, site.delivered[id])) out[id] = left(n, site.delivered[id]);
+  return out;
+}
+export const fullyDelivered = (site: Site) => Object.keys(remaining(site)).length === 0;
+/** 0..1 of everything delivered, counting each petal and each material as one. */
+export function deliveredShare(site: Site) {
+  const p = projectOf(site.project)!;
+  const need = p.petals + Object.values(p.materials).reduce((a, b) => a + (b ?? 0), 0);
+  const left = Object.values(remaining(site)).reduce((a, b) => a + (b ?? 0), 0);
+  return need ? 1 - left / need : 1;
+}
+/** Who still has to lay a stone (every member of the garden lays one). */
+export const stonesMissing = (g: Pick<Garden, 'members' | 'expansion'>) => g.expansion.site ? g.members.filter((m) => !g.expansion.site!.stones[m.id]).map((m) => m.id) : [];
+/** 0..1 through the building work (0 before it starts). */
+export function buildProgress(site: Site, now: number) {
+  if (!site.startedAt || !site.readyAt) return 0;
+  return Math.max(0, Math.min(1, (now - site.startedAt) / (site.readyAt - site.startedAt)));
+}
+
+/** Work starts the moment the last stone is laid and the last delivery is in. */
+function maybeStart(g: Garden, now: number) {
+  const s = g.expansion.site;
+  if (!s || s.startedAt || stonesMissing(g).length || !fullyDelivered(s)) return;
+  s.startedAt = now;
+  s.readyAt = now + projectOf(s.project)!.hours * 3600_000;
+}
+
+/** Finishes a site whose work is over: the island appears (or grows) and both names go in the album. */
+export function settleExpansion(g: Garden, now: number) {
+  const s = g.expansion.site;
+  if (!s?.readyAt || s.readyAt > now) return null;
+  const p = projectOf(s.project)!;
+  const by = Object.keys(s.stones);
+  const built: Built = { project: p.id, at: s.readyAt, by, names: by.map((id) => g.members.find((m) => m.id === id)?.nick ?? '') };
+  g.expansion.built.push(built);
+  g.expansion.site = null;
+  const island = g.islands.find((i) => i.id === p.island);
+  if (island) island.level = Math.max(island.level, p.level);
+  else if (ISLAND_DESIGN[p.island]) g.islands.push({ ...ISLAND_DESIGN[p.island], at: { ...ISLAND_DESIGN[p.island].at }, level: p.level });
+  return built;
+}
+
+/** Lay my foundation stone (the first stone opens the site for a project). */
+export function layStone(g: Garden, who: string, project: ProjectId, now: number) {
+  const p = projectOf(project);
+  if (!p) throw new GardenError('没有这个扩建项目');
+  const s = g.expansion.site;
+  if (s && s.project !== project) throw new GardenError(`工地上正在盖${projectOf(s.project)!.name}，盖好了再开始下一项`);
+  if (!s) {
+    if (!availableProjects(g).some((x) => x.id === project)) throw new GardenError(isBuilt(g, project) ? '这一项已经盖好啦' : '还要先完成前面的扩建');
+    g.expansion.site = { project, openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
+  }
+  const site = g.expansion.site!;
+  if (site.stones[who]) throw new GardenError('你已经放过奠基石了');
+  site.stones[who] = now;
+  maybeStart(g, now);
+}
+
+/** Bring petals or materials from the warehouse to the site (as much as is still needed and you have). */
+export function deliver(g: Garden, what: MaterialId | 'petals', n: number, now: number) {
+  const s = g.expansion.site;
+  if (!s) throw new GardenError('现在没有在盖的东西');
+  if (s.startedAt) throw new GardenError('材料都送齐了，正在施工');
+  const need = remaining(s)[what] ?? 0;
+  if (!need) throw new GardenError('这样已经够了');
+  if (!Number.isInteger(n) || n <= 0) throw new GardenError('要送多少？');
+  if (what === 'petals') {
+    const k = Math.min(n, need, g.petals);
+    if (!k) throw new GardenError('花瓣不够了');
+    g.petals -= k;
+    s.delivered.petals = (s.delivered.petals ?? 0) + k;
+  } else {
+    if (!isMaterial(what)) throw new GardenError('没有这种材料');
+    const k = Math.min(n, need, have(g.warehouse, what));
+    if (!k) throw new GardenError(`仓库里没有${materialOf(what)!.name}了`);
+    take(g.warehouse, what, k);
+    s.delivered[what] = (s.delivered[what] ?? 0) + k;
+  }
+  maybeStart(g, now);
+}
+
+/** The construction site's spot: on the island being built (or grown), near its dock. */
+export const siteIsland = (site: Pick<Site, 'project'>) => projectOf(site.project)?.island ?? HOME;

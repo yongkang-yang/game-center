@@ -72,13 +72,16 @@ export function grassField(R: (a: number) => number, blocked: (x: number, z: num
 }
 
 /** Compact from the immutable source: switching quality or refreshing never grows removed blades back. */
-export function setGrassCleared(mesh: InstancedMesh, ids: readonly string[], low: boolean) {
+export function setGrassCleared(mesh: InstancedMesh, ids: readonly string[], low: boolean, back: ReadonlyMap<string, number> = new Map()) {
   const source = mesh.userData.grassSource as { matrices: Float32Array; colors: Float32Array; patches: string[] };
   const cleared = new Set(ids);
   let n = 0;
   source.patches.forEach((patch, i) => {
-    if (cleared.has(patch)) return;
+    const regrown = cleared.has(patch) ? back.get(patch) : 1;
+    if (!regrown) return;
     mesh.instanceMatrix.array.set(source.matrices.subarray(i * 16, i * 16 + 16), n * 16);
+    // a lawn patch growing back: shorter blades (scale the blade's up axis)
+    if (regrown < 1) for (const k of [4, 5, 6]) mesh.instanceMatrix.array[n * 16 + k] *= regrown;
     mesh.instanceColor!.array.set(source.colors.subarray(i * 3, i * 3 + 3), n * 3);
     n++;
   });
