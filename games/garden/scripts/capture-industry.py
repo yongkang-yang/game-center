@@ -30,6 +30,10 @@ async def main():
     if view not in ['default','island']:
      x,z={'sawmill':(-2.6,-1.8),'brick_kiln':(2,-2.5),'glass_workshop':(2.6,1.5)}[view]
      await page.evaluate('''([x,z,mobile])=>{const w=garden.world;w.camera.position.set(49+x+(mobile?7:5),mobile?8.8:6.8,-20+z+(mobile?11.2:8));w.controls.target.set(49+x,1,-20+z);w.controls.update()}''',[x,z,device=='mobile'])
+    if view == 'glass_workshop':
+     # A lower front close-up shows the furnace and bottle shelves beneath the deep eaves.
+     # Both positions stay inside the game's normal orbit limits.
+     await page.evaluate('''(mobile)=>{const w=garden.world;w.camera.position.set(51.6+(mobile?1:.75),mobile?4.3:3.8,-18.5+(mobile?11.8:9.2));w.controls.target.set(51.6,1.1,-18.5);w.controls.update()}''',device=='mobile')
     for period,hour in [('day',12),('night',22)]:
      await page.evaluate('(h)=>{garden.world.hourOverride=h;garden.world.applyTime(true)}',hour)
      await page.wait_for_timeout(1800 if period=='day' else 800)
@@ -57,7 +61,38 @@ async def main():
   assert await page.evaluate('garden.state.industry.queues.sawmill.length')==1
   assert await page.evaluate('garden.world.industry.pickables[1].children.some(o=>o.userData.collectionBadge&&o.userData.industry.includes(":sawmill:"))')
   (OUT/'collection-probe.json').write_text(json.dumps({'markers':probe,'tapToWarehouse':'passed','remainingReadyOrders':1,'fullWarehouseKeepsOutputAndBadge':True,'browserErrors':errors},indent=2))
-  # Reference: the existing plant-water hint in its real scene, using the same base painter.
+  # Verify the source removal against the actual local API and rendered workshop panel.
+  await page.evaluate("garden.openShop('land')")
+  assert await page.locator('[data-industry="sand"]').count()==0
+  assert '捡沙子' not in await page.locator('#shopModal').inner_text()
+  sand_before=await page.evaluate('garden.state.warehouse.stock.sand||0')
+  retired=await page.evaluate('''async()=>{const r=await fetch('/api/garden',{method:'POST',headers:{'content-type':'application/json','x-player-id':garden.state.members[0].id},body:JSON.stringify({op:'act',code:localStorage.getItem('garden:code'),actions:[{op:'gatherSand'}]})});return {status:r.status,...await r.json()}}''')
+  assert retired['status']==400 and '不再提供沙子采集' in retired['error'],retired
+  await page.evaluate('garden.refresh()')
+  assert await page.evaluate('garden.state.warehouse.stock.sand||0')==sand_before
+  no_sand_target=await page.evaluate('!garden.world.industry.pickables.some(g=>g.children.some(o=>o.userData.industry==="sand"))')
+  assert no_sand_target
+  # This seeds existing stock for the isolated test; it is not a replacement resource source.
+  await page.request.post(BASE+'/api/dev/js',data='g.warehouse.stock.sand=0;')
+  await page.evaluate('garden.refresh()')
+  await page.locator('[data-industry="factory:glass_workshop"]').dispatch_event('click')
+  button=page.locator('[data-industry="queue:glass_workshop:glass"]')
+  assert await button.is_disabled()
+  await page.request.post(BASE+'/api/dev/js',data='g.warehouse.stock.sand=3;')
+  await page.evaluate('garden.refresh()')
+  assert await button.is_enabled()
+  await button.dispatch_event('click')
+  await page.wait_for_function('garden.state.warehouse.stock.sand===undefined||garden.state.warehouse.stock.sand===0')
+  job=await page.evaluate('garden.state.industry.queues.glass_workshop.at(-1)')
+  assert job['readyAt']-job['startedAt']==120*60000 and job['output']=='glass' and job['amount']==1,job
+  await page.request.post(BASE+'/api/dev/skip?h=3');await page.evaluate('garden.refresh()')
+  await page.locator('[data-industry="collect:glass_workshop:'+job['id']+'"]').dispatch_event('click')
+  await page.wait_for_function('garden.state.warehouse.stock.glass===1')
+  assert await page.evaluate('garden.state.warehouse.stock.sand||0')==0
+  assert not await page.evaluate('(id)=>garden.state.industry.queues.glass_workshop.some(o=>o.id===id)',job['id'])
+  await page.locator('#infoClose').dispatch_event('click')
+  (OUT/'removed-sand-probe.json').write_text(json.dumps({'sceneSandTargets':0,'shopSandButtons':0,'legacyGatherRequest':retired,'legacyRequestKeptSandStock':True,'zeroSandDisablesNewGlassOrder':True,'existingStockThreeSandEnqueuesOneGlass':True,'productionMinutes':120,'offlinePaidOrderCollectedWithZeroSand':True,'browserErrors':errors},indent=2))
+  # Reference: the unchanged plant-water hint in its real scene.
   await page.request.post(BASE+'/api/dev/js',data="g.plots[0]={species:'daisy',seed:216,plantedAt:now-3600000,plantedBy:g.members[0].id,growth:1,updatedAt:now,wateredUntil:now-1000};")
   await page.evaluate('garden.refresh()');await page.set_viewport_size({'width':1280,'height':900})
   await page.evaluate('''()=>{const w=garden.world;w.flyTo('garden',true);const m=w.plotMarks.children[0];const p=m.getWorldPosition(w.controls.target.clone());w.controls.target.copy(p);w.camera.position.set(p.x+2.2,p.y+3,p.z+4);w.controls.update();document.querySelectorAll('.modal').forEach(e=>e.hidden=true)}''')

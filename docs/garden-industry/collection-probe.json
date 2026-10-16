@@ -4,8 +4,8 @@
       "id": "collect:sawmill:order-1-0",
       "isSprite": true,
       "point": {
-        "x": 167.85295588826978,
-        "y": 346.6677851471193
+        "x": 167.8608471856046,
+        "y": 347.4866381044984
       },
       "hit": {
         "kind": "industry",
@@ -17,8 +17,8 @@
       "id": "collect:brick_kiln:order-2-0",
       "isSprite": true,
       "point": {
-        "x": 275.1916525242535,
-        "y": 364.4873688455219
+        "x": 275.1799107228636,
+        "y": 364.8972232729965
       },
       "hit": {
         "kind": "industry",
@@ -30,8 +30,8 @@
       "id": "collect:glass_workshop:order-3-0",
       "isSprite": true,
       "point": {
-        "x": 230.59833990291185,
-        "y": 390.63461133077925
+        "x": 230.60520144581682,
+        "y": 390.10012055886295
       },
       "hit": {
         "kind": "industry",

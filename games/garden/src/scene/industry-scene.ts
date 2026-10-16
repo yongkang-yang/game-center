@@ -4,7 +4,7 @@
 import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, type Material } from 'three';
 import type { Garden } from '../sim';
 import { FACTORY, FACTORY_R, ISLAND_DESIGN } from '../islands';
-import { FACTORIES, SAND_AT, WAREHOUSE_AT, factoryBuilt, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
+import { FACTORIES, WAREHOUSE_AT, factoryBuilt, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
 import { projectOf, type Site } from '../expansion';
 import { Geo, Rand, P, lantern } from './artisan';
 import * as art from './scenery';
@@ -23,7 +23,6 @@ const WALKS: readonly (readonly Point[])[] = [
   [[-.8, 1.8], [-.8, .1], [-1.55, -1.15]],
   [[-.8, .1], [-.55, -.7], [2, -.8]],
   [[-.8, 1.8], [.4, 3.3], [2.6, 3.15]],
-  [[-2.6, 2.6], [-2.4, 4.2]],
 ];
 const walks = WALKS.flatMap((points) => points.slice(1).map((b, i) => [points[i], b] as const));
 function pathDistance(x: number, z: number) {
@@ -78,23 +77,12 @@ export class IndustryScene {
     const geo = new Geo();
     art.island(geo, outline, 0, 0, 0, 4.6, 216, this.season, { vines: 32, pillars: 12, stones: 25 });
     const mesh = new Mesh(geo.geometry('all')!, this.ground); mesh.receiveShadow = true; mesh.castShadow = true; this.root.add(mesh);
-    const sand = new Geo();
-    sand.ell(SAND_AT.x, .025, SAND_AT.z, 2.05, .07, 1.4, '#e9d5aa', 16, 3);
-    // Carry the sand right to the island rim: a beach, with no grass band outside it.
-    for (let k = 0; k < 14; k++) {
-      const a = 1.68 + k * .049, b = a + .05;
-      const point = (angle: number, r: number): [number, number, number] => [Math.cos(angle) * r, .035, Math.sin(angle) * r];
-      sand.quad(point(a, 3.65), point(a, outline(a) * 1.02), point(b, outline(b) * 1.02), point(b, 3.65), '#e9d5aa');
-    }
-    for (let k = 0; k < 7; k++) sand.ell(-3.7 + k * .45, .08, 4.4 + Math.sin(k) * .3, .15, .09, .1, P.white, 7, 3);
-    this.root.add(this.geometry(sand));
     const path = new Geo(), r = new Rand(2164);
     for (const [a, b] of walks) {
       const count = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .48);
       for (let k = 0; k <= count; k++) {
         const t = k / count, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
-        const onSand = Math.hypot((x - SAND_AT.x) / 2.05, (z - SAND_AT.z) / 1.4) < 1;
-        path.ell(x + r.uniform(-.05, .05), onSand ? .12 : .045, z + r.uniform(-.05, .05), .34, .035, .28, r.choice([P.stone, P.stone2, '#c9c2aa']), 7, 3);
+        path.ell(x + r.uniform(-.05, .05), .045, z + r.uniform(-.05, .05), .34, .035, .28, r.choice([P.stone, P.stone2, '#c9c2aa']), 7, 3);
       }
     }
     this.root.add(this.geometry(path));
@@ -107,7 +95,7 @@ export class IndustryScene {
       art.shrub(planting, r, x, z, .85);
     }
     art.groundCover(planting, r, outline, 150, (x, z) =>
-      pathDistance(x, z) < .55 || Math.hypot((x - SAND_AT.x) / 2.25, (z - SAND_AT.z) / 1.65) < 1 ||
+      pathDistance(x, z) < .55 ||
       (Math.abs(x - WAREHOUSE_AT.x) < 1.25 && Math.abs(z - WAREHOUSE_AT.z) < 1.2) ||
       FACTORIES.some((f) => Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9));
     this.root.add(this.geometry(planting));
@@ -184,7 +172,6 @@ export class IndustryScene {
         object.userData.industry = `collect:${f.id}:${ready[0].id}`; this.marks.add(object);
       }
     }
-    const sand = badge('沙', '#c3a675', .65); sand.position.set(SAND_AT.x, .7, SAND_AT.z); sand.userData.industry = 'sand'; this.marks.add(sand);
     const warehouse = badge('仓', '#78936a', .55); warehouse.position.set(WAREHOUSE_AT.x, 2.45, WAREHOUSE_AT.z); warehouse.userData.industry = 'warehouse'; this.marks.add(warehouse);
   }
   collectFx(id: FactoryId, material: string) {

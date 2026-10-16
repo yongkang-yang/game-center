@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { applyAll, newGarden, join, normalize, tick, partnerSummary, HOUR, type Garden, type Action } from '../src/sim';
-import { FACTORIES, QUEUE_CAP, emptyIndustry, ordersFor, readyOrders, orderProgress, SAND_PER_DAY } from '../src/industry';
+import { FACTORIES, QUEUE_CAP, emptyIndustry, ordersFor, readyOrders, orderProgress } from '../src/industry';
 import { availableProjects, PROJECTS, projectOf, shownIslands } from '../src/expansion';
 import { ISLAND_DESIGN, FACTORY } from '../src/islands';
 import { have, store, warehouseCap } from '../src/materials';
@@ -18,7 +18,7 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
   const g = make(); delete (g as Partial<Garden>).industry; normalize(g, now);
   assert.deepEqual(g.industry, emptyIndustry()); normalize(g, now); assert.deepEqual(g.industry, emptyIndustry());
   assert.throws(() => queue(g), /先在扩建/);
-  assert.throws(() => act(g, { op: 'gatherSand' }), /先建好工厂岛/);
+  assert.throws(() => act(g, { op: 'gatherSand' }), /不再提供沙子采集/);
 }
 // Existing two-stone expansion flow unlocks the far island and three independent workshop choices.
 {
@@ -81,17 +81,42 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
   act(g, { op: 'collectFactory', factory: 'sawmill', id: o.id }, 'b', now + 100 * HOUR);
   assert.equal(have(g.warehouse, 'plank'), warehouseCap(g.warehouse, 'plank'));
 }
-// Per-member sand day stamps, warehouse cap, and the garden's timezone are shared with farm rules.
+// Removing the beach retires only its obsolete daily stamps; existing stock and paid jobs survive.
 {
-  const g = make(['factory']); g.tz = 120;
-  act(g, { op: 'gatherSand' }); act(g, { op: 'gatherSand' }, 'b');
-  assert.equal(have(g.warehouse, 'sand'), SAND_PER_DAY * 2);
-  assert.throws(() => act(g, { op: 'gatherSand' }), /今天已经/);
-  act(g, { op: 'gatherSand' }, 'a', Date.UTC(2026, 9, 16, 22));
-  assert.equal(have(g.warehouse, 'sand'), SAND_PER_DAY * 3);
-  const full = make(['factory']); store(full.warehouse, 'sand', 999);
-  assert.throws(() => act(full, { op: 'gatherSand' }), /放满/);
-  assert.equal(full.industry.sandDays.a, undefined, 'a failed visit does not spend the daily gathering');
+  const g = make(['factory', 'glass_workshop']);
+  const recipe = FACTORIES.find((f) => f.id === 'glass_workshop')!.recipes[0];
+  assert.deepEqual(recipe.inputs, { sand: 3 }); assert.equal(recipe.output, 'glass'); assert.equal(recipe.minutes, 120);
+  store(g.warehouse, 'sand', 2);
+  assert.throws(() => queue(g, 'glass_workshop', 'glass'), /原料不够/);
+  assert.equal(have(g.warehouse, 'sand'), 2); assert.equal(ordersFor(g, 'glass_workshop').length, 0);
+  store(g.warehouse, 'sand', 4);
+  queue(g, 'glass_workshop', 'glass'); queue(g, 'glass_workshop', 'glass', 'b');
+  assert.equal(have(g.warehouse, 'sand'), 0, 'three sand are paid once per order, at enqueue time');
+  const jobs = structuredClone(ordersFor(g, 'glass_workshop'));
+  const legacy = JSON.parse(JSON.stringify(g)); legacy.industry.sandDays = { a: 123, b: 456 };
+  const saved = normalize(legacy, now + 100 * HOUR);
+  assert.ok(!('sandDays' in saved.industry));
+  assert.deepEqual(ordersFor(saved, 'glass_workshop'), jobs, 'retiring the beach must not reset schedules or order IDs');
+  assert.equal(readyOrders(saved, 'glass_workshop', now + 100 * HOUR).length, 2);
+  assert.equal(have(saved.warehouse, 'sand'), 0);
+  store(saved.warehouse, 'glass', 999);
+  assert.throws(() => act(saved, { op: 'collectFactory', factory: 'glass_workshop', id: jobs[0].id }, 'b', now + 100 * HOUR), /放满/);
+  assert.equal(ordersFor(saved, 'glass_workshop').length, 2);
+  saved.warehouse.stock.glass!--;
+  act(saved, { op: 'collectFactory', factory: 'glass_workshop', id: jobs[0].id }, 'b', now + 100 * HOUR);
+  assert.equal(have(saved.warehouse, 'glass'), warehouseCap(saved.warehouse, 'glass'));
+  assert.equal(have(saved.warehouse, 'sand'), 0, 'completed glass collection never consumes sand again');
+  assert.equal(ordersFor(saved, 'glass_workshop').length, 1);
+  const stocked = make(['factory']); stocked.warehouse.stock.sand = 7;
+  (stocked.industry as typeof stocked.industry & { sandDays?: object }).sandDays = { a: 123 };
+  normalize(stocked, now);
+  assert.equal(have(stocked.warehouse, 'sand'), 7, 'existing raw sand is retained');
+  for (const state of [make(), stocked]) {
+    const stock = structuredClone(state.warehouse.stock), logSize = state.log.length;
+    assert.throws(() => act(state, { op: 'gatherSand' }), /不再提供沙子采集/);
+    assert.deepEqual(state.warehouse.stock, stock, 'legacy client requests cannot mint sand');
+    assert.equal(state.log.length, logSize);
+  }
 }
 // Replaying a successful network request uses the existing API receipt mechanism.
 {
@@ -103,4 +128,4 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
   assert.throws(() => act(g, { op: 'gatherSand' }, 'intruder'), /不是这个花园/);
 }
 assert.ok(PROJECTS.filter((p) => FACTORIES.some((f) => f.id === p.id)).every((p) => p.requires.join() === 'factory'));
-console.log('industry: expansion, choice, queues, offline, stock caps, two-member logs, gathering, receipt replay passed');
+console.log('industry: expansion, choice, queues, offline, stock caps, two-member logs, retired beach compatibility, glass sand dependency, receipt replay passed');

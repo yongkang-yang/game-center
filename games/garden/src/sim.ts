@@ -1,4 +1,4 @@
-import { normalizeIndustry, queueFactory, collectFactory, gatherSand, type Industry } from './industry.js';
+import { normalizeIndustry, queueFactory, collectFactory, type Industry } from './industry.js';
 export * from './industry.js';
 import { mysteryEvent, questAction, questDig, starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb } from './mysteries.js';
 import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
@@ -529,6 +529,7 @@ export interface Garden {
 export type Action =
   | { op: 'queueFactory'; factory: string; recipe: string }
   | { op: 'collectFactory'; factory: string; id: string }
+  /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
   | { op: 'gatherSand' }
   | { op: 'quest'; instanceId: string; verb: QuestVerb }
   | { op: 'questRead'; at: number }
@@ -1330,10 +1331,8 @@ export function apply(g: Garden, a: Action, who: string, now: number): void {
       const o = collectFactory(g, a.factory, a.id, now);
       pushLog(g, { by: who, kind: 'industry', at: now, what: `collect:${a.factory}:${o.output}:${o.amount}` }); break;
     }
-    case 'gatherSand': {
-      const n = gatherSand(g, who, now);
-      pushLog(g, { by: who, kind: 'industry', at: now, what: `sand:${n}` }); break;
-    }
+    case 'gatherSand':
+      throw new GardenError('工厂岛已不再提供沙子采集，请刷新花园');
     case 'layStone':
       layStone(g, who, a.project, now);
       pushLog(g, { by: who, kind: 'build', at: now, what: `stone:${a.project}` });
@@ -1618,7 +1617,6 @@ export function partnerSummary(g: Garden, me: string, since: number): string | n
   const industry = mine.filter((e) => e.kind === 'industry');
   if (industry.some((e) => e.what?.startsWith('queue:'))) parts.push('给工厂下了订单');
   if (industry.some((e) => e.what?.startsWith('collect:'))) parts.push('把做好的材料收进了仓库');
-  if (industry.some((e) => e.what?.startsWith('sand:'))) parts.push('去沙滩捡了沙子');
   if (n('wish')) parts.push('在许愿板上许了愿');
   if (n('clear')) parts.push(`铲掉了 ${n('clear')} 株`);
   return parts.length ? `${other.nick} 来过：${parts.join('，')}` : null;

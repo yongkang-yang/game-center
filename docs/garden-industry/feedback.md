@@ -10,7 +10,7 @@ The screenshots deliberately show two ready planks, three bricks and one glass. 
 
 ## Island garden
 
-Three small seasonal trees and low shrubs separate the workshops, with scattered wildflowers/grass outside occupied footprints. A branched stone path connects the warehouse entrance, all three workshop entrances and the beach. The ground-cover placement skips the path corridor and building footprints. Edge vines use the same island generator as the manor, increased from 12 to 32 strands so they visibly trail around the cliff. These are merged code geometry and add no model downloads.
+Three small seasonal trees and low shrubs separate the workshops, with scattered wildflowers/grass outside occupied footprints. A branched stone path connects the warehouse entrance, all three workshop entrances. The factory beach, its collection target and path branch are removed; continuous grass and ground cover now occupy that area. The ground-cover placement skips the remaining path corridor and building footprints. Edge vines use the same island generator as the manor, increased from 12 to 32 strands so they visibly trail around the cliff. These are merged code geometry and add no model downloads.
 
 ## Sawmill check
 
@@ -24,6 +24,10 @@ All front/back/left/right views and in-game close-ups were compared. The source 
 Main/LOD dimensions differ by less than 1cm. Both variants carry a vertex-colour attribute. A source PNG comparison confirmed that Blender returns encoded sRGB pixels for this input (mean difference to encoded PNG ≈ 8.6×10⁻⁹, versus ≈0.20 to already-linear values), so the pipeline's explicit conversion to linear vertex colours is correct. No extra colour correction was applied. Imported bottom Y differs slightly after decimation; the scene now compensates using each active model's measured minimum Y, placing its base at local Y=0.02 with scale 1.
 
 [Machine-readable inspection](sawmill-inspection.json) · [Original source SHA256](../../assets/garden/blender/industry/SOURCE_SHA256SUMS.txt) · [Sawmill orthographic references](../../assets/garden/reference/industry/sawmill/)
+
+## Sand source removal
+
+The latest update removes the usable sand collection feature while preserving the glass recipe and existing raw/finished stock and jobs. The full current-state dependency report is [sand-dependencies.md](sand-dependencies.md); no substitute ingredient or resource-island implementation is introduced.
 
 ## Acceptance
 

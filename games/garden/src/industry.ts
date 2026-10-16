@@ -1,7 +1,7 @@
 // BD-216: clock-based factory queues shared by the browser and the server. Every order
 // carries its immutable recipe and schedule; collection is the only warehouse credit.
 import type { Garden } from './sim.js';
-import { GardenError, dayOf } from './sim.js';
+import { GardenError } from './sim.js';
 import { isBuilt, type ProjectId } from './expansion.js';
 import { have, store, take, warehouseCap, type MaterialId, type Stock } from './materials.js';
 
@@ -20,8 +20,6 @@ export const FACTORIES: FactoryInfo[] = [
     recipes: [{ id: 'glass', name: '熔一片玻璃', inputs: { sand: 3 }, output: 'glass', amount: 1, minutes: 120 }] },
 ];
 export const QUEUE_CAP = 4;
-export const SAND_PER_DAY = 6;
-export const SAND_AT = { x: -2.4, z: 4.2 };
 export const WAREHOUSE_AT = { x: -4.5, z: 1.65 };
 export interface FactoryOrder {
   id: string; recipe: string; output: MaterialId; amount: number;
@@ -31,14 +29,13 @@ export interface Industry {
   version: 1;
   nextOrder: number;
   queues: Partial<Record<FactoryId, FactoryOrder[]>>;
-  /** At most one beach visit per member and garden-local day; no timer pressure. */
-  sandDays: Record<string, number>;
 }
-export const emptyIndustry = (): Industry => ({ version: 1, nextOrder: 1, queues: {}, sandDays: {} });
+export const emptyIndustry = (): Industry => ({ version: 1, nextOrder: 1, queues: {} });
 export function normalizeIndustry(g: Garden) {
   g.industry ??= emptyIndustry();
   g.industry.queues ??= {};
-  g.industry.sandDays ??= {};
+  // Retire the old factory-beach day stamps without resetting stock or queued jobs.
+  delete (g.industry as Industry & { sandDays?: Record<string, number> }).sandDays;
   g.industry.nextOrder ??= 1;
 }
 export const factoryOf = (id: string) => FACTORIES.find((f) => f.id === id);
@@ -46,7 +43,6 @@ export const hasIndustry = (g: Garden) => isBuilt(g, 'factory');
 export const factoryBuilt = (g: Garden, id: FactoryId) => hasIndustry(g) && isBuilt(g, id as ProjectId);
 export const ordersFor = (g: Garden, id: FactoryId) => g.industry.queues[id] ?? [];
 export const readyOrders = (g: Garden, id: FactoryId, now: number) => ordersFor(g, id).filter((o) => o.readyAt <= now);
-export const sandReady = (g: Garden, who: string, now: number) => hasIndustry(g) && g.industry.sandDays[who] !== dayOf(g, now);
 export const orderProgress = (o: FactoryOrder, now: number) => Math.max(0, Math.min(1, (now - o.startedAt) / (o.readyAt - o.startedAt)));
 export const orderFits = (g: Garden, o: FactoryOrder) => warehouseCap(g.warehouse, o.output) - have(g.warehouse, o.output) >= o.amount;
 
@@ -78,11 +74,4 @@ export function collectFactory(g: Garden, factory: string, id: string, now: numb
   store(g.warehouse, order.output, order.amount);
   g.industry.queues[f.id] = queue.filter((o) => o !== order);
   return order;
-}
-export function gatherSand(g: Garden, who: string, now: number) {
-  if (!sandReady(g, who, now)) throw new GardenError(hasIndustry(g) ? '今天已经捡过沙子了，明天再来走走' : '先建好工厂岛再来沙滩');
-  const n = store(g.warehouse, 'sand', SAND_PER_DAY);
-  if (!n) throw new GardenError('沙子的仓库格放满了，先做些玻璃吧');
-  g.industry.sandDays[who] = dayOf(g, now);
-  return n;
 }

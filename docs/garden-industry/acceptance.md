@@ -1,10 +1,10 @@
 # BD-216 implementation and acceptance
 
-Current PR feedback: [dedicated collection bubbles, island garden and sawmill check](feedback.md). The final screenshots below include this update; station and trains are not placed in the scene.
+Current PR feedback: [sand source removal and unchanged glass dependencies](sand-dependencies.md), plus [collection bubbles, island garden and sawmill check](feedback.md). The final screenshots below include this update; station and trains are not placed in the scene.
 
 ## Delivered behaviour
 
-The existing BD-211 plan unlocks the factory island after the barn, with the same foundation stones, material deliveries, construction time and completion celebration. After the island is built, sawmill, brick kiln and glass workshop are three independent choices on the plan. Terrain, beach, warehouse, construction props and material icons use code geometry (route A). Workshops reuse the user's supplied AI models (route C); no replacement factory models were generated.
+The existing BD-211 plan unlocks the factory island after the barn, with the same foundation stones, material deliveries, construction time and completion celebration. After the island is built, sawmill, brick kiln and glass workshop are three independent choices on the plan. Terrain, warehouse, construction props and material icons use code geometry (route A). Workshops reuse the user's supplied AI models (route C); no replacement factory models were generated.
 
 Each workshop can hold four orders, including uncollected finished orders. It consumes inputs at order time, schedules work sequentially using server wall-clock timestamps, and credits shared stock only on collection. Offline completion does not require timers and never expires. A full warehouse leaves the finished order intact. Existing per-material warehouse caps remain 80 × warehouse level; the material panel lists every available raw/processed material, including zero stock. Both ordering and collection record the actor in the log and factory history.
 
@@ -14,7 +14,7 @@ Each workshop can hold four orders, including uncollected finished orders. It co
 | Brick kiln | 2 stone | 1 brick | 30 minutes |
 | Glass workshop | 3 sand | 1 glass | 2 hours |
 
-Each member can gather six sand from the beach per garden-local calendar day. A full sand slot does not consume the gathering opportunity. Existing farm and cleanup sources continue to supply wood, stone, milk, eggs and fertilizer.
+The factory beach and all usable sand-gathering interactions have been removed. Sand remains a warehouse ingredient for the unchanged glass recipe; there is currently no source for new sand in this delivery. Source acquisition belongs to BD-223. See the [complete dependency report](sand-dependencies.md). Existing farm and cleanup sources continue to supply wood, stone, milk, eggs and fertilizer.
 
 ## Real supplied assets and measured budgets
 
@@ -41,7 +41,7 @@ The provided locomotive + cargo wagon + flower wagon set totals 16,000 triangles
 
 ## Verification
 
-`npm test`, `npm run typecheck`, `npm run build` and `git diff --check` pass. New rule coverage includes old saves, expansion choices, ingredient conservation, queue capacity, independent factory schedules, long offline periods, warehouse-full collection, per-member sand gathering, logs and request receipt replay. The concurrency test drives the **actual** optimistic database update/retry function with two simultaneous stale reads: both affordable orders survive, scarce inputs cannot be overspent, and one completed order cannot be collected twice. This uses a SQL test double; no live database data was changed.
+`npm test`, `npm run typecheck`, `npm run build` and `git diff --check` pass. New rule coverage includes old saves, expansion choices, ingredient conservation, queue capacity, independent factory schedules, long offline periods, warehouse-full collection, retired beach/save compatibility and unchanged glass inputs, logs and request receipt replay. The concurrency test drives the **actual** optimistic database update/retry function with two simultaneous stale reads: both affordable orders survive, scarce inputs cannot be overspent, and one completed order cannot be collected twice. This uses a SQL test double; no live database data was changed.
 
 Two independent Chromium contexts created/joined the same local memory-server garden, ordered from both identities, observed the same consumed inputs, advanced the offline clock, and collected from the other device. Shared stock and remaining orders matched after readback. A separate projected 3D product was tapped through scene raycasting, then the API response added exactly one material to the warehouse. Browser page errors: zero. Industry model requests before leaving the initial manor view: zero. Main/LOD downloads happen when the camera visits the industry region; failure leaves an interactive code stand-in.
 
@@ -51,13 +51,13 @@ Two independent Chromium contexts created/joined the same local memory-server ga
 
 ## Independent visual review
 
-The current feedback review uses a fresh agent, `factory_feedback_visual`, with no implementation history. It receives only the final 20 scene frames, the plant-water style reference, the three workshops' 24 reference/preview PNGs and AGENTS.md §2.3/2.4 verbatim. It receives no source, implementation narrative, budget data or previous review conclusions. **Final review passed with no mandatory fixes; all six criteria scored 4/5.** Scores and suggestions are preserved in [independent-review.md](independent-review.md); the [initial delivery review](independent-review-initial.md) is archived separately.
+The current feedback review uses a fresh agent, `industry_grass_review`, with no implementation history. It receives only the final 20 scene frames, the plant-water style reference, the three workshops' 24 reference/preview PNGs and AGENTS.md §2.3/2.4 verbatim. It receives no source, implementation narrative, budget data or previous review conclusions. The initial high-angle glass close-ups hid the furnace and shelves behind the eaves; lower front close-ups within the game's normal orbit limits resolved that blocking observation without changing model geometry or production rules. **Final review passed with no mandatory fixes.** Style, proportion, occlusion, desktop readability and night effects scored 4/5; 390px readability scored 3/5. Scores and suggestions are preserved in [independent-review.md](independent-review.md); the [initial delivery review](independent-review-initial.md) is archived separately.
 
 The screenshot review verifies visible style, proportions, occlusion, desktop/390px readability and night effects. It cannot verify material implementation, polygon/byte budgets, loading behaviour or performance; those are covered by the separate checks. Station/vehicle scene effects and BD-217 train motion are outside this delivery.
 
 ## Fixed camera evidence
 
-The complete matrix is 2 viewports × 5 fixed views × 2 times = 20 PNGs. Desktop uses 1280 × 900 / main models; mobile uses 390 × 844 / LOD. Day is 12:00 and night is 22:00. Screenshots wait for all three real workshop models before capture. Exact camera positions, targets, FOV and viewport dimensions are recorded in [fixed-camera.json](fixed-camera.json).
+The complete matrix is 2 viewports × 5 fixed views × 2 times = 20 PNGs. Desktop uses 1280 × 900 / main models; mobile uses 390 × 844 / LOD. Day is 12:00 and night is 22:00. Screenshots wait for all three real workshop models before capture. Glass close-ups use the lower front angle to expose the furnace and bottle shelves. Exact camera positions, targets, FOV and viewport dimensions are recorded in [fixed-camera.json](fixed-camera.json).
 
 Reproduce on an isolated local memory server with `python games/garden/scripts/capture-industry.py`. The helper creates a local fixture, and writes screenshots/metadata to ignored `work/industry-matrix/`; it fails on missing models or browser page errors. No production state is changed.
 

@@ -1,6 +1,6 @@
 import type { ManorContext } from './manor-ui';
-import { FACTORIES, QUEUE_CAP, SAND_PER_DAY, factoryOf, factoryBuilt, hasIndustry, ordersFor, readyOrders,
-  sandReady, orderFits, orderProgress, type FactoryId } from './industry';
+import { FACTORIES, QUEUE_CAP, factoryOf, factoryBuilt, hasIndustry, ordersFor, readyOrders,
+  orderFits, orderProgress, type FactoryId } from './industry';
 import { have, materialOf, stockText } from './materials';
 import type { Garden } from './sim';
 import { addNeeds, type Need } from './needs';
@@ -36,7 +36,7 @@ export function setupIndustry(ctx: ManorContext & { collected: (factory: Factory
   const shopHtml = () => {
     const g = ctx.garden(); if (!g || !hasIndustry(g)) return '';
     return `<h3 class="sec">工厂岛</h3><p class="muted">每间一次做一单，最多排 ${QUEUE_CAP} 单。先建哪间由你们选。</p>
-      <div class="btns"><button class="pill" data-industry="visit">去工厂岛</button><button class="pill" data-industry="sand" ${sandReady(g, ctx.me(), ctx.now()) ? '' : 'disabled'}>捡沙子 +${SAND_PER_DAY}</button></div>
+      <div class="btns"><button class="pill" data-industry="visit">去工厂岛</button></div>
       ${FACTORIES.map((f) => `<div class="item"><div class="item-t"><b>${f.name}</b><small>${factoryBuilt(g, f.id) ? `${readyOrders(g, f.id, ctx.now()).length} 单可收 · 队列 ${ordersFor(g, f.id).length}/${QUEUE_CAP}` : '到扩建计划板建造'}</small></div>
         ${factoryBuilt(g, f.id) ? `<button class="primary small" data-industry="factory:${f.id}">查看订单</button>` : ''}</div>`).join('')}`;
   };
@@ -50,7 +50,6 @@ export function setupIndustry(ctx: ManorContext & { collected: (factory: Factory
     const [kind, a, b] = id.split(':');
     if (kind === 'factory' && factoryOf(a)) { document.getElementById('shopModal')!.hidden = true; showFactory(a as FactoryId); }
     else if (kind === 'collect') await collect(a as FactoryId, b);
-    else if (kind === 'sand') await ctx.act([{ op: 'gatherSand' }], '捡了一袋沙子，放进共享仓库', ctx.sfx.harvest);
     else if (kind === 'visit') { ctx.hideInfo(); document.getElementById('shopModal')!.hidden = true; ctx.flyToIsland('factory'); }
     else if (kind === 'queue') await ctx.act([{ op: 'queueFactory', factory: a, recipe: b }], '订单排好了，做好后随时来收', ctx.sfx.tap);
     else if (kind === 'plan' || kind === 'warehouse') ctx.openShop('land');
