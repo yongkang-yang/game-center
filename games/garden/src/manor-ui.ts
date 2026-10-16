@@ -30,7 +30,7 @@ const nick = (g: Garden, id: string) => g.members.find((m) => m.id === id)?.nick
 export function setupManor(ctx: ManorContext) {
   // ---------- warehouse + building plan (shop tab and the notice board) ----------
   function warehouseHtml(g: Garden) {
-    const rows = MATERIALS.filter((m) => !m.soon && (have(g.warehouse, m.id) || m.tier === 1)).map((m) => {
+    const rows = MATERIALS.filter((m) => !m.soon).map((m) => {
       const n = have(g.warehouse, m.id), price = SELL_PRICE[m.id];
       return `<div class="mat"><span class="mat-i">${m.icon}</span><b>${m.name}</b><span class="mat-n">${n}<small>/${warehouseCap(g.warehouse, m.id)}</small></span>
         ${price && n ? `<button class="pill tiny" data-manor="sell:${m.id}">卖 1 个 ✿${price}</button>` : `<small class="muted">${m.from}</small>`}</div>`;

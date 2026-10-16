@@ -1,3 +1,4 @@
+import { setupIndustry } from './industry-ui';
 import { setupMysteries, collectionHtml } from './mysteries-ui';
 import { setupManor } from './manor-ui';
 import { digTarget, digNear, starlightSeedFor, nextQuestStep } from './mysteries';
@@ -104,6 +105,11 @@ const manorUI = setupManor({ garden: () => garden, me: () => me, now: () => now(
   toast: (m, k, ms) => toast(m, k, ms), openShop: (t) => openShop(t), flyToIsland: (id) => setView(`island:${id}`), sfx });
 const mysteriesUI = setupMysteries({ state: () => ({ garden, me }), act: (actions) => act(actions), place: () => { if (world.insideHome) world.exitHome(); setTool('decor'); }, toast });
 
+const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act: (a, ok, snd) => act(a, ok, snd),
+  openInfo, hideInfo, toast, openShop, flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); }, sfx,
+  collected: (id, material) => world.industry.collectFx(id, material),
+});
+
 function render() {
   if (!garden) return;
   mysteriesUI.render();
@@ -195,6 +201,7 @@ function render() {
   if (tool === 'decor') renderDecorBar();
   if (petInteraction) renderPetInteraction();
   if (info) info();
+  if (!$('shopModal').hidden && shopTab === 'land') renderShop();
 }
 
 const seenChase = new Set<string>();
@@ -878,6 +885,7 @@ function tap(x: number, y: number, pointer: string) {
       if (tool === 'look' || tool === 'dig') showLandscape(hit.id!);
       return;
     case 'gift': openGift(); return;
+    case 'industry': void industryUI.onPick(hit.id!); return;
     case 'farm': void manorUI.onPick(hit.id!); return;
     case 'petBed': startPetInteraction('bed'); return;
     case 'dog':
@@ -1041,7 +1049,7 @@ function renderShop() {
         + `<p class="muted small-print">零食放在储物柜里，在小狗面板里给它；每人每天最多给 2 次。</p>`;
       break;
     case 'land':
-      html = manorUI.shopHtml() + `<h3 class="sec">花圃</h3>` + card('小岛花圃', '吊桥那边的小岛，多 4 块地', g.isletOpen ? 0 : ISLET_PRICE, g.isletOpen ? '已开垦' : '开垦', 'data-expand="1"', g.isletOpen, img(isletThumb(), '小岛'));
+      html = industryUI.shopHtml() + manorUI.shopHtml() + `<h3 class="sec">花圃</h3>` + card('小岛花圃', '吊桥那边的小岛，多 4 块地', g.isletOpen ? 0 : ISLET_PRICE, g.isletOpen ? '已开垦' : '开垦', 'data-expand="1"', g.isletOpen, img(isletThumb(), '小岛'));
       break;
   }
   $('shopList').innerHTML = html;

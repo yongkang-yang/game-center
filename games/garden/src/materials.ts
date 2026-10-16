@@ -4,19 +4,20 @@
 import type { LandscapeItem } from './landscape.js';
 
 export type MaterialId =
-  | 'wood' | 'stone' | 'milk' | 'egg' | 'fertilizer'           // tier 1: gathered on the islands
+  | 'wood' | 'stone' | 'sand' | 'milk' | 'egg' | 'fertilizer'           // tier 1: gathered on the islands
   | 'plank' | 'brick' | 'glass' | 'metal'                      // tier 2: made in workshops (later)
   | 'cement' | 'steel' | 'asphalt' | 'fuel';                   // tier 3: heavy materials (later)
 export interface MaterialInfo { id: MaterialId; name: string; icon: string; tier: 1 | 2 | 3; from: string; soon?: boolean }
 export const MATERIALS: MaterialInfo[] = [
   { id: 'wood', name: '木头', icon: '🪵', tier: 1, from: '整理灌木和旧树、摇树、每日小惊喜' },
   { id: 'stone', name: '石头', icon: '🪨', tier: 1, from: '整理石头和碎石、每日小惊喜' },
+  { id: 'sand', name: '沙子', icon: '🏖️', tier: 1, from: '工厂岛边的沙滩，每人每天捡一小袋' },
   { id: 'milk', name: '牛奶', icon: '🥛', tier: 1, from: '农场的奶牛' },
   { id: 'egg', name: '鸡蛋', icon: '🥚', tier: 1, from: '农场的母鸡' },
   { id: 'fertilizer', name: '肥料', icon: '💩', tier: 1, from: '清理猪圈' },
-  { id: 'plank', name: '木板', icon: '🪚', tier: 2, from: '锯木坊', soon: true },
-  { id: 'brick', name: '砖块', icon: '🧱', tier: 2, from: '砖窑', soon: true },
-  { id: 'glass', name: '玻璃', icon: '🪟', tier: 2, from: '玻璃坊', soon: true },
+  { id: 'plank', name: '木板', icon: '🪚', tier: 2, from: '锯木坊' },
+  { id: 'brick', name: '砖块', icon: '🧱', tier: 2, from: '砖窑' },
+  { id: 'glass', name: '玻璃', icon: '🪟', tier: 2, from: '玻璃坊' },
   { id: 'metal', name: '金属件', icon: '🔩', tier: 2, from: '工厂', soon: true },
   { id: 'cement', name: '水泥', icon: '🏗️', tier: 3, from: '工厂', soon: true },
   { id: 'steel', name: '钢梁', icon: '🏗️', tier: 3, from: '工厂', soon: true },
