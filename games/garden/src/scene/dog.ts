@@ -27,8 +27,8 @@ export const DOOR_WAIT = new Vector3(PET_DOOR.x, 0, PET_DOOR.z);
 const DOOR_OUT = new Vector3(PET_DOOR.outX, 0, PET_DOOR.outZ);
 const SCALE = 1.8; // model units → world (the golden is 0.724 tall in its file)
 
-type Mode = 'idle' | 'walk' | 'sit' | 'wait' | 'sniff' | 'sleep' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy' | 'eat' | 'pet' | 'shake' | 'roll_over';
-const SPECIAL: Mode[] = ['chase', 'fetch', 'bring', 'happy', 'eat', 'pet', 'shake', 'roll_over'];
+type Mode = 'idle' | 'walk' | 'sit' | 'wait' | 'sniff' | 'sleep' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy' | 'eat' | 'pet' | 'shake' | 'roll_over' | 'find_return';
+const SPECIAL: Mode[] = ['chase', 'fetch', 'bring', 'happy', 'eat', 'pet', 'shake', 'roll_over', 'find_return'];
 
 export class Dog {
   group = new Group();
@@ -76,6 +76,22 @@ export class Dog {
   visible = false;
   /** Called when the dog barks (for sound). */
   onBark: (() => void) | null = null;
+
+  /** Ordinary scenery only; never a permanent story trigger. */
+  onFindSniff: (() => void) | null = null;
+  onFindTime: ((seconds: number) => void) | null = null;
+  private findDone: (() => void) | null = null;
+
+  returnFind(done: () => void) {
+    if (!this.visible || this.hungry || this.night || this.waiting || this.mopey || SPECIAL.includes(this.mode)) return;
+    if (!this.plan(this.position, FETCH_RETURN).length) return;
+    this.findDone = done; this.goTo(FETCH_RETURN); this.mode = 'find_return'; this.timer = 40;
+  }
+
+  cancelFind() {
+    this.findDone = null;
+    if (this.mode === 'find_return') this.decide();
+  }
 
   constructor() {
     const r = rng(11);
@@ -160,6 +176,7 @@ export class Dog {
 
   /** Age 0..1 (puppy → grown); puppies have bigger heads and shorter legs. */
   setState(opts: { visible: boolean; age: number; hungry: boolean; night: boolean; waiting: boolean; mopey: boolean }) {
+    if (!opts.visible || opts.hungry || opts.night || opts.waiting || opts.mopey) this.cancelFind();
     this.visible = opts.visible;
     this.group.visible = this.props.visible = opts.visible;
     this.size = 0.55 + 0.45 * opts.age;
@@ -456,6 +473,8 @@ export class Dog {
       if (this.ballElapsed >= flightDuration(this.ballTo)) this.ballFlying = false;
     }
     if (!this.visible) return;
+    this.onFindTime?.(dt);
+    if (this.mode !== 'find_return') this.findDone = null;
     // A bark briefly plants the dog before the chase resumes. Ball-carrying and
     // other one-shot reactions retain their own mouth/pose animation.
     if (this.animation && this.bark > 0 && ['idle', 'walk', 'sniff', 'chase', 'fetch'].includes(this.mode)) {
@@ -491,7 +510,22 @@ export class Dog {
       }
       case 'sit': pose = 'sit'; wag = 3; if (this.timer < 0) this.decide(); break;
       case 'wait': pose = 'sit'; wag = 6; if (this.timer < 0) { if (this.waiting) this.timer = 20; else this.decide(); } break;
-      case 'sniff': headDown = 0.7; wag = 6; if (this.timer < 0) this.decide(); break;
+      case 'sniff':
+        headDown = 0.7; wag = 6;
+        if (this.timer < 0) {
+          if (!this.hungry && !this.night && !this.waiting && !this.mopey) this.onFindSniff?.();
+          if (this.mode === 'sniff') this.decide();
+        }
+        break;
+      case 'find_return':
+        gait = 1; wag = 6;
+        if (this.moveToward(dt, 0.9) || this.timer < 0) {
+          const done = this.findDone; this.findDone = null;
+          const arrived = this.position.distanceTo(FETCH_RETURN) < 0.35;
+          this.decide();
+          if (arrived) done?.();
+        }
+        break;
       case 'idle': if (this.timer < 0) this.decide(); break;
       case 'sleep': pose = 'curl'; wag = 0; tailUp = -0.2; if (this.timer < 0 && !this.night) this.decide(); else if (this.timer < 0) this.timer = 60; break;
       case 'sad': pose = 'lie'; wag = 0.6; tailUp = -0.3; headDown = 0.35; if (this.timer < 0) { if (this.hungry) this.timer = 30; else this.decide(); } break;
@@ -592,7 +626,7 @@ export class Dog {
       if (changed) animation.play('sit', true, true);
       else if (animation.clip === 'sit' && animation.finished) animation.play('sit_idle');
     } else {
-      const clip: DogClip = this.mode === 'bring' ? (gait === 2 ? 'carry_run' : 'carry')
+      const clip: DogClip = this.mode === 'find_return' ? 'carry' : this.mode === 'bring' ? (gait === 2 ? 'carry_run' : 'carry')
         : ['chase', 'fetch'].includes(this.mode) ? (gait === 2 ? 'run' : 'walk')
         : this.mode as DogClip;
       animation.play(clip, ['happy', 'pet', 'shake', 'roll_over'].includes(this.mode), changed);
