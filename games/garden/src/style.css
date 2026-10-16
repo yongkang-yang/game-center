@@ -213,6 +213,7 @@ body[data-pet-interaction] #subBar .pill { flex: 1; min-height: 44px; }
 .gift-ico { font-size: 54px; animation: wiggle 1.6s ease-in-out infinite; }
 .small-print { font-size: 12.5px; }
 #noteHint { width: 100%; margin-top: 8px; font-size: 14px; }
+.tabs.three { grid-template-columns: repeat(3, 1fr); }
 .tabs.four { grid-template-columns: repeat(4, 1fr); }
 .tabs.five { grid-template-columns: repeat(5, 1fr); }
 .shop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -265,6 +266,8 @@ h3.sec { margin: 14px 0 6px; font-size: 15px; }
 #boardTabs { margin-top: 0; }
 .wish-form { gap: 8px; margin: 8px 0 12px; }
 .wish-form .row { margin-top: 0; }
+.form label.bug-info { flex-direction: row; gap: 6px; align-items: center; font-weight: 600; }
+.form label.bug-info input { width: auto; margin: 0; flex: none; }
 .wish { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; display: flex; gap: 10px; align-items: flex-start; }
 .wish .w-t { flex: 1; min-width: 0; }
 .wish .w-t b { display: block; font-size: 15px; }

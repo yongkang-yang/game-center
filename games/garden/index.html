@@ -244,7 +244,7 @@
 
 <div class="modal" id="boardModal" hidden>
   <div class="sheet board-sheet">
-    <div class="tabs" id="boardTabs"><button class="on" data-board="notes">留言</button><button data-board="wishes">许愿板</button></div>
+    <div class="tabs three" id="boardTabs"><button class="on" data-board="notes">留言</button><button data-board="wishes">许愿板</button><button data-board="bugs">反馈问题</button></div>
     <div id="boardNotes">
       <p class="muted small-print">木牌两个人都看过后会从花园里收起来，留言会一直留在这里。</p>
       <div id="boardList" class="board"></div>
@@ -257,6 +257,16 @@
         <div class="row end"><span id="wishNote" class="muted small-print"></span><button id="wishOk" class="primary">许愿</button></div>
       </form>
       <div id="wishList" class="board"></div>
+    </div>
+    <div id="boardBugs" hidden>
+      <p class="muted small-print">花园里有东西不对劲？说说看到了什么、当时在做什么。修好了会显示「修好了」。</p>
+      <form id="bugForm" class="form wish-form">
+        <input id="bugTitle" maxlength="80" placeholder="出了什么问题？比如：浇水没反应">
+        <textarea id="bugBody" maxlength="2000" rows="3" placeholder="当时在做什么、点了哪里（可不填）"></textarea>
+        <label class="muted small-print bug-info"><input id="bugInfo" type="checkbox" checked> 附上版本、浏览器和屏幕尺寸，方便查问题</label>
+        <div class="row end"><span id="bugNote" class="muted small-print"></span><button id="bugOk" class="primary">提交</button></div>
+      </form>
+      <div id="bugList" class="board"></div>
     </div>
     <div class="row end"><button class="pill" data-close>关闭</button></div>
   </div>
