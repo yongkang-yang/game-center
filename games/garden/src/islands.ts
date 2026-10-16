@@ -28,12 +28,14 @@ export interface IslandPoint { island: IslandId; x: number; z: number }
 
 export const HOME: IslandId = 'home';
 export const FLOWER_ISLET: IslandId = 'flower-islet';
+export const FACTORY: IslandId = 'factory';
 export const FARM: IslandId = 'farm';
 /** The farm grows by projects: 1 the chicken coop, 2 the pig pen, 3 the cow barn. */
 export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 3, factory: 1, mine: 1, runway: 1 };
 
 /** The design: where each island sits. A save lists the ones that exist (see `normalizeIslands`). */
 export const ISLAND_DESIGN: Record<IslandId, Omit<Island, 'level'>> = {
+  [FACTORY]: { id: FACTORY, theme: 'factory', region: 'industry', at: { x: 49, y: 0.4, z: -20 }, rot: 0 },
   [HOME]: { id: HOME, theme: 'home', region: 'manor', at: { x: 0, y: 0, z: 0 }, rot: 0 },
   [FLOWER_ISLET]: { id: FLOWER_ISLET, theme: 'flower-islet', region: 'manor', at: { x: 11.7, y: -0.75, z: 7.2 }, rot: 0 },
   /** Built through the expansion plan (BD-201 / BD-211); off the main island's back-right edge. */
@@ -84,13 +86,15 @@ export const isletOutline = (a: number) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0
 /** Rough size of an island for framing the camera and picking: centre (world) and radius. */
 export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level'>) {
   const at = pose(i.id).at;
-  const r = i.theme === 'home' ? 9.6 * (1 + 0.16 * (i.level - 1)) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : 6;
+  const r = i.theme === 'home' ? 9.6 * (1 + 0.16 * (i.level - 1)) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : i.theme === 'factory' ? FACTORY_R + .4 : 6;
   return { x: at.x, y: at.y, z: at.z, r };
 }
 
 // ---------- where the dog can stand on each island (island-local) ----------
 /** The islet's grass: a disc inside its rocky rim around the block of four beds. */
 export const ISLET_R = 1.7, ISLET_BEDS = { hx: 0.93, hz: 0.89 };
+/** Radius of the factory island's grass, shared with its scene and camera framing. */
+export const FACTORY_R = 6.3;
 /** The farm island's grass radius (its outline wobbles a little outside this). */
 export const FARM_R = 4.6;
 export const farmOutline = (a: number) => FARM_R + 0.22 * Math.sin(a * 3 + 0.7) + 0.14 * Math.sin(a * 5 + 2);

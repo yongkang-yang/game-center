@@ -1,21 +1,22 @@
-// Materials for building the manor (BD-211), shared by the browser and the API. Both of you put into and take
-// from one warehouse. The catalogue already has the later tiers (BD-215's factories turn raw materials into
-// parts, then parts into heavy materials); only the raw ones can be gathered yet.
+// Shared material catalogue/storage for manor construction and workshop production.
+// Raw-material sources belong to their feature; new sand acquisition is reserved for BD-223.
 import type { LandscapeItem } from './landscape.js';
 
 export type MaterialId =
-  | 'wood' | 'stone' | 'milk' | 'egg' | 'fertilizer'           // tier 1: gathered on the islands
-  | 'plank' | 'brick' | 'glass' | 'metal'                      // tier 2: made in workshops (later)
+  | 'wood' | 'stone' | 'sand' | 'milk' | 'egg' | 'fertilizer'           // tier 1: raw and farm materials
+  | 'plank' | 'brick' | 'glass' | 'metal'                      // tier 2: workshop products
   | 'cement' | 'steel' | 'asphalt' | 'fuel';                   // tier 3: heavy materials (later)
 export interface MaterialInfo { id: MaterialId; name: string; icon: string; tier: 1 | 2 | 3; from: string; soon?: boolean }
 export const MATERIALS: MaterialInfo[] = [
   { id: 'wood', name: '木头', icon: '🪵', tier: 1, from: '整理灌木和旧树、摇树、每日小惊喜' },
   { id: 'stone', name: '石头', icon: '🪨', tier: 1, from: '整理石头和碎石、每日小惊喜' },
+  // sand has no source yet (BD-223) and glass needs it, so both stay out of the warehouse list for now
+  { id: 'sand', name: '沙子', icon: '🏖️', tier: 1, from: '暂时还找不到', soon: true },
   { id: 'milk', name: '牛奶', icon: '🥛', tier: 1, from: '农场的奶牛' },
   { id: 'egg', name: '鸡蛋', icon: '🥚', tier: 1, from: '农场的母鸡' },
   { id: 'fertilizer', name: '肥料', icon: '💩', tier: 1, from: '清理猪圈' },
-  { id: 'plank', name: '木板', icon: '🪚', tier: 2, from: '锯木坊', soon: true },
-  { id: 'brick', name: '砖块', icon: '🧱', tier: 2, from: '砖窑', soon: true },
+  { id: 'plank', name: '木板', icon: '🪚', tier: 2, from: '锯木坊' },
+  { id: 'brick', name: '砖块', icon: '🧱', tier: 2, from: '砖窑' },
   { id: 'glass', name: '玻璃', icon: '🪟', tier: 2, from: '玻璃坊', soon: true },
   { id: 'metal', name: '金属件', icon: '🔩', tier: 2, from: '工厂', soon: true },
   { id: 'cement', name: '水泥', icon: '🏗️', tier: 3, from: '工厂', soon: true },

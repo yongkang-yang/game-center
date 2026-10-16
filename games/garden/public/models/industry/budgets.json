@@ -1,0 +1,120 @@
+{
+  "models": [
+    {
+      "name": "sawmill",
+      "lod": false,
+      "triangles": 18000,
+      "bytes": 532968,
+      "textures": 0
+    },
+    {
+      "name": "sawmill",
+      "lod": true,
+      "triangles": 3500,
+      "bytes": 113592,
+      "textures": 0
+    },
+    {
+      "name": "brick_kiln",
+      "lod": false,
+      "triangles": 18000,
+      "bytes": 528820,
+      "textures": 0
+    },
+    {
+      "name": "brick_kiln",
+      "lod": true,
+      "triangles": 3500,
+      "bytes": 111976,
+      "textures": 0
+    },
+    {
+      "name": "glass_workshop",
+      "lod": false,
+      "triangles": 18000,
+      "bytes": 542360,
+      "textures": 0
+    },
+    {
+      "name": "glass_workshop",
+      "lod": true,
+      "triangles": 3500,
+      "bytes": 115500,
+      "textures": 0
+    },
+    {
+      "name": "train_station",
+      "lod": false,
+      "triangles": 18000,
+      "bytes": 534344,
+      "textures": 0
+    },
+    {
+      "name": "train_station",
+      "lod": true,
+      "triangles": 3500,
+      "bytes": 113088,
+      "textures": 0
+    },
+    {
+      "name": "locomotive",
+      "lod": false,
+      "triangles": 7000,
+      "bytes": 212880,
+      "textures": 0
+    },
+    {
+      "name": "locomotive",
+      "lod": true,
+      "triangles": 3500,
+      "bytes": 111380,
+      "textures": 0
+    },
+    {
+      "name": "cargo_wagon",
+      "lod": false,
+      "triangles": 4500,
+      "bytes": 137620,
+      "textures": 0
+    },
+    {
+      "name": "cargo_wagon",
+      "lod": true,
+      "triangles": 3500,
+      "bytes": 109124,
+      "textures": 0
+    },
+    {
+      "name": "flower_wagon",
+      "lod": false,
+      "triangles": 4500,
+      "bytes": 149564,
+      "textures": 0
+    },
+    {
+      "name": "flower_wagon",
+      "lod": true,
+      "triangles": 3500,
+      "bytes": 117848,
+      "textures": 0
+    },
+    {
+      "name": "warehouse",
+      "lod": false,
+      "triangles": 18000,
+      "bytes": 534168,
+      "textures": 0
+    },
+    {
+      "name": "warehouse",
+      "lod": true,
+      "triangles": 3500,
+      "bytes": 113176,
+      "textures": 0
+    }
+  ],
+  "trainTotal": {
+    "triangles": 16000,
+    "bytes": 500064
+  }
+}

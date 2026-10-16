@@ -1,0 +1,13 @@
+{
+  "firstScreenIndustryRequests": 0,
+  "twoDeviceFlow": "passed",
+  "sceneProductRaycast": {
+    "kind": "industry",
+    "plot": -1,
+    "id": "collect:sawmill:order-1"
+  },
+  "browserErrors": [],
+  "softwareRendererFrameMs": 83.30000000000291,
+  "softwareRendererFps": 12.004801920767887,
+  "performanceLimit": "Chromium SwiftShader software rendering; emulated viewport, not physical phone performance."
+}
