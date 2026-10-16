@@ -1,13 +1,14 @@
 import type { Action, Garden } from './sim';
-import { definition, mysteryItem, MAP_X, type QuestInstance, type QuestVerb, type MysteryGrant } from './mysteries';
+import type { QuestInstance, QuestVerb, MysteryGrant, MysteryItem } from './mysteries';
+import type { IslandPoint } from './islands';
 import { COTTAGE_AT } from './layout';
 
 /** The restored treasure map: the island seen from above, with its landmarks and a red X. */
-function islandMap() {
+function islandMap(MAP_X: IslandPoint) {
   const sx = (x: number) => 110 + x * 11.5, sy = (z: number) => 86 + z * 11.5;
   const c = COTTAGE_AT, rot = (-c.rot * 180) / Math.PI;
   const tree = (x: number, z: number, r: number) => `<circle cx="${sx(x)}" cy="${sy(z)}" r="${r}" fill="#7d9a52" stroke="#5d6f3a" stroke-width="1.2"/><circle cx="${sx(x) - r * .3}" cy="${sy(z) - r * .3}" r="${r * .45}" fill="#93ad62"/>`;
-  return `<svg class="island-map" viewBox="0 0 220 172" role="img" aria-label="拼好的藏宝图：浮岛俯视图，红色叉号在池塘和小路之间">
+  return `<svg class="island-map" viewBox="0 0 220 172" role="img" aria-label="拼合的旧地图：图上的红色叉号">
     <defs><filter id="rough"><feTurbulence baseFrequency=".04" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter></defs>
     <rect x="3" y="3" width="214" height="166" rx="10" fill="#f1dfb7" stroke="#b58b55" stroke-width="2" filter="url(#rough)"/>
     <ellipse cx="${sx(0)}" cy="${sy(0)}" rx="${8.2 * 11.5}" ry="${7 * 11.5}" fill="#cfe0a6" stroke="#8b6b3f" stroke-width="1.6" stroke-dasharray="5 3"/>
@@ -25,15 +26,17 @@ function islandMap() {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const $ = (id: string) => document.getElementById(id)!;
-export const itemIcon = (id: string) => `<img class="mystery-icon" src="${import.meta.env.BASE_URL}${mysteryItem(id).icon}" alt="${mysteryItem(id).name}" width="52" height="52">`;
+const knownItem = (g: Garden, id: string) => g.mysteries?.catalog?.find(it => it.id === id);
+export const itemIcon = (it: MysteryItem) => `<img class="mystery-icon" src="${import.meta.env.BASE_URL}${esc(it.icon)}" alt="${esc(it.name)}" width="52" height="52">`;
 const rarity = { common: '普通', rare: '稀有', legendary: '传说' };
 export function collectionHtml(g: Garden) {
   const grants = g.mysteries?.grants ?? [];
-  return `<h3 class="sec">秘境收藏 · ${grants.length}</h3><div class="mystery-collection">${grants.map(grantHtml).join('') || '<p class="muted">整理、种植与浇水，看看会发现什么。</p>'}</div>`;
+  if (!grants.length) return '';
+  return `<h3 class="sec">秘境收藏 · ${grants.length}</h3><div class="mystery-collection">${grants.map(x => grantHtml(x, g)).join('') || '<p class="muted">收好的小物件会记在这里。</p>'}</div>`;
 }
-function grantHtml(x: MysteryGrant) {
-  const it = mysteryItem(x.itemId);
-  return `<article class="mystery-item ${it.rarity}">${itemIcon(it.id)}<div><b>${it.name}</b><small>${rarity[it.rarity]} · ${x.scope === 'shared' ? '花园共享' : '仅自己可见'}</small><p>${it.description}</p><small>${new Date(x.claimedAt).toLocaleDateString('zh-CN')}${it.placeable ? x.placedAt ? ' · 已放置' : ' · 装饰仓库中' : ' · 永久收藏'}</small>${x.nicknameSnapshot?.length ? `<small>一起点亮：${x.nicknameSnapshot.map(esc).join('、')}</small>` : ''}</div></article>`;
+function grantHtml(x: MysteryGrant, g: Garden) {
+  const it = knownItem(g, x.itemId); if (!it) return '';
+  return `<article class="mystery-item ${it.rarity}">${itemIcon(it)}<div><b>${esc(it.name)}</b><small>${rarity[it.rarity]} · ${x.scope === 'shared' ? '花园共享' : '仅自己可见'}</small><p>${esc(it.description)}</p><small>${new Date(x.claimedAt).toLocaleDateString('zh-CN')}${it.placeable ? x.placedAt ? ' · 已放置' : ' · 装饰仓库中' : ' · 永久收藏'}</small>${x.nicknameSnapshot?.length ? `<small>一起点亮：${x.nicknameSnapshot.map(esc).join('、')}</small>` : ''}</div></article>`;
 }
 export function setupMysteries(options: {
   state: () => { garden: Garden | null; me: string }; act: (actions: Action[]) => Promise<boolean>;
@@ -55,38 +58,22 @@ export function setupMysteries(options: {
     }
   });
   function card(q: QuestInstance, g: Garden, me: string) {
-    const d = definition(q), mine = q.participants.indexOf(me), suffix = mine === 0 ? 'A' : 'B';
+    const p = q.presentation;
+    if (!p) return '';
     const action = (verb: QuestVerb, label: string) => `<button class="primary small" data-quest="${esc(q.id)}" data-verb="${verb}" ${pending ? 'disabled' : ''}>${label}</button>`;
-    let controls = '';
-    const nick = (id: string) => esc(g.members.find((m) => m.id === id)?.nick ?? '花园成员');
-    if (q.status === 'active') {
-      if (q.questId === 'stone_secret') controls = !q.progress.dig
-        ? '<p class="quest-clue">钥匙柄是一片叶子。大树底下有一小堆冒着微光的土，拿上「铲除」去挖开看看。</p>'
-        : '<p class="quest-clue">旧木箱挖出来了！到大树下点一下木箱，用钥匙打开它。</p>';
-      if (q.questId === 'two_stars') {
-        const line = (id: string | undefined, k: 'A' | 'B') => {
-          const who = id ? (id === me ? '你' : nick(id)) : '另一位';
-          const st = !id || !q.progress[`seed${k}`] ? '还没找到种子（晚上 8 点后浇花才可能发现）'
-            : !q.progress[`plant${k}`] ? '找到了种子，还没种下（在「种花」里）'
-            : !q.progress[`bloom${k}`] ? '种下了，要亲手浇水让它开花（下雨不算）' : '星光开了 ✦';
-          return `<li class="${q.progress[`bloom${k}`] ? 'done' : ''}"><b>${who}</b>：${st}</li>`;
-        };
-        controls = `<ul class="star-status">${line(q.participants[0], 'A')}${line(q.participants[1], 'B')}</ul>`
-          + (mine >= 0 && q.progress[`seed${suffix}`] && !q.progress[`plant${suffix}`] ? `<div class="quest-seed">${itemIcon('starlight_seed')}<span>你的星光种子在「种花」工具里，选一块空花圃种下。</span></div>` : '');
-      }
-      if (q.questId === 'lost_map') {
-        const all = [1, 2, 3].every((n) => q.progress[`map_fragment_${n}`]);
-        controls = `<div class="map-pieces">${[1, 2, 3].map((n) => `<span class="${q.progress[`map_fragment_${n}`] ? '' : 'missing'}">${itemIcon(`map_fragment_${n}`)}</span>`).join('')}</div>`
-          + (all ? `${islandMap()}<p class="quest-clue">地图拼好了。叉号在池塘和石板小路之间，带上「铲除」去那里挖。</p>` : '');
-      }
-    } else if (q.status === 'claimable') controls = action('claim', '领取探索奖励');
-    else controls = `<p class="quest-done">✓ 已领取 · ${new Date(q.completedAt!).toLocaleDateString('zh-CN')}</p>`;
-    return `<article class="quest-card"><div class="quest-heading">${itemIcon(q.questId === 'stone_secret' ? 'rusty_key' : q.questId === 'two_stars' ? 'starlight_seed' : 'restored_map')}<div><h3>${d.title} <span class="quest-diff d${['简单', '中等', '较难'].indexOf(d.difficulty)}">${d.difficulty}</span></h3><small>${d.scope === 'personal' ? '单人 · 仅自己可见' : '双人协作 · 花园共享'}</small></div></div><p>${d.story}</p>${q.status === 'active' ? `<p class="small-print muted">提示：${d.hint}</p>` : ''}
-      <ol class="quest-steps">${d.steps.map((s) => `<li class="${q.progress[s.id] ? 'done' : ''}">${q.progress[s.id] ? '✓' : '○'} ${s.title}${q.progress[s.id] ? ` · ${esc(g.members.find((m) => m.id === q.progress[s.id].memberId)?.nick ?? '花园成员')}` : ''}</li>`).join('')}</ol>
-      <p class="small-print muted">参与人：${q.participants.map((id) => esc(g.members.find((m) => m.id === id)?.nick ?? '花园成员')).join('、') || '等待探索'}</p>
-      <div class="quest-rewards">${d.rewards.map((id) => `<span class="${mysteryItem(id).rarity}">${itemIcon(id)}<b>${mysteryItem(id).name}</b><small>${rarity[mysteryItem(id).rarity]}</small></span>`).join('')}</div>
-      <p class="small-print muted">装饰领取后进入花园共享仓库，摆放后双方可见；${d.scope === 'personal' ? '个人收藏和任务记录只有你可见。' : '徽章由花园永久共享。'}</p><div class="quest-controls">${controls}</div></article>`;
+    const clues = p.clueItems.flatMap(id => { const it = knownItem(g, id); return it ? [itemIcon(it)] : []; }).join('');
+    const level = p.hintLevel + 1;
+    const help = q.status === 'active' && level <= 3
+      ? `<button class="pill" data-quest="${esc(q.id)}" data-help="${level}" data-help-key="${esc(p.helpKey)}" ${pending ? 'disabled' : ''}>${['', '想要一点轻提示', '再看看中提示', '明确查看直接答案'][level]}</button>` : '';
+    const controls = q.status === 'claimable' ? action('claim', '收好这次的发现') : q.status === 'completed'
+      ? '<p class="quest-done">✓ 已收好</p>' : help;
+    const rewards = (g.mysteries?.grants ?? []).filter(x => x.sourceInstanceId === q.id).map(x => grantHtml(x, g)).join('');
+    return `<article class="quest-card"><div class="quest-heading">${clues}<h3>${esc(p.title)}</h3></div>
+      ${p.lines.map(line => `<p class="quest-clue">${esc(line)}</p>`).join('')}
+      ${p.map ? islandMap(p.map) : ''}${p.hint ? `<p class="quest-hint" role="status">${esc(p.hint)}</p>` : ''}
+      <div class="mystery-collection">${rewards}</div><div class="quest-controls">${controls}</div></article>`;
   }
+
   function render() {
     const { garden: g, me } = options.state(), quests = g?.mysteries?.instances ?? [];
     button.hidden = !quests.length;
@@ -97,7 +84,7 @@ export function setupMysteries(options: {
     const html = (['active', 'claimable', 'completed'] as const).map((status, i) => {
       const list = quests.filter((q) => q.status === status);
       return `<section><h3 class="sec">${['进行中', '可领取', '已完成'][i]} · ${list.length}</h3>${list.map((q) => card(q, g, me)).join('') || '<p class="muted small-print">这里暂时没有任务。</p>'}</section>`;
-    }).join('') + collectionHtml(g) + '<button class="pill" data-quest-place>去装饰仓库摆放奖励</button>';
+    }).join('') + collectionHtml(g) + ((g.mysteries?.grants ?? []).some(x => knownItem(g, x.itemId)?.placeable && !x.placedAt) ? '<button class="pill" data-quest-place>去装饰仓库</button>' : '');
     if (body.innerHTML !== html) body.innerHTML = html;
   }
   button.addEventListener('click', async () => {
@@ -113,12 +100,12 @@ export function setupMysteries(options: {
     if (!el.dataset.quest) return;
     pending = true; render();
     try {
-      const ok = await options.act([{ op: 'quest', instanceId: el.dataset.quest, verb: el.dataset.verb as QuestVerb }]);
+      const ok = await options.act([el.dataset.help ? { op: 'questHelp', instanceId: el.dataset.quest, level: Number(el.dataset.help), key: el.dataset.helpKey ?? '' } : { op: 'quest', instanceId: el.dataset.quest, verb: el.dataset.verb as QuestVerb }]);
       if (ok && el.dataset.verb === 'claim') {
         const g = options.state().garden;
         const q = g?.mysteries?.instances.find((q) => q.id === el.dataset.quest);
         if (g && q) {
-          receipt.innerHTML = `<div class="row"><h3>探索奖励收好啦 ✨</h3><span class="spacer"></span><button class="pill small" aria-label="收起奖励">收好</button></div><div class="mystery-collection">${definition(q).rewards.map((id) => g.mysteries!.grants.find((x) => x.itemId === id && x.sourceInstanceId === q.id)).filter((x): x is MysteryGrant => !!x).map(grantHtml).join('')}</div>`;
+          receipt.innerHTML = `<div class="row"><h3>探索奖励收好啦 ✨</h3><span class="spacer"></span><button class="pill small" aria-label="收起奖励">收好</button></div><div class="mystery-collection">${g.mysteries!.grants.filter(x => x.sourceInstanceId === q.id).map(x => grantHtml(x, g)).join('')}</div>`;
           receipt.hidden = false;
         }
       }
@@ -135,9 +122,9 @@ export function setupMysteries(options: {
         for (const [step, c] of Object.entries(q.progress)) if (!prev?.progress[step] && c.memberId === me && icons[step]) iconId = icons[step];
       }
       if (!iconId) return;
-      options.toast(`${iconId === 'rusty_key' ? '石头下面压着一把旧钥匙' : iconId === 'starlight_seed' ? '泥土里闪着一颗星光种子' : '翻出了一片旧地图'} ✨ 右上角旗帜里看看`);
+      options.toast(`发现了${knownItem(after, iconId)?.name ?? '一点小东西'} ✨ 右上角旗帜里看看`);
       const effect = document.createElement('div'); effect.className = 'mystery-discovery'; effect.setAttribute('role', 'status');
-      effect.innerHTML = `${itemIcon(iconId)}<b>发现隐藏线索</b>`;
+      effect.innerHTML = `${itemIcon(knownItem(after, iconId)!)}<b>发现隐藏线索</b>`;
       effect.style.left = `${Math.max(80, Math.min(innerWidth - 80, at?.x ?? innerWidth / 2))}px`;
       effect.style.top = `${Math.max(100, Math.min(innerHeight - 100, at?.y ?? innerHeight / 2))}px`;
       document.body.append(effect); setTimeout(() => effect.remove(), 3800);

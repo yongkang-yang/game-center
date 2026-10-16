@@ -1,3 +1,4 @@
+import type { IslandPoint } from '../islands';
 import { projectOf } from '../expansion';
 import { IndustryScene } from './industry-scene';
 // The floating island: terrain, cottage, fence, lanterns, tree, sea, distant islets, sky and the
@@ -29,7 +30,7 @@ import { cachedModel } from './model-cache';
 import { Blackboard, Fireworks } from './blackboard';
 import { BOARD_AT, PLAN_AT, type Garden } from '../sim';
 import { FarmScene } from './farm-scene';
-import { CHEST_AT } from '../mysteries';
+
 import { porchFacade } from './decor-fancy';
 import { CottageHome, HOME_LAYER } from './home';
 import { IndoorWalk } from './indoor-walk';
@@ -898,13 +899,15 @@ export class World {
     }
   }
 
-  setQuestMarks(m: { mound: boolean; chest: boolean }) {
-    const key = `${m.mound}${m.chest}`;
+  setQuestMarks(m: { mound?: IslandPoint; chest?: IslandPoint }) {
+    const key = JSON.stringify(m);
     if (key === this.questKey) return;
     this.questKey = key;
     if (!this.questMarks.parent) this.scene.add(this.questMarks);
     this.clearGroup(this.questMarks);
-    const { x, z } = pointWorld(CHEST_AT);
+    const at = m.mound ?? m.chest;
+    if (!at) return;
+    const { x, z } = pointWorld(at);
     if (m.mound) {
       // a little heap of fresh earth with a corner of old wood showing, and a slow glint above it
       const g = new Geo(), r = new Rand(17);

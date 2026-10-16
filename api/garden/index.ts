@@ -6,7 +6,7 @@
 //   POST /api/garden { op: 'act', code, actions: [] }   -> { garden, now, observations }
 import { applyStoryRequest } from '../../lib/garden-stories.js';
 import type { Observation } from '../../games/garden/src/stories.js';
-import { memberView } from '../../games/garden/src/mysteries.js';
+import { memberView } from '../../lib/garden-mysteries.js';
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
 import { load, update, normCode } from '../../lib/garden-store.js';
 import { Garden, Action, applyAll, newGarden, join, normalize, GardenError, validGarden, applyWeather, Weather } from '../../games/garden/src/sim.js';

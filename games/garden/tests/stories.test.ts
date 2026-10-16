@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { newGarden, join, normalize, applyAll, HOUR, type Garden, type Action } from '../src/sim';
-import { memberView } from '../src/mysteries';
+import { memberView, mysteryPolicy } from '../../../lib/garden-mysteries';
 import { applyStoryRequest, STORY_EVENTS, STORY_GAP } from '../../../lib/garden-stories';
 import { update, type Sql } from '../../../lib/garden-store';
 import { LANDSCAPE } from '../src/landscape';
@@ -125,7 +125,7 @@ assert(legacy.plots[0]); assert.equal(memories(legacy).length, 0);
 // Economics, public landscape facts and existing mysteries are identical with/without stories.
 const plain = make(), withStories = make();
 const batch: Action[] = [{ op: 'clearLandscape', id: 'native-rock:large' }, { op: 'plant', plot: 0, species: 'daisy', seed: 1 }, { op: 'water', plots: [0] }];
-applyAll(plain, batch, 'a', now);
+applyAll(plain, batch, 'a', now, undefined, mysteryPolicy);
 act(withStories, batch);
 for (const key of ['petals', 'landscapeEvents', 'inventory', 'warehouse', 'plots'] as const) assert.deepEqual(withStories[key], plain[key]);
 const { receipts: _ignored, ...storyMysteries } = withStories.mysteries!;

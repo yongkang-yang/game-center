@@ -1,6 +1,6 @@
 // SERVER ONLY. Never import this module from games/*/src: prose and future gates must not be bundled.
 import { applyAll, GardenError, HOUR, type Garden, type Action, type WeatherKind } from '../games/garden/src/sim.js';
-import { applyRequest } from '../games/garden/src/mysteries.js';
+import { applyRequest, mysteryPolicy } from './garden-mysteries.js';
 import { HOME, FLOWER_ISLET } from '../games/garden/src/islands.js';
 import type { GardenFact, Observation, ObservationPlace, StorySource, WitnessMemory } from '../games/garden/src/stories.js';
 
@@ -99,6 +99,8 @@ function witness(g: Garden, who: string, fact: GardenFact, sourceId: string, now
 export function applyStoryRequest(g: Garden, actions: Action[], who: string, requestId: string, now: number): Observation[] {
   const copy = structuredClone(g), observations: Observation[] = [];
   const validId = /^[a-zA-Z0-9-]{12,80}$/.test(requestId);
+  const help = actions.filter(a => a.op === 'questHelp');
+  if (help.length > 1 || (help.length && !validId)) throw new GardenError('请逐次选择提示');
   if (actions.some((a) => a.op === 'observe') && !validId) throw new GardenError('请刷新页面后再观察');
   applyRequest(copy, actions, who, requestId, now, (garden, batch, member, at) => {
     applyAll(garden, batch, member, at, (fact, index) => {
@@ -106,7 +108,7 @@ export function applyStoryRequest(g: Garden, actions: Action[], who: string, req
       if (!validId) return;
       const observation = witness(garden, member, fact, `${requestId}:${index}`, at);
       if (observation) observations.push(observation);
-    });
+    }, mysteryPolicy);
   });
   Object.assign(g, copy);
   return observations;
