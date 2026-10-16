@@ -10,6 +10,9 @@ import { DEFAULT_PET_BED, PET_BOWL, PET_DOOR, petWalkable, petPathClear, petGrou
 import { HOME, ISLAND_DESIGN, defaultIslands, reachable, type Island } from '../islands';
 import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
 import { DogAnimation, DogClip, loadDog } from './dog-animation';
+import { DogLife, type DogStoryCue, type HabitStore } from './dog-life';
+import { LANDSCAPE } from '../landscape';
+import { regrown } from '../regrow';
 
 const mat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
 const GOLD = '#d9a441', LIGHT = '#f1cd86', DARK = '#b8812f', NOSE = '#2a1d17';
@@ -32,6 +35,18 @@ const SPECIAL: Mode[] = ['chase', 'fetch', 'bring', 'happy', 'eat', 'pet', 'shak
 
 export class Dog {
   group = new Group();
+  /** Camera position is used only for a brief glance, never as a navigation target. */
+  observer: Vector3 | null = null;
+  private life = new DogLife('session');
+  private lifeKey = '';
+  private lifeEpoch = Date.now();
+  private lifeUpdatedAt = Date.now();
+  private get lifeNow() { return this.lifeEpoch + Date.now() - this.lifeUpdatedAt; }
+  private interests: { id: string; point: Vector3 }[] = [];
+  private lifeAction: { stage: 'approach' | 'sniff' | 'back' | 'look' | 'door' | 'greet'; story: boolean } | null = null;
+  private storyTokens = new Set<string>();
+  private observationUntil = 0;
+  private observation = '';
   private body = new Group();
   private head = new Group();
   private earL = new Group(); private earR = new Group();
@@ -169,8 +184,9 @@ export class Dog {
     if (opts.visible) this.loadModel();
     const food = this.props.getObjectByName('food');
     if (food) food.visible = !opts.hungry;
-    const changed = this.hungry !== opts.hungry || this.night !== opts.night || this.waiting !== opts.waiting;
+    const changed = this.hungry !== opts.hungry || this.night !== opts.night || this.waiting !== opts.waiting || this.mopey !== opts.mopey;
     this.hungry = opts.hungry; this.night = opts.night; this.waiting = opts.waiting; this.mopey = opts.mopey;
+    if (!opts.visible || opts.hungry || opts.night || opts.mopey || changed) this.lifeAction = null;
     if (changed && !SPECIAL.includes(this.mode)) this.decide();
   }
 
@@ -196,10 +212,94 @@ export class Dog {
 
   get position() { return this.group.position; }
 
+  /** Isolated local habits; switching a garden/player never carries a cue across. */
+  setLifeContext(key: string, now: number, store?: HabitStore) {
+    this.lifeEpoch = now; this.lifeUpdatedAt = Date.now();
+    if (key === this.lifeKey) return;
+    this.lifeKey = key; this.life = new DogLife(`garden:dog-life:v1:${key}`, store);
+    this.lifeAction = null; this.storyTokens.clear(); this.observation = ''; this.path = []; this.timer = 0;
+  }
+
+  /** Placeholder for BD-283: no caller until server validation is available. */
+  playStoryCue(cue: DogStoryCue): boolean {
+    if (!cue.token || this.storyTokens.has(cue.token) || !this.canObserve() || this.waiting || this.lifeAction) return false;
+    const point = new Vector3(cue.point.x, 0, cue.point.z);
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.z) || !this.walkable(point.x, point.z) || !this.canReach(point)) return false;
+    this.storyTokens.add(cue.token);
+    this.beginLife(point, true); return true;
+  }
+
+  /** Only an active click offers this ephemeral, neutral observation. */
+  observe(): string | null {
+    if (!this.canObserve()) return null;
+    if (this.mode === 'wait' && this.life.available('greeting', this.lifeNow)) {
+      this.life.visit('greeting', this.lifeNow);
+      this.lifeAction = { stage: 'door', story: false };
+      this.mode = 'idle'; this.timer = 1.2 + Math.random() * .8;
+      this.faceToward(DOOR_WAIT.clone().add(DOOR_WAIT.clone().sub(DOOR_OUT)));
+      this.observation = '它先望了一眼门，又转过头来看你。'; this.observationUntil = this.lifeNow + 8000;
+    }
+    return this.lifeNow < this.observationUntil ? this.observation : null;
+  }
+  private canObserve() { return this.visible && !this.hungry && !this.night && !this.mopey && !this.feeding && !SPECIAL.includes(this.mode); }
+  private beginLife(point: Vector3, story = false) {
+    this.lifeAction = { stage: 'approach', story };
+    this.goTo(point); this.mode = 'walk'; this.timer = 12;
+  }
+  private tryInterest() {
+    if (!this.canObserve() || this.waiting || !this.life.ready(this.lifeNow)) return false;
+    const old = this.life.oldBed(this.lifeNow);
+    const candidates = [...this.interests, ...(old ? [{ id: 'old-bed', point: new Vector3(old.x, 0, old.z) }] : [])]
+      .filter(p => this.life.available(p.id, this.lifeNow) && Math.hypot(p.point.x - this.position.x, p.point.z - this.position.z) < 3
+        && this.walkable(p.point.x, p.point.z) && this.clearPath(this.position, p.point));
+    const candidate = candidates[Math.floor(Math.random() * candidates.length)];
+    if (!candidate) return false;
+    this.life.visit(candidate.id, this.lifeNow); this.beginLife(candidate.point); return true;
+  }
+  private updateLife(dt: number) {
+    const action = this.lifeAction!;
+    if (this.mode === 'walk') {
+      const arrived = this.moveToward(dt, .7, action.stage === 'back');
+      if (this.timer <= 0 || !this.walkable(this.target.x, this.target.z) || (arrived && Math.hypot(this.position.x - this.target.x, this.position.z - this.target.z) > .2)) {
+        this.lifeAction = null; this.decide(); return;
+      }
+      if (!arrived) return;
+      if (action.stage === 'approach') { action.stage = 'sniff'; this.mode = 'sniff'; this.timer = 2.5; }
+      else if (action.stage === 'back') { action.stage = 'look'; this.mode = 'idle'; this.timer = 1.5; this.faceToward(this.observer ?? FETCH_RETURN); }
+      else { this.lifeAction = null; this.decide(); }
+    } else if (this.timer <= 0) {
+      if (action.stage === 'door') {
+        this.faceToward(this.observer ?? FETCH_RETURN);
+        if (this.walkable(FETCH_RETURN.x, FETCH_RETURN.z) && this.canReach(FETCH_RETURN)) {
+          action.stage = 'greet'; this.goTo(FETCH_RETURN); this.mode = 'walk'; this.timer = 8;
+        } else { this.lifeAction = null; this.decide(); }
+      } else if (action.stage === 'sniff' && action.story) {
+        // A short retreat along a checked segment; blocked retreats simply skip.
+        const back = this.position.clone().add(new Vector3(-Math.sin(this.heading) * .55, 0, -Math.cos(this.heading) * .55));
+        if (this.walkable(back.x, back.z) && this.clearPath(this.position, back)) {
+          action.stage = 'back'; this.goTo(back); this.mode = 'walk'; this.timer = 2;
+        } else { action.stage = 'look'; this.mode = 'idle'; this.timer = 1.5; this.faceToward(this.observer ?? FETCH_RETURN); }
+      } else if (action.stage === 'sniff' && Math.random() < .25) {
+        action.stage = 'look'; this.mode = 'idle'; this.timer = 1; this.faceToward(this.observer ?? FETCH_RETURN);
+      } else { this.lifeAction = null; this.decide(); }
+    }
+  }
+
   setGarden(g: Garden) {
+    this.life.bed(wxz(g.pet?.bed ?? DEFAULT_PET_BED), this.lifeNow);
+    const grown = regrown(g, this.lifeNow);
+    this.interests = LANDSCAPE.filter(p => p.kind === 'mushroom' && (!g.cleared.includes(p.id) || grown.has(p.id)))
+      .map(p => ({ id: p.id, point: new Vector3(p.x + .35, 0, p.z) }));
+    this.interests.push({ id: 'door', point: DOOR_WAIT.clone() });
+    bridgePaths(g.islands ?? defaultIslands()).forEach((p, i) => this.interests.push({ id: `bridge:${i}`, point: new Vector3(p.x, 0, p.z) }));
+    for (const island of this.satellites()) {
+      const point = islandRing(island.id)[0];
+      if (point) this.interests.push({ id: `grass:${island.id}`, point: new Vector3(point.x, 0, point.z) });
+    }
     const key = JSON.stringify([g.decor, g.trees.map((t) => [t.island, t.x, t.z]), g.cleared, (g.islands ?? []).map((i) => [i.id, i.level])]);
     if (key !== this.obstacleKey) {
       this.obstacleKey = key;
+      if (this.lifeAction) { this.lifeAction = null; this.timer = 0; }
       this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared], islands: structuredClone(g.islands ?? defaultIslands()) };
       this.grid = null;
       this.recoverGrass();
@@ -259,15 +359,15 @@ export class Dog {
   canFetch(at: Vector3) { return this.canReach(at) && this.plan(at,FETCH_RETURN).length>0; }
 
   // ---------- commands ----------
-  happy() { this.mode = 'happy'; this.timer = 1.6; this.hop = 0; this.barkOnce(); }
+  happy() { this.lifeAction = null; this.mode = 'happy'; this.timer = 1.6; this.hop = 0; this.barkOnce(); }
 
-  pet() { this.mode = 'pet'; this.timer = 2; this.lastMode = null; }
+  pet() { this.lifeAction = null; this.mode = 'pet'; this.timer = 2; this.lastMode = null; }
   shake() {
     if (!this.visible || this.night || this.hungry || SPECIAL.includes(this.mode)) return;
-    this.mode = 'shake'; this.timer = 1.5; this.lastMode = null;
+    this.lifeAction = null; this.mode = 'shake'; this.timer = 1.5; this.lastMode = null;
   }
-  rollOver() { this.mode = 'roll_over'; this.timer = 3.5; this.lastMode = null; }
-  feed() {
+  rollOver() { this.lifeAction = null; this.mode = 'roll_over'; this.timer = 3.5; this.lastMode = null; }
+  feed() { this.lifeAction = null;
     this.feeding = true;
     this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30;
   }
@@ -292,7 +392,7 @@ export class Dog {
   }
 
   /** Run off to scare critters away; `near` is the bed they were raiding (beds on another island get a run over the bridge). */
-  chase(near?: { x: number; z: number }) {
+  chase(near?: { x: number; z: number }) { this.lifeAction = null;
     if (!this.visible) return;
     const there = near ? this.satelliteNear(near, 2.5) : null;
     if (near && there) {
@@ -307,6 +407,7 @@ export class Dog {
   throwBall(at: Vector3) {
     if (!this.visible) return;
     if (!this.walkable(at.x, at.z) || !this.canFetch(at)) return;
+    this.lifeAction = null;
     const to = at.clone().setY(petGround(at.x, at.z, this.obstacles.islands));
     this.scene?.attach(this.ball);
     this.ball.scale.setScalar(1);
@@ -407,10 +508,11 @@ export class Dog {
 
   private decide() {
     if (this.feeding) { this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30; return; }
-    if (this.waiting) { this.goTo(DOOR_WAIT); this.mode = 'walk'; this.timer = 30; return; }
     if (this.hungry) { this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30; return; }
     if (this.mopey && this.r() < 0.5) { this.mode = 'sad'; this.timer = 6 + this.r() * 6; return; }
     if (this.night) { this.goTo(this.bedAt); this.mode = 'walk'; this.timer = 35; return; }
+    if (this.waiting) { this.goTo(DOOR_WAIT); this.mode = 'walk'; this.timer = 30; return; }
+    if (this.tryInterest()) return;
     const x = this.r();
     if (x < 0.55) { this.goTo(this.randomSpot(1.5)); this.mode = 'walk'; this.timer = 15; }
     else if (x < 0.75) { this.mode = 'sit'; this.timer = 3 + this.r() * 5; }
@@ -419,7 +521,7 @@ export class Dog {
     else { this.mode = 'idle'; this.timer = 2 + this.r() * 3; }
   }
 
-  private moveToward(dt: number, speed: number): boolean {
+  private moveToward(dt: number, speed: number, backwards = false): boolean {
     const p = this.group.position;
     let wp = this.path[0] ?? this.target;
     if (this.path.length > 1 && Math.hypot(wp.x - p.x, wp.z - p.z) < 0.12 && this.clearPath(p,this.path[1])) { this.path.shift(); wp = this.path[0]; }
@@ -430,8 +532,8 @@ export class Dog {
     let diff = want - this.heading;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    this.heading += diff * Math.min(1, dt * 6);
-    const step = Math.min(d, speed * dt * (Math.abs(diff) > 1.2 ? 0.3 : 1));
+    if (!backwards) this.heading += diff * Math.min(1, dt * 6);
+    const step = Math.min(d, speed * dt * (!backwards && Math.abs(diff) > 1.2 ? 0.3 : 1));
     // Follow the validated segment exactly; only the displayed heading eases.
     // Steering away from a waypoint cuts pond corners and jams in narrow gaps.
     const next = p.clone().add(new Vector3(dx / d * step, 0, dz / d * step));
@@ -477,11 +579,15 @@ export class Dog {
     let pose: 'stand' | 'sit' | 'lie' | 'curl' = 'stand';
     let wag = 4, tailUp = 0.55, headDown = 0;
 
-    switch (this.mode) {
+    if (this.lifeAction) {
+      this.updateLife(dt);
+      gait = this.mode === 'walk' ? 1 : 0;
+      headDown = this.mode === 'sniff' ? .7 : 0;
+    } else switch (this.mode) {
       case 'walk': {
         gait = 1;
         if (this.moveToward(dt, 0.9) || this.timer < 0) {
-          if (this.waiting && !this.feeding && this.group.position.distanceTo(DOOR_WAIT) < 0.4) { this.mode = 'wait'; this.timer = 20; this.faceToward(DOOR_OUT); }
+          if (this.waiting && !this.feeding && !this.hungry && !this.night && this.group.position.distanceTo(DOOR_WAIT) < 0.4) { this.mode = 'wait'; this.timer = 20; this.faceToward(DOOR_OUT); }
           else if (this.feeding && this.group.position.distanceTo(this.bowlSpot()) < 0.35) { this.mode = 'eat'; this.timer = 4; this.faceToward(BOWL); }
           else if (this.hungry && this.group.position.distanceTo(BOWL) < 1.3) { this.mode = 'sad'; this.timer = 30; this.faceToward(BOWL); }
           else if (this.night && this.group.position.distanceTo(this.bedAt) < 0.5) { this.mode = 'sleep'; this.timer = 60; }
@@ -490,7 +596,7 @@ export class Dog {
         break;
       }
       case 'sit': pose = 'sit'; wag = 3; if (this.timer < 0) this.decide(); break;
-      case 'wait': pose = 'sit'; wag = 6; if (this.timer < 0) { if (this.waiting) this.timer = 20; else this.decide(); } break;
+      case 'wait': pose = 'sit'; wag = 6; if (this.timer < 0) { if (this.waiting) { this.timer = 20; this.faceToward(Math.random() < .3 ? DOOR_WAIT.clone().add(DOOR_WAIT.clone().sub(DOOR_OUT)) : DOOR_OUT); } else this.decide(); } break;
       case 'sniff': headDown = 0.7; wag = 6; if (this.timer < 0) this.decide(); break;
       case 'idle': if (this.timer < 0) this.decide(); break;
       case 'sleep': pose = 'curl'; wag = 0; tailUp = -0.2; if (this.timer < 0 && !this.night) this.decide(); else if (this.timer < 0) this.timer = 60; break;
