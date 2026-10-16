@@ -17,6 +17,7 @@ const spoilers = /藏宝图|地图碎片|星光种子|旧钥匙|生锈钥匙|秘
 for (const entry of CHANGELOG) {
   const publicText = [entry.title, ...entry.items].join(' ');
   assert.doesNotMatch(publicText, spoilers, `public update leaks a clue: ${entry.id}`);
+  assert.doesNotMatch(entry.id, /mysteries|quest|starlight|farm|islet|island/i, `public update id leaks a hidden system: ${entry.id}`);
 }
 assert.ok(CHANGELOG.every((entry) => !entry.title.includes('未开放')), 'avoid promoting unreleased content');
 
