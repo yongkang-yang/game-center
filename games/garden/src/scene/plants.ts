@@ -98,30 +98,65 @@ function tulip(c: Ctx, multi: string[] | null = null) {
   }
 }
 
+/** Broad overlapping cup petals, with a darker throat and a softly lit rolled rim. */
+function roseCup(c: Ctx, centre: V3, col: string) {
+  const pale = hex(new Color(col).lerp(new Color(P.petalwhite), 0.28));
+  const shade = hex(new Color(col).multiplyScalar(0.88));
+  for (let layer = 0; layer < 3; layer++) {
+    const count = 7 - layer, radius = 0.215 - layer * 0.058;
+    for (let k = 0; k < count; k++) {
+      const angle = k * Math.PI * 2 / count + layer * 0.52;
+      const rows: V3[][] = [];
+      for (let j = 0; j < 4; j++) {
+        const t = j / 3, r = radius * (0.22 + 0.78 * t);
+        rows.push([-1, -0.5, 0, 0.5, 1].map(v => {
+          const a = angle + v * (0.57 * Math.sin(t * Math.PI * 0.72) + 0.12);
+          return [centre[0] + Math.cos(a) * r,
+            centre[1] + layer * 0.052 + 0.12 * t * t - 0.025 * v * v * t,
+            centre[2] + Math.sin(a) * r] as V3;
+        }));
+      }
+      for (let j = 0; j < 3; j++) for (let m = 0; m < 4; m++)
+        c.g.quad(rows[j][m], rows[j + 1][m], rows[j + 1][m + 1], rows[j][m + 1], j === 2 ? pale : j === 0 ? shade : col);
+    }
+  }
+  // A small closed spiral at the centre; no extra mesh or material.
+  c.g.lathe(centre[0], centre[1] + 0.12, centre[2], [[0.026, 0], [0.04, 0.045], [0.025, 0.083], [0.009, 0.085]], shade, 7);
+  for (let k = 0; k < 3; k++) c.g.petal([centre[0], centre[1] + 0.19, centre[2]], k * Math.PI * 2 / 3 + 0.4, 0.041, 0.022, pale, 0.025, 0.008);
+}
+
 function rose(c: Ctx, blue = false) {
   const n = 1 + Math.floor(c.r.random() * 2.4);
-  for (const [x, z] of spots(c, n, 0.2)) {
-    const H = c.r.uniform(0.78, 1.05), h = H * c.veg;
-    const col = c.pick();
-    const top = stem(c, x, z, h, 0.03);
-    // compound leaves: three leaflets
-    for (const f of [0.35, 0.6]) {
-      const y = h * f, a = c.r.random() * Math.PI * 2;
-      for (const s of [-0.4, 0, 0.4]) c.g.leaf([x, y, z], [x + Math.cos(a + s) * 0.17, y + 0.04, z + Math.sin(a + s) * 0.17], 0.05, '#3f7a30');
+  let index = 0;
+  for (const [x, z] of spots(c, n, 0.265)) {
+    // Separate flower heads horizontally and vertically, with a bare neck above the leaves.
+    const h = (0.91 + (index++ % 3) * 0.13 + c.r.uniform(-0.035, 0.035)) * c.veg;
+    const col = hex(new Color(c.pick()).lerp(new Color(blue ? P.blue : P.pink), blue ? 0.16 : 0.12));
+    const lean: [number, number] = [x * 0.12 + 0.025, z * 0.12];
+    const top: V3 = [x + lean[0], h, z + lean[1]];
+    c.g.cyl([x, 0, z], top, 0.024, P.leaf2, 6, 0.016);
+    // Only two compound sprays, alternating outwards; no duplicate generic foliage.
+    const angle = Math.atan2(z, x) + c.r.uniform(-0.35, 0.35);
+    for (const [f, side] of [[0.36, 1], [0.62, -1]]) {
+      const a = angle + (side < 0 ? Math.PI : 0), y = h * f;
+      const root: V3 = [x + lean[0] * f, y, z + lean[1] * f];
+      const tip: V3 = [root[0] + Math.cos(a) * 0.19 * c.veg, y + 0.06 * c.veg, root[2] + Math.sin(a) * 0.19 * c.veg];
+      c.g.cyl(root, tip, 0.008, P.leaf, 4, 0.004);
+      for (const offset of [-1.1, 0, 1.1]) {
+        const start: V3 = [root[0] + (tip[0] - root[0]) * 0.55, y + 0.02 * c.veg, root[2] + (tip[2] - root[2]) * 0.55];
+        c.g.leaf(start, [tip[0] + Math.cos(a + offset) * 0.15 * c.veg, y + (offset === 0 ? 0.12 : 0.07) * c.veg, tip[2] + Math.sin(a + offset) * 0.15 * c.veg], 0.06 * c.veg, P.leaf3, P.leaf2, P.leaf3);
+      }
     }
     if (!(c.bud > 0 || c.bloom)) continue;
     const [cx, cy, cz] = top;
-    if (c.bloom) {
-      const inner = blue ? '#9fbcf2' : hex(new Color(col).lerp(new Color('#ffffff'), 0.35));
-      for (let level = 0; level < 4; level++) for (let k = 0; k < 6; k++) {
-        const a = ((k + level * 0.42) * Math.PI * 2) / 6;
-        c.g.petal([cx, cy + level * 0.045, cz], a, 0.26 - level * 0.045, 0.09 - level * 0.014, level % 2 === 0 ? col : inner, 0.085);
-      }
-      c.g.ell(cx, cy + 0.18, cz, 0.044, 0.04, 0.044, col, 7, 4);
-    } else {
+    for (let k = 0; k < 5; k++) {
+      const a = k * Math.PI * 2 / 5;
+      c.g.leaf([cx, cy - 0.035, cz], [cx + Math.cos(a) * 0.085, cy + 0.015, cz + Math.sin(a) * 0.085], 0.018, P.leaf2);
+    }
+    if (c.bloom) roseCup(c, top, col);
+    else {
       const s = 0.55 + 0.45 * c.bud;
-      for (let k = 0; k < 5; k++) c.g.leaf([cx, cy, cz], [cx + Math.cos(k * 1.26) * 0.09 * s, cy + 0.03, cz + Math.sin(k * 1.26) * 0.09 * s], 0.025, P.leaf2);
-      c.g.ell(cx, cy + 0.06 * s, cz, 0.05 * s, 0.09 * s, 0.05 * s, budCol(col, c.bud), 7, 4);
+      c.g.ell(cx, cy + 0.065 * s, cz, 0.055 * s, 0.1 * s, 0.055 * s, budCol(col, c.bud), 7, 4);
     }
   }
 }
@@ -162,29 +197,54 @@ function sunflower(c: Ctx) {
   });
 }
 
-function hydrangea(c: Ctx) {
-  const scale = c.r.uniform(0.82, 1.0) * (0.45 + 0.55 * c.veg);
-  const col = c.pick();
-  for (let j = 0; j < 6; j++) {
-    const a = (j * Math.PI * 2) / 6, xx = Math.cos(a) * 0.22 * scale, zz = Math.sin(a) * 0.2 * scale;
-    c.g.cyl([xx, 0, zz], [xx, 0.62 * scale, zz], 0.035, P.leaf, 5);
-    foliage(c.g, c.r, xx, 0.42 * scale, zz, 0.3 * scale, LEAVES);
+/** A four-sepal floret on a domed head. Six facets per sepal keep dense beds inexpensive. */
+function hydrangeaFloret(c: Ctx, centre: V3, theta: number, tilt: number, size: number, col: string, light: string) {
+  // Tangent frame: the florets follow the dome instead of floating horizontally through it.
+  const point = (x: number, y: number, z: number): V3 => [
+    centre[0] + x * Math.cos(theta) * Math.cos(tilt) - z * Math.sin(theta) + y * Math.cos(theta) * Math.sin(tilt),
+    centre[1] - x * Math.sin(tilt) + y * Math.cos(tilt),
+    centre[2] + x * Math.sin(theta) * Math.cos(tilt) + z * Math.cos(theta) + y * Math.sin(theta) * Math.sin(tilt),
+  ];
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2 + 0.35;
+    const petal = (r: number, w: number, y: number) => point(
+      size * (Math.cos(a) * r - Math.sin(a) * w), size * y,
+      size * (Math.sin(a) * r + Math.cos(a) * w));
+    const outline = [petal(0.06, 0, 0), petal(0.48, -0.48, 0.04), petal(0.92, -0.32, 0.02),
+      petal(1, 0, 0), petal(0.92, 0.32, 0.02), petal(0.48, 0.48, 0.04)];
+    const ridge = petal(0.5, 0, 0.08);
+    for (let j = 0; j < 6; j++) c.g.tri(outline[j], outline[(j + 1) % 6], ridge, j === 2 ? light : col);
   }
-  if (!(c.bud > 0 || c.bloom)) return;
-  const heads: [number, number, number][] = [[0.78, 0, 0], [0.68, -0.3, -0.13], [0.7, 0.32, -0.15], [0.74, 0.12, 0.32]];
-  const alt = col === P.hydrangea || col === P.blue ? P.pink : P.purple;
-  for (const [hh, jx, jz] of heads) {
-    const Cx = jx * scale, Cz = jz * scale, Cy = hh * scale;
-    const s = c.bloom ? 1 : 0.45 + 0.4 * c.bud;
-    c.g.ell(Cx, Cy, Cz, 0.33 * scale * s, 0.26 * scale * s, 0.31 * scale * s, P.leaf3, 8, 4);
-    const nf = c.bloom ? 13 : 7;
-    for (let i = 0; i < nf; i++) {
-      const th = c.r.random() * Math.PI * 2, rad = c.r.uniform(0.08, 0.3) * scale * s;
-      const h0 = Cy + c.r.uniform(0.05, 0.24) * scale * s;
-      const xx = Cx + rad * Math.cos(th), zz = Cz + rad * Math.sin(th);
-      const pet = c.bloom ? c.r.choice([col, col, col, P.petalwhite, alt]) : budCol(col, c.bud);
-      for (let k = 0; k < 4; k++) c.g.petal([xx, h0, zz], (k * Math.PI) / 2 + th, 0.105 * scale * (c.bloom ? 1 : 0.6), 0.045 * scale, pet, 0.022 * scale);
-      if (c.bloom) c.g.ell(xx, h0 + 0.03 * scale, zz, 0.021 * scale, 0.012 * scale, 0.021 * scale, P.gold, 5, 3);
+  c.g.quad(point(-size * 0.12, size * 0.06, 0), point(0, size * 0.06, size * 0.12),
+    point(size * 0.12, size * 0.06, 0), point(0, size * 0.06, -size * 0.12), light);
+}
+
+function hydrangea(c: Ctx) {
+  const scale = c.r.uniform(0.9, 1.02) * (0.45 + 0.55 * c.veg);
+  const col = c.pick();
+  const light = hex(new Color(col).lerp(new Color(P.petalwhite), 0.22));
+  // Three distinct flower domes, with foliage below them and open space around their necks.
+  const heads: V3[] = [[-0.28, 0.73, 0.14], [0.28, 0.8, 0.1], [0, 1.02, -0.28]];
+  for (let j = 0; j < heads.length; j++) {
+    const [x, h, z] = heads[j].map(v => v * scale);
+    c.g.cyl([x * 0.35, 0, z * 0.35], [x, h, z], 0.025 * scale, P.leaf2, 5, 0.014 * scale);
+    for (const side of [-1, 1]) {
+      const a = j * Math.PI * 2 / 3 + side * 0.8, y = (0.33 + (side + 1) * 0.06) * scale;
+      const root: V3 = [x * 0.65, y, z * 0.65];
+      c.g.leaf(root, [root[0] + Math.cos(a) * 0.28 * scale, y + 0.085 * scale, root[2] + Math.sin(a) * 0.28 * scale], 0.11 * scale, j % 2 ? P.leaf3 : P.leaf2, P.leaf2, P.leaf3);
+    }
+    if (!(c.bud > 0 || c.bloom)) continue;
+    const s = scale * (c.bloom ? 1 : 0.35 + 0.55 * c.bud);
+    // A flower-coloured core prevents green blobs showing through gaps, especially at night.
+    c.g.ell(x, h, z, 0.205 * s, 0.145 * s, 0.205 * s, c.bloom ? col : budCol(col, c.bud), 8, 4);
+    const count = c.bloom ? 34 : 20;
+    const phase = c.r.random() * Math.PI * 2;
+    for (let i = 0; i < count; i++) {
+      const u = (i + 0.5) / count, theta = i * 2.399963 + phase;
+      const tilt = Math.acos(1 - u * 1.55), rad = Math.sin(tilt);
+      const centre: V3 = [x + Math.cos(theta) * 0.225 * s * rad, h + Math.cos(tilt) * 0.17 * s, z + Math.sin(theta) * 0.225 * s * rad];
+      hydrangeaFloret(c, centre, theta, tilt, 0.074 * s,
+        c.bloom ? (i % 5 === 0 ? light : col) : budCol(col, c.bud), c.bloom ? light : budCol(light, c.bud));
     }
   }
 }
