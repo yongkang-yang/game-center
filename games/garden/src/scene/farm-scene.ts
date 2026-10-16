@@ -8,7 +8,7 @@ import { badge } from './props';
 import { loadModel } from '../loading';
 import { FARM, FARM_R, farmOutline } from '../islands';
 import {
-  FARM_BUILDINGS, animalState, farmNight, canMilk, hensOut, farmHas, hasFarm, projectOf, buildProgress, deliveredShare,
+  FARM_BUILDINGS, CREEK, CREEK_HALF, FOOTBRIDGE, animalState, farmNight, canMilk, hensOut, farmHas, hasFarm, projectOf, buildProgress, deliveredShare,
   type Garden, type Animal, type AnimalKind, type Site,
 } from '../sim';
 import type { Season } from './scenery';
@@ -16,14 +16,17 @@ import type { Season } from './scenery';
 type Building = typeof FARM_BUILDINGS[number];
 const B = (id: Building['id']) => FARM_BUILDINGS.find((b) => b.id === id)!;
 const MODEL: Record<AnimalKind, string> = { hen: 'hen', pig: 'pig', cow: 'cow' };
+/** Yongkang's building models; until one has loaded (or if it can't), the code-built stand-in shows. */
+const BUILDING_MODEL: Record<Building['id'], string> = { coop: 'coop', pen: 'pigsty', barn: 'barn' };
 
 /** Where each kind roams (island-local): hens around the coop, pigs inside their pen, the cow in front of the barn. */
 function roam(kind: AnimalKind, r: () => number, index = 0) {
-  // the pigs are ~1.5 long: each keeps to its own half of the pen so they don't walk through each other
+  // the pigs are ~1.1 long: each keeps to its own half of the pen so they don't walk through each other
   if (kind === 'pig') { const p = B('pen'), side = index % 2 ? 1 : -1; return { x: p.x + side * p.hx * 0.45 + (r() - 0.5) * 0.4, z: p.z + (r() - 0.5) * (p.hz * 2 - 1.6) }; }
-  if (kind === 'cow') return { x: -1.5 + (r() - 0.5) * 1.8, z: -0.45 + (r() - 0.5) * 0.7 };
-  const c = B('coop'), a = r() * Math.PI * 2, d = 0.5 + r() * 1.1;
-  return { x: c.x - 0.2 + Math.cos(a) * d, z: c.z + 1.4 + Math.sin(a) * d * 0.6 };
+  if (kind === 'cow') return { x: -2.0 + (r() - 0.5) * 1.2, z: -0.2 + (r() - 0.5) * 0.6 };
+  // hens: the yard in front of the coop, on their side of the creek
+  const c = B('coop');
+  return { x: c.x + (r() - 0.5) * 1.8, z: c.z + 1.45 + (r() - 0.5) * 0.7 };
 }
 
 interface Walker { a: Animal; o: Object3D; from: Vector3; to: Vector3; t: number; dur: number; wait: number; phase: number }
@@ -37,6 +40,7 @@ export class FarmScene {
   private stateKey = '';
   private walkers: Walker[] = [];
   private models: Partial<Record<AnimalKind, Object3D>> = {};
+  private buildings: Partial<Record<Building['id'], Object3D>> = {};
   private loading = false;
   private r = new Rand(77);
   private eggs = new Group();
@@ -87,10 +91,15 @@ export class FarmScene {
     if (level) {
       // a dirt path from the bridge to the middle of the farm
       for (let k = 0; k < 8; k++) { const t = k / 7; geo.ell(-3.9 + t * 3.6, 0.006, 1.1 - t * 0.9, 0.36, 0.012, 0.3, k % 2 ? P.soilrim : P.soil2, 7, 2); }
-      if (level >= 1) coop(geo, B('coop'));
-      if (level >= 2) pen(geo, B('pen'), r);
-      if (level >= 3) barn(geo, B('barn'), r);
-      for (const [x, z] of [[-3.4, -1.3], [0.3, -3.9], [-2.6, 3.1]]) art.tree(geo, r, x, z, 0.7, [P.leaf2, P.leaf3, '#a3b953'], this.season === 'winter');
+      for (let k = 0; k < 3; k++) geo.ell(0.15 + k * 0.38, 0.006, 0.2 - k * 0.32, 0.3, 0.012, 0.26, k % 2 ? P.soilrim : P.soil2, 7, 2); // on over the bridge
+      creek(geo, r);
+      for (const b of FARM_BUILDINGS) {
+        if (level < b.level) continue;
+        const model = this.buildings[b.id];
+        if (model) { const o = model.clone(true); o.position.set(b.x, 0.004, b.z); this.structures.add(o); continue; }
+        if (b.id === 'coop') coop(geo, b); else if (b.id === 'pen') pen(geo, b, r); else barn(geo, b, r);
+      }
+      for (const [x, z] of [[-3.6, -0.9], [0.3, -3.9], [-2.6, 3.1]]) art.tree(geo, r, x, z, 0.7, [P.leaf2, P.leaf3, '#a3b953'], this.season === 'winter');
     }
     if (site) siteProps(geo, site, g.members.map((m) => m.id), level, now);
     const grp = geo.toGroup({ glow: this.glow, cast: true, receive: true });
@@ -109,6 +118,13 @@ export class FarmScene {
   private async loadAnimals() {
     this.loading = true;
     const base = `${import.meta.env.BASE_URL}models/farm/`;
+    void Promise.all((Object.keys(BUILDING_MODEL) as Building['id'][]).map(async (id) => {
+      try {
+        const o = (await loadModel(`${base}${BUILDING_MODEL[id]}.glb`)).scene;
+        o.traverse((x) => { if ((x as Mesh).isMesh) { x.castShadow = true; x.receiveShadow = true; } });
+        this.buildings[id] = o;
+      } catch (e) { console.warn(`farm: ${id} model could not load`, e); }
+    })).then(() => { if (this.garden) { this.buildKey = ''; this.sync(this.garden, Date.now()); } });
     await Promise.all((Object.keys(MODEL) as AnimalKind[]).map(async (k) => {
       try { this.models[k] = (await loadModel(`${base}${MODEL[k]}.glb`)).scene; }
       catch (e) { console.warn(`farm: ${k} model could not load`, e); } // no model: that animal just isn't shown
@@ -149,7 +165,7 @@ export class FarmScene {
       m.traverse((o) => { o.userData.farm = 'manure'; o.userData.own = true; });
       this.marks.add(m);
     }
-    const mark = (char: string, color: string, id: string, b: Building) => { const y = b.id === 'barn' ? 3.2 : 2.0, s = badge(char, color, 0.6); s.position.set(b.x, y, b.z); s.userData.farm = id; s.userData.bob = y; this.marks.add(s); };
+    const mark = (char: string, color: string, id: string, b: Building) => { const y = b.id === 'barn' ? 2.6 : 1.5, s = badge(char, color, 0.6); s.position.set(b.x, y, b.z); s.userData.farm = id; s.userData.bob = y; this.marks.add(s); };
     if (canMilk(g, now)) mark('奶', '#7fb0d8', 'milk', B('barn'));
     const hungry = (k: AnimalKind) => g.farm.animals.some((a) => a.kind === k && animalState(a, now).hungry);
     if (hungry('hen')) mark('喂', '#e8a33a', 'feed:hen', B('coop'));
@@ -202,6 +218,39 @@ export class FarmScene {
 // ---------- the buildings (island-local, code-modelled: route A) ----------
 /** A box by its centre (Geo.box takes the bottom). */
 const cbox = (g: Geo, x: number, y: number, z: number, w: number, h: number, d: number, c: string, rot = 0) => g.box(x, y - h / 2, z, w, h, d, c, rot);
+/** The creek: a muddy bank, the water on top, pebbles, a plank bridge where the path crosses, and a little fall at each edge. */
+function creek(g: Geo, r: Rand) {
+  const ribbon = (half: number, y: number, color: string) => {
+    for (let i = 0; i < CREEK.length - 1; i++) {
+      const side = (k: number) => {
+        const [ax, az] = CREEK[Math.max(0, k - 1)], [bx, bz] = CREEK[Math.min(CREEK.length - 1, k + 1)], l = Math.hypot(bx - ax, bz - az) || 1;
+        const w = half * (1 + 0.18 * Math.sin(k * 0.9)); // the creek breathes a little wider and narrower
+        return [-(bz - az) / l * w, (bx - ax) / l * w];
+      };
+      const [px, pz] = CREEK[i], [qx, qz] = CREEK[i + 1], [sx, sz] = side(i), [tx, tz] = side(i + 1);
+      const a: [number, number, number] = [px - sx, y, pz - sz], b: [number, number, number] = [px + sx, y, pz + sz];
+      const c: [number, number, number] = [qx + tx, y, qz + tz], d: [number, number, number] = [qx - tx, y, qz - tz];
+      g.quad(a, b, c, d, color); g.quad(d, c, b, a, color);
+    }
+  };
+  ribbon(CREEK_HALF + 0.09, 0.008, P.soil2);
+  ribbon(CREEK_HALF, 0.016, '#8cc4d4');
+  ribbon(CREEK_HALF * 0.35, 0.018, '#b5dde6'); // a paler current down the middle
+  for (let i = 2; i < CREEK.length - 2; i += 3) {
+    const [x, z] = CREEK[i], s = i % 2 ? 1 : -1;
+    g.ell(x + s * (CREEK_HALF + 0.08) + r.uniform(-0.04, 0.04), 0.02, z + r.uniform(-0.1, 0.1), 0.07, 0.04, 0.06, P.stone2, 6, 3);
+  }
+  for (const end of [CREEK[0], CREEK[CREEK.length - 1]]) { // over the edge
+    const [x, z] = end, l = Math.hypot(x, z), ox = x / l, oz = z / l, tx = -oz * CREEK_HALF, tz = ox * CREEK_HALF;
+    const a: [number, number, number] = [x - tx, 0.016, z - tz], b: [number, number, number] = [x + tx, 0.016, z + tz];
+    const c: [number, number, number] = [x + tx + ox * 0.3, -1.3, z + tz + oz * 0.3], d: [number, number, number] = [x - tx + ox * 0.3, -1.3, z - tz + oz * 0.3];
+    g.quad(a, b, c, d, '#a9d6e2'); g.quad(d, c, b, a, '#a9d6e2');
+  }
+  // the plank bridge (the creek runs north-south here, the path east-west)
+  const { x, z } = FOOTBRIDGE;
+  for (let k = 0; k < 5; k++) cbox(g, x, 0.07 + Math.sin((k / 4) * Math.PI) * 0.03, z - 0.24 + k * 0.12, 0.8, 0.04, 0.1, k % 2 ? P.woodlight : P.wood);
+  for (const s of [-1, 1]) { cbox(g, x - 0.38, 0.06, z + s * 0.3, 0.06, 0.12, 0.06, P.wooddark); cbox(g, x + 0.38, 0.06, z + s * 0.3, 0.06, 0.12, 0.06, P.wooddark); }
+}
 function gable(g: Geo, x: number, y: number, z: number, w: number, d: number, h: number, color: string, over = 0.12, gableWall: string = P.walls2) {
   const hw = w / 2 + over, hd = d / 2 + over;
   for (const [a, b, c, d] of [[[x - hw, y, z - hd], [x, y + h, z - hd], [x, y + h, z + hd], [x - hw, y, z + hd]], [[x + hw, y, z + hd], [x, y + h, z + hd], [x, y + h, z - hd], [x + hw, y, z - hd]]] as [number, number, number][][]) {

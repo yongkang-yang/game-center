@@ -14,7 +14,7 @@ import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMater
 import { emptyExpansion, settleExpansion, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
 export * from './expansion.js';
-import { emptyFarm, settleFarm, feedAnimals, petAnimal, milkCow, collectEgg, cleanPen, herdHens, leaveMilk, drinkMilk, sell, FARM_BUILDINGS, type Farm, type AnimalKind } from './farm.js';
+import { emptyFarm, settleFarm, feedAnimals, petAnimal, milkCow, collectEgg, cleanPen, herdHens, leaveMilk, drinkMilk, sell, FARM_BUILDINGS, inCreek, type Farm, type AnimalKind } from './farm.js';
 export * from './farm.js';
 /** World x/z of something stored on an island (older objects without an island are on the main island). */
 export const wxz = (p: { island?: IslandId; x: number; z: number }) => (!p.island || p.island === HOME ? { x: p.x, z: p.z } : toWorld(p.island, p.x, p.z));
@@ -931,6 +931,7 @@ function onGrass(island: Island, x: number, z: number) {
   if (island.theme === 'flower-islet') { const l = toLocal(island.id, x, z); return !(Math.abs(l.x) < ISLET_BEDS.hx && Math.abs(l.z) < ISLET_BEDS.hz); }
   if (island.theme === 'farm') { // around the coop, pen and barn that are built so far
     const l = toLocal(island.id, x, z);
+    if (island.level >= 1 && inCreek(l.x, l.z)) return false; // the dog crosses the creek on the plank bridge
     return !FARM_BUILDINGS.some((b) => island.level >= b.level && Math.abs(l.x - b.x) < b.hx + 0.15 && Math.abs(l.z - b.z) < b.hz + 0.15);
   }
   return true;

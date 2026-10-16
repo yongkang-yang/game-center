@@ -6,7 +6,7 @@
 // server see the same eggs in the same grass.
 import type { Garden } from './sim.js';
 import { GardenError, dayOf, HOUR } from './sim.js';
-import { FARM, ISLAND_DESIGN } from './islands.js';
+import { FARM, ISLAND_DESIGN, farmOutline } from './islands.js';
 import { have, store, take, type MaterialId } from './materials.js';
 
 export type AnimalKind = 'hen' | 'pig' | 'cow';
@@ -35,10 +35,36 @@ export const ANIMALS: Record<AnimalKind, { name: string; names: string[]; level:
 };
 /** Where the farm's buildings stand (island-local, axis-aligned): the dog walks around them. */
 export const FARM_BUILDINGS: { id: 'coop' | 'pen' | 'barn'; level: number; x: number; z: number; hx: number; hz: number }[] = [
-  { id: 'coop', level: 1, x: 2.05, z: -2.25, hx: 0.85, hz: 0.7 },
-  { id: 'pen', level: 2, x: 1.7, z: 1.8, hx: 1.42, hz: 1.12 },
-  { id: 'barn', level: 3, x: -1.35, z: -2.45, hx: 1.2, hz: 0.95 },
+  // footprints of the models in models/farm/ (coop.glb, pigsty.glb, barn.glb), fronts facing +Z
+  { id: 'coop', level: 1, x: 2.35, z: -2.0, hx: 1.2, hz: 1.2 },
+  { id: 'pen', level: 2, x: 1.5, z: 1.5, hx: 1.45, hz: 1.44 },
+  { id: 'barn', level: 3, x: -1.0, z: -2.2, hx: 1.7, hz: 0.9 },
 ];
+/**
+ * A little creek winding across the farm (island-local), cows on the west bank, hens on the east. It runs between
+ * the barn and the coop, past the pen and off both edges of the island; the path crosses it on a plank bridge.
+ */
+const CREEK_KNOTS: readonly [number, number][] = [[0.9, -4.9], [0.92, -3.3], [0.9, -1.75], [0.45, -0.95], [-0.35, -0.35], [-0.45, 0.7], [-0.15, 1.9], [-0.6, 3.1], [-0.45, 4.9]];
+export const CREEK_HALF = 0.2;
+export const FOOTBRIDGE = { x: -0.41, z: 0.3 };
+/** The creek's centre line (Catmull-Rom through the knots), cut where it leaves the island. */
+export const CREEK: readonly [number, number][] = (() => {
+  const k = [CREEK_KNOTS[0], ...CREEK_KNOTS, CREEK_KNOTS[CREEK_KNOTS.length - 1]], out: [number, number][] = [];
+  for (let i = 1; i < k.length - 2; i++) for (let s = 0; s < 8; s++) {
+    const t = s / 8, [p0, p1, p2, p3] = [k[i - 1], k[i], k[i + 1], k[i + 2]];
+    const c = (a: number, b: number, c2: number, d: number) => 0.5 * (2 * b + (-a + c2) * t + (2 * a - 5 * b + 4 * c2 - d) * t * t + (-a + 3 * b - 3 * c2 + d) * t * t * t);
+    const x = c(p0[0], p1[0], p2[0], p3[0]), z = c(p0[1], p1[1], p2[1], p3[1]);
+    if (Math.hypot(x, z) < farmOutline(Math.atan2(z, x)) - 0.08) out.push([x, z]);
+  }
+  return out;
+})();
+const segDist = (x: number, z: number, [ax, az]: readonly number[], [bx, bz]: readonly number[]) => {
+  const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(x - ax - t * dx, z - az - t * dz);
+};
+export const creekDistance = (x: number, z: number) => CREEK.slice(1).reduce((m, b, i) => Math.min(m, segDist(x, z, CREEK[i], b)), Infinity);
+/** In the water (with a little bank), except on the plank bridge. */
+export const inCreek = (x: number, z: number, margin = 0.1) => creekDistance(x, z) < CREEK_HALF + margin && Math.hypot(x - FOOTBRIDGE.x, z - FOOTBRIDGE.z) > 0.45;
 export const MAX_MANURE = 6;
 const MOOD_DAYS = 3;          // a happy animal slowly settles back to content over three days
 const MILK_SELL = 3, EGG_SELL = 2, FERT_SELL = 1;
@@ -71,7 +97,7 @@ function rng(seed: number) {
   return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 /** Grass spots on the farm where hens hide eggs (island-local, clear of the buildings and the bridge). */
-const EGG_SPOTS = [[-2.7, -0.4], [-2.0, 2.4], [-0.3, 3.2], [0.5, -0.4], [3.4, -0.6], [0.2, 1.2], [-3.2, 1.0], [3.5, -2.4], [0.4, -3.6], [-0.9, 3.6]] as const;
+const EGG_SPOTS = [[-2.7, -0.4], [-2.0, 2.4], [0.5, 3.4], [0.6, -0.4], [3.4, -0.6], [-1.2, 1.8], [-3.2, 1.0], [-3.0, -1.9], [0.4, -3.6], [-1.5, 3.4]] as const;
 
 /** Makes sure the animals for each finished building are there, and hands out each new day's eggs and manure. */
 export function settleFarm(g: Garden, now: number) {

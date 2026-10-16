@@ -6,13 +6,19 @@ The AI export is one textured mesh already facing glTF +Z (Blender -Y). Like gol
 vertices, feet centred on the origin, scaled to `--height` garden units (the game places it at scale 1), the
 base-colour texture sampled into one linear colour per vertex (no textures in the game), smooth normals.
 The triangle count is kept as delivered (the animal budget is 50k).
+
+Farm buildings go through the same steps, sized to their footprint instead of a height:
+  ... farm_animal_from_ai.py <ai.glb> games/garden/public/models/farm/barn.glb --fit 2.9x2.2 --name barn
+(`--fit WxD`: the largest uniform scale that keeps the model within W by D garden units, centred on its base;
+`--stretch-y 1.4` then makes a too-low building that much taller, e.g. the pigsty's fence next to the pigs).
 """
 import bpy, sys, numpy as np
 from mathutils import Matrix
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 opt = lambda k, d=None: argv[argv.index(k) + 1] if k in argv else d
 src, out = [a for i, a in enumerate(argv) if not a.startswith('--') and (i == 0 or not argv[i - 1].startswith('--'))][:2]
-HEIGHT, NAME = float(opt('--height')), opt('--name', 'animal')
+FIT, NAME = opt('--fit'), opt('--name', 'animal')
+HEIGHT = float(opt('--height', 0)); STRETCH = float(opt('--stretch-y', 1))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 o = [x for x in bpy.data.objects if x.type == 'MESH'][0]
@@ -22,10 +28,15 @@ bpy.context.view_layer.objects.active = o; o.select_set(True)
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=1e-6); bpy.ops.object.mode_set(mode='OBJECT')
 vs = np.array([v.co[:] for v in o.data.vertices]); lo = vs.min(0); hi = vs.max(0)
-feet = vs[vs[:, 2] < lo[2] + 0.06 * (hi[2] - lo[2])]
-cx = (feet[:, 0].min() + feet[:, 0].max()) / 2; cy = (feet[:, 1].min() + feet[:, 1].max()) / 2
-s = HEIGHT / (hi[2] - lo[2])
-o.data.transform(Matrix.Scale(s, 4) @ Matrix.Translation((-cx, -cy, -lo[2])))
+if FIT:  # a building: centre its whole footprint, fit it into W x D
+    W, D = map(float, FIT.split('x'))
+    cx = (lo[0] + hi[0]) / 2; cy = (lo[1] + hi[1]) / 2
+    s = min(W / (hi[0] - lo[0]), D / (hi[1] - lo[1]))
+else:    # an animal: centre the feet, scale to the height
+    feet = vs[vs[:, 2] < lo[2] + 0.06 * (hi[2] - lo[2])]
+    cx = (feet[:, 0].min() + feet[:, 0].max()) / 2; cy = (feet[:, 1].min() + feet[:, 1].max()) / 2
+    s = HEIGHT / (hi[2] - lo[2])
+o.data.transform(Matrix.Diagonal((s, s, s * STRETCH, 1)) @ Matrix.Translation((-cx, -cy, -lo[2])))
 vs = np.array([v.co[:] for v in o.data.vertices])
 print('dims', vs.min(0).round(3), vs.max(0).round(3), 'tris', sum(len(p.vertices) - 2 for p in o.data.polygons))
 # texture -> one linear colour per vertex (average of its corners)
