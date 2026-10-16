@@ -23,6 +23,7 @@ import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
 import { api, getPlayer, ApiError } from './net';
 import { CHANGELOG, LATEST_CHANGE } from './changelog';
+import { hasUnreadNews, previouslyReadEvent, renderNewsEntries } from './news';
 import { loadProgress } from './loading';
 import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
@@ -1660,24 +1661,33 @@ addEventListener('garden:stale', () => {
 const pageBusy = () => [...document.querySelectorAll<HTMLElement>('.modal')].some((m) => !m.hidden) || document.body.dataset.home === 'inside';
 document.addEventListener('visibilitychange', () => { if (stale && document.visibilityState === "visible" && !pageBusy()) location.reload(); });
 
-// ---------- 最近更新 ----------
-const NEWS_KEY = 'garden.newsSeen';
-const newsSeen = () => { try { return localStorage.getItem(NEWS_KEY) ?? ''; } catch { return ''; } };
-/** The garden's own news: every finished expansion goes to the top of 最近更新 (and lights the dot once). */
+// ---------- 最近更新：公开版本公告与已经完成的花园纪事分开记录 ----------
+const NEWS_KEY = 'garden.newsSeen'; // keep existing clients' read position
+const EVENT_NEWS_KEY = 'garden.eventSeen';
+const readNews = (key: string) => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
+/** Only a finished expansion becomes an entry. A plan never appears here. */
 const builtNews = () => (garden?.expansion.built ?? []).map((b) => {
   const d = new Date(b.at), p = projectOf(b.project);
   return { id: `built:${b.project}:${b.at}`, date: `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, title: `庄园扩建完成：${p?.name ?? b.project}`, items: [`${b.names.filter(Boolean).join(' 和 ')}一起盖好了${p?.name ?? ''}。${p?.blurb ?? ''}`] };
 }).reverse();
-const latestNews = () => builtNews()[0]?.id ?? LATEST_CHANGE;
 function syncNewsDot() {
-  const unseen = !!latestNews() && newsSeen() !== latestNews();
+  const latestBuilt = builtNews()[0]?.id ?? '';
+  const legacySeen = readNews(NEWS_KEY);
+  // Earlier clients saved completed expansion ids in the release key.
+  const eventSeen = previouslyReadEvent(readNews(EVENT_NEWS_KEY), legacySeen);
+  const unseen = hasUnreadNews(LATEST_CHANGE, legacySeen, latestBuilt, eventSeen);
   $('newsDot').hidden = !unseen; $('moreDot').hidden = !unseen;
 }
-const fmtDay = (d: string) => { const [, m, day] = d.split('-').map(Number); return `${m} 月 ${day} 日`; };
 $('btnNews').addEventListener('click', () => {
-  $('newsList').innerHTML = [...builtNews(), ...CHANGELOG].map((c) => `<section class="news-item"><h3><span>${c.title}</span><small>${fmtDay(c.date)}</small></h3><ul>${c.items.map((i) => `<li>${i}</li>`).join('')}</ul></section>`).join('');
+  const completed = builtNews();
+  $('newsList').innerHTML =
+    '<h3 class="news-group-title">功能与画面</h3>' + renderNewsEntries(CHANGELOG) +
+    (completed.length ? '<h3 class="news-group-title">花园纪事 · 已完成</h3>' + renderNewsEntries(completed) : '');
   $('newsModal').hidden = false;
-  try { localStorage.setItem(NEWS_KEY, latestNews()); } catch { /* private mode */ }
+  try {
+    localStorage.setItem(NEWS_KEY, LATEST_CHANGE);
+    if (completed.length) localStorage.setItem(EVENT_NEWS_KEY, completed[0].id);
+  } catch { /* private mode */ }
   syncNewsDot();
 });
 syncNewsDot();

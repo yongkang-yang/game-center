@@ -489,6 +489,7 @@ body[data-pet-interaction] .reset-view { bottom: calc(220px + env(safe-area-inse
 #btnMore { position: relative; }
 .news-dot.on-btn { position: absolute; top: 5px; right: 5px; margin: 0; box-shadow: 0 0 0 2px var(--cream); }
 .news { display: flex; flex-direction: column; gap: 12px; margin: 10px 0 4px; }
+.news-group-title { margin: 6px 0 -4px; padding: 0 3px; color: var(--muted); font-size: 14px; font-weight: 600; }
 .news-item { background: #fffaf0; border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
 .news-item h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: 16px; }
 .news-item h3 small { margin-left: auto; color: var(--muted, #8a7f73); font-weight: 400; font-size: 12px; white-space: nowrap; }
