@@ -5,6 +5,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-16-manor-next', date: '2026-10-16', title: '扩建还在继续', items: [
+    '完成前面的扩建后，计划板上还会出现新的选择',
+    '新盖好的地方会记进「花园纪事」，在那里慢慢介绍',
+  ] },
   { id: '2026-10-16-dog-bowl', date: '2026-10-16', title: '小狗的饭碗认得出来了',
     items: ['小屋旁的饭碗换了新模样：有碗沿，碗里是一粒粒的狗粮，不会再被当成第二个狗窝。点它仍然可以喂小狗'] },
   { id: '2026-10-16-easel-legs', date: '2026-10-16', title: '小黑板看得更清楚了',

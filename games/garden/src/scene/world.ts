@@ -1,3 +1,5 @@
+import { projectOf } from '../expansion';
+import { IndustryScene } from './industry-scene';
 // The floating island: terrain, cottage, fence, lanterns, tree, sea, distant islets, sky and the
 // time-of-day lighting. Plants and signs are added by the caller through plot anchors.
 import {
@@ -154,7 +156,7 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   return m;
 }
 
-export interface Pick { kind: 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
@@ -368,6 +370,7 @@ export class World {
     this.scene.add(this.isletBadge);
     this.sea = this.makeSea();
     this.buildDistant();
+    this.industry = new IndustryScene(() => this.islandGroup('factory'), this.groundMat, this.lanternMat, SEASON);
     this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, SEASON, LEAVES_NOW);
     this.buildPlanBoard();
     this.scene.add(this.clouds, this.signs);
@@ -598,6 +601,7 @@ export class World {
   private isletBeds!: Group;
 
 
+  private distantScenery = new Group();
   private buildDistant() {
     const g = new Geo(), r = new Rand(77);
     const leaves = TREE_BY_SEASON[SEASON];
@@ -622,10 +626,11 @@ export class World {
     isl(-38, -8, 16, 0.8, 47);
     for (let k = 0; k < 3; k++) art.shrub(g, r, -38 + r.uniform(-1, 1), 16 + r.uniform(-1, 1), 2, -8);
     const grp = g.toGroup({ glow: this.windowMat, cast: false, receive: false });
-    this.scene.add(grp);
+    this.distantScenery.add(grp);
+    this.scene.add(this.distantScenery);
     this.lighthouseLamp = new Mesh(new SphereGeometry(0.42, 8, 6), new MeshBasicMaterial({ color: '#fff3c0', fog: false }));
     this.lighthouseLamp.position.set(-33, 1.55, -30.5);
-    this.scene.add(this.lighthouseLamp);
+    this.distantScenery.add(this.lighthouseLamp);
   }
 
   private buildStormClouds() {
@@ -1233,8 +1238,12 @@ export class World {
       // the main island fills the screen; a small island is seen a little closer, with its bridge in view
       target = i.id === HOME ? OVERVIEW_TARGET.clone() : new Vector3(d.x, d.y + 0.4, d.z);
       offset = OVERVIEW_DIR.clone().multiplyScalar(i.id === HOME ? this.overviewDist() * 0.9 : Math.max(12, d.r * 5.5));
+      if (i.region === 'industry') {
+        const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * aspect);
+        offset = OVERVIEW_DIR.clone().multiplyScalar(Math.max(24, d.r * 1.1 / Math.sin(hfov / 2)));
+      }
     } else { const f = this.overviewFrame(); target = f.target; offset = OVERVIEW_DIR.clone().multiplyScalar(this.overviewDist() * f.scale); }
-    if (view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
+    if (view !== 'island:factory' && view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
     const to = target.clone().add(offset);
     this.controls.maxDistance = Math.max(this.controls.maxDistance, offset.length() + 8); // a wider manor: let the overview pull back that far
     if (instant) { this.camera.position.copy(to); this.controls.target.copy(target); this.controls.update(); this.tween = null; return; }
@@ -1341,6 +1350,7 @@ export class World {
 
   // ---------- the manor's building plan and the farm (BD-211 / BD-201) ----------
   farm!: FarmScene;
+  industry!: IndustryScene;
   private plan = new Group();
   private cup = new Group();
   private farmClock = 0;
@@ -1367,10 +1377,11 @@ export class World {
   /** The farm, building sites, bridges and the milk glass, from the garden at server time `now`. */
   syncManor(g: Garden, now: number, cupForMe: boolean) {
     this.farmClock = now - Date.now();
-    const building = g.expansion.site ? (g.islands.some((i) => i.id === 'farm') ? null : 'farm') : null;
+    const building = g.expansion.site && projectOf(g.expansion.site.project)?.island === FARM && !g.islands.some((i) => i.id === FARM) ? FARM : null;
     this.observationGarden = g;
     this.syncBridges(g.islands, building);
     this.farm.sync(g, now);
+    this.industry.sync(g, now);
     this.cup.visible = cupForMe;
     // floating rocks drift away from where the farm (or its site) now stands
     const farmThere = building || g.islands.some((i) => i.id === FARM);
@@ -1388,7 +1399,7 @@ export class World {
     if (this.insideHome) return home ? {kind:'home',plot:-1,id:home.id} : null;
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
-      ...this.farm.pickables, ...this.plan.children, ...(this.cup.visible ? this.cup.children : []),
+      ...this.industry.pickables, ...this.farm.pickables, ...this.plan.children, ...(this.cup.visible ? this.cup.children : []),
       ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
@@ -1399,6 +1410,7 @@ export class World {
       let o: Object3D | null = h.object;
       while (o) {
         const u = o.userData;
+        if (u.industry) return { kind: 'industry', plot: -1, id: u.industry };
         if (u.farm) return { kind: 'farm', plot: -1, id: u.farm };
         if (u.landscape) return { kind: 'landscape', plot: -1, id: u.landscape };
         if (u.mark) return { kind: 'mark', plot: u.plot, id: u.mark };
@@ -1522,6 +1534,16 @@ export class World {
     this.pond.update(dt);
     this.debris.update(t, dt);
     this.farm.update(dt, t, Date.now() + this.farmClock);
+    this.industry.update(dt, t, this.camera, this.controls.target, this.low, this.night, this.camera.aspect < 1);
+    // The manor's decorative background islets can sit between this camera and the far district.
+    // They are scenery, not playable islands; hide them while focusing on industry.
+    const factoryAt = ISLAND_DESIGN.factory.at;
+    const industryFocus = Math.hypot(this.controls.target.x - factoryAt.x, this.controls.target.z - factoryAt.z) < 22;
+    this.distantScenery.visible = !industryFocus;
+    this.clouds.visible = !industryFocus; // clouds placed for the manor can otherwise intersect the district camera
+    this.stormClouds.visible = !industryFocus;
+    // The sunlight shadow map covers the manor only; avoid redrawing it for the far district.
+    this.renderer.shadowMap.autoUpdate = !industryFocus;
     this.animateExtras(t, dt);
     this.animateTrees(t, dt);
     this.fireworks.update(dt, this.night);
