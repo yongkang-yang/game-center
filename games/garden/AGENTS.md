@@ -208,6 +208,9 @@ bash games/garden/scripts/blender/setup.sh   # 一次性安装到 .blender-venv/
 - **许愿流程**：玩家在游戏内提交的心愿以 **GitHub Issue** 作为原始反馈和许愿板可见的记录；**Linear（团队 Build，项目 Duet Garden）负责跨功能的开发规划与讨论**。不要把所有单独小需求自动新建为 Linear issue。以下第 4.1 节是固定分流规则。
 - **规则改动**：改 `sim.ts` 时保证老存档能被 `normalize()` 正常读入；要重置某个系统就提升它的版本号，不要直接改数据库。
 
+- **线上客户端可能是旧版本**：服务器要能接受旧客户端的请求；新部署后页面会提示刷新。
+
+
 ### 4.1 GitHub 许愿板 → Linear 分流与双向追踪
 
 收到或盘点 GitHub `wish` / `garden` Issue 时，先看实际问题、历史处理状态、已有 Linear 承接及相似愿望，再分类，避免重复派工：
@@ -222,7 +225,6 @@ bash games/garden/scripts/blender/setup.sh   # 一次性安装到 .blender-venv/
 
 示例：[GitHub #8](https://github.com/yongkang-yang/game-center/issues/8) → [BD-206](https://linear.app/yongkang/issue/BD-206)（`planned`）；[GitHub #29](https://github.com/yongkang-yang/game-center/issues/29)（简单反馈指派给 `xyzhang570`，已解决则保留关闭）。
 
-- **线上客户端可能是旧版本**：服务器要能接受旧客户端的请求；新部署后页面会提示刷新。
 
 ## 5. 安全规则
 
