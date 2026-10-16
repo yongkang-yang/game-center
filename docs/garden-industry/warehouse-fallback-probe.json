@@ -1,0 +1,20 @@
+{
+  "blockedRequests": [
+    "industry/warehouse.lod.glb"
+  ],
+  "fallback": {
+    "hasCodeWarehouse": true,
+    "hasLoadedWarehouse": false,
+    "point": {
+      "x": 341.7382973718427,
+      "y": 297.0086271666269
+    },
+    "hit": {
+      "kind": "industry",
+      "plot": -1,
+      "id": "warehouse"
+    }
+  },
+  "fallbackTapOpensWarehousePanel": true,
+  "browserErrors": []
+}

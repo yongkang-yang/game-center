@@ -9,7 +9,9 @@ import math, os, sys
 import bpy
 from mathutils import Vector
 
-src, out = sys.argv[-2], sys.argv[-1]
+four_views = '--four-views' in sys.argv
+args = [a for a in sys.argv[1:] if a != '--four-views']
+src, out = args[-2], args[-1]
 os.makedirs(out, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -29,16 +31,19 @@ for o in meshes:
 center, size = (lo + hi) / 2, max((hi - lo).length, 0.01)
 scene = bpy.context.scene
 scene.render.engine = 'BLENDER_WORKBENCH'
-scene.display.shading.light = 'STUDIO'; scene.display.shading.color_type = 'MATERIAL'
+scene.display.shading.light = 'STUDIO'; scene.display.shading.color_type = 'VERTEX' if any(o.data.color_attributes for o in meshes) else 'MATERIAL'
 scene.render.resolution_x, scene.render.resolution_y = 640, 480
 scene.render.film_transparent = True
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); scene.collection.objects.link(cam); scene.camera = cam
 name = os.path.splitext(os.path.basename(src))[0]
-for view, (az, el) in {'front': (0, 10), 'side': (90, 10), 'three_quarter': (40, 25), 'top': (0, 80)}.items():
+views = {'front': (0, 0), 'back': (180, 0), 'left': (-90, 0), 'right': (90, 0)} if four_views else {'front': (0, 10), 'side': (90, 10), 'three_quarter': (40, 25), 'top': (0, 80)}
+if four_views:
+    cam.data.type = 'ORTHO'; cam.data.ortho_scale = size * 1.15
+for view, (az, el) in views.items():
     a, e = math.radians(az), math.radians(el)
     # glTF +Z forward is Blender -Y after import; look at the model's front
     cam.location = center + Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))) * size * 1.6
     cam.rotation_euler = (center - cam.location).to_track_quat('-Z', 'Y').to_euler()
-    scene.render.filepath = os.path.join(out, f'{name}_{view}.png')
+    scene.render.filepath = os.path.join(out, f'{name}-{view}.png' if four_views else f'{name}_{view}.png')
     bpy.ops.render.render(write_still=True)
 print('previews in', out)

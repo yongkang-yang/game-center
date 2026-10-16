@@ -1,3 +1,5 @@
+import { normalizeIndustry, queueFactory, collectFactory, type Industry } from './industry.js';
+export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
 import { mysteryEvent, questAction, questDig, starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb } from './mysteries.js';
@@ -144,8 +146,11 @@ export function shakePetals(g: Garden, t: Tree, who: string, now: number) {
 /** Trees need more room than a decoration. */
 export function treeSpotOk(g: Garden, x: number, z: number, ignore?: string) {
   if (!decorSpotOk(x, z, g)) return false;
-  if (!petPropsClear(g, x, z, 0.75)) return false;
-  if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 0.8) return false; // not right on the rim
+  // only the trunk has to keep clear of the dog's bed, bowl and door spot (the dog keeps 0.75 from a trunk);
+  // the canopy may shade them, so the lawn by the front door stays plantable (#34)
+  if (!petPropsClear(g, x, z, 0.6)) return false;
+  if (g.pet && Math.hypot(x - PET_DOOR.x, z - PET_DOOR.z) < 0.8) return false;
+  if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 0.9) return false; // not right on the rim
   if (g.trees.some((t) => t.id !== ignore && Math.hypot(wxz(t).x - x, wxz(t).z - z) < 1.5)) return false;
   if (g.decor.some((d) => Math.hypot(wxz(d).x - x, wxz(d).z - z) < 0.9)) return false;
   return true;
@@ -224,7 +229,7 @@ export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; rew
   realrain: { name: '下雨了', desc: '外面真的下雨了，花园里的植物都喝饱了水', reward: 0 },
 };
 
-export type LogKind = 'farm' | 'build' | 'landscape' | 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
+export type LogKind = 'industry' | 'farm' | 'build' | 'landscape' | 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
 export interface LogEntry { by: string; kind: LogKind; at: number; plot?: number; species?: SpeciesId; what?: string }
 
 // ---------- pet ----------
@@ -523,6 +528,7 @@ export interface Garden {
   chalk: Chalk | null;          // what you drew on it in chalk
   /** The shared warehouse of building materials (BD-211). */
   warehouse: Warehouse;
+  industry: Industry;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
   /** The farm island's animals and what they leave around (BD-201). */
@@ -530,6 +536,10 @@ export interface Garden {
 }
 
 export type Action =
+  | { op: 'queueFactory'; factory: string; recipe: string }
+  | { op: 'collectFactory'; factory: string; id: string }
+  /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
+  | { op: 'gatherSand' }
   | { op: 'observe'; place: import('./stories.js').ObservationPlace }
   | { op: 'quest'; instanceId: string; verb: QuestVerb }
   | { op: 'questRead'; at: number }
@@ -656,6 +666,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.warehouse.stock ??= {};
   g.expansion ??= emptyExpansion();
   g.farm ??= emptyFarm();
+  normalizeIndustry(g);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   return g;
 }
@@ -1337,6 +1348,16 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
       pushLog(g, { by: who, kind: 'tree', at: now, what: `shake:${got}` });
       break;
     }
+    case 'queueFactory': {
+      const o = queueFactory(g, a.factory, a.recipe, who, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${o.output}:${o.amount}` }); break;
+    }
+    case 'collectFactory': {
+      const o = collectFactory(g, a.factory, a.id, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `collect:${a.factory}:${o.output}:${o.amount}` }); break;
+    }
+    case 'gatherSand':
+      throw new GardenError('工厂岛已不再提供沙子采集，请刷新花园');
     case 'layStone':
       layStone(g, who, a.project, now);
       pushLog(g, { by: who, kind: 'build', at: now, what: `stone:${a.project}` });
@@ -1634,6 +1655,9 @@ export function partnerSummary(g: Garden, me: string, since: number): string | n
   if (petLog.includes('adopt')) parts.push('领养了一只小金毛');
   else if (petLog.includes('feed') || petLog.includes('treat')) parts.push(`喂了${g.pet?.name ?? '小狗'}`);
   else if (petLog.length) parts.push(`陪${g.pet?.name ?? '小狗'}玩了`);
+  const industry = mine.filter((e) => e.kind === 'industry');
+  if (industry.some((e) => e.what?.startsWith('queue:'))) parts.push('给工厂下了订单');
+  if (industry.some((e) => e.what?.startsWith('collect:'))) parts.push('把做好的材料收进了仓库');
   if (n('wish')) parts.push('在许愿板上许了愿');
   if (n('clear')) parts.push(`铲掉了 ${n('clear')} 株`);
   return parts.length ? `${other.nick} 来过：${parts.join('，')}` : null;

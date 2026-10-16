@@ -589,6 +589,14 @@ body[data-pet-interaction] .reset-view { bottom: calc(220px + env(safe-area-inse
 ul.built { margin: 4px 0 0; padding-left: 18px; }
 ul.built li { margin: 3px 0; }
 
+/* Factory cards use the same quiet materials and buttons as the manor plan. */
+.industry-recipe { padding: 12px 0; border-bottom: 1px solid #dfd3bb; }
+.industry-recipe p { font-size: 13px; }
+.industry-queue { list-style: none; padding: 0; }
+.industry-order { padding: 10px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.industry-order div { display: flex; flex-direction: column; gap: 4px; }
+.industry-order small, .industry-order > span { color: #887258; font-size: 12px; }
+.industry-order progress { width: 100%; height: 6px; accent-color: #91a26d; }
 /* The observation controls stay reachable on touch screens and in immersion. */
 .dog-follow-panel { position: fixed; z-index: 35; left: 50%; transform: translateX(-50%); bottom: calc(130px + env(safe-area-inset-bottom)); width: min(360px, calc(100vw - 24px)); padding: 12px; display: grid; gap: 6px; }
 .dog-follow-panel[hidden] { display: none; }

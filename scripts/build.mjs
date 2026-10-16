@@ -1,3 +1,4 @@
+import { checkIndustryModels } from './check-industry-models.mjs';
 // Builds every game listed in games.json into dist/<slug>/ and renders the hub page into dist/.
 import { build } from 'vite';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, copyFileSync, existsSync, readdirSync } from 'node:fs';
@@ -6,7 +7,7 @@ import { statSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt, prune } from '@gltf-transform/functions';
-import { MeshoptEncoder } from 'meshoptimizer';
+import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 
 const root = resolve(import.meta.dirname, '..');
 const games = JSON.parse(readFileSync(resolve(root, 'games.json'), 'utf8'));
@@ -67,10 +68,12 @@ const findManifests = (dir) => { for (const f of readdirSync(dir)) { const p = j
 findManifests(dist);
 for (const m of manifests) await splitFurniture(m);
 
-// Models: meshopt-compress every .glb in the output (sources in the repo stay as exported from Blender).
+// Models: meshopt-compress uncompressed GLBs in the output. Supplied industry assets
+// are compressed before repository import per BD-216; leave those bytes untouched.
 // Geometry-only low-poly models shrink ~3-4x; the game's GLTFLoader has the matching decoder.
 await MeshoptEncoder.ready;
-const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 const glbs = [];
 const walk = (dir) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.glb')) glbs.push(p); } };
 walk(dist);
@@ -82,6 +85,8 @@ for (const file of glbs) {
   await io.write(file, doc);
   console.log(`  glb ${file.slice(dist.length + 1)}: ${(before / 1024).toFixed(0)} KB → ${(statSync(file).size / 1024).toFixed(0)} KB`);
 }
+
+await checkIndustryModels(resolve(dist, 'garden/models/industry'));
 
 // Hub: inject one card per game into the template.
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
