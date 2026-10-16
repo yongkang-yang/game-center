@@ -9,6 +9,9 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 await context.route('https://fonts.googleapis.com/**', (route) => route.abort());
 const page = await context.newPage(), errors = [];
+// A queued no-op is a barrier behind the UI mutation, including its API response.
+// This prevents clock fast-forward from overtaking an optimistic local update.
+const drainActions = async () => assert.equal(await page.evaluate(() => garden.act([])), true);
 page.on('pageerror', (error) => { errors.push(error.message); console.error('PAGE ERROR', error.message); });
 console.log('opening page'); await page.goto(base + '/garden/?h=12&w=clear&low=1', {waitUntil:'domcontentloaded'}); console.log('creating garden');
 await page.locator('#cName').fill('仓库验收'); await page.locator('#cNick').fill('阿杨'); await page.locator('#createForm button').dispatchEvent('click');
@@ -40,6 +43,7 @@ await page.evaluate(async () => { const ok = await garden.act([{op:'place',id:'w
 assert.equal(await page.evaluate(() => garden.state.inventory.pot), 2);
 await page.locator('#btnWarehouse').click();
 await page.locator('[data-wh-pickup="warehouse-placement"]').click();
+await drainActions();
 await page.waitForFunction(() => garden.state.inventory.pot === 3);
 // Phone layout, category scrolling and all controls remain inside the viewport.
 console.log('phone'); await page.setViewportSize({ width: 390, height: 844 });
@@ -49,6 +53,7 @@ assert.equal(await page.locator('.warehouse-panel').evaluate((el) => el.scrollWi
 await page.locator('[data-wh-upgrade]').click();
 await page.screenshot({ path: out + '/warehouse-upgrade-mobile.png' });
 await page.locator('[data-wh-donate^="plank:"]').click();
+await drainActions();
 await page.waitForFunction(() => garden.state.warehouse.central.upgrade.plank === 4);
 assert.equal(await page.evaluate(() => garden.state.warehouse.stock.plank ?? 0), 0);
 await page.locator('#warehouseClose').click();
@@ -67,6 +72,7 @@ await page.locator('#btnWarehouse').click();
 await page.locator('[data-wh-tab="1"]').click();
 await page.locator('[data-wh-item="plank"]').click();
 console.log('dispatch'); await page.locator('[data-wh-ship="sawmill:old-paid-order"]').click();
+await drainActions();
 await page.waitForFunction(() => garden.state.warehouse.central.deliveries.length === 1);
 assert.equal(await page.evaluate(() => garden.state.warehouse.stock.plank ?? 0), 0);
 assert.match(await page.locator('#warehouseBody').innerText(), /在途预留 2/);
@@ -89,6 +95,7 @@ assert.match(await page.locator('#warehouseBody').innerText(), /用途尚未明�
 assert.ok(!(await page.evaluate(() => JSON.stringify(garden.state.warehouse))).includes('上界秘密用途'));
 await page.screenshot({ path: out + '/warehouse-special-mobile.png' });
 await page.locator('[data-wh-deposit="wood"]').click();
+await drainActions();
 await page.waitForFunction(() => garden.state.warehouse.central.bags[garden.state.members[0].id].stock.wood === 1);
 console.log('factory UI input and return');
 await page.locator('#warehouseClose').click();
@@ -96,6 +103,7 @@ const beforeProduction = await page.evaluate(() => ({wood:garden.state.warehouse
 await page.evaluate(() => garden.openShop('land'));
 await page.locator('[data-industry="factory:sawmill"]').click();
 await page.locator('[data-industry="queue:sawmill:plank"]').click();
+await drainActions();
 await page.waitForFunction(() => garden.state.industry.queues.sawmill.length === 1);
 const newOrder = await page.evaluate(() => garden.state.industry.queues.sawmill[0].id);
 assert.equal(await page.evaluate(() => garden.state.warehouse.stock.wood), beforeProduction.wood - 2);
@@ -104,6 +112,7 @@ await page.request.post(base + '/api/dev/skip?h=0.02'); await page.evaluate(() =
 assert.equal(await page.evaluate(() => garden.state.warehouse.stock.wood), beforeProduction.wood - 2);
 await page.request.post(base + '/api/dev/skip?h=0.1'); await page.evaluate(() => garden.refresh());
 await page.locator(`[data-industry="collect:sawmill:${newOrder}"]`).click();
+await drainActions();
 await page.waitForFunction(() => garden.state.industry.queues.sawmill.length === 0);
 assert.equal(await page.evaluate(() => garden.state.warehouse.stock.plank), beforeProduction.plank);
 await page.request.post(base + '/api/dev/skip?h=0.02'); await page.evaluate(() => garden.refresh()); await p2.evaluate(() => garden.refresh());
