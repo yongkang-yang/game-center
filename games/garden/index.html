@@ -88,6 +88,18 @@
   </div>
 </div>
 
+  <section id="dogFollowPanel" class="card dog-follow-panel" aria-label="跟它看看" hidden>
+    <b>跟它看看</b>
+    <span class="muted">拖动环视 · 双指或滚轮缩放 · ← → 转向</span>
+    <span class="dog-follow-reduced muted">低动态：镜头停留，小狗走远后返回。</span>
+    <div class="btns">
+      <button id="dogFollowLeft" class="pill" type="button" aria-label="向左环视">←</button>
+      <button id="dogFollowRight" class="pill" type="button" aria-label="向右环视">→</button>
+      <button id="dogFollowExit" class="pill" type="button">回到原视角 · Esc</button>
+    </div>
+    <span id="dogFollowDetail" role="status" aria-live="polite"></span>
+  </section>
+
 <button id="btnUnclean" class="unclean" aria-label="退出沉浸">退出沉浸</button>
 <div id="flash" class="flash"></div>
 <div id="toasts" class="toasts" aria-live="polite"></div>

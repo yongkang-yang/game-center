@@ -7,7 +7,7 @@ import {
 } from 'three';
 import { paint, place, merge, rng, jitter } from './lowpoly';
 import { DEFAULT_PET_BED, PET_BOWL, PET_DOOR, petWalkable, petPathClear, petGround, bridgePaths, islandRing, wxz, Garden } from '../sim';
-import { HOME, ISLAND_DESIGN, defaultIslands, reachable, type Island } from '../islands';
+import { HOME, ISLAND_DESIGN, defaultIslands, reachable, linksFor, alongLink, type Island } from '../islands';
 import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
 import { DogAnimation, DogClip, loadDog } from './dog-animation';
 
@@ -52,6 +52,11 @@ export class Dog {
   private mode: Mode = 'idle';
   private target = new Vector3();
   private timer = 2;
+  private bridgeCooldown = 25;
+  private bridgePause = 0;
+  private bridgeId: string | null = null;
+  /** Presentation only: no save data, rewards or personal knowledge. */
+  get sniffingBridge() { return this.bridgePause > 0 && this.mode === 'walk' ? this.bridgeId : null; }
   private phase = 0;
   private heading = 0;
   private hop = 0;
@@ -472,6 +477,8 @@ export class Dog {
       return;
     }
     this.resumeBark = null;
+    this.bridgeCooldown = Math.max(0, this.bridgeCooldown - dt);
+    if (this.mode !== 'walk' || this.hungry || this.waiting || this.night || this.feeding) this.bridgePause = 0;
     this.timer -= dt;
     let gait = 0;           // 0 still, 1 walk, 2 run
     let pose: 'stand' | 'sit' | 'lie' | 'curl' = 'stand';
@@ -479,6 +486,23 @@ export class Dog {
 
     switch (this.mode) {
       case 'walk': {
+        // Try once near the middle of an existing bridge, with a session-local cooldown.
+        // Keep the validated path and extend its timeout: the dog resumes crossing afterwards.
+        if (!this.hungry && !this.waiting && !this.night && !this.feeding && this.bridgeCooldown <= 0) {
+          const bridge = linksFor(this.obstacles.islands ?? defaultIslands(), 'bridge').find(l => {
+            const b = alongLink(l, this.position.x, this.position.z);
+            return b.t > .42 && b.t < .58 && b.d < .25;
+          });
+          if (bridge) {
+            this.bridgeCooldown = 90 + this.r() * 90;
+            if (this.r() < .35) { this.bridgeId = bridge.id; this.bridgePause = 3; this.timer += 3; }
+          }
+        }
+        if (this.bridgePause > 0) {
+          this.bridgePause = Math.max(0, this.bridgePause - dt);
+          headDown = .7; wag = 6;
+          break;
+        }
         gait = 1;
         if (this.moveToward(dt, 0.9) || this.timer < 0) {
           if (this.waiting && !this.feeding && this.group.position.distanceTo(DOOR_WAIT) < 0.4) { this.mode = 'wait'; this.timer = 20; this.faceToward(DOOR_OUT); }
@@ -594,7 +618,7 @@ export class Dog {
     } else {
       const clip: DogClip = this.mode === 'bring' ? (gait === 2 ? 'carry_run' : 'carry')
         : ['chase', 'fetch'].includes(this.mode) ? (gait === 2 ? 'run' : 'walk')
-        : this.mode as DogClip;
+        : this.sniffingBridge ? 'sniff' : this.mode as DogClip;
       animation.play(clip, ['happy', 'pet', 'shake', 'roll_over'].includes(this.mode), changed);
     }
     animation.update(dt);

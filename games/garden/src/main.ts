@@ -401,6 +401,7 @@ const HINTS: Record<Tool, string> = {
   dig: '点野花、石头、草丛或草坪整理换花瓣；种下自己的树后可移除原树。装饰仍可收回仓库',
 };
 function setTool(t: Tool) {
+  world.stopFollowingDog();
   cancelPetInteraction();
   tool = t;
   document.querySelectorAll<HTMLButtonElement>('.tools button[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
@@ -759,7 +760,7 @@ canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
   const hit = world.pick(e.clientX, e.clientY);
   // dragging across plots with the watering can (or while harvesting) does them all, instead of rotating the view
-  const painting = (tool === 'water' || tool === 'harvest') && hit?.kind === 'plot';
+  const painting = !world.dogObservation.active && (tool === 'water' || tool === 'harvest') && hit?.kind === 'plot';
   down = { x: e.clientX, y: e.clientY, id: e.pointerId, painting, plots: painting ? [hit!.plot] : [] };
   if(world.insideHome) { indoorDrag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);return; }
   if (painting) { world.controls.enabled = false; world.highlight(hit!.plot); }
@@ -804,6 +805,7 @@ canvas.addEventListener('pointerup', up);
 canvas.addEventListener('pointercancel', () => { down = null;indoorDrag=null;world.controls.enabled = !world.insideHome;world.highlight(-1); });
 
 function tap(x: number, y: number, pointer: string) {
+  if (world.dogObservation.active) return;
   if (!garden) return;
   const homeHit = world.pick(x,y);
   if (world.insideHome) {
@@ -1209,6 +1211,7 @@ function showPet() {
           <button class="primary small gold${canBall ? '' : ' off'}" data-pet="ball">扔球</button>
           <button class="primary small wood" data-pet="bed">移动狗窝</button>
           <button class="primary small wood" data-pet="rename">改名</button>
+          <button class="primary small wood" data-pet="follow">跟它看看</button>
         </div>
         <div class="sec-foot">${pets >= PETS_COUNTED && plays >= PLAYS_COUNTED ? '今天的亲密度加满了，想摸多少都可以' : `今天计入亲密度：摸摸 ${Math.min(pets, PETS_COUNTED)}/${PETS_COUNTED} · 玩球 ${Math.min(plays, PLAYS_COUNTED)}/${PLAYS_COUNTED}`}</div>
       </div>
@@ -1308,6 +1311,10 @@ $('info').addEventListener('click', (e) => {
       act([{ op: 'petPet' }], n > PETS_COUNTED ? `${p.name}${msg}` : msg).then((ok) => { if (ok) { world.dog.pet(); showPet(); } });
       break;
     }
+    case 'follow':
+      cancelPetInteraction(); setTool('look'); hideInfo(); closePops();
+      if (world.followDog()) $('dogFollowExit').focus({ preventScroll: true });
+      break;
     case 'ball': startPetInteraction('ball'); break;
     case 'bed': startPetInteraction('bed'); break;
     case 'rename': openRename(); break;
@@ -1839,6 +1846,20 @@ world.onHomeChange=(inside)=>{
   updateHint();
 };
 $('homeToggle').addEventListener('click',()=>{const id=homeTarget();if(id)useHomePart(id);});
+world.onDogObservationChange = active => {
+  $('dogFollowPanel').hidden = !active;
+  document.body.toggleAttribute('data-dog-follow', active);
+  if (!active) {
+    $('dogFollowDetail').textContent = '';
+    $('btnSpin').classList.toggle('on', world.spin);
+    if (document.activeElement?.closest('#dogFollowPanel')) $('btnReset').focus({ preventScroll: true });
+  }
+};
+world.onDogObservationDetail = text => { $('dogFollowDetail').textContent = text; };
+$('dogFollowExit').addEventListener('click', () => world.stopFollowingDog());
+$('dogFollowLeft').addEventListener('click', () => world.dogObservation.orbit(-1));
+$('dogFollowRight').addEventListener('click', () => world.dogObservation.orbit(1));
+
 $('homeExit').addEventListener('click',()=>{world.exitHome();sfx.tap();});
 const homeDirections:Record<string,[number,number]>={w:[0,-1],ArrowUp:[0,-1],s:[0,1],ArrowDown:[0,1],a:[-1,0],ArrowLeft:[-1,0],d:[1,0],ArrowRight:[1,0]};
 for(const button of document.querySelectorAll<HTMLButtonElement>('[data-home-move]')) {
@@ -1854,7 +1875,7 @@ for(const button of document.querySelectorAll<HTMLButtonElement>('[data-home-mov
 addEventListener('keyup',e=>world.indoorWalk?.input(`key:${e.key.toLowerCase()}`,null));
 addEventListener('blur',()=>{world.indoorWalk?.clear();down=null;indoorDrag=null;});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)world.indoorWalk?.clear();});
-function setSpin(on: boolean) { world.spin = on; $('btnSpin').classList.toggle('on', on); }
+function setSpin(on: boolean) { if (on) world.stopFollowingDog(); world.spin = on; $('btnSpin').classList.toggle('on', on); }
 for (const id of ['camSeg', 'islandSeg']) $(id).addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-view]');
   if (b) { setView(b.dataset.view as CamView); sfx.tap(); }
@@ -1871,11 +1892,12 @@ function renderIslandButtons(list: Island[]) {
   seg.hidden = list.length < 2;
 }
 $('btnSpin').addEventListener('click', () => { setSpin(!world.spin); sfx.tap(); });
-$('btnReset').addEventListener('click', () => { setView('overview'); sfx.tap(); });
+$('btnReset').addEventListener('click', () => { if (world.dogObservation.active) world.stopFollowingDog(); else setView('overview'); sfx.tap(); });
 // zooming with the wheel or a pinch also counts as looking around freely
 world.onUserMove = () => { if (!down?.painting) { $('btnReset').hidden = false; setSpin(false); } };
 /** After the player drags the view themselves, no preset is selected any more. */
 function userMovedView() {
+  if (world.dogObservation.active) return;
   $('btnReset').hidden = false;
   setSpin(false);
   world.view = 'overview';
@@ -2003,6 +2025,12 @@ addEventListener('keydown', (e) => {
     if(direction) { e.preventDefault();world.indoorWalk?.input(`key:${e.key.toLowerCase()}`,direction); }
     if(e.key.toLowerCase()==='e' && !e.repeat) { e.preventDefault();const id=homeTarget();if(id)useHomePart(id); }
     return;
+  }
+  if (world.dogObservation.active) {
+    if (e.key === 'Escape') { world.stopFollowingDog(); e.preventDefault(); return; }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault(); world.dogObservation.orbit(e.key === 'ArrowLeft' ? -1 : 1); return;
+    }
   }
   const n = Number(e.key);
   if (n >= 1 && n <= TOOLS.length) setTool(TOOLS[n - 1]);
