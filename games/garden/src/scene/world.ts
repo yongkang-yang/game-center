@@ -250,6 +250,15 @@ export class World {
   private soilMats: MeshStandardMaterial[] = [];
   private soilTarget: Color[] = [];
   private soilWet: boolean[] = [];
+  private plotHints = false;
+  /** The sand field shows no plot grid; a plot's soft patch shows when watered, hovered, or while a planting tool is out. */
+  private plotOpacity(i: number) { return this.soilWet[i] ? 0.75 : i === this.hover ? 0.45 : this.plotHints ? 0.28 : 0; }
+  /** Called by the UI when the plant / water / harvest tool is chosen or put away. */
+  setPlotHints(on: boolean) {
+    if (this.plotHints === on) return;
+    this.plotHints = on;
+    for (let i = 0; i < MAIN_PLOTS; i++) if (this.soilMats[i]) this.soilMats[i].opacity = this.plotOpacity(i);
+  }
   private soilInit: boolean[] = [];
   plants: (Object3D | null)[] = Array(PLOTS).fill(null);
   private plantSway: { obj: Object3D; phase: number; amp: number }[] = [];
@@ -577,7 +586,7 @@ export class World {
     this.scene.add(this.grass);
     // lawn detail after the reference: darker grass clumps and little clusters of white clover flowers
     // (decoration only; kept off the garden, cottage, pond and everything else landscapeBlocked keeps clear)
-    art.lawnDetail(g, new Rand(4242), R, (x, z) => blocked(x, z) || Math.hypot(x - POND_C.x, z - POND_C.z) < 2.3);
+    art.lawnDetail(g, new Rand(4242), R, (x, z) => blocked(x, z) || Math.hypot(x - POND_C.x, z - POND_C.z) < 2.3, 0, SEASON);
 
     this.addGeo(g);
     this.buildLanterns();
@@ -762,7 +771,7 @@ export class World {
       const sz = plotSize(i);
       // Main plots are not drawn as squares: the sand field is one piece. Each plot only shows a soft round
       // damp patch under its plant when watered (and a faint one when hovered); tapping uses the pick proxy.
-      const g = i < MAIN_PLOTS ? new CircleGeometry(0.4, 18).rotateX(-Math.PI / 2) : jitter(new BoxGeometry(sz, 0.2, sz, 2, 1, 2), 0.02, rng(i + 1), true);
+      const g = i < MAIN_PLOTS ? new CircleGeometry(0.47, 20).rotateX(-Math.PI / 2) : jitter(new BoxGeometry(sz, 0.2, sz, 2, 1, 2), 0.02, rng(i + 1), true);
       if (i < MAIN_PLOTS) { mat.transparent = true; mat.opacity = 0; mat.depthWrite = false; mat.alphaMap = DAMP_ALPHA; }
       const m = new Mesh(g, mat);
       const c = plotCenter(i);
@@ -783,22 +792,22 @@ export class World {
 
   // ---------- plots, plants, signs ----------
   setSoil(i: number, state: 'dry' | 'wet' | 'empty') {
-    let c = state === 'wet' ? '#a9784f' : '#c99f74'; // the damp patch colour (only visible when watered or hovered)
+    let c = state === 'wet' ? '#946640' : '#c09469'; // the damp patch colour (only visible when watered or hovered)
     if (this.frost && state !== 'empty') c = '#c9d7e4';
     // the colour eases toward the new state (watering darkens the soil gradually)
     const target = (this.soilTarget[i] ??= new Color(c));
     if (!this.soilInit[i]) { this.soilMats[i].color.set(c); this.soilInit[i] = true; }
     target.set(c);
     this.soilMats[i].emissive.set(i === this.hover ? '#3a2a10' : '#000000');
-    if (i < MAIN_PLOTS) { this.soilWet[i] = state === 'wet'; this.soilMats[i].opacity = this.soilWet[i] ? 0.6 : i === this.hover ? 0.3 : 0; }
+    if (i < MAIN_PLOTS) { this.soilWet[i] = state === 'wet'; this.soilMats[i].opacity = this.plotOpacity(i); }
   }
 
   highlight(i: number) {
     if (this.hover === i) return;
     const old = this.hover;
     this.hover = i;
-    if (old >= 0) { this.soilMats[old].emissive.set('#000000'); if (old < MAIN_PLOTS) this.soilMats[old].opacity = this.soilWet[old] ? 0.6 : 0; }
-    if (i >= 0) { this.soilMats[i].emissive.set('#4a3510'); if (i < MAIN_PLOTS) this.soilMats[i].opacity = Math.max(0.3, this.soilMats[i].opacity); }
+    if (old >= 0) { this.soilMats[old].emissive.set('#000000'); if (old < MAIN_PLOTS) this.soilMats[old].opacity = this.plotOpacity(old); }
+    if (i >= 0) { this.soilMats[i].emissive.set('#4a3510'); if (i < MAIN_PLOTS) this.soilMats[i].opacity = this.plotOpacity(i); }
   }
 
   setIsletOpen(open: boolean) {
@@ -1567,7 +1576,7 @@ export class World {
     const fogTo: [number, number] = fog ? [Math.min(BASE[0], fog[0] + (BASE[0] - fog[0]) * (1 - this.overcast / Math.max(0.01, OVERCAST[this.weatherKind!]))), Math.min(BASE[1], fog[1])] : BASE;
     this.fogBase = fogTo;
     // storm clouds: soft grey on a cloudy day, slate in a storm, dim blue at night; they swell in as it clouds over
-    this.stormMat.color.set(night ? '#5a5f70' : '#f2f0ee').lerp(new Color(night ? '#30333f' : '#9a9ca6'), MathUtils.clamp((this.overcast - 0.55) * 2.5, 0, 1));
+    this.stormMat.color.set(night ? '#8a92aa' : '#f2f0ee').lerp(new Color(night ? '#5a6078' : '#9a9ca6'), MathUtils.clamp((this.overcast - 0.55) * 2.5, 0, 1));
     this.stormMat.emissiveIntensity = 0.25 * (1 - p.glow) * (1 - Math.max(0, this.overcast - 0.6) * 2);
     if (this.fairCloudMat) this.fairCloudMat.emissiveIntensity = 0.45 * (1 - p.glow) * (1 - 0.6 * this.overcast);
     const swell = MathUtils.smoothstep(this.overcast, 0.12, 0.55);
@@ -1634,7 +1643,7 @@ export class World {
     } else this.controls.update();
     gpu.time.value = t;
     this.cloudNear.value = this.camera.position.distanceTo(this.controls.target);
-    { const k = Math.max(1, this.cloudNear.value / 30), fog = this.scene.fog as Fog; fog.near = this.fogBase[0] * k; fog.far = this.fogBase[1] * k; }
+    { const k = this.weatherKind === 'fog' ? 1 : Math.max(1, this.cloudNear.value / 30), fog = this.scene.fog as Fog; fog.near = this.fogBase[0] * k; fog.far = this.fogBase[1] * k; }
     gpu.wind.value = 0.035 + Math.min(this.wind, 20) * 0.009;
     this.pond.update(dt);
     this.debris.update(t, dt);
