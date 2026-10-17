@@ -5,6 +5,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-17-satellite-framing', date: '2026-10-17', title: '远处的风景更清楚了', items: [
+    '已建成地点的远景距离更舒服，岛屿轮廓与夜里的小灯更容易看清',
+  ] },
   { id: '2026-10-17-distant-views', date: '2026-10-17', title: '把远处留给风景', items: [
     '已建成地点可以单独靠近查看，回家后仍保留熟悉的花园视角',
     '建设纪念保留完成日期，错过当天也能回来看看',

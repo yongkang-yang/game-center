@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-OUT = Path('work/bd-219/screenshots')
+OUT = Path(sys.argv[2] if len(sys.argv) > 2 else 'work/bd-219/screenshots')
 OUT.mkdir(parents=True, exist_ok=True)
 BASE = 'http://localhost:4321'
 FIXTURE = """
@@ -18,7 +18,7 @@ for(const [id,theme,region,x,y,z,level] of [['farm','farm','manor',16.5,-.6,-5.5
 }
 for(let n=1;n<=COUNT;n++) {
  g.expansion.built.push({project:'runway_'+n,at:now-60000,by:g.members.map(m=>m.id),names:g.members.map(m=>m.nick)});
- g.islands.push({id:'runway-'+n,theme:'runway',region:'airport',at:{x:-420+(n-2)*12,y:-70,z:-450},rot:0,level:1});
+ g.islands.push({id:'runway-'+n,theme:'runway',region:'airport',at:{x:-75+(n-2)*12,y:0,z:-85},rot:0,level:1});
 }
 """
 selected = sys.argv[1] if len(sys.argv) > 1 else None
@@ -100,7 +100,7 @@ with sync_playwright() as p:
         assert page.evaluate('window.garden.world.airport.detailed.children.length')==0, 'leaving region releases procedural detail geometry'
         page.locator('[data-need="airport"]').click()
         page.screenshot(path=str(OUT/f'{device}-panel.png'),animations='disabled')
-        page.evaluate('''()=>{window.garden.world.airport.previewSeconds=null;window.garden.world.update=window.originalAirportUpdate;}''')
+        page.evaluate('''()=>{window.garden.world.airport.previewSeconds=null;}''')
         page.locator('[data-airport="replay"]').click()
         page.evaluate('window.originalAirportUpdate(1.2)')
         assert page.evaluate('window.garden.world.airport.focused')

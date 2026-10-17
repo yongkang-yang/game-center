@@ -32,7 +32,8 @@ export const FACTORY: IslandId = 'factory';
 export const FARM: IslandId = 'farm';
 export const RUNWAYS = ['runway-1', 'runway-2', 'runway-3'] as const;
 export const RUNWAY_LENGTH = 12;
-export const AIRPORT_AT = { x: -420, y: -70, z: -450 } as const;
+// A readable background satellite beyond the lighthouse, still outside the manor framing.
+export const AIRPORT_AT = { x: -75, y: 0, z: -85 } as const;
 /** The farm grows by projects: 1 the chicken coop, 2 the pig pen, 3 the cow barn. */
 export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 3, factory: 1, mine: 1, runway: 1 };
 

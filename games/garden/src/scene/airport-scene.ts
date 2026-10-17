@@ -7,7 +7,7 @@ import { Geo, P, BASE_MAT, METAL_MAT, GLOW_MAT } from './artisan';
 import { cachedModel } from './model-cache';
 
 const CENTRE = ISLAND_DESIGN['runway-2'].at;
-/** A tiny distant silhouette; all pavement, accessories and model requests wait for a visit. */
+/** A readable satellite LOD; detailed accessories and aircraft requests wait for a visit. */
 export class AirportScene {
   readonly root = new Group();
   readonly distant = new Group();
@@ -72,17 +72,27 @@ export class AirportScene {
     return group;
   }
   private buildDistant() {
-    const geo = new Geo();
+    const geo = new Geo(), bulbs = new Geo();
     RUNWAYS.forEach((_, i) => {
       if (!this.present(i)) return;
       const x = (i - 1) * RUNWAY_LENGTH;
-      geo.ell(x, -2, 0, 6.1, 1.7, 3.7, '#a3b2a7', 8, 3);
-      geo.box(x, -.3, 0, 11.8, .3, 6.8, '#adbea3');
+      geo.ell(x, -2.8, 0, 6.2, 2.3, 4, P.rock2, 10, 4);
+      geo.ell(x - .8, -3.3, .5, 4.4, 1.8, 2.8, P.stone, 8, 4);
+      geo.box(x, -.45, 0, 11.8, .45, 7.6, '#aebd96');
       geo.box(x, .01, 0, 12, .05, 3.2, this.built(i) ? '#7b8b88' : '#b6b4a3');
+      if (this.built(i)) {
+        for (let dx = -5; dx <= 5; dx += 2) geo.box(x + dx, .065, 0, 1, .015, .11, '#eee6d2');
+        for (const z of [-1.5, 1.5]) {
+          geo.box(x, .065, z, 12, .015, .05, '#eee6d2');
+          for (const dx of [-5, 0, 5]) bulbs.ell(x + dx, .12, z, .095, .07, .095, '#ffe3af', 4, 2);
+        }
+      }
     });
     const object = geo.toGroup();
-    object.traverse(o => { if ((o as Mesh).isMesh) { const mesh = o as Mesh; const mat = (mesh.material as MeshStandardMaterial).clone(); mat.fog = false; mat.depthTest = false; mat.depthWrite = false; mesh.material = mat; mesh.renderOrder = 1; mesh.userData.noAO = true; } });
+    object.traverse(o => { if ((o as Mesh).isMesh) { const mesh = o as Mesh; const mat = (mesh.material as MeshStandardMaterial).clone(); mat.fog = false; mesh.material = mat; mesh.castShadow = false; mesh.receiveShadow = false; mesh.userData.noAO = true; } });
     this.distant.add(object);
+    const geometry = bulbs.geometry();
+    if (geometry) this.distant.add(new Mesh(geometry, this.lights));
   }
   private buildDetailed() {
     this.ready = true;
