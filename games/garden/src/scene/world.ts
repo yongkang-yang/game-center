@@ -573,6 +573,9 @@ export class World {
     const [g1, g2, g3] = GRASS_BY_SEASON[SEASON];
     this.grass = grassField(R, blocked, LANDSCAPE_GRASS_COUNT, [g2, g3, '#a7bf66', g2, '#86a44f']);
     this.scene.add(this.grass);
+    // lawn detail after the reference: darker grass clumps and little clusters of white clover flowers
+    // (decoration only; kept off the garden, cottage, pond and everything else landscapeBlocked keeps clear)
+    art.lawnDetail(g, new Rand(4242), R, (x, z) => blocked(x, z) || Math.hypot(x - POND_C.x, z - POND_C.z) < 2.3);
 
     this.addGeo(g);
     this.buildLanterns();

@@ -40,14 +40,34 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
   const rings = [ring(1, top, 0.04), ring(1.035, top - lip * 0.4, 0.08), ring(1.015, top - lip, 0.1), ring(0.9, top - height * 0.3, 0.24), ring(0.67, top - height * 0.52, 0.31), ring(0.33, top - height, 0.22)];
   // the grass cap: concentric bands cut into cells, so colour varies in patches instead of pie wedges
   const bands = [0, 0.22, 0.42, 0.6, 0.76, 0.9].map((f) => (f ? ring(f, top + 0.012 - f * 0.012) : null));
-  for (let b = 1; b <= bands.length; b++) {
-    const outer = b === bands.length ? rings[0] : bands[b]!;
-    const innerR = bands[b - 1];
+  // Inside 0.9 of the radius the cap is a fine polar mesh with soft, mottled colour (the reference's lawn):
+  // larger light and dark drifts from smooth noise, plus small per-facet variation. Its outer edge follows the
+  // coarse 0.9 ring exactly (points on its straight segments), so it meets the rim band without cracks.
+  // A separate RNG keeps the main one, and everything placed with it, unchanged.
+  {
+    const mr = new Rand(seed * 7 + 3), edge = bands[bands.length - 1]!, sub = 4, M = n * sub, B = 14;
+    const tones = [G3, mixHex(G3, G1, 0.5), G1, mixHex(G1, G2, 0.5), G2];
+    const ph = [mr.uniform(0, 6.28), mr.uniform(0, 6.28), mr.uniform(0, 6.28)];
+    const noise = (x: number, z: number) => 0.5 + 0.36 * Math.sin(x * 0.55 + ph[0]) * Math.cos(z * 0.62 + ph[1])
+      + 0.16 * Math.sin((x + z) * 1.3 + ph[2]) + 0.06 * Math.sin(x * 2.9 - z * 2.3);
+    const pt = (k: number, b: number): V3 => {
+      const f = b / B, i = Math.floor(k / sub) % n, t = (k % sub) / sub, e0 = edge[i], e1 = edge[(i + 1) % n];
+      const ex = e0[0] + (e1[0] - e0[0]) * t, ez = e0[2] + (e1[2] - e0[2]) * t;
+      return [cx + (ex - cx) * f, top + 0.012 - f * 0.9 * 0.012, cz + (ez - cz) * f];
+    };
+    const tone = (a: V3, b: V3, c: V3) => {
+      const v = noise((a[0] + b[0] + c[0]) / 3 - cx, (a[2] + b[2] + c[2]) / 3 - cz) + mr.uniform(-0.09, 0.09); // island-local, so moving an island never changes it
+      return tones[Math.max(0, Math.min(4, Math.floor(v * 5)))];
+    };
+    for (let b = 0; b < B; b++) for (let k = 0; k < M; k++) {
+      const a0 = pt(k, b), a1 = pt(k + 1, b), b0 = pt(k, b + 1), b1 = pt(k + 1, b + 1);
+      if (b === 0) { g.tri(a0, b1, b0, tone(a0, b1, b0)); continue; }
+      g.tri(a0, a1, b1, tone(a0, a1, b1)); g.tri(a0, b1, b0, tone(a0, b1, b0));
+    }
+    for (let k = 0; k < 5 * n; k++) r.random(); // the old inner bands' colour draws, so later scenery keeps its place
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
-      const col = r.choice([G1, G1, G1, G1, G2, G3]);
-      if (!innerR) g.tri([cx, top + 0.012, cz], outer[j], outer[i], col);
-      else g.quad(innerR[i], innerR[j], outer[j], outer[i], col);
+      g.quad(edge[i], edge[j], rings[0][j], rings[0][i], r.choice([G1, G1, G1, G1, G2, G3]));
     }
   }
   for (let k = 0; k < rings.length - 1; k++) {
@@ -139,6 +159,9 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
     }
   }
 }
+
+/** A hex colour part way from a to b. */
+function mixHex(a: string, b: string, t: number) { return '#' + new Color(a).lerp(new Color(b), t).getHexString(); }
 
 const BLOSSOM = ['#fff7ec', '#fff7ec', '#ffd9e4', '#fde9b8'];
 /** A five-petal blossom facing out and slightly up. */
@@ -391,6 +414,28 @@ export function sandField(g: Geo, r: Rand, hx: number, hz: number, x = 0, z = 0)
   // tufts of grass creeping in along the edge
   for (let k = 0; k < 22; k++) { const side = r.random() < 0.5, t = r.uniform(-1, 1), o = r.random() < 0.5 ? -1 : 1;
     foliage(g, r, side ? x + o * (hx - 0.06) : x + t * hx * 0.95, top + 0.03, side ? z + t * hz * 0.95 : z + o * (hz - 0.06), 0.06); }
+}
+
+/** Lawn detail: low dark grass clumps and small clusters of white clover flowers scattered over the grass. */
+export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: number) => boolean, y = 0) {
+  const clump = leafRamp(P.grass3);
+  for (let k = 0; k < 140; k++) {
+    const a = r.random() * Math.PI * 2, rad = R(a) * Math.sqrt(r.random()) * 0.88, x = rad * Math.cos(a), z = rad * Math.sin(a);
+    if (blocked(x, z)) continue;
+    if (r.random() < 0.6) {
+      // a clump of blades: a few thin leaves fanning up from one spot
+      const n = 4 + Math.floor(r.random() * 3), h = r.uniform(0.12, 0.2);
+      for (let i = 0; i < n; i++) {
+        const t = (i / n) * Math.PI * 2 + r.uniform(-0.3, 0.3);
+        g.leaf([x, y, z], [x + Math.cos(t) * h * 0.45, y + h, z + Math.sin(t) * h * 0.45], 0.035, r.choice(clump), clump[0], clump[1]);
+      }
+    } else {
+      // clover: a few round leaves and two or three tiny white flowers
+      for (let i = 0; i < 3; i++) lobe(g, r, [x + r.uniform(-0.06, 0.06), y + 0.02, z + r.uniform(-0.06, 0.06)], [0.05, 0.02, 0.05], clump, false, 0.05, 0.6);
+      const f = 2 + Math.floor(r.random() * 2);
+      for (let i = 0; i < f; i++) blossom(g, r, [x + r.uniform(-0.08, 0.08), y + r.uniform(0.06, 0.1), z + r.uniform(-0.08, 0.08)], 0.035, '#fffaf0');
+    }
+  }
 }
 
 /** Flat stepping stones along a straight line (garden aisles), slightly irregular like the reference path. */
