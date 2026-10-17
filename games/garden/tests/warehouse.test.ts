@@ -79,7 +79,7 @@ function factory(g: Garden) { g.expansion.built = ['factory', 'sawmill'].map((pr
   c.items.elixir = { name: '丹药', icon: '💊', kind: 'pill', sp: 1, sources: ['某妖物掉落', '已知师门委托'], uses: [{ text: '已知突破', knowledge: 0 }, { text: '金丹秘密用途', knowledge: 2 }] };
   c.items.private = { name: 'TA私有灵物', icon: '✦', kind: 'spirit', sp: 1, sources: [], uses: [] };
   assert.throws(() => act(g, { op: 'warehouseDeposit', item: 'wood', n: 1 }), /返乡/);
-  loseCarriedMaterials(g, 'a', { wood: 1 }); assert.equal(c.bags.a.stock.wood, 2); assert.equal(have(g.warehouse, 'wood'), 4);
+  loseCarriedMaterials(g, 'a', { wood: 1 }, now); assert.equal(c.bags.a.stock.wood, 2); assert.equal(have(g.warehouse, 'wood'), 4);
   c.bags.a.returned = true;
   act(g, { op: 'warehouseDeposit', item: 'wood', n: 1 }); assert.equal(have(g.warehouse, 'wood'), 5);
   act(g, { op: 'warehouseDeposit', item: 'elixir', n: 1 }); assert.equal(c.special.elixir, 1);
@@ -142,11 +142,13 @@ console.log('warehouse: migration, SP, staged upgrades, reserved transport/offli
   assert.equal(have(g.warehouse, 'plank'), 1); assert.equal(have(g.warehouse, 'wood'), 2);
   assert.deepEqual(g.industry.queues.sawmill, []);
 }
-// Rejected full-capacity inflows leave source rewards/markers untouched; milk cannot be partially lost.
+// A full warehouse never blocks renewable rewards: petals and decor arrive, stock stays as it was.
+// (One-time landscape clearing and milk still refuse rather than lose materials.)
 {
   const g = make(); g.warehouse.stock = { stone: 50 };
-  const before = structuredClone(g);
-  assert.throws(() => act(g, { op: 'daily' }), /空间不足/); assert.deepEqual(g, before);
+  const petals = g.petals;
+  act(g, { op: 'daily' });
+  assert.ok(g.petals > petals); assert.deepEqual(g.warehouse.stock, { stone: 50 });
 }
 // Both clients attempt to reserve the last two SP for different finished orders. Exactly one may depart.
 {

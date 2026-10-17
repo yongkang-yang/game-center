@@ -1,17 +1,15 @@
 // Pure storage accounting. Kept separate from the BD-216 factory rules.
 import type { Stock, MaterialId, Warehouse } from './materials.js';
+import { SP } from './economy.js';
+export { SP };
 
-export const SP: Record<MaterialId, number> = {
-  wood: 2, stone: 2, sand: 1, ore: 2, seed: 1, ice: 1,
-  plank: 2, brick: 2, glass: 1, metal: 1, cement: 2, steel: 3,
-  asphalt: 2, fuel: 2, milk: 1, egg: 1, fertilizer: 1,
-};
 export const STORAGE_CAPS = [100, 200, 400] as const;
 export type Cargo = Partial<Record<string, number>>;
 export interface Delivery {
   id: string; destination: 'home' | 'factory'; stock: Cargo; from: string; to: string; route: string;
   departedAt: number; arrivesAt: number; by: string;
 }
+/** UI cache only ("recent changes" in the warehouse panel). Not the ledger: see economy.ts / BD-295. */
 export interface StorageEntry {
   id: number; at: number; by: string; item: string; amount: number; reason: string; route?: string;
 }
