@@ -17,7 +17,7 @@ const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) 
 
 /** True when settling to now changed anything that must be persisted (not just clock-only fuel/navigation). */
 function economicChange(before: Garden, after: Garden) {
-  const strip = (g: Garden) => JSON.stringify({ warehouse: g.warehouse, freight: g.freight, industry: g.industry,
+  const strip = (g: Garden) => JSON.stringify({ warehouse: g.warehouse, freight: g.freight, industry: g.industry, railway: g.railway,
     petals: g.petals, lighthouse: g.lighthouse && { ...g.lighthouse, fuel: 0, settledAt: 0, burned: 0, navigation: [] } });
   return strip(before) !== strip(after);
 }

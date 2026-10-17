@@ -1,0 +1,137 @@
+import { Group, Vector3, Quaternion, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Mesh, PointLight, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
+import type { Garden } from '../sim';
+import { hasIndustry } from '../industry';
+import { Geo, P, lantern } from './artisan';
+import { cachedModel } from './model-cache';
+import { railPoint, railWheel, trainPoses, RAIL_LENGTH, GAUGE, COUPLER_Y, COUPLER_Z, type RailModel } from './rail-path';
+export class RailwayScene {
+  readonly root=new Group(); readonly pickables:Object3D[]=[];
+  readonly cars=new Group(); private staticRoot=new Group(); private stations=new Group();
+  private g:Garden|null=null;private clock=0;private built=false;private key='';private visited=false;
+  private previousHead:number|null=null;
+  private stationLights:PointLight[]=[];private cargoLights:PointLight[]=[];
+  private light=new PointLight('#ffdc9e',0,5,1.5);private smoke=new Group();private travel=0;
+  /** Local screenshot fixture only; never writes a Garden or settles cargo. */
+  previewDistance:number|null=null;
+  previewCargo:string|null=null;
+  readonly headPosition=new Vector3();
+  constructor(scene:Group|import('three').Scene,private glow:MeshStandardMaterial) {
+    scene.add(this.root);this.root.add(this.staticRoot,this.stations,this.cars,this.smoke);this.root.visible=false;
+  }
+  sync(g:Garden,now:number) {this.g=g;this.clock=now-Date.now();this.root.visible=hasIndustry(g);if(this.root.visible&&!this.built)this.build();}
+  private mesh(geo:Geo) {return geo.toGroup({glow:this.glow,cast:true,receive:true});}
+  private build() {
+    this.built=true;const geo=new Geo();
+    for(let s=0;s<RAIL_LENGTH;s+=.42) {
+      const a=railPoint(s),b=railPoint(Math.min(RAIL_LENGTH,s+.43)),t=b.clone().sub(a).normalize(),right=new Vector3(t.z,0,-t.x);
+      geo.box(a.x,a.y-.12,a.z,1.14,.1,.18,P.wooddark,Math.atan2(t.x,t.z));
+      for(const side of [-1,1]) {const d=right.clone().multiplyScalar(side*GAUGE/2);geo.cyl(a.clone().add(d).setY(a.y-.035).toArray() as [number,number,number],b.clone().add(d).setY(b.y-.035).toArray() as [number,number,number],.035,P.metal2,5);}
+      if(Math.round(s/.42)%16===0&&s<43) {
+        geo.box(a.x,a.y-1.1,a.z,1.55,.35,1.2,P.rock2);geo.cyl([a.x,a.y-.75,a.z],[a.x,a.y-.24,a.z],.28,P.stone,6,.19);geo.box(a.x,a.y-.24,a.z,1.2,.12,.4,P.stone,Math.atan2(t.x,t.z));
+      }
+    }
+    for(const [x,y,z] of [[8.2,.03,-7.8],[49,.43,-12.8]]) {
+      geo.box(x,y-.2,z,7.2,.2,2.2,P.stone);geo.box(x,y,z,6.8,.12,1.8,P.woodlight);
+      for(const dx of [-3,3])geo.cyl([x+dx,y-1.7,z],[x+dx,y-.2,z],.3,P.rock2,6,.22);
+      lantern(geo,x-2.8,z+.35,y,.85);
+      const lamp=new PointLight('#ffca86',0,5,1.5);lamp.position.set(x,1.2+y,z+.4);this.root.add(lamp);this.stationLights.push(lamp);
+
+    }
+    this.staticRoot.add(this.mesh(geo));
+    const smokeGeo=new Geo();smokeGeo.ell(0,0,0,.13,.13,.13,'#e7dfd3',6,3);
+    for(let i=0;i<6;i++){const puff=this.mesh(smokeGeo);puff.userData.phase=i/6;this.smoke.add(puff);}
+  }
+  private clear(group:Group) {for(const c of [...group.children]){group.remove(c);c.traverse(o=>{if((o as Mesh).isMesh&&!o.userData.shared)(o as Mesh).geometry.dispose();});}}
+  private rebuild(lod:boolean,load:boolean) {
+    this.clear(this.cars);this.clear(this.stations);this.cargoLights=[];
+    const models:RailModel[]=['locomotive','cargo_wagon','flower_wagon'];
+    // Lv3 adds a module to this train, never a second vehicle.
+    if(this.g?.railway.level===3)models.push('cargo_wagon');
+    for(const name of models) {
+      const car=new Group();car.userData.model=name;
+      const model=load?cachedModel(`industry/${name}${lod?'.lod':''}`,()=>this.key=''):null;
+      car.userData.modelReady=!!model;
+      if(model)car.add(model.clone(true));else {
+        const geo=new Geo();geo.box(0,.38,0,.86,.5,name==='locomotive'?2.4:1.85,name==='locomotive'?P.roof2:P.woodlight);
+        if(name==='locomotive'){geo.cyl([0,.9,.5],[0,1.35,.5],.12,P.metal,7);geo.box(0,.8,-.65,.9,.65,.7,P.roof);}
+        car.add(this.mesh(geo));
+        for(const side of [-1,1])for(const [i,z] of (name==='locomotive'?[-.64,0,.64]:[-.64,.64]).entries()) {
+          const wheelGeo=new Geo();wheelGeo.cyl([-.035,0,0],[.035,0,0],.19,P.metal,10);
+          const wheel=this.mesh(wheelGeo);wheel.name=`wheel-${side<0?'left':'right'}-${i}`;wheel.position.set(side*.405,.19,z);car.add(wheel);
+        }
+      }
+      if((this.g?.railway.level??1)>=2&&name==='cargo_wagon') {
+        const module=new Geo();
+        for(const x of [-.44,.44])for(const z of [-.69,.69])module.box(x,.48,z,.055,.5,.055,P.woodmid);
+        for(const x of [-.44,.44])module.box(x,.95,0,.065,.065,1.45,P.woodlight);
+        car.add(this.mesh(module));
+      }
+      // Compatible coupler geometry sits at explicit, shared exported anchor coordinates.
+      const coupling=new Geo();for(const sign of [-1,1])coupling.cyl([0,COUPLER_Y,sign*(name==='locomotive'?.9:.65)],[0,COUPLER_Y,sign*COUPLER_Z[name]],.045,P.metal,6);
+      car.add(this.mesh(coupling));
+      for(const kind of ['wood','stone','sand','plank','brick','glass','metal','fuel']) {
+        const payload=new Geo();
+        const color=kind==='glass'?P.blue:kind==='metal'?P.metal2:kind==='brick'?P.terra:kind==='stone'?P.stone:kind==='fuel'?P.tin:P.woodlight;
+        for(const dx of [-.22,.22])for(const dz of [-.35,.25]) {
+          if(kind==='wood'||kind==='plank')for(let k=0;k<3;k++)payload.box(dx,.57+k*.09,dz,.35,.065,.55,color);
+          else if(kind==='fuel')payload.cyl([dx,.55,dz],[dx,.87,dz],.16,color,8);
+          else payload.box(dx,.55,dz,.35,.28,.43,color);
+        }
+        const cargo=this.mesh(payload);cargo.name=`load-${kind}`;car.add(cargo);
+      }
+      if(name!=='locomotive'){const light=new PointLight('#ffe0b4',0,3,1.5);light.position.set(0,1.3,0);car.add(light);this.cargoLights.push(light);}
+      car.traverse(o=>o.userData.industry='railway');this.cars.add(car);
+    }
+    const front=this.cars.children[0],lampGeo=new Geo();lampGeo.ell(0,1.05,1.1,.1,.1,.065,P.window2,8,4);front.add(this.mesh(lampGeo));front.add(this.light);this.light.position.set(0,1.05,1.2);
+    for(const [x,y,z] of [[8.2,.15,-7.6],[49,.55,-12.65]]) {
+      const label=stationLabel(x<20?'主岛站':'工厂站');label.position.set(x,y+2.45,z);label.userData.industry='railway';this.stations.add(label);
+      const model=load?cachedModel(`industry/train_station${lod?'.lod':''}`,()=>this.key=''):null;
+      if(model){const station=model.clone(true);station.position.set(x,y,z);station.traverse(o=>o.userData.industry='railway');this.stations.add(station);}
+      else {const geo=new Geo();geo.box(x,y,z,2.5,.8,.8,P.walls);geo.box(x,y+.8,z,2.8,.15,1.1,P.roof2);this.stations.add(this.mesh(geo));}
+    }
+    this.pickables.splice(0,this.pickables.length,this.staticRoot,this.cars,this.stations);
+  }
+  update(dt:number,time:number,camera:PerspectiveCamera,target:Vector3,low:boolean,night:boolean) {
+    if(!this.root.visible||!this.g)return;
+    const close=(camera.position.distanceTo(this.headPosition)<24&&target.distanceTo(this.headPosition)<12)||target.distanceTo(railPoint(RAIL_LENGTH-4))<16;this.visited ||=close;
+    const lod=low||camera.position.distanceTo(this.headPosition)>30;
+    const key=`${this.visited}:${lod}:${this.g.railway.level}`;
+    if(key!==this.key){this.key=key;this.rebuild(lod,this.visited);}
+    const trip=this.g.railway.trip,now=Date.now()+this.clock;
+    const progress=trip?Math.max(0,Math.min(1,(now-trip.departedAt)/(trip.arrivesAt-trip.departedAt))):this.g.railway.at==='factory'?1:0;
+    // Push-pull operation on a single track: on return the same consist reverses without teleporting cars.
+    const along=trip?.from==='factory'?1-progress:progress;
+    const head=this.previewDistance??(10+(RAIL_LENGTH-12)*along);
+    const poses=trainPoses(head,this.cars.children.map(c=>c.userData.model as RailModel));
+    const moving=!!trip||this.previewDistance!==null;
+    if(this.previousHead!==null)this.travel+=head-this.previousHead;this.previousHead=head;
+    for(let i=0;i<poses.length;i++) {
+      const car=this.cars.children[i],pose=poses[i];car.position.copy(pose.position);car.quaternion.copy(pose.rotation);
+      const loadKind=this.previewCargo??(trip?Object.keys(trip.cargo).find(id=>(trip.cargo[id as keyof typeof trip.cargo]??0)>0):null);
+      const loaded=!!loadKind;
+      car.traverse(o=>{
+        if(o.name.startsWith('wheel-')) {
+          const [,side,index]=o.name.split('-');const z=pose.model==='locomotive'?[-.64,0,.64][Number(index)]:[-.64,.64][Number(index)];
+          const wheel=railWheel(pose.s+z,side==='left'?-.405:.405),inverse=pose.rotation.clone().invert();
+          o.position.copy(wheel.position).sub(pose.position).applyQuaternion(inverse);
+          o.quaternion.copy(inverse.multiply(wheel.rotation)).multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),this.travel/.19));
+        }
+        if(o.name==='cargo')o.visible=loaded&&i>0&&pose.model==='flower_wagon';
+        if(o.name.startsWith('load-'))o.visible=loaded&&i>0&&o.name===`load-${loadKind}`&&(pose.model!=='flower_wagon'||!car.userData.modelReady);
+      });
+    }
+    this.headPosition.copy(poses[0]?.position??railPoint(10));this.light.intensity=night?2.8:0;for(const lamp of this.stationLights)lamp.intensity=night?1.8:0;for(const lamp of this.cargoLights)lamp.intensity=night?.7:0;
+    for(const puff of this.smoke.children) {
+      const t=(time*.45+puff.userData.phase)%1;puff.visible=moving;
+      puff.position.copy(new Vector3(0,1.45,.65).applyQuaternion(poses[0]?.rotation??this.root.quaternion).add(this.headPosition));
+      puff.position.y+=t*1.5;puff.position.x-=t*.7;puff.scale.setScalar(.45+t*1.4);
+    }
+  }
+}
+
+const stationPaint=new Map<string,SpriteMaterial>();
+function stationLabel(name:string) {
+  let material=stationPaint.get(name);
+  if(!material){const canvas=document.createElement('canvas');canvas.width=256;canvas.height=72;const c=canvas.getContext('2d')!;c.fillStyle='#fff6e7';c.beginPath();c.roundRect(3,3,250,66,24);c.fill();c.lineWidth=5;c.strokeStyle='#8a9d8b';c.stroke();c.fillStyle='#624d36';c.font='700 42px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(name,128,37);const texture=new CanvasTexture(canvas);texture.colorSpace=SRGBColorSpace;material=new SpriteMaterial({map:texture,depthTest:false,transparent:true,toneMapped:false});stationPaint.set(name,material);}
+  const sprite=new Sprite(material);sprite.scale.set(1.8,.51,1);sprite.renderOrder=11;return sprite;
+}
