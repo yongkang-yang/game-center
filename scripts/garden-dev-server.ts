@@ -5,6 +5,7 @@
 //   /api/dev/growth?plot=0&t=1 (bloom fraction), POST /api/dev/js (body: JS run with (g, now) on every garden).
 import { applyStoryRequest } from '../lib/garden-stories.ts';
 import { memberView } from '../lib/garden-mysteries.ts';
+import { applyTestCheat } from '../games/garden/src/test-garden.ts';
 import http from 'node:http'; import { readFileSync, existsSync, statSync } from 'node:fs'; import { join as pjoin, extname } from 'node:path';
 import { newGarden, join, applyAll, normalize, Garden, applyWeather, speciesOf, recordOperatorView } from '../games/garden/src/sim.ts';
 import { weatherFrom, listStations } from '../games/garden/src/weather.ts';
@@ -55,7 +56,17 @@ http.createServer(async (req, res) => {
   // Local operator view: same contract as api/garden/operator.ts (token: GARDEN_OPERATOR_TOKEN or the dev default).
   if (url.pathname === '/api/garden/operator') {
     if (String(req.headers['x-operator-token'] ?? '') !== (process.env.GARDEN_OPERATOR_TOKEN || 'local-operator-token-dev-only')) return send(res, 401, { error: '运营口令不对' });
-    if (url.searchParams.has('list')) return send(res, 200, { gardens: [...gardens].map(([c, g]) => ({ code: c, name: g.name, members: g.members.length, updatedAt: now })) });
+    if (req.method === 'POST') {
+      const b = JSON.parse(body);
+      if (b.op === 'createTest') { const c = Math.random().toString(36).slice(2, 8).toUpperCase(); const g = newGarden(b.name || '测试花园', { id, nick: b.nick || '测试' }, now); g.test = true; gardens.set(c, g); return send(res, 200, { code: c }); }
+      if (b.op === 'cheat') {
+        const g = gardens.get(String(b.code)); if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
+        try { normalize(g, now + (g.testSkew ?? 0)); return send(res, 200, { message: applyTestCheat(g, b.cheat, now + (g.testSkew ?? 0)) }); }
+        catch (e) { return send(res, 403, { error: (e as Error).message }); }
+      }
+      return send(res, 400, { error: '未知操作' });
+    }
+    if (url.searchParams.has('list')) return send(res, 200, { gardens: [...gardens].map(([c, g]) => ({ code: c, name: g.name, members: g.members.length, test: !!g.test, updatedAt: now })) });
     const c = String(url.searchParams.get('code')), reason = String(url.searchParams.get('reason') ?? '').trim();
     const g = gardens.get(c); if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
     if ([...reason].length < 2) return send(res, 400, { error: '请写明查看原因（2-80 字），玩家会看到这条原因' });
@@ -64,6 +75,8 @@ http.createServer(async (req, res) => {
     return send(res, 200, { garden: memberView(view, viewAs), now, viewAs });
   }
   if (url.pathname === '/api/garden') {
+    const tg = gardens.get(String(req.method === 'GET' ? url.searchParams.get('code') : (() => { try { return JSON.parse(body).code; } catch { return ''; } })()));
+    const now = Date.now() + skew + (tg?.testSkew ?? 0); // only test gardens carry their own skew
     try {
       if (req.method === 'GET') {
         const g = gardens.get(String(url.searchParams.get('code')));

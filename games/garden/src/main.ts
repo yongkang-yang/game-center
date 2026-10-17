@@ -349,6 +349,34 @@ function adopt(reply: { garden: Garden; now: number }) {
   offset = reply.now - Date.now();
   render();
   noticeOperatorViews();
+  testTools();
+}
+
+/** In an operator's test garden: a small panel of shortcuts that skip the normal limits (server-checked). */
+let testPanel: HTMLElement | null = null;
+function testTools() {
+  const on = !!garden?.test && !operator.active;
+  if (!on) { testPanel?.remove(); testPanel = null; return; }
+  if (testPanel) return;
+  testPanel = document.createElement('div');
+  testPanel.style.cssText = 'position:fixed;right:12px;bottom:96px;z-index:40;display:flex;flex-direction:column;gap:6px;background:rgba(255,248,236,.95);border-radius:14px;padding:10px;box-shadow:0 4px 18px rgba(0,0,0,.18);font:600 12px/1.2 sans-serif;color:#3b2f25';
+  testPanel.innerHTML = '<div>🧪 测试花园</div>';
+  const cheats: [string, import('./test-garden').TestCheat][] = [
+    ['补满花瓣', { kind: 'petals' }], ['装满仓库', { kind: 'materials' }], ['直接建成下一个扩建', { kind: 'buildNext' }],
+    ['当前工地完工', { kind: 'finishSite' }], ['全部升到最高级', { kind: 'maxLevels' }],
+    ['时间 +6 小时', { kind: 'skip', hours: 6 }], ['时间 +1 天', { kind: 'skip', hours: 24 }],
+  ];
+  for (const [label, cheat] of cheats) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.style.cssText = 'padding:6px 10px;border-radius:9px;border:1px solid #d9c6a5;background:#fff;cursor:pointer;text-align:left';
+    b.onclick = async () => {
+      try { const { message } = await operatorApi.cheat(code, cheat); toast(message); await refresh(false); }
+      catch (e) { toast((e as Error).message, 'bad'); }
+    };
+    testPanel.appendChild(b);
+  }
+  document.body.appendChild(testPanel);
 }
 
 /** Members are told, once each, when an operator has opened their garden read-only, and why. */
@@ -2209,10 +2237,22 @@ async function operatorBoot() {
     const panel = document.createElement('div');
     panel.style.cssText = 'position:fixed;inset:48px 16px auto;max-width:560px;margin:auto;max-height:75vh;overflow:auto;z-index:59;background:#fff8ec;color:#3b2f25;border-radius:16px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.25);font:14px/1.5 sans-serif';
     panel.innerHTML = '<b>选择要查看的花园</b><p style="margin:4px 0 10px;opacity:.75">打开后，两位成员下次进入时会看到「运营人员只读查看了花园」以及你填写的原因。</p>';
+    // A test garden is played normally (not in this read-only view); its 测试工具 panel skips the limits.
+    const create = document.createElement('button');
+    create.textContent = '＋ 新建测试花园（无限花瓣、材料，可直接建成扩建、跳过时间）';
+    create.style.cssText = 'display:block;width:100%;margin:0 0 10px;padding:10px;border-radius:10px;border:0;background:#5b8a45;color:#fff;font-weight:600;cursor:pointer';
+    create.onclick = async () => {
+      try {
+        const { code: testCode } = await operatorApi.createTest('测试花园', '测试');
+        try { localStorage.setItem(CODE_KEY, testCode); } catch { /* ignore */ }
+        location.href = location.pathname;
+      } catch (e) { toast((e as Error).message, 'bad'); }
+    };
+    panel.appendChild(create);
     for (const gd of gardens) {
       const b = document.createElement('button');
       b.style.cssText = 'display:block;width:100%;text-align:left;margin:4px 0;padding:8px 10px;border-radius:10px;border:1px solid #d9c6a5;background:#fff;cursor:pointer';
-      b.textContent = `${gd.name || '（未命名）'} · ${gd.code} · ${gd.members} 人 · ${new Date(gd.updatedAt).toLocaleString('zh-CN')}`;
+      b.textContent = `${gd.test ? '🧪 ' : ''}${gd.name || '（未命名）'} · ${gd.code} · ${gd.members} 人 · ${new Date(gd.updatedAt).toLocaleString('zh-CN')}`;
       b.onclick = async () => {
         const reason = (prompt('查看原因（玩家会看到这条原因）', '排查玩家反馈的问题') ?? '').trim();
         if (!reason) return;

@@ -73,18 +73,28 @@ function operatorToken() {
   if (!t) { t = (prompt('运营口令') ?? '').trim(); try { if (t) localStorage.setItem(OPERATOR_TOKEN_KEY, t); } catch { /* ignore */ } }
   return t;
 }
-async function operatorCall<T>(query: string): Promise<T> {
+async function operatorCall<T>(query: string, body?: unknown): Promise<T> {
   let res: Response;
-  try { res = await fetch('/api/garden/operator' + query, { cache: 'no-store', headers: { 'x-operator-token': operatorToken() } }); }
+  const p = getPlayer();
+  try {
+    res = await fetch('/api/garden/operator' + query, {
+      method: body ? 'POST' : 'GET', cache: 'no-store', body: body ? JSON.stringify(body) : undefined,
+      headers: { 'x-operator-token': operatorToken(), 'x-player-id': p.id, 'x-player-secret': p.secret, 'content-type': 'application/json' },
+    });
+  }
   catch { throw new ApiError(0, '连不上服务器，检查一下网络'); }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) { try { localStorage.removeItem(OPERATOR_TOKEN_KEY); } catch { /* ignore */ } }
   if (!res.ok) throw new ApiError(res.status, data.error ?? `出错了（${res.status}）`);
   return data;
 }
-export interface OperatorListing { code: string; name: string; members: number; updatedAt: number }
+export interface OperatorListing { code: string; name: string; members: number; test?: boolean; updatedAt: number }
 export const operatorApi = {
   list: () => operatorCall<{ gardens: OperatorListing[] }>('?list=1'),
+  /** A new test garden owned by this browser's player; open it like any garden (no operator mode). */
+  createTest: (name: string, nick: string) => operatorCall<{ code: string }>('', { op: 'createTest', name, nick }),
+  /** Skip a limit in a test garden (refused for any other garden). */
+  cheat: (code: string, cheat: import('./test-garden').TestCheat) => operatorCall<{ message: string }>('', { op: 'cheat', code, cheat }),
   /** Opens a garden (recorded and shown to its members) and keeps the snapshot as the local sandbox. */
   open: async (code: string, reason: string) => {
     const r = await operatorCall<Reply & { viewAs: string }>(`?code=${encodeURIComponent(code)}&reason=${encodeURIComponent(reason)}`);
