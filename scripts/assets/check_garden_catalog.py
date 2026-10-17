@@ -64,9 +64,20 @@ def validate():
                 and status.startswith("candidate;")
             ):
                 raise ValueError(f"Unrecognized asset state: {name}/{asset_id}")
-            if not item.get("license"):
-                raise ValueError(f"Missing license for {name}/{asset_id}")
+            license_value = item.get("license")
+            if not license_value:
+                raise ValueError(f"Missing license provenance field for {name}/{asset_id}")
             safe_file(item.get("file"))
+            # Inventory entries can be incomplete. Approval cannot.
+            if status in {"approved", "in-game"}:
+                if license_value in {"unverified", "unknown", "needs-review"}:
+                    raise ValueError(f"Unverified license for approved asset {name}/{asset_id}")
+                if not item.get("source"):
+                    raise ValueError(f"Missing source for approved asset {name}/{asset_id}")
+                if not item.get("preview"):
+                    raise ValueError(f"Missing preview for approved asset {name}/{asset_id}")
+            if item.get("preview"):
+                safe_file(item["preview"])
         if lib.get("readme"):
             safe_file(lib["readme"])
         if lib.get("source_records"):
