@@ -200,6 +200,8 @@ export class World {
   private sun = new DirectionalLight('#ffffff', 2);
   private hemi = new HemisphereLight('#cfe6ff', '#6b7a4f', 1);
   private back = new DirectionalLight('#a6beef', 0.6);
+  /** Warm light bounced up from the clouds below: keeps island undersides warm brown instead of black. */
+  private under = new DirectionalLight('#d8b48c', 0.55);
   private lampLights: PointLight[] = [];
   private glowMat = new MeshStandardMaterial({ color: '#2a2418', emissive: '#ffcf7a', emissiveIntensity: 0, flatShading: true });
   private windowMat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.9, emissive: '#ffc477', emissiveIntensity: 0.35 });
@@ -285,12 +287,16 @@ export class World {
   private wind = 0;
   private overcast = 0;          // smoothed toward OVERCAST[weatherKind]
   private stormClouds = new Group();
+  private cloudNear = { value: 30 };
   private stormMat = (() => {
     const m = new MeshStandardMaterial({ color: '#9aa1aa', flatShading: true, roughness: 1, transparent: true, opacity: 0, depthWrite: false });
-    // Clouds fade out as the camera comes near, so a high overview never looks through a cloud's underside.
+    // Clouds between the camera and what it looks at fade out, so a high overview never looks through a cloud;
+    // clouds beyond the islands stay as a backdrop.
     m.onBeforeCompile = (sh) => {
       sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
-        '#include <dithering_fragment>\n  gl_FragColor.a *= smoothstep(9.0, 22.0, length(vViewPosition));');
+        '#include <dithering_fragment>\n  gl_FragColor.a *= smoothstep(uCloudNear * 0.7, uCloudNear * 1.05, length(vViewPosition));');
+      sh.fragmentShader = 'uniform float uCloudNear;\n' + sh.fragmentShader;
+      sh.uniforms.uCloudNear = this.cloudNear;
     };
     return m;
   })();
@@ -352,7 +358,8 @@ export class World {
     this.scene.fog = new Fog('#e8cfc0', 34, 210);
     this.skyMat = this.makeSky();
     this.stars = this.makeStars();
-    this.scene.add(this.hemi, this.sun, this.sun.target, this.back);
+    this.scene.add(this.hemi, this.sun, this.sun.target, this.back, this.under);
+    this.under.position.set(-4, -12, 6);
     this.back.position.set(9, 12, -15);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -424,11 +431,12 @@ export class World {
   // ---------- construction ----------
   private makeSky() {
     const mat = new ShaderMaterial({
-      side: BackSide, depthWrite: false, fog: false,
+      side: BackSide, depthWrite: false, fog: false, toneMapped: false, // the sky shows its palette colours as authored
       uniforms: { top: { value: new Color() }, horizon: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sunCol: { value: new Color() }, glow: { value: 0 } },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol; uniform float glow; varying vec3 vDir;
         void main(){ float h = clamp(vDir.y, -0.2, 1.0); vec3 c = mix(horizon, top, pow(max(h,0.0), 0.55));
+          c = mix(c, horizon * vec3(0.9, 0.94, 1.03), smoothstep(0.0, 0.2, -vDir.y)); // a cooler haze under the islands
           float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
           c += sunCol * (pow(s, 600.0) * 1.6 + pow(s, 12.0) * 0.35 * (1.0 - glow*0.6));
           gl_FragColor = vec4(c, 1.0);
@@ -1470,7 +1478,7 @@ export class World {
     const night = hour >= 20 || hour < 6;
     const p = weatherPal(palette(hour), this.overcast, night);
     const fog = this.weatherKind ? FOG[this.weatherKind] : undefined;
-    const BASE: [number, number] = [28, 175]; // a soft haze always, like the art study's atmosphere
+    const BASE: [number, number] = [45, 230]; // a soft haze always, kept far enough that island colours stay clear
     const fogTo: [number, number] = fog ? [Math.min(BASE[0], fog[0] + (BASE[0] - fog[0]) * (1 - this.overcast / Math.max(0.01, OVERCAST[this.weatherKind!]))), Math.min(BASE[1], fog[1])] : BASE;
     (this.scene.fog as Fog).near = fogTo[0]; (this.scene.fog as Fog).far = fogTo[1];
     this.stormMat.color.set(night ? '#3d3c46' : '#aaa39f').lerp(new Color(night ? '#25252c' : '#7d7672'), Math.max(0, this.overcast - 0.6) * 2);
@@ -1500,6 +1508,7 @@ export class World {
     this.hemi.intensity = p.hemiI;
     this.hemiBase = p.hemiI;
     this.back.intensity = 0.65 - 0.2 * p.glow;
+    this.under.intensity = (0.55 - 0.42 * p.glow) * (1 - 0.4 * this.overcast);
     (this.sea.material as MeshStandardMaterial).color.set(p.sea);
     (this.sea.material as MeshStandardMaterial).emissive.set(p.sea);
     (this.stars.material as PointsMaterial).opacity = p.stars;
@@ -1536,6 +1545,7 @@ export class World {
       if (this.home.navigation!.atExit(this.camera.position) && this.home.interactions!.isOpen(this.home.manifest!.entry)) this.exitHome();
     } else this.controls.update();
     gpu.time.value = t;
+    this.cloudNear.value = this.camera.position.distanceTo(this.controls.target);
     gpu.wind.value = 0.035 + Math.min(this.wind, 20) * 0.009;
     this.pond.update(dt);
     this.debris.update(t, dt);
