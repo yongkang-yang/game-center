@@ -55,7 +55,14 @@ def validate():
             if not isinstance(asset_id, str) or not asset_id or asset_id in asset_ids:
                 raise ValueError(f"Duplicate/invalid asset ID in {name}: {asset_id!r}")
             asset_ids.add(asset_id)
-            if item.get("status") not in ASSET_STATES:
+            status = item.get("status")
+            # Preserve the older Quaternius "candidate; price and rarity pending"
+            # annotation without rewriting the original verified catalog.
+            if status not in ASSET_STATES and not (
+                name == "quaternius"
+                and isinstance(status, str)
+                and status.startswith("candidate;")
+            ):
                 raise ValueError(f"Unrecognized asset state: {name}/{asset_id}")
             if not item.get("license"):
                 raise ValueError(f"Missing license for {name}/{asset_id}")
