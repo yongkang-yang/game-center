@@ -165,7 +165,7 @@ function weatherPal(p: Pal, o: number, night: boolean): Pal {
   if (o <= 0.001) return p;
   const mix = (a: string, b: string, k: number) => '#' + new Color(a).lerp(new Color(b), k).getHexString();
   // warm greys, so a rainy day still feels cosy rather than cold
-  const grey = night ? '#1f2230' : '#9a9493', greyH = night ? '#30333f' : '#cbc1b8';
+  const grey = night ? '#1f2230' : '#a3a2a4', greyH = night ? '#30333f' : '#d4d0ca';
   return { ...p, skyTop: mix(p.skyTop, grey, o * 0.85), skyHorizon: mix(p.skyHorizon, greyH, o * 0.8), sun: mix(p.sun, '#efe6dc', o * 0.6),
     sunI: p.sunI * (1 - 0.68 * o), hemiSky: mix(p.hemiSky, '#d2cac3', o * 0.5), hemiI: p.hemiI * (1 - 0.06 * o), sea: mix(p.sea, night ? '#171b26' : '#6d727a', o * 0.7),
     stars: p.stars * (1 - o), exposure: p.exposure * (1 - 0.06 * o), glow: Math.max(p.glow, o > 0.7 && !night ? 0.25 : 0) };
@@ -186,6 +186,9 @@ function giftBox(): Group {
   g.traverse((o) => { o.castShadow = true; o.userData.gift = true; });
   return g;
 }
+
+/** Distant decorative islets (lighthouse and the three far islands), kept clear of storm clouds. */
+const DISTANT_ISLETS: [number, number][] = [[-33, -30.5], [31, -33], [38, 8], [-38, 16]];
 
 export class World {
   home!: CottageHome;
@@ -288,18 +291,23 @@ export class World {
   private overcast = 0;          // smoothed toward OVERCAST[weatherKind]
   private stormClouds = new Group();
   private cloudNear = { value: 30 };
-  private stormMat = (() => {
-    const m = new MeshStandardMaterial({ color: '#9aa1aa', flatShading: true, roughness: 1, transparent: true, opacity: 0, depthWrite: false });
-    // Clouds between the camera and what it looks at fade out, so a high overview never looks through a cloud;
-    // clouds beyond the islands stay as a backdrop.
+  /** Fog distances for a close view; a wider view pushes them out so far views are not washed out. */
+  private fogBase: [number, number] = [45, 230];
+  /**
+   * Clouds are opaque (no sorting artefacts between overlapping lobes); clouds between the camera and what it
+   * looks at dissolve with alpha hashing, so a high overview never looks through one. Clouds beyond the islands
+   * stay as a backdrop.
+   */
+  private cloudMat(color: string) {
+    const m = new MeshStandardMaterial({ color, vertexColors: true, flatShading: true, roughness: 1, alphaHash: true });
     m.onBeforeCompile = (sh) => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
-        '#include <dithering_fragment>\n  gl_FragColor.a *= smoothstep(uCloudNear * 0.7, uCloudNear * 1.05, length(vViewPosition));');
-      sh.fragmentShader = 'uniform float uCloudNear;\n' + sh.fragmentShader;
       sh.uniforms.uCloudNear = this.cloudNear;
+      sh.fragmentShader = 'uniform float uCloudNear;\n' + sh.fragmentShader.replace('#include <alphahash_fragment>',
+        'diffuseColor.a *= smoothstep(uCloudNear * 0.78, uCloudNear * 0.9, length(vViewPosition));\n#include <alphahash_fragment>');
     };
     return m;
-  })();
+  }
+  private stormMat = this.cloudMat('#ffffff');
   private groundMat = flat({ side: DoubleSide });
   /** 0..1: how much snow lies on upward-facing ground (lit like the grass, so it never glows at night). */
   private snowU = { value: 0 };
@@ -647,15 +655,33 @@ export class World {
     this.distantScenery.add(this.lighthouseLamp);
   }
 
+  /** A storybook cloud: a row of soft lobes, biggest in the middle, flat underneath, white on top and grey below. */
+  private puff(r: Rand, ramp: art.Ramp) {
+    const g = new Geo(), n = 4 + Math.floor(r.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const t = i - (n - 1) / 2, size = (1.35 - Math.abs(t) * 0.22) * r.uniform(0.9, 1.1);
+      art.lobe(g, r, [t * 1.15, r.uniform(-0.1, 0.15), r.uniform(-0.35, 0.35)], [size * 1.05, size * 0.85, size], ramp, false, 0.05, 0.45);
+    }
+    for (let k = 0; k < 2; k++) art.lobe(g, r, [r.uniform(-0.9, 0.9), 0.8, r.uniform(-0.2, 0.2)], [0.95, 0.8, 0.9], ramp, false, 0.05, 0.45);
+    return g.geometry('all')!;
+  }
   private buildStormClouds() {
-    const r = rng(77);
-    for (let k = 0; k < 16; k++) {
-      const parts: BufferGeometry[] = [];
-      for (let b = 0; b < 5; b++) parts.push(place(new IcosahedronGeometry(1.6 + r() * 1.6, 0), [b * 1.8 + r(), r() * 0.7, r() * 1.6], [0, 0, 0], [1, 0.6, 1]));
-      const c = new Mesh(merge(parts.map((g) => paint(g, '#ffffff', 0.05, r))), this.stormMat);
-      const a = (k / 16) * Math.PI * 2 + r() * 0.3, d = 13 + r() * 22;
-      c.position.set(Math.cos(a) * d, 12 + r() * 5, Math.sin(a) * d);
-      c.scale.setScalar(1 + r() * 0.8);
+    const r = new Rand(77);
+    const ramp: art.Ramp = ['#aeb3bd', '#c0c4cc', '#d1d4da', '#e1e3e7', '#eff0f3'];
+    for (let k = 0; k < 18; k++) {
+      const c = new Mesh(this.puff(r, ramp), this.stormMat);
+      // a ring around and beyond the manor: whichever way the camera faces, the far side forms the storm backdrop
+      // drifting among the islands, where the overview sees them, but never parked on the distant islets
+      let a = 0, d = 0;
+      for (let tries = 0; tries < 12; tries++) {
+        a = (k / 18) * Math.PI * 2 + r.uniform(0, 0.3); d = r.uniform(32, 60);
+        const x = Math.cos(a) * d, z = Math.sin(a) * d;
+        if (!DISTANT_ISLETS.some(([ix, iz]) => Math.hypot(x - ix, z - iz) < 16)) break;
+      }
+      c.position.set(Math.cos(a) * d, r.uniform(-8, 9), Math.sin(a) * d);
+      c.rotation.y = -a + Math.PI / 2 + r.uniform(-0.4, 0.4); // the long side faces the manor
+      c.userData.size = r.uniform(2.2, 3.4);
+      c.scale.setScalar(c.userData.size);
       this.stormClouds.add(c);
     }
     this.stormClouds.visible = false;
@@ -682,16 +708,15 @@ export class World {
   get weather() { return this.weatherKind; }
 
   private buildClouds() {
-    const r = rng(5);
-    const mat = new MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 1, transparent: true, opacity: 0.92 });
+    const r = new Rand(5);
+    const mat = this.cloudMat('#ffffff');
+    const ramp: art.Ramp = ['#d6dbe4', '#e3e7ed', '#eef0f4', '#f7f8fa', '#ffffff'];
     for (let k = 0; k < 9; k++) {
-      const parts: BufferGeometry[] = [];
-      for (let b = 0; b < 4; b++) parts.push(place(new IcosahedronGeometry(1.4 + r() * 1.4, 0), [b * 1.6 + r(), r() * 0.8, r() * 1.2]));
-      const geo = merge(parts.map((g) => paint(g, '#ffffff', 0.03, r)));
-      const c = new Mesh(geo, mat);
-      const a = r() * Math.PI * 2, d = 45 + r() * 50;
-      c.position.set(Math.cos(a) * d, 6 + r() * 14, Math.sin(a) * d);
-      c.scale.setScalar(0.8 + r());
+      const c = new Mesh(this.puff(r, ramp), mat);
+      const a = r.random() * Math.PI * 2, d = 45 + r.random() * 50;
+      c.position.set(Math.cos(a) * d, 6 + r.random() * 14, Math.sin(a) * d);
+      c.rotation.y = -a + Math.PI / 2;
+      c.scale.setScalar(1.3 + r.random() * 1.2);
       this.clouds.add(c);
     }
   }
@@ -1480,10 +1505,12 @@ export class World {
     const fog = this.weatherKind ? FOG[this.weatherKind] : undefined;
     const BASE: [number, number] = [45, 230]; // a soft haze always, kept far enough that island colours stay clear
     const fogTo: [number, number] = fog ? [Math.min(BASE[0], fog[0] + (BASE[0] - fog[0]) * (1 - this.overcast / Math.max(0.01, OVERCAST[this.weatherKind!]))), Math.min(BASE[1], fog[1])] : BASE;
-    (this.scene.fog as Fog).near = fogTo[0]; (this.scene.fog as Fog).far = fogTo[1];
-    this.stormMat.color.set(night ? '#3d3c46' : '#aaa39f').lerp(new Color(night ? '#25252c' : '#7d7672'), Math.max(0, this.overcast - 0.6) * 2);
+    this.fogBase = fogTo;
+    // storm clouds: soft grey on a cloudy day, slate in a storm, dim blue at night; they swell in as it clouds over
+    this.stormMat.color.set(night ? '#5a5f70' : '#f2f0ee').lerp(new Color(night ? '#30333f' : '#9a9ca6'), MathUtils.clamp((this.overcast - 0.55) * 2.5, 0, 1));
+    const swell = MathUtils.smoothstep(this.overcast, 0.12, 0.55);
+    for (const c of this.stormClouds.children) c.scale.setScalar(Math.max(0.001, c.userData.size * (0.55 + 0.45 * swell)));
     this.post?.mood(night ? 1 : hour > 18.5 || hour < 7 ? 0.4 : 0, this.overcast);
-    this.stormMat.opacity = Math.min(0.95, this.overcast * 1.15);
     this.stormClouds.visible = this.overcast > 0.15;
     const wet = this.weatherKind && ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'].includes(this.weatherKind);
     this.groundMat.roughness = wet ? 0.62 : 0.92;
@@ -1546,6 +1573,7 @@ export class World {
     } else this.controls.update();
     gpu.time.value = t;
     this.cloudNear.value = this.camera.position.distanceTo(this.controls.target);
+    { const k = Math.max(1, this.cloudNear.value / 30), fog = this.scene.fog as Fog; fog.near = this.fogBase[0] * k; fog.far = this.fogBase[1] * k; }
     gpu.wind.value = 0.035 + Math.min(this.wind, 20) * 0.009;
     this.pond.update(dt);
     this.debris.update(t, dt);
