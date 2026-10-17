@@ -1,5 +1,8 @@
 # Garden economy ledger (BD-295)
 
+BD-296 implements the disabled encrypted R2 archive and isolated recovery workflow on top of this
+ledger. See [archive.md](archive.md) for its migration, invariants, reproduction and activation checks.
+
 ## Scope and deployment
 
 The game state remains authoritative. This change persists the existing event contract from
