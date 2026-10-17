@@ -1,0 +1,93 @@
+"""Fixed-camera art comparison captures for the main island (BD-294).
+
+Runs against the isolated local memory server only (npm run build && npm run dev:garden:local);
+it never touches production data. The same fixture, cameras, hours, weather and quality settings
+are used for every run so before/after images are directly comparable.
+
+    python3 games/garden/scripts/capture-art-baseline.py --out work/art/before
+"""
+import argparse, asyncio, json, os, pathlib
+from playwright.async_api import async_playwright
+
+BASE = 'http://127.0.0.1:4321'
+CHROME = os.environ.get('CHROME_PATH', '/opt/pw-browsers/chromium-1194/chrome-linux/chrome')
+if not os.path.exists(CHROME):
+    CHROME = '/usr/bin/chromium'
+
+# A lived-in manor: every bed planted with a mix of starter flowers at full bloom,
+# the farm and factory expansions finished. Layout is deterministic.
+FIXTURE = """
+const sp=['daisy','tulip','lavender','lily','hydrangea','rose','sunflower'];
+g.plots=g.plots.map((_,i)=>({species:sp[i%sp.length],seed:i*7+3,plantedAt:now-30*86400000,plantedBy:g.members[0].id,
+  growth:9999,updatedAt:now,wateredUntil:now+3600000,rate:1}));
+g.expansion.site=null;
+g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln','glass_workshop']
+  .map(project=>({project,at:now-86400000,by:[g.members[0].id],names:['A']}));
+if(!g.islands.some(i=>i.id==='farm'))g.islands.push({id:'farm',theme:'farm',region:'manor',at:{x:16.5,y:-.6,z:-5.5},rot:0,level:3});
+if(!g.islands.some(i=>i.id==='factory'))g.islands.push({id:'factory',theme:'factory',region:'industry',at:{x:49,y:.4,z:-20},rot:0,level:1});
+g.loc=null;
+"""
+
+VIEWS = {
+    'overview': "garden.world.flyTo('overview',true)",
+    'beds': "garden.world.flyTo('garden',true)",
+    'cottage': "garden.world.flyTo('cottage',true)",
+    # A low close-up across the beds toward the pond: trees, flowers, rocks and path surface together.
+    'closeup': "(()=>{const w=garden.world;w.flyTo('garden',true);const t=w.controls.target;"
+               "w.camera.position.set(t.x+5.5,t.y+4.2,t.z+8.5);w.controls.update()})()",
+}
+HOURS = {'day': 12, 'golden': 18.2, 'night': 22}
+
+
+async def settle(page, frames: int = 3):
+    await page.evaluate('(n)=>new Promise(r=>{let k=0;const f=()=>{if(++k>=n)r();else requestAnimationFrame(f)};requestAnimationFrame(f)})', frames)
+
+
+async def main(out: pathlib.Path, only: list[str] | None):
+    out.mkdir(parents=True, exist_ok=True)
+    frames, errors = [], []
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(executable_path=CHROME, headless=True,
+                                          args=['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'])
+        context = await browser.new_context(viewport={'width': 1280, 'height': 900}, device_scale_factor=1)
+        await context.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        page = await context.new_page()
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        await page.goto(BASE + '/garden/?h=12&w=clear&low=1', wait_until='domcontentloaded', timeout=120000)
+        await page.locator('#cName').fill('Art baseline')
+        await page.locator('#cNick').fill('A')
+        await page.locator('#createForm button').dispatch_event('click')
+        await page.wait_for_function('window.garden?.state && document.querySelector("#loading").classList.contains("gone")', timeout=120000)
+        r = await page.request.post(BASE + '/api/dev/js', data=FIXTURE)
+        assert r.ok, await r.text()
+        await page.evaluate('garden.refresh()')
+        await page.wait_for_timeout(2500)
+        await page.evaluate('document.querySelectorAll(".modal").forEach(e=>e.hidden=true)')
+        for device, w, h in [('desktop', 1280, 900), ('mobile', 390, 844)]:
+            await page.set_viewport_size({'width': w, 'height': h})
+            await page.evaluate('(low)=>garden.world.setQuality(low)', device == 'mobile')
+            await page.wait_for_timeout(600)
+            for view, js in VIEWS.items():
+                if only and view not in only:
+                    continue
+                for period, hour in HOURS.items():
+                    await page.evaluate(js)
+                    await page.evaluate('(h)=>{garden.world.hourOverride=h;garden.world.applyTime(true)}', hour)
+                    # Software rendering can take over a second per frame: wait for fresh frames, not wall time.
+                    await settle(page)
+                    name = f'{device}-{view}-{period}.png'
+                    await page.screenshot(path=str(out / name))
+                    cam = await page.evaluate('({position:garden.world.camera.position.toArray(),target:garden.world.controls.target.toArray(),fov:garden.world.camera.fov})')
+                    frames.append({'file': name, 'viewport': [w, h], 'hour': hour, 'lowQuality': device == 'mobile', 'camera': cam})
+                    print(name, flush=True)
+        (out / 'frames.json').write_text(json.dumps({'frames': frames, 'browserErrors': errors,
+                                                     'note': 'Software-rendered headless Chromium; not a device performance measurement.'}, indent=2))
+        await browser.close()
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--out', default='work/art/before')
+    ap.add_argument('--only', nargs='*', choices=list(VIEWS))
+    a = ap.parse_args()
+    asyncio.run(main(pathlib.Path(a.out), a.only))

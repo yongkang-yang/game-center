@@ -8,7 +8,7 @@ export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export const GRASS_BY_SEASON: Record<Season, [string, string, string, string]> = {
   spring: ['#8db35c', '#9cbb67', '#7da653', '#83a656'],
   summer: [P.grass, '#93ad5f', '#7c9c53', P.lip],
-  autumn: ['#93a457', '#a2ab62', '#86984f', '#8a9a53'],
+  autumn: ['#8ea958', '#a0b063', '#81994f', '#87a055'],
   winter: ['#a2b392', '#b9c6aa', '#8fa182', '#98a98a'],
 };
 export const TREE_BY_SEASON: Record<Season, string[]> = {
