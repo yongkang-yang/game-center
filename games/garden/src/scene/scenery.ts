@@ -91,8 +91,28 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
       g.cyl(old, [px, yy, pz], 0.016, P.leaf, 4);
       old = [px, yy, pz];
       if (j % 2 === 0) for (const side of [-1, 1]) g.leaf([px, yy, pz], [px + side * 0.14 * Math.sin(a), yy - 0.08, pz - side * 0.14 * Math.cos(a)], 0.085, r.choice([P.leaf, P.leaf2, P.leaf3]));
+      // little blossoms along the trailing vines, as in the reference art
+      if (j % 3 === 1 && k % 3 !== 2) blossom(g, r, [px + 0.06 * Math.cos(a), yy, pz + 0.06 * Math.sin(a)], 0.055, r.choice(BLOSSOM));
     }
   }
+  // mossy lip: soft green lumps rolling over the rim, so the grass cap overhangs the cliff
+  const mossRamp = leafRamp(G3);
+  const drapes = Math.round(n * 0.9);
+  for (let k = 0; k < drapes; k++) {
+    const a = (k / drapes) * Math.PI * 2 + r.uniform(-0.05, 0.05), rad = R(a) * 1.0;
+    const sz = r.uniform(0.22, 0.34) * Math.min(1, height / 4.7 + 0.35);
+    lobe(g, r, [cx + rad * Math.cos(a), top - sz * 0.55, cz + rad * Math.sin(a)], [sz * 1.3, sz, sz * 1.1], mossRamp, false, 0.06);
+  }
+}
+
+const BLOSSOM = ['#fff7ec', '#fff7ec', '#ffd9e4', '#fde9b8'];
+/** A five-petal blossom facing out and slightly up. */
+export function blossom(g: Geo, r: Rand, c: V3, s: number, color: string) {
+  for (let p = 0; p < 5; p++) {
+    const a = p * 1.2566 + r.uniform(0, 0.3);
+    g.ell(c[0] + Math.cos(a) * s * 0.55, c[1] + Math.sin(a) * s * 0.55, c[2], s * 0.48, s * 0.48, s * 0.2, color, 5, 2);
+  }
+  g.ell(c[0], c[1], c[2] + s * 0.05, s * 0.28, s * 0.28, s * 0.18, P.gold, 5, 2);
 }
 
 // ---------- the cottage (built at the origin facing +z; the World places and rotates it) ----------
@@ -263,12 +283,13 @@ export function cottageToWorld(cx: number, cz: number, rot: number, lx: number, 
 
 // ---------- fence, beds, lanterns ----------
 export function fence(g: Geo, corners: [number, number][], gateX: number | null) {
+  // slim post-and-rail fence after the reference art: square posts with a small cap, two thin rails
   const post = (x: number, z: number) => {
-    g.box(x, 0, z, 0.16, 0.68, 0.16, P.wood);
-    g.cone(x, 0.68, z, 0.13, 0.22, P.woodlight, 4);
+    g.box(x, 0, z, 0.1, 0.56, 0.1, P.wood);
+    g.box(x, 0.56, z, 0.13, 0.04, 0.13, P.woodlight);
   };
   const rails = (x1: number, z1: number, x2: number, z2: number) => {
-    for (const h of [0.4, 0.64]) g.cyl([x1, h, z1], [x2, h, z2], 0.064, P.woodlight, 6);
+    for (const h of [0.26, 0.46]) g.cyl([x1, h, z1], [x2, h, z2], 0.035, P.woodmid, 5);
   };
   for (let e = 0; e < corners.length; e++) {
     const a = corners[e], b = corners[(e + 1) % corners.length];
@@ -286,19 +307,28 @@ export function fence(g: Geo, corners: [number, number][], gateX: number | null)
   }
 }
 
-/** A raised bed frame around a plot: low boards with nail heads, a soil rim and a few pebbles. */
+/**
+ * A planting plot after the reference art: warm sandy soil (the soil mesh itself is the World's) edged with a
+ * low rounded log border and a few pebbles, with tiny leaf tufts at two corners. No tall boards.
+ */
 export function bed(g: Geo, r: Rand, x: number, z: number, size: number, y0 = 0) {
-  const h = size / 2 + 0.035;
+  const h = size / 2 + 0.03, top = y0 + 0.16; // the border sits level with the soil top
   for (const sign of [-1, 1]) {
-    g.box(x + sign * h, y0, z, 0.06, 0.24, size + 0.13, P.soilrim);
-    g.box(x, y0, z + sign * h, size + 0.07, 0.24, 0.06, P.woodlight);
-    for (const d of [-0.38, 0.38]) {
-      g.cyl([x + d * size, y0 + 0.24, z + sign * h], [x + d * size, y0 + 0.246, z + sign * h], 0.011, P.metal, 5);
-      g.cyl([x + sign * h, y0 + 0.24, z + d * size], [x + sign * h, y0 + 0.246, z + d * size], 0.011, P.metal, 5);
-    }
+    g.cyl([x - h, top, z + sign * h], [x + h, top, z + sign * h], 0.045, r.choice([P.woodlight, P.woodmid]), 6);
+    g.cyl([x + sign * h, top, z - h], [x + sign * h, top, z + h], 0.045, r.choice([P.woodlight, P.woodmid]), 6);
   }
-  for (let k = 0; k < 6; k++) {
-    g.ell(x + r.uniform(-0.42, 0.42) * size, y0 + 0.21, z + r.uniform(-0.4, 0.4) * size, r.uniform(0.018, 0.04), 0.015, 0.022, r.choice([P.soilrim, P.soil3, P.stone]), 5, 3);
+  for (const [sx, sz] of [[-1, -1], [1, 1]] as const) foliage(g, r, x + sx * (h + 0.02), y0 + 0.08, z + sz * (h + 0.02), 0.07);
+  for (let k = 0; k < 4; k++) {
+    g.ell(x + r.uniform(-0.4, 0.4) * size, y0 + 0.2, z + r.uniform(-0.4, 0.4) * size, r.uniform(0.02, 0.035), 0.014, 0.022, r.choice([P.stone, P.stone2]), 5, 3);
+  }
+}
+
+/** Flat stepping stones along a straight line (garden aisles), slightly irregular like the reference path. */
+export function steppingStones(g: Geo, r: Rand, a: [number, number], b: [number, number], gap = 0.42, y = 0.012) {
+  const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / gap));
+  for (let k = 0; k <= n; k++) {
+    const t = k / n, x = a[0] + (b[0] - a[0]) * t + r.uniform(-0.03, 0.03), z = a[1] + (b[1] - a[1]) * t + r.uniform(-0.03, 0.03);
+    g.ell(x, y, z, r.uniform(0.12, 0.15), 0.025, r.uniform(0.1, 0.13), r.choice([P.stone2, '#d8ccb6', '#cfc2ab']), 7, 2);
   }
 }
 
