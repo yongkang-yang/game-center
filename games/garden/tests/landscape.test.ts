@@ -147,7 +147,7 @@ source.patches.forEach((id, i) => {
   assert.equal(grassPatchId(x, z), id);
   index++;
 });
-setGrassCleared(blades, [patch], true); assert.equal(blades.count, Math.floor(remaining * 0.35));
+setGrassCleared(blades, [patch], true); assert.equal(blades.count, Math.floor(remaining * 0.6)); // low quality draws 60% of the (already thinned) blades
 setGrassCleared(blades, [patch], false); assert.equal(blades.count, remaining);
 setGrassCleared(blades, allCleared, false); assert.equal(blades.count, 0);
 console.log(`landscape: ${LANDSCAPE.length} stable objects; shared rewards, replacement, notes, picking, grass and quality persistence passed`);
