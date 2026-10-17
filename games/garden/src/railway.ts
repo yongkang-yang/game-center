@@ -12,7 +12,7 @@ import { ledgerProduction, ledgerTransfer } from './warehouse.js';
 
 export { stockSP };
 export const LEG_MS = 30 * 60_000;
-/** Train capacity per trip, in shared SP (BD-217: Lv1–3). */
+/** Train capacity per trip, in shared SP (BD-217: Lv1–3). Kept as is until resource-island ledger data (BD-295). */
 export const TRAIN_SP = [16, 32, 64] as const;
 /** Factory station buffer (allocated + in transit + at the factory), in shared SP. */
 export const DEPOT_SP = 160;
