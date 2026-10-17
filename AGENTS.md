@@ -12,7 +12,7 @@ A collection of browser games built with Vite and deployed on Vercel. Individual
 ## Pull requests and large files
 
 - **Review screenshots are never committed** (all PRs). Keep them locally in work/ and show them in the PR's GitHub comments; the repository keeps only short acceptance notes and reproduction scripts.
-- **Raw user-supplied source models over 5 MB are not committed.** Record path, SHA-256, size and the script that uses them in assets/garden/source-manifest.json and gitignore that path; cleaned .blend sources and runtime GLBs are still committed.
+- **Raw user-supplied source models over 5 MB are not committed.** Store the original in the user's Google Drive folder recorded in assets/garden/source-manifest.json (05-Tools-Generated), record its path, SHA-256, size, Drive file id and the script that uses it in that manifest, and gitignore the path; cleaned .blend sources and runtime GLBs are still committed.
 
 ## Duet Garden
 
