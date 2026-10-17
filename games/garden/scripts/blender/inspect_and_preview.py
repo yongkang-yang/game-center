@@ -9,12 +9,14 @@ import math, os, sys
 import bpy
 from mathutils import Vector
 
-four_views = '--four-views' in sys.argv
-args = [a for a in sys.argv[1:] if a != '--four-views']
+argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+four_views = '--four-views' in argv
+args = [a for a in argv if a != '--four-views']
 src, out = args[-2], args[-1]
 os.makedirs(out, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
+bpy.context.view_layer.update()  # imported node rotations/parents must be evaluated before framing
 meshes = [o for o in bpy.data.objects if o.type == 'MESH']
 tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in meshes)
 textured = [m.name for m in bpy.data.materials if m.node_tree and any(n.type == 'TEX_IMAGE' for n in m.node_tree.nodes)]
@@ -31,14 +33,15 @@ for o in meshes:
 center, size = (lo + hi) / 2, max((hi - lo).length, 0.01)
 scene = bpy.context.scene
 scene.render.engine = 'BLENDER_WORKBENCH'
-scene.display.shading.light = 'STUDIO'; scene.display.shading.color_type = 'VERTEX' if any(o.data.color_attributes for o in meshes) else 'MATERIAL'
+scene.display.shading.light = 'STUDIO'; scene.display.shading.color_type = 'VERTEX' if any(o.data.color_attributes for o in meshes) else 'TEXTURE' if textured else 'MATERIAL'
 scene.render.resolution_x, scene.render.resolution_y = 640, 480
 scene.render.film_transparent = True
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); scene.collection.objects.link(cam); scene.camera = cam
 name = os.path.splitext(os.path.basename(src))[0]
 views = {'front': (0, 0), 'back': (180, 0), 'left': (-90, 0), 'right': (90, 0)} if four_views else {'front': (0, 10), 'side': (90, 10), 'three_quarter': (40, 25), 'top': (0, 80)}
 if four_views:
-    cam.data.type = 'ORTHO'; cam.data.ortho_scale = size * 1.15
+    # Blender's orthographic scale is the image width; leave enough vertical room on landscape output.
+    cam.data.type = 'ORTHO'; cam.data.ortho_scale = size * 1.15 * max(1, scene.render.resolution_x / scene.render.resolution_y)
 for view, (az, el) in views.items():
     a, e = math.radians(az), math.radians(el)
     # glTF +Z forward is Blender -Y after import; look at the model's front

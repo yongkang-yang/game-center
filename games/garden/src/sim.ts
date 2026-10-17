@@ -1,5 +1,11 @@
 import { readHomeNews, type HomeMemory } from './home-news.js';
-import { normalizeIndustry, queueFactory, collectFactory, type Industry } from './industry.js';
+import { normalizeIndustry, queueFactory, collectFactory, factoryOf, type Industry } from './industry.js';
+import { normalizeWarehouse, settleDeliveries, warehouseAction, recordStockChange, ledgerSnapshot, recordOverflow, ledgerProduction, ledgerTransfer, type WarehouseAction } from './warehouse.js';
+import { freeSP, stockSP } from './warehouse-capacity.js';
+import { normalizeLighthouse, refuelLighthouse, upgradeLighthouse, recordNavigationWeather, type Lighthouse } from './lighthouse.js';
+import { normalizeFreight, type Freight } from './lighthouse-freight.js';
+import { advanceFreight } from './freight-scheduler.js';
+import { normalizeRailway, settleRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
@@ -534,6 +540,9 @@ export interface Garden {
   /** The shared warehouse of building materials (BD-211). */
   warehouse: Warehouse;
   industry: Industry;
+  lighthouse: Lighthouse;
+  freight: Freight;
+  railway: Railway;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
   /** The farm island's animals and what they leave around (BD-201). */
@@ -542,6 +551,12 @@ export interface Garden {
 
 export type Action =
   | { op: 'readHomeNews'; ids: string[] }
+  | WarehouseAction
+  | { op: 'refuelLighthouse'; source: 'warehouse' | 'emergency' | 'purchase'; n: number; id: string }
+  | { op: 'upgradeLighthouse'; part: 'tank' | 'power'; expected: number; id: string }
+  | { op: 'enableRailway' }
+  | { op: 'sendRailway'; material: string; amount: number }
+  | { op: 'upgradeRailway' }
   | { op: 'queueFactory'; factory: string; recipe: string }
   | { op: 'collectFactory'; factory: string; id: string }
   /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
@@ -675,6 +690,11 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.expansion ??= emptyExpansion();
   g.farm ??= emptyFarm();
   normalizeIndustry(g);
+  normalizeWarehouse(g.warehouse);
+  settleDeliveries(g.warehouse, now);
+  normalizeLighthouse(g, now);
+  normalizeFreight(g);
+  normalizeRailway(g, now);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
@@ -774,6 +794,7 @@ export function tick(g: Garden, now: number) {
   const built = settleExpansion(g, now);
   if (built) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
   settleFarm(g, now);
+  settleRailway(g, now);
 }
 
 function roll(g: Garden, t: number) {
@@ -1117,12 +1138,32 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState = {}) {
 
 /** Applies one action by `who` at `now`. Throws GardenError for actions that make no sense. */
 export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void): void {
+  if (!g.members.some((m) => m.id === who)) throw new GardenError('你不是这个花园的主人');
+  normalizeWarehouse(g.warehouse);
+  const before = ledgerSnapshot(g);
+  applyCore(g, a, who, now, fact);
+  recordStockChange(g, before, a, who, now);
+}
+function requireStorage(g: Garden, stock: Stock) {
+  if (stockSP(stock) > freeSP(g.warehouse)) throw new GardenError('仓库空间不足，先使用材料或预交升级材料吧');
+}
+function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void): void {
   const me = g.members.find((m) => m.id === who);
   if (!me) throw new GardenError('你不是这个花园的主人');
   switch (a.op) {
     case 'readHomeNews':
       if (!readHomeNews(g, who, a.ids)) throw new GardenError('这条消息暂时无法阅读');
       break;
+    case 'warehouseDonate': case 'warehouseUpgrade': case 'warehouseDeposit':
+      warehouseAction(g, a, who, now); break;
+    case 'supplyFactory':
+      warehouseAction(g, a, who, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${a.recipe}:1` }); break;
+    case 'dispatchFactory': {
+      const o = g.industry.queues[a.factory as keyof typeof g.industry.queues]?.find((o) => o.id === a.id);
+      warehouseAction(g, a, who, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `dispatch:${a.factory}:${o!.output}:${o!.amount}` }); break;
+    }
     // Server-only observation policy is applied by applyStoryRequest; optimistic UI has no effect.
     case 'observe': fact?.({ source: 'observe', place: a.place }); break;
     case 'quest': questAction(g, a.instanceId, a.verb, who, now); break;
@@ -1339,15 +1380,17 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
         const scale = regrown(g, now).get(item.id);
         if (!scale) throw new GardenError('这里已经整理过了，过些日子才会再长出来');
         const r = regrowReward(item, scale);
+        // Renewable: a full warehouse never blocks the petals; materials that don't fit aren't created.
         g.regrow[item.id] = now;
         fact?.({ source: 'cleanup', place: 'meadow', objectId: item.id });
         g.petals += r.petals;
-        storeAll(g.warehouse, r.materials);
+        recordOverflow(r.materials, storeAll(g.warehouse, r.materials), a.op, who, now);
         pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
         break;
       }
       const reason = landscapeClearReason(g, item);
       if (reason) throw new GardenError(reason);
+      requireStorage(g, landscapeMaterials(item));
       g.cleared.push(item.id);
       g.landscapeEvents.push(landscapeClearEvent(item.id, who, now));
       g.petals += item.reward;
@@ -1373,16 +1416,28 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
       const got = shakePetals(g, t, who, now);
       t.shaken[who] = dayOf(g, now);
       g.petals += got;
-      store(g.warehouse, 'wood', 1); // a twig or two falls with the petals
+      // a twig or two falls with the petals; a full warehouse never blocks the petals
+      recordOverflow({ wood: 1 }, { wood: store(g.warehouse, 'wood', 1) }, a.op, who, now);
       pushLog(g, { by: who, kind: 'tree', at: now, what: `shake:${got}` });
       break;
     }
+    case 'enableRailway': enableRailway(g, now); break;
+    case 'sendRailway': sendRailway(g, a.material, a.amount, now, who); break;
+    case 'upgradeRailway': upgradeRailway(g, now); break;
     case 'queueFactory': {
       const o = queueFactory(g, a.factory, a.recipe, who, now);
+      // Legacy direct supply (older clients): no transit leg, inputs go straight to the factory.
+      ledgerTransfer(factoryOf(a.factory)!.recipes.find((r) => r.id === a.recipe)!.inputs, g.railway?.enabled ? 'shared:depot:rail-factory' : 'shared:warehouse', `shared:factory:${a.factory}`, `order:${o.id}:supply`, now, who, 'queueFactory', { order: o.id, factory: a.factory });
       pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${o.output}:${o.amount}` }); break;
     }
+    case 'refuelLighthouse':
+      refuelLighthouse(g, a.source, a.n, a.id, who, now); break;
+    case 'upgradeLighthouse':
+      upgradeLighthouse(g, a.part, a.expected, a.id, who, now); break;
     case 'collectFactory': {
       const o = collectFactory(g, a.factory, a.id, now);
+      ledgerProduction(o, a.factory, o.inputs ?? factoryOf(a.factory)!.recipes.find((r) => r.id === o.recipe)?.inputs ?? {});
+      ledgerTransfer({ [o.output]: o.amount }, `shared:factory:${a.factory}`, 'shared:warehouse', `order:${o.id}:collect`, now, who, 'collectFactory', { order: o.id, factory: a.factory });
       pushLog(g, { by: who, kind: 'industry', at: now, what: `collect:${a.factory}:${o.output}:${o.amount}` }); break;
     }
     case 'gatherSand':
@@ -1432,7 +1487,8 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
       g.daily[who] = day;
       g.petals += gift.petals;
       if (gift.decor) g.inventory[gift.decor] = (g.inventory[gift.decor] ?? 0) + 1;
-      if (gift.materials) storeAll(g.warehouse, gift.materials);
+      // A full warehouse never blocks the gift: petals and decor always arrive.
+      if (gift.materials) recordOverflow(gift.materials, storeAll(g.warehouse, gift.materials), a.op, who, now);
       pushLog(g, { by: who, kind: 'gift', at: now });
       break;
     }
@@ -1555,6 +1611,7 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
         g.loc = { lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100, name: String(a.loc.name ?? '').slice(0, 30) };
       } else g.loc = null;
       g.weather = null;
+      if (g.lighthouse) g.lighthouse.weather = null;
       break;
     case 'seen':
       me.lastSeen = now;
@@ -1637,6 +1694,7 @@ function needPet(g: Garden) {
 
 /** Server only: records the latest real weather; rain and snow water the garden (at most every 3 hours). */
 export function applyWeather(g: Garden, w: Weather, now: number) {
+  recordNavigationWeather(g, w, now);
   g.weather = w;
   if (WET_WEATHER.includes(w.kind) && w.kind !== 'snow' && now - g.rainAt > 3 * HOUR) {
     g.rainAt = now;
@@ -1652,8 +1710,11 @@ export function applyWeather(g: Garden, w: Weather, now: number) {
 /** Brings the garden up to `now` (events, blooms), then applies the actions. Used by server and client alike. */
 export function applyAll(g: Garden, actions: Action[], who: string, now: number, fact?: (f: GardenFact, index: number) => void) {
   normalize(g, now);
+  advanceFreight(g, now);
   tick(g, now);
   actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined));
+  // Refuelling, consuming warehouse stock or collecting production can unblock an installed line.
+  advanceFreight(g, now);
   settle(g, now);
   // A visit/action witnesses today's celebration, not every missed date since the last session.
   const member = g.members.find((m) => m.id === who);
@@ -1668,6 +1729,7 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
       if (!memory.by.includes(who)) { memory.by.push(who); memory.names.push(member.nick); }
     }
   }
+  settleRailway(g, now);
 }
 
 /** A sign stays on the map until everyone it was written for has read it. */
