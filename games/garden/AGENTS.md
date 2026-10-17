@@ -159,7 +159,8 @@ The user will create native Linear templates separately; **do not commit a subst
 | Animated animals | 50,000 | 800 KB |
 | Fish and distant LOD assets | 10,000 | 150 KB |
 | Cottage-scale building shell | 150,000 | 1.5 MB |
-| **Total first-screen download** | — | **5 MB** |
+
+There is currently **no cap on the total first-screen download**; first-screen size will be optimized later as a separate task. The per-asset limits above still apply.
 
 Reuse one model for multiple animals or fish in the same view; distant islands require LOD (level of detail). Split or optimize oversized models, e.g. load the cottage shell first and cottage-home.furniture.glb later. Load everything outside the first screen lazily; do not extend loading.ts startup waits unnecessarily.
 
