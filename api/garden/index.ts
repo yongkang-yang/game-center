@@ -30,7 +30,7 @@ export async function GET(req: Request) {
     const code = normCode(new URL(req.url).searchParams.get('code'));
     const { g } = await load(sql, code);
     if (!g.members.some((m) => m.id === id)) throw new HttpError(403, '你还不是这个花园的成员');
-    const at = Date.now();
+    const at = Date.now() + (g.testSkew ?? 0); // only operator test gardens carry a skew
     normalize(g, at);
     const w = await freshGardenWeather(g, at);
     // Settlement is deterministic from the stored row and the clock, so a read only needs to write
