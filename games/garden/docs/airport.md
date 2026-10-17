@@ -16,10 +16,11 @@ Production and reliable material acquisition remain in BD-218 and the resource-i
 construction sites remain deliverable even if the initial qualifying stock has since been used.
 
 Each completed segment is a separate island in the airport region. Positions are fixed and collinear,
-12 m apart. The airport is distant scenery from the manor, never included in manor framing. Its
-camera shows all three potential segments; camera buttons collapse them to one destination. The
-first segment's construction site is already visitable. Detailed geometry is built on approach and
-released on leaving; a small code silhouette is all that remains at home.
+12 m apart. The airport is a readable background satellite about 113 m from the manor, beyond the
+lighthouse, never included in manor framing. Its camera shows all three potential segments; camera
+buttons collapse them to one destination. The first segment's construction site is already visitable. Detailed geometry is built on approach and
+released on leaving; a lightweight faceted island LOD retains runway markings and warm edge lights
+at home without requesting either aircraft model.
 
 ## Completion and absence
 
@@ -51,8 +52,10 @@ freight voyage, actual passenger transport or persistent player discovery. It do
   `src/scene/airport-scene.ts`. No new complex mesh or generated concept artwork is required.
 
 Airport detail materials have their own fog setting so portrait framing remains legible without
-brightening the world. Focusing the airport hides the manor-only sea (which is above the distant
-runway), clouds and background islets; returning restores them and the original sky position.
+brightening the world. The airport sits above the shared sea, which remains visible in portrait
+close-ups.
+Focusing the airport hides manor clouds and background islets; returning restores them and the
+original sky position. The LOD uses normal depth testing rather than drawing over the sea.
 
 The aircraft is requested through `cachedModel`/`loadModel` only after visiting the completed region.
 Neither aircraft LOD is part of the startup wait. BD-221 owns the eventual airline name/logo/livery;
@@ -96,10 +99,12 @@ and model previews belong in PR comments, never in this repository. Independent 
 be completed against these actual frames and DESIGN.md before submission.
 
 
-Independent review passed after checking the real screenshots and four separate model views. Findings
-fixed before submission: fragmented aircraft paint, portrait distance fog, and the manor sea occluding
-the airport from the farther portrait camera. Desktop and portrait keep the same manor camera before
-and after airport construction; this is a framing assertion, not a pixel comparison across auto quality
-levels. Close aircraft evidence explicitly forces high quality; normal frames use the game's existing
-quality fallback. Physical-phone frame rates remain unmeasured. The local two-member API flow also
+Independent review passed for the revised 113 m framing on desktop and 390px, including default
+day/night, close-ups and landing. The airport, lighthouse and manor remain visually separate.
+Same-camera noon comparisons also use the same low-quality setting. The capture run completed
+22 recorded frames with no page exceptions, unchanged manor camera positions, no airport model
+requests from home, detail release on return, replay navigation, reduced motion and model-failure
+fallback. Normalizing legacy airport coordinates preserves construction records and completion
+dates. Aircraft close-ups explicitly force high quality; normal frames use the existing quality
+fallback. Physical-phone frame rates remain unmeasured. The local two-member API flow also
 completed all three separately funded projects and preserved scheduled dates on repeat reads.

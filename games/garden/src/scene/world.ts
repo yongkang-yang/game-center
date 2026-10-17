@@ -1577,8 +1577,8 @@ export class World {
     if (this.camera.position.length() > 200) { this.skyDome.position.copy(this.camera.position); this.stars.position.copy(this.camera.position); }
     else { this.skyDome.position.set(0, 0, 0); this.stars.position.set(0, 0, 0); }
     this.distantScenery.visible = !distantFocus;
-    // The manor sea is above the airport; portrait cameras would otherwise see it over the runway.
-    this.sea.visible = !this.airport.focused;
+    // Keep the shared sea below the satellite, including portrait close-ups.
+    this.sea.visible = true;
     this.clouds.visible = !distantFocus; // clouds placed for the manor can otherwise intersect the district camera
     this.stormClouds.visible = !distantFocus;
     // The sunlight shadow map covers the manor only; avoid redrawing it for the far district.

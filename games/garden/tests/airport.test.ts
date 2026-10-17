@@ -57,7 +57,7 @@ assert.equal(board.big, '跑道通航啦'); assert.equal(board.theme, 'flight');
 for (const who of ['a', 'b']) assert.equal(homeNews(g, who).filter(e => e.title === '跑道通航啦').length, 1);
 const saved = JSON.stringify(g); normalize(g, now); assert.equal(airportOpened(g)!.at, opened.at);
 assert.deepEqual(JSON.parse(saved).expansion, g.expansion, 'normalization preserves paid sites and dates');
-assert.equal(RUNWAYS.map(id => ISLAND_DESIGN[id].at.x).join(','), '-432,-420,-408');
+assert.deepEqual(RUNWAYS.map(id => ISLAND_DESIGN[id].at.x - AIRPORT_AT.x), [-12, 0, 12], 'segments stay aligned when the airport satellite moves');
 assert(RUNWAYS.every(id => ISLAND_DESIGN[id].region === 'airport'));
 for (const seconds of [0, 11.999, 12, 22.999, 23, 32.999, 33, 45.999, 46, 59.999, 60, 89.999]) {
   const f = inauguralFlight(seconds);
