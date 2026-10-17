@@ -2,7 +2,7 @@
 // Raw-material sources belong to their feature; new sand acquisition is reserved for BD-223.
 import type { LandscapeItem } from './landscape.js';
 import { freeSP, SP, type StorageState } from './warehouse-capacity.js';
-export { capacity, usedSP, reservedSP, freeSP, stockSP, SP, reserveInbound, releaseInbound } from './warehouse-capacity.js';
+export { capacity, usedSP, reservedSP, freeSP, stockSP, SP, reserveInbound, releaseInbound, inboundOf } from './warehouse-capacity.js';
 
 export type MaterialId =
   | 'wood' | 'stone' | 'sand' | 'ore' | 'seed' | 'ice' | 'milk' | 'egg' | 'fertilizer' // tier 1
@@ -27,7 +27,7 @@ export const MATERIALS: MaterialInfo[] = [
   { id: 'cement', name: '水泥', icon: '🏗️', tier: 3, from: '工厂', soon: true },
   { id: 'steel', name: '钢梁', icon: '🏗️', tier: 3, from: '工厂', soon: true },
   { id: 'asphalt', name: '跑道沥青', icon: '🛣️', tier: 3, from: '工厂', soon: true },
-  { id: 'fuel', name: '航空燃油', icon: '⛽', tier: 3, from: '工厂', soon: true },
+  { id: 'fuel', name: '精炼燃油', icon: '⛽', tier: 3, from: '灯塔面板的高价应急采购' },
 ];
 export const materialOf = (id: string) => MATERIALS.find((m) => m.id === id);
 export const isMaterial = (id: string): id is MaterialId => !!materialOf(id);

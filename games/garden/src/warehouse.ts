@@ -42,7 +42,7 @@ export function recordStorage(w: Warehouse, entry: Omit<StorageEntry, 'id'>) {
 }
 /** Actions whose ledger events are emitted explicitly (transfers/conversions), not by diffing. */
 const EXPLICIT_LEDGER_OPS = new Set<string>(['warehouseDonate', 'warehouseUpgrade', 'warehouseDeposit',
-  'supplyFactory', 'dispatchFactory', 'queueFactory', 'collectFactory']);
+  'supplyFactory', 'dispatchFactory', 'queueFactory', 'collectFactory', 'refuelLighthouse']);
 const DIFF_KIND: Partial<Record<string, LedgerKind>> = { deliver: 'donate' };
 /**
  * Ledger fallback for every other action: a balance that went up came from outside the garden

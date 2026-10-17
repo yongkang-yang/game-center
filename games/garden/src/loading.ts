@@ -11,6 +11,11 @@ const LINES: Record<string, string> = {
 const done: Record<string, number> = { page: 1 };
 let shown = 0, finished = false;
 const waiters: { steps: string[]; resolve: () => void }[] = [];
+function resolveWaiters() {
+  for (const w of waiters.splice(0)) {
+    if (w.steps.every((k) => (done[k] ?? 0) >= 1)) w.resolve(); else waiters.push(w);
+  }
+}
 
 function paint() {
   if (typeof document === 'undefined') return; // tests / tools
@@ -28,7 +33,7 @@ export const loadProgress = {
   /** A step moved: `frac` 0..1. */
   set(step: keyof typeof WEIGHTS | string, frac: number) {
     done[step] = Math.max(done[step] ?? 0, frac);
-    for (const w of waiters.splice(0)) { if (w.steps.every((k) => (done[k] ?? 0) >= 1)) w.resolve(); else waiters.push(w); }
+    resolveWaiters();
     if (!finished) paint();
   },
   /** Resolves once all these steps are complete. */
@@ -39,6 +44,9 @@ export const loadProgress = {
   finish() {
     if (finished) return;
     for (const k of Object.keys(WEIGHTS)) done[k] = 1;
+    // Distant assets wait on `scene`; finish can be its only completion signal. Merely changing
+    // the counters leaves those promises pending forever, even when the GLBs are available.
+    resolveWaiters();
     paint();
     finished = true;
     const line = document.getElementById('loadLine');

@@ -1,4 +1,5 @@
 import { checkIndustryModels } from './check-industry-models.mjs';
+import { checkLighthouseModels } from './check-lighthouse-models.mjs';
 // Builds every game listed in games.json into dist/<slug>/ and renders the hub page into dist/.
 import { build } from 'vite';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, copyFileSync, existsSync, readdirSync } from 'node:fs';
@@ -87,6 +88,7 @@ for (const file of glbs) {
 }
 
 await checkIndustryModels(resolve(dist, 'garden/models/industry'));
+await checkLighthouseModels(resolve(dist, 'garden/models/lighthouse'));
 
 // Hub: inject one card per game into the template.
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
