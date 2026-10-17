@@ -6,7 +6,7 @@
 import { applyStoryRequest } from '../lib/garden-stories.ts';
 import { memberView } from '../lib/garden-mysteries.ts';
 import http from 'node:http'; import { readFileSync, existsSync, statSync } from 'node:fs'; import { join as pjoin, extname } from 'node:path';
-import { newGarden, join, applyAll, normalize, Garden, applyWeather, speciesOf } from '../games/garden/src/sim.ts';
+import { newGarden, join, applyAll, normalize, Garden, applyWeather, speciesOf, recordOperatorView } from '../games/garden/src/sim.ts';
 import { weatherFrom, listStations } from '../games/garden/src/weather.ts';
 // fake Buienradar: POST /api/dev/weather?desc=...&rain=..&temp=..&gust=..
 let wx = { desc: 'Zwaar bewolkt met regen', rain: 1.4, temp: 11, gust: 9, wind: 6 };
@@ -51,6 +51,17 @@ http.createServer(async (req, res) => {
   if (mm) {
     if (req.method === 'GET') return send(res, 200, { save: saves.get(mm[1] + id) ?? null });
     const b = JSON.parse(body); saves.set(mm[1] + id, { data: b.data, savedAt: b.savedAt, level: b.data.level }); return send(res, 200, { ok: true });
+  }
+  // Local operator view: same contract as api/garden/operator.ts (token: GARDEN_OPERATOR_TOKEN or the dev default).
+  if (url.pathname === '/api/garden/operator') {
+    if (String(req.headers['x-operator-token'] ?? '') !== (process.env.GARDEN_OPERATOR_TOKEN || 'local-operator-token-dev-only')) return send(res, 401, { error: '运营口令不对' });
+    if (url.searchParams.has('list')) return send(res, 200, { gardens: [...gardens].map(([c, g]) => ({ code: c, name: g.name, members: g.members.length, updatedAt: now })) });
+    const c = String(url.searchParams.get('code')), reason = String(url.searchParams.get('reason') ?? '').trim();
+    const g = gardens.get(c); if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
+    if ([...reason].length < 2) return send(res, 400, { error: '请写明查看原因（2-80 字），玩家会看到这条原因' });
+    normalize(g, now); recordOperatorView(g, crypto.randomUUID(), now, reason);
+    const view = structuredClone(g), viewAs = view.members[0].id; applyAll(view, [], viewAs, now);
+    return send(res, 200, { garden: memberView(view, viewAs), now, viewAs });
   }
   if (url.pathname === '/api/garden') {
     try {

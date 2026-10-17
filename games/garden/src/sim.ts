@@ -492,11 +492,25 @@ const landscapeClearEvent = (itemId: string, by: string, at: number): LandscapeC
   id: `clearLandscape:${itemId}`, itemId, catalogVersion: LANDSCAPE_VERSION, by, at,
 });
 
+/**
+ * A record that a game operator opened this garden read-only (for support or bug checks). It is stored in
+ * the garden itself so both members are told about it; members acknowledge it with 'ackOperatorViews'.
+ */
+export interface OperatorView { id: string; at: number; reason: string; seenBy: string[] }
+/** How many operator views a garden keeps (oldest dropped first). */
+export const OPERATOR_VIEWS_KEPT = 30;
+export function recordOperatorView(g: Garden, id: string, at: number, reason: string) {
+  g.operatorViews ??= [];
+  g.operatorViews.push({ id, at, reason: reason.slice(0, 80), seenBy: [] });
+  if (g.operatorViews.length > OPERATOR_VIEWS_KEPT) g.operatorViews.splice(0, g.operatorViews.length - OPERATOR_VIEWS_KEPT);
+}
+
 export interface Garden {
   v: 1;
   name: string;
   createdAt: number;
   tz: number;                 // creator's UTC offset in minutes (for "night")
+  operatorViews?: OperatorView[]; // read-only operator visits, shown to both members
   members: Member[];
   plots: (Plant | null)[];
   signs: Sign[];
@@ -601,6 +615,7 @@ export type Action =
   | { op: 'renamePet'; name: string }
   | { op: 'setLoc'; loc: Loc | null }
   | { op: 'seen' }
+  | { op: 'ackOperatorViews' }
   | { op: 'nick'; nick: string }
   | { op: 'avatar'; avatar: string }
   | { op: 'rename'; name: string }
@@ -637,6 +652,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.tz ??= 0;
   while (g.plots.length < PLOTS) g.plots.push(null);
   g.signs ??= [];
+  g.operatorViews ??= [];
   g.notes ??= [];
   g.log ??= [];
   g.petals ??= START_PETALS;
@@ -1626,6 +1642,9 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       break;
     case 'seen':
       me.lastSeen = now;
+      break;
+    case 'ackOperatorViews':
+      for (const v of g.operatorViews ?? []) if (!v.seenBy.includes(who)) v.seenBy.push(who);
       break;
     case 'nick': {
       const nick = String(a.nick ?? '').trim();
