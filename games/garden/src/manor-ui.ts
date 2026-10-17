@@ -30,13 +30,9 @@ const nick = (g: Garden, id: string) => g.members.find((m) => m.id === id)?.nick
 export function setupManor(ctx: ManorContext) {
   // ---------- warehouse + building plan (shop tab and the notice board) ----------
   function warehouseHtml(g: Garden) {
-    const rows = MATERIALS.filter((m) => !m.soon).map((m) => {
-      const n = have(g.warehouse, m.id), price = SELL_PRICE[m.id];
-      return `<div class="mat"><span class="mat-i">${m.icon}</span><b>${m.name}</b><span class="mat-n">${n}<small>/${warehouseCap(g.warehouse, m.id)}</small></span>
-        ${price && n ? `<button class="pill tiny" data-manor="sell:${m.id}">卖 1 个 ✿${price}</button>` : `<small class="muted">${m.from}</small>`}</div>`;
-    }).join('');
-    return `<h3 class="sec">仓库 · 两个人一起用</h3><div class="mats">${rows}</div>`;
+    return `<h3 class="sec">主岛中央仓库 · 两个人一起用</h3><p class="muted">材料、装饰和收藏都在仓库里。</p><button class="pill" data-open-warehouse>打开仓库</button>`;
   }
+
   function costLine(p: { petals: number; materials: Partial<Record<MaterialId, number>> }) {
     return [`✿ ${p.petals}`, ...Object.entries(p.materials).map(([id, n]) => `${icon(id as MaterialId)} ${n}`)].join(' · ');
   }

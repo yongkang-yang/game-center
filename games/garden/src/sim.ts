@@ -1,4 +1,6 @@
-import { normalizeIndustry, queueFactory, collectFactory, type Industry } from './industry.js';
+import { normalizeIndustry, queueFactory, collectFactory, factoryOf, type Industry } from './industry.js';
+import { normalizeWarehouse, settleDeliveries, warehouseAction, recordStockChange, ledgerSnapshot, recordOverflow, ledgerProduction, ledgerTransfer, type WarehouseAction } from './warehouse.js';
+import { freeSP, stockSP } from './warehouse-capacity.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
@@ -538,6 +540,7 @@ export interface Garden {
 }
 
 export type Action =
+  | WarehouseAction
   | { op: 'queueFactory'; factory: string; recipe: string }
   | { op: 'collectFactory'; factory: string; id: string }
   /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
@@ -669,6 +672,8 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.expansion ??= emptyExpansion();
   g.farm ??= emptyFarm();
   normalizeIndustry(g);
+  normalizeWarehouse(g.warehouse);
+  settleDeliveries(g.warehouse, now);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
@@ -1114,9 +1119,29 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState = {}) {
 
 /** Applies one action by `who` at `now`. Throws GardenError for actions that make no sense. */
 export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void): void {
+  if (!g.members.some((m) => m.id === who)) throw new GardenError('你不是这个花园的主人');
+  normalizeWarehouse(g.warehouse);
+  const before = ledgerSnapshot(g);
+  applyCore(g, a, who, now, fact);
+  recordStockChange(g, before, a, who, now);
+}
+function requireStorage(g: Garden, stock: Stock) {
+  if (stockSP(stock) > freeSP(g.warehouse)) throw new GardenError('仓库空间不足，先使用材料或预交升级材料吧');
+}
+function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void): void {
   const me = g.members.find((m) => m.id === who);
   if (!me) throw new GardenError('你不是这个花园的主人');
   switch (a.op) {
+    case 'warehouseDonate': case 'warehouseUpgrade': case 'warehouseDeposit':
+      warehouseAction(g, a, who, now); break;
+    case 'supplyFactory':
+      warehouseAction(g, a, who, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${a.recipe}:1` }); break;
+    case 'dispatchFactory': {
+      const o = g.industry.queues[a.factory as keyof typeof g.industry.queues]?.find((o) => o.id === a.id);
+      warehouseAction(g, a, who, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `dispatch:${a.factory}:${o!.output}:${o!.amount}` }); break;
+    }
     // Server-only observation policy is applied by applyStoryRequest; optimistic UI has no effect.
     case 'observe': fact?.({ source: 'observe', place: a.place }); break;
     case 'quest': questAction(g, a.instanceId, a.verb, who, now); break;
@@ -1333,15 +1358,17 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
         const scale = regrown(g, now).get(item.id);
         if (!scale) throw new GardenError('这里已经整理过了，过些日子才会再长出来');
         const r = regrowReward(item, scale);
+        // Renewable: a full warehouse never blocks the petals; materials that don't fit aren't created.
         g.regrow[item.id] = now;
         fact?.({ source: 'cleanup', place: 'meadow', objectId: item.id });
         g.petals += r.petals;
-        storeAll(g.warehouse, r.materials);
+        recordOverflow(r.materials, storeAll(g.warehouse, r.materials), a.op, who, now);
         pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
         break;
       }
       const reason = landscapeClearReason(g, item);
       if (reason) throw new GardenError(reason);
+      requireStorage(g, landscapeMaterials(item));
       g.cleared.push(item.id);
       g.landscapeEvents.push(landscapeClearEvent(item.id, who, now));
       g.petals += item.reward;
@@ -1367,16 +1394,21 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
       const got = shakePetals(g, t, who, now);
       t.shaken[who] = dayOf(g, now);
       g.petals += got;
-      store(g.warehouse, 'wood', 1); // a twig or two falls with the petals
+      // a twig or two falls with the petals; a full warehouse never blocks the petals
+      recordOverflow({ wood: 1 }, { wood: store(g.warehouse, 'wood', 1) }, a.op, who, now);
       pushLog(g, { by: who, kind: 'tree', at: now, what: `shake:${got}` });
       break;
     }
     case 'queueFactory': {
       const o = queueFactory(g, a.factory, a.recipe, who, now);
+      // Legacy direct supply (older clients): no transit leg, inputs go straight to the factory.
+      ledgerTransfer(factoryOf(a.factory)!.recipes.find((r) => r.id === a.recipe)!.inputs, 'shared:warehouse', `shared:factory:${a.factory}`, `order:${o.id}:supply`, now, who, 'queueFactory', { order: o.id, factory: a.factory });
       pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${o.output}:${o.amount}` }); break;
     }
     case 'collectFactory': {
       const o = collectFactory(g, a.factory, a.id, now);
+      ledgerProduction(o, a.factory, o.inputs ?? factoryOf(a.factory)!.recipes.find((r) => r.id === o.recipe)?.inputs ?? {});
+      ledgerTransfer({ [o.output]: o.amount }, `shared:factory:${a.factory}`, 'shared:warehouse', `order:${o.id}:collect`, now, who, 'collectFactory', { order: o.id, factory: a.factory });
       pushLog(g, { by: who, kind: 'industry', at: now, what: `collect:${a.factory}:${o.output}:${o.amount}` }); break;
     }
     case 'gatherSand':
@@ -1426,7 +1458,8 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
       g.daily[who] = day;
       g.petals += gift.petals;
       if (gift.decor) g.inventory[gift.decor] = (g.inventory[gift.decor] ?? 0) + 1;
-      if (gift.materials) storeAll(g.warehouse, gift.materials);
+      // A full warehouse never blocks the gift: petals and decor always arrive.
+      if (gift.materials) recordOverflow(gift.materials, storeAll(g.warehouse, gift.materials), a.op, who, now);
       pushLog(g, { by: who, kind: 'gift', at: now });
       break;
     }
