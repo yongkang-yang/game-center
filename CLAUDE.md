@@ -1,6 +1,20 @@
 # game-center
 
-几个浏览器小游戏的合集（Vite 构建，部署在 Vercel）。每个游戏在 `games/<名字>/`，服务端接口在 `api/`。
+A collection of browser games built with Vite and deployed on Vercel. Individual games are in games/<slug>/; server API handlers are in api/.
 
-- 改 Duet Garden（`games/garden/`）之前，先读 `games/garden/AGENTS.md`：里面有目录、命令、美术流程、验收和安全规则。
-- 提交前：`npm test && npm run typecheck && npm run build`。
+## Repository language and communication
+
+- **Use English for all newly written or edited tracked repository files:** Markdown documentation, README files, agent instructions, code comments, scripts, configuration documentation, and new metadata.
+- **Use Simplified Chinese for user conversations, Linear issues and discussions, GitHub PR descriptions, review comments, and PR discussion comments.**
+- Do not translate established code identifiers or Chinese player-facing UI/localized content merely to satisfy the repository-documentation language rule. Keep translations where they belong.
+- Do not store a substitute native Linear issue template in this repository; the user manages Linear templates in Linear.
+
+## Duet Garden
+
+- Before any task touching games/garden/, **read games/garden/AGENTS.md and games/garden/DESIGN.md**. They contain the implementation process, art direction, asset reuse workflow, acceptance checks, and safety requirements.
+- The Garden asset registry is assets/garden/catalog.json. Check reusable models before authoring new ones.
+- Before submitting code, run:
+
+      npm test && npm run typecheck && npm run build
+
+- Do not merge pull requests without the user's explicit permission.
