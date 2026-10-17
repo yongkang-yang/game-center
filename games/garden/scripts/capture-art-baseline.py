@@ -5,6 +5,9 @@ it never touches production data. The same fixture, cameras, hours, weather and 
 are used for every run so before/after images are directly comparable.
 
     python3 games/garden/scripts/capture-art-baseline.py --out work/art/before
+    # weather and season sets use the game's own preview overrides (?w=<kind>, ?month=<1-12>)
+    python3 games/garden/scripts/capture-art-baseline.py --out work/art/before-rain --weather rain --only overview closeup --hours day night
+    python3 games/garden/scripts/capture-art-baseline.py --out work/art/before-winter --month 1 --only overview --hours day
 """
 import argparse, asyncio, json, os, pathlib
 from playwright.async_api import async_playwright
@@ -43,7 +46,7 @@ async def settle(page, frames: int = 3):
     await page.evaluate('(n)=>new Promise(r=>{let k=0;const f=()=>{if(++k>=n)r();else requestAnimationFrame(f)};requestAnimationFrame(f)})', frames)
 
 
-async def main(out: pathlib.Path, only: list[str] | None):
+async def main(out: pathlib.Path, only: list[str] | None, weather: str, month: int | None, hours: list[str] | None):
     out.mkdir(parents=True, exist_ok=True)
     frames, errors = [], []
     async with async_playwright() as p:
@@ -53,7 +56,8 @@ async def main(out: pathlib.Path, only: list[str] | None):
         await context.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         page = await context.new_page()
         page.on('pageerror', lambda e: errors.append(str(e)))
-        await page.goto(BASE + '/garden/?h=12&w=clear&low=1', wait_until='domcontentloaded', timeout=120000)
+        query = f'?h=12&w={weather}&low=1' + (f'&month={month}' if month else '')
+        await page.goto(BASE + '/garden/' + query, wait_until='domcontentloaded', timeout=120000)
         await page.locator('#cName').fill('Art baseline')
         await page.locator('#cNick').fill('A')
         await page.locator('#createForm button').dispatch_event('click')
@@ -71,6 +75,8 @@ async def main(out: pathlib.Path, only: list[str] | None):
                 if only and view not in only:
                     continue
                 for period, hour in HOURS.items():
+                    if hours and period not in hours:
+                        continue
                     await page.evaluate(js)
                     await page.evaluate('(h)=>{garden.world.hourOverride=h;garden.world.applyTime(true)}', hour)
                     # Software rendering can take over a second per frame: wait for fresh frames, not wall time.
@@ -80,7 +86,7 @@ async def main(out: pathlib.Path, only: list[str] | None):
                     cam = await page.evaluate('({position:garden.world.camera.position.toArray(),target:garden.world.controls.target.toArray(),fov:garden.world.camera.fov})')
                     frames.append({'file': name, 'viewport': [w, h], 'hour': hour, 'lowQuality': device == 'mobile', 'camera': cam})
                     print(name, flush=True)
-        (out / 'frames.json').write_text(json.dumps({'frames': frames, 'browserErrors': errors,
+        (out / 'frames.json').write_text(json.dumps({'frames': frames, 'browserErrors': errors, 'weather': weather, 'month': month,
                                                      'note': 'Software-rendered headless Chromium; not a device performance measurement.'}, indent=2))
         await browser.close()
 
@@ -89,5 +95,8 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--out', default='work/art/before')
     ap.add_argument('--only', nargs='*', choices=list(VIEWS))
+    ap.add_argument('--hours', nargs='*', choices=list(HOURS))
+    ap.add_argument('--weather', default='clear', help='clear, partly, cloudy, fog, drizzle, rain, heavy, thunder, snow, sleet, hail')
+    ap.add_argument('--month', type=int, help='Force a calendar month (1-12) to preview seasons')
     a = ap.parse_args()
-    asyncio.run(main(pathlib.Path(a.out), a.only))
+    asyncio.run(main(pathlib.Path(a.out), a.only, a.weather, a.month, a.hours))
