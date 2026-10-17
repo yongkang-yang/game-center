@@ -42,7 +42,7 @@ export function recordStorage(w: Warehouse, entry: Omit<StorageEntry, 'id'>) {
 }
 /** Actions whose ledger events are emitted explicitly (transfers/conversions), not by diffing. */
 const EXPLICIT_LEDGER_OPS = new Set<string>(['warehouseDonate', 'warehouseUpgrade', 'warehouseDeposit',
-  'supplyFactory', 'dispatchFactory', 'queueFactory', 'collectFactory', 'refuelLighthouse']);
+  'supplyFactory', 'dispatchFactory', 'queueFactory', 'collectFactory', 'refuelLighthouse', 'sendRailway']);
 const DIFF_KIND: Partial<Record<string, LedgerKind>> = { deliver: 'donate' };
 /**
  * Ledger fallback for every other action: a balance that went up came from outside the garden
@@ -147,6 +147,9 @@ export function warehouseAction(g: Garden, a: WarehouseAction, who: string, now:
     c.upgrade[a.what] = (c.upgrade[a.what] ?? 0) + amount;
     ledger({ id: actionEventId(now, who, a.op, 0), at: now, kind: 'transfer', resource: a.what, amount,
       from: a.what === 'petals' ? 'shared:petals' : 'shared:warehouse', to: 'shared:warehouse-upgrade', actor: who, reason: a.op });
+  } else if ((a.op === 'supplyFactory' || a.op === 'dispatchFactory') && g.railway?.enabled) {
+    // With the railway on, the train is the only link to the factory (BD-217): no 1-minute shortcut.
+    throw new GardenError('已开启铁路运输：原料和成品都由小火车运送');
   } else if (a.op === 'supplyFactory') {
     // A queue slot, its paid inputs and its departure are one transaction. Legacy orders
     // already paid at enqueue time and must never be debited/imported again on migration.

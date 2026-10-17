@@ -58,10 +58,11 @@ export function queueFactory(g: Garden, factory: string, recipe: string, who: st
   if (!r) throw new GardenError('这间工厂不能做这个订单');
   const queue = ordersFor(g, f.id);
   if (queue.length >= QUEUE_CAP) throw new GardenError('队列满了，先收取做好的材料吧');
+  const source = g.railway?.enabled ? g.railway.depot : g.warehouse;
   for (const [id, n] of Object.entries(r.inputs) as [MaterialId, number][]) {
-    if (have(g.warehouse, id) < n) throw new GardenError('原料不够了，先去仓库看看');
+    if (have(source, id) < n) throw new GardenError('原料不够了，先去仓库看看');
   }
-  for (const [id, n] of Object.entries(r.inputs) as [MaterialId, number][]) take(g.warehouse, id, n);
+  for (const [id, n] of Object.entries(r.inputs) as [MaterialId, number][]) take(source, id, n);
   const start = Math.max(now, queue.at(-1)?.readyAt ?? now);
   const order: FactoryOrder = { id: `order-${g.industry.nextOrder++}`, recipe: r.id, output: r.output,
     amount: r.amount, by: who, orderedAt: now, startedAt: start, readyAt: start + r.minutes * 60_000 };
@@ -69,6 +70,7 @@ export function queueFactory(g: Garden, factory: string, recipe: string, who: st
   return order;
 }
 export function collectFactory(g: Garden, factory: string, id: string, now: number) {
+  if (g.railway?.enabled) throw new GardenError('成品会由小火车送回仓库，不需要重复收取');
   const f = factoryOf(factory);
   if (!f || !factoryBuilt(g, f.id)) throw new GardenError('没有这间工厂');
   const queue = ordersFor(g, f.id), order = queue.find((o) => o.id === id);
