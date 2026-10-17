@@ -2,7 +2,10 @@
 import { CatmullRomCurve3, Vector3, Quaternion, Matrix4 } from 'three';
 export const GAUGE=.72, WHEEL_RADIUS=.19, AXLE_Z=.64, COUPLER_Y=.32;
 export const CAR_LENGTH={locomotive:2.8,cargo_wagon:2.1,flower_wagon:2.1};
-export const COUPLER_Z={locomotive:1.53,cargo_wagon:1.18,flower_wagon:1.18};
+// Coupler anchors sit just past each body's measured ends so the cars run close (set-train-couplers.mjs).
+export const COUPLER_Z={locomotive:1.22,cargo_wagon:.95,flower_wagon:1.04};
+/** Measured body ends of each GLB (front, rear), for clearance checks. */
+export const BODY_Z={locomotive:[1.11,1.14],cargo_wagon:[.87,.87],flower_wagon:[.89,.99]} as const;
 export type RailModel=keyof typeof CAR_LENGTH;
 export const RAIL_CURVE=new CatmullRomCurve3([
   new Vector3(.3,.13,-9.5),new Vector3(8,.13,-9.5),new Vector3(20,.48,-11.8),

@@ -660,9 +660,10 @@ export class World {
     };
     // the lighthouse island
     isl(-34, -3, -30, 1.1, 11);
-    g.box(-35.2, -3, -29.4, 2.4, 1.4, 1.8, P.walls);
-    g.cone(-35.2, -1.6, -29.4, 1.7, 1.0, P.roof3, 4);
-    g.box(-34.2, -2.6, -28.48, 0.4, 0.5, 0.05, P.window);
+    // the keeper's cottage: a small copy of the manor's storybook cottage (same walls, tiles and windows)
+    { const m = g.mark(), k = 0.42, rot = 0.55, c = Math.cos(rot), sn = Math.sin(rot);
+      art.cottage(g, 31);
+      g.transformSince(m, ([x, y, z]) => [-35.4 + (x * c + z * sn) * k, -3 + y * k, -29.2 + (-x * sn + z * c) * k]); }
     art.tree(g, r, -36.4, -31.2, 0.6, leaves, SEASON === 'winter', -3);
     isl(31, -6, -33, 0.9, 23);
     art.tree(g, r, 31, -33, 0.9, leaves, SEASON === 'winter', -6);
