@@ -36,7 +36,8 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
     const rad = R(a) * mul * bumps[i];
     return [cx + rad * Math.cos(a), y + (r.random() - 0.5) * bump, cz + rad * Math.sin(a)];
   });
-  const rings = [ring(1, top, 0.04), ring(1.02, top - 0.17, 0.1), ring(0.99, top - 0.47, 0.1), ring(0.86, top - height * 0.27, 0.24), ring(0.67, top - height * 0.5, 0.31), ring(0.33, top - height, 0.22)];
+  const lip = Math.min(0.68, 0.3 + height * 0.06); // turf thickness, scaled down for the small islets
+  const rings = [ring(1, top, 0.04), ring(1.035, top - lip * 0.4, 0.08), ring(1.015, top - lip, 0.1), ring(0.9, top - height * 0.3, 0.24), ring(0.67, top - height * 0.52, 0.31), ring(0.33, top - height, 0.22)];
   // the grass cap: concentric bands cut into cells, so colour varies in patches instead of pie wedges
   const bands = [0, 0.22, 0.42, 0.6, 0.76, 0.9].map((f) => (f ? ring(f, top + 0.012 - f * 0.012) : null));
   for (let b = 1; b <= bands.length; b++) {
@@ -54,6 +55,7 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
       const j = (i + 1) % n;
       let c1: string, c2: string;
       if (k === 0) { c1 = c2 = r.choice([G3, LIP, G1]); }
+      else if (k === 1) { c1 = c2 = r.choice([G3, LIP, LIP]); }
       else { c1 = r.choice([P.rock, P.rock1, P.rock2, P.rock3, P.rock4]); c2 = r.choice([P.rock, P.rock1, P.rock2, P.rock3]); }
       g.tri(rings[k][i], rings[k + 1][i], rings[k][j], c1);
       g.tri(rings[k + 1][i], rings[k + 1][j], rings[k][j], c2);
@@ -101,7 +103,7 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
   for (let k = 0; k < drapes; k++) {
     const a = (k / drapes) * Math.PI * 2 + r.uniform(-0.05, 0.05), rad = R(a) * 1.0;
     const sz = r.uniform(0.22, 0.34) * Math.min(1, height / 4.7 + 0.35);
-    lobe(g, r, [cx + rad * Math.cos(a), top - sz * 0.55, cz + rad * Math.sin(a)], [sz * 1.3, sz, sz * 1.1], mossRamp, false, 0.06);
+    lobe(g, r, [cx + rad * 1.02 * Math.cos(a), top - lip * 0.55, cz + rad * 1.02 * Math.sin(a)], [sz * 1.4, sz * 1.25, sz * 1.15], mossRamp, false, 0.06);
   }
 }
 
@@ -321,6 +323,18 @@ export function bed(g: Geo, r: Rand, x: number, z: number, size: number, y0 = 0)
   for (let k = 0; k < 4; k++) {
     g.ell(x + r.uniform(-0.4, 0.4) * size, y0 + 0.2, z + r.uniform(-0.4, 0.4) * size, r.uniform(0.02, 0.035), 0.014, 0.022, r.choice([P.stone, P.stone2]), 5, 3);
   }
+}
+
+/** A continuous raised patch of light sandy soil (half sizes hx, hz) with a soft rounded rim and a few pebbles. */
+export function sandField(g: Geo, r: Rand, hx: number, hz: number, x = 0, z = 0) {
+  // one even colour, so no tiles or plot grid can be read in it
+  const top = 0.1;
+  g.quad([x - hx, top, z + hz], [x + hx, top, z + hz], [x + hx, top, z - hz], [x - hx, top, z - hz], '#dcb488');
+  // rounded rim where the sand meets the lawn
+  const edge = (a: V3, b: V3) => g.cyl(a, b, 0.06, '#c79e72', 6);
+  edge([x - hx, top - 0.02, z - hz], [x + hx, top - 0.02, z - hz]); edge([x + hx, top - 0.02, z - hz], [x + hx, top - 0.02, z + hz]);
+  edge([x + hx, top - 0.02, z + hz], [x - hx, top - 0.02, z + hz]); edge([x - hx, top - 0.02, z + hz], [x - hx, top - 0.02, z - hz]);
+  for (let k = 0; k < 14; k++) g.ell(x + r.uniform(-hx, hx), top + 0.01, z + r.uniform(-hz, hz), r.uniform(0.02, 0.04), 0.014, 0.025, r.choice([P.stone, P.stone2]), 5, 3);
 }
 
 /** Flat stepping stones along a straight line (garden aisles), slightly irregular like the reference path. */

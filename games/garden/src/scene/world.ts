@@ -3,7 +3,7 @@ import { IndustryScene } from './industry-scene';
 // The floating island: terrain, cottage, fence, lanterns, tree, sea, distant islets, sky and the
 // time-of-day lighting. Plants and signs are added by the caller through plot anchors.
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Mesh, Group, Object3D, MeshStandardMaterial, MeshBasicMaterial,
+  WebGLRenderer, Scene, PerspectiveCamera, Mesh, Group, Object3D, MeshStandardMaterial, MeshBasicMaterial, CircleGeometry,
   BoxGeometry, CylinderGeometry, Shape, ExtrudeGeometry, ConeGeometry, IcosahedronGeometry, DodecahedronGeometry, PlaneGeometry, SphereGeometry,
   OctahedronGeometry, BufferGeometry, Color, Vector3, DirectionalLight, HemisphereLight, PointLight, Fog,
   ShaderMaterial, BackSide, Points, PointsMaterial, Float32BufferAttribute, Raycaster, Vector2, DoubleSide,
@@ -43,8 +43,10 @@ import type { WeatherKind } from '../sim';
 import { decorModel, problemModel, catModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
 
 export const PITCH = 1.23;             // distance between plot centres
-export const PLOT = 0.86;              // visible plot size (beds sit in lawn aisles; tapping uses PLOT_PICK)
-export const PLOT_PICK = 1.12;         // tap area of a main plot, unchanged from the old 1.05 bed plus its border
+export const PLOT = 1.16;              // plot area in the continuous sand field (not drawn as a square)
+export const PLOT_PICK = 1.16;
+/** Top of the main garden's sand field. */
+const MAIN_SOIL_TOP = 0.1;         // tap area of a main plot, unchanged from the old 1.05 bed plus its border
 export const GARDEN_Z = 0.7;           // garden centre z
 const ISLET_AT_ = ISLAND_DESIGN[FLOWER_ISLET].at;
 export const ISLET_C = new Vector3(ISLET_AT_.x, ISLET_AT_.y, ISLET_AT_.z);
@@ -193,6 +195,14 @@ function giftBox(): Group {
 /** Distant decorative islets (lighthouse and the three far islands), kept clear of storm clouds. */
 /** Raycasts still hit meshes whose material is not drawn. */
 const PICK_MAT = new MeshBasicMaterial({ visible: false });
+/** Radial fade for the damp patch under a watered plant: solid in the middle, soft edge. */
+const DAMP_ALPHA = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d')!, gr = x.createRadialGradient(32, 32, 6, 32, 32, 32);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(0.55, '#ddd'); gr.addColorStop(1, '#000');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  return new CanvasTexture(c);
+})();
 
 const DISTANT_ISLETS: [number, number][] = [[-33, -30.5], [31, -33], [38, 8], [-38, 16]];
 
@@ -238,6 +248,7 @@ export class World {
   private plantTilt: number[] = Array(PLOTS).fill(0);
   private soilMats: MeshStandardMaterial[] = [];
   private soilTarget: Color[] = [];
+  private soilWet: boolean[] = [];
   private soilInit: boolean[] = [];
   plants: (Object3D | null)[] = Array(PLOTS).fill(null);
   private plantSway: { obj: Object3D; phase: number; amp: number }[] = [];
@@ -314,7 +325,7 @@ export class World {
     };
     return m;
   }
-  private stormMat = this.cloudMat('#ffffff');
+  private stormMat = this.cloudMat('#ffffff', 0.25);
   private fairCloudMat: MeshStandardMaterial | null = null;
   private groundMat = flat({ side: DoubleSide });
   /** 0..1: how much snow lies on upward-facing ground (lit like the grass, so it never glows at night). */
@@ -529,10 +540,10 @@ export class World {
     // fence around the garden with a gate at the front, raised beds, leafy tufts between them
     const hx = (COLS * PITCH) / 2 + 0.55, hz = (ROWS * PITCH) / 2 + 0.55;
     art.fence(g, [[-hx, GARDEN_Z - hz], [hx, GARDEN_Z - hz], [hx, GARDEN_Z + hz], [-hx, GARDEN_Z + hz]], 0);
-    for (let i = 0; i < MAIN_PLOTS; i++) { const c = plotCenter(i); art.bed(g, ar, c.x, c.z, PLOT); }
-    // stepping stones from the gate up the middle aisle and along the cross aisle
-    art.steppingStones(g, ar, [0, GARDEN_Z + hz + 0.1], [0, GARDEN_Z - hz + 0.35]);
-    art.steppingStones(g, ar, [-hx + 0.35, GARDEN_Z], [hx - 0.35, GARDEN_Z]);
+    // one continuous patch of light sandy soil inside the fence (the reference's open garden plot);
+    // the 16 plots are drawn on it as soft patches that only darken when watered
+    art.sandField(g, ar, (COLS * PITCH) / 2 + 0.22, (ROWS * PITCH) / 2 + 0.22, 0, GARDEN_Z);
+    for (const [cx, cz] of [[-hx, GARDEN_Z + hz], [hx, GARDEN_Z + hz], [hx, GARDEN_Z - hz], [-hx, GARDEN_Z - hz]] as const) art.shrub(g, ar, cx + Math.sign(cx) * 0.35, cz + Math.sign(cz - GARDEN_Z) * 0.3, 0.75);
     // the cottage, turned to face the garden
     this.home = new CottageHome(this.windowMat);
     const hg = this.home.group;
@@ -667,13 +678,24 @@ export class World {
   }
 
   /** A storybook cloud: a row of soft lobes, biggest in the middle, flat underneath, white on top and grey below. */
+  /**
+   * A storybook cumulus: a wide flat-bottomed base of overlapping lobes, a smaller middle tier and one or two
+   * domes on top, so the outline rises to a soft peak instead of reading as a row of balls.
+   */
   private puff(r: Rand, ramp: art.Ramp) {
-    const g = new Geo(), n = 4 + Math.floor(r.random() * 3);
-    for (let i = 0; i < n; i++) {
-      const t = i - (n - 1) / 2, size = (1.35 - Math.abs(t) * 0.22) * r.uniform(0.9, 1.1);
-      art.lobe(g, r, [t * 1.15, r.uniform(-0.1, 0.15), r.uniform(-0.35, 0.35)], [size * 1.05, size * 0.85, size], ramp, false, 0.05, 0.45);
+    const g = new Geo(), w = r.uniform(2.4, 3.2), flat = 0.2;
+    const base = 4 + Math.floor(r.random() * 2);
+    for (let i = 0; i < base; i++) {
+      const t = (i / (base - 1)) * 2 - 1, size = (1 - t * t * 0.45) * r.uniform(0.9, 1.05);
+      art.lobe(g, r, [t * w, 0, r.uniform(-0.3, 0.3)], [size * 1.35, size * 0.7, size * 1.05], ramp, false, 0.03, flat);
     }
-    for (let k = 0; k < 2; k++) art.lobe(g, r, [r.uniform(-0.9, 0.9), 0.8, r.uniform(-0.2, 0.2)], [0.95, 0.8, 0.9], ramp, false, 0.05, 0.45);
+    const mid = 2 + Math.floor(r.random() * 2), peak = r.uniform(-0.4, 0.4);
+    for (let i = 0; i < mid; i++) {
+      const t = mid === 1 ? 0 : (i / (mid - 1)) * 2 - 1, size = r.uniform(1.0, 1.2);
+      art.lobe(g, r, [peak + t * w * 0.48, 0.55, r.uniform(-0.2, 0.2)], [size * 1.05, size * 0.85, size * 0.95], ramp, false, 0.03, flat);
+    }
+    art.lobe(g, r, [peak + r.uniform(-0.3, 0.3), 1.15, 0], [r.uniform(0.85, 1.0), 0.78, 0.85], ramp, false, 0.03, flat);
+    if (r.random() < 0.6) art.lobe(g, r, [peak + r.uniform(0.6, 1.0) * (r.random() < 0.5 ? -1 : 1), 0.95, r.uniform(-0.2, 0.2)], [0.7, 0.6, 0.65], ramp, false, 0.03, flat);
     return g.geometry('all')!;
   }
   private buildStormClouds() {
@@ -691,7 +713,7 @@ export class World {
       }
       c.position.set(Math.cos(a) * d, r.uniform(-8, 9), Math.sin(a) * d);
       c.rotation.y = -a + Math.PI / 2 + r.uniform(-0.4, 0.4); // the long side faces the manor
-      c.userData.size = r.uniform(2.2, 3.4);
+      c.userData.size = r.uniform(1.5, 2.3);
       c.scale.setScalar(c.userData.size);
       this.stormClouds.add(c);
     }
@@ -722,25 +744,28 @@ export class World {
     const r = new Rand(5);
     const mat = this.cloudMat('#ffffff', 0.45);
     this.fairCloudMat = mat;
-    const ramp: art.Ramp = ['#d6dbe4', '#e3e7ed', '#eef0f4', '#f7f8fa', '#ffffff'];
+    const ramp: art.Ramp = ['#e2e6ee', '#ebeef3', '#f3f5f8', '#fafbfc', '#ffffff'];
     for (let k = 0; k < 9; k++) {
       const c = new Mesh(this.puff(r, ramp), mat);
       const a = r.random() * Math.PI * 2, d = 45 + r.random() * 50;
       c.position.set(Math.cos(a) * d, 6 + r.random() * 14, Math.sin(a) * d);
       c.rotation.y = -a + Math.PI / 2;
-      c.scale.setScalar(1.3 + r.random() * 1.2);
+      c.scale.setScalar(0.9 + r.random() * 0.8);
       this.clouds.add(c);
     }
   }
 
   private buildPlots() {
     for (let i = 0; i < PLOTS; i++) {
-      const mat = new MeshStandardMaterial({ color: '#a87a50', flatShading: true, roughness: 1 });
+      const mat = new MeshStandardMaterial({ color: '#d9b084', flatShading: true, roughness: 1 });
       const sz = plotSize(i);
-      const g = jitter(new BoxGeometry(sz, 0.2, sz, 2, 1, 2), 0.02, rng(i + 1), true);
+      // Main plots are not drawn as squares: the sand field is one piece. Each plot only shows a soft round
+      // damp patch under its plant when watered (and a faint one when hovered); tapping uses the pick proxy.
+      const g = i < MAIN_PLOTS ? new CircleGeometry(0.4, 18).rotateX(-Math.PI / 2) : jitter(new BoxGeometry(sz, 0.2, sz, 2, 1, 2), 0.02, rng(i + 1), true);
+      if (i < MAIN_PLOTS) { mat.transparent = true; mat.opacity = 0; mat.depthWrite = false; mat.alphaMap = DAMP_ALPHA; }
       const m = new Mesh(g, mat);
       const c = plotCenter(i);
-      m.position.set(c.x, c.y - 0.1, c.z);
+      m.position.set(c.x, i < MAIN_PLOTS ? 0.104 : c.y - 0.1, c.z);
       if (i >= MAIN_PLOTS) m.visible = false;
       m.receiveShadow = true;
       m.userData.plot = i;
@@ -757,21 +782,22 @@ export class World {
 
   // ---------- plots, plants, signs ----------
   setSoil(i: number, state: 'dry' | 'wet' | 'empty') {
-    let c = state === 'wet' ? '#7b5235' : state === 'dry' ? '#b9875a' : '#a87a50'; // warm sandy soil, darker when watered
+    let c = state === 'wet' ? '#a9784f' : '#c99f74'; // the damp patch colour (only visible when watered or hovered)
     if (this.frost && state !== 'empty') c = '#c9d7e4';
     // the colour eases toward the new state (watering darkens the soil gradually)
     const target = (this.soilTarget[i] ??= new Color(c));
     if (!this.soilInit[i]) { this.soilMats[i].color.set(c); this.soilInit[i] = true; }
     target.set(c);
     this.soilMats[i].emissive.set(i === this.hover ? '#3a2a10' : '#000000');
+    if (i < MAIN_PLOTS) { this.soilWet[i] = state === 'wet'; this.soilMats[i].opacity = this.soilWet[i] ? 0.6 : i === this.hover ? 0.3 : 0; }
   }
 
   highlight(i: number) {
     if (this.hover === i) return;
     const old = this.hover;
     this.hover = i;
-    if (old >= 0) this.soilMats[old].emissive.set('#000000');
-    if (i >= 0) this.soilMats[i].emissive.set('#4a3510');
+    if (old >= 0) { this.soilMats[old].emissive.set('#000000'); if (old < MAIN_PLOTS) this.soilMats[old].opacity = this.soilWet[old] ? 0.6 : 0; }
+    if (i >= 0) { this.soilMats[i].emissive.set('#4a3510'); if (i < MAIN_PLOTS) this.soilMats[i].opacity = Math.max(0.3, this.soilMats[i].opacity); }
   }
 
   setIsletOpen(open: boolean) {
@@ -795,7 +821,7 @@ export class World {
     this.plants[i] = obj;
     if (!obj) return;
     const c = plotCenter(i);
-    obj.position.set(c.x, c.y, c.z);
+    obj.position.set(c.x, i < MAIN_PLOTS ? MAIN_SOIL_TOP : c.y, c.z); // main plots sit level in the sand field
     obj.scale.multiplyScalar(i >= MAIN_PLOTS ? 0.8 * PLANT_SCALE : PLANT_SCALE);
     obj.userData.plot = i;
     this.scene.add(obj);
@@ -1525,6 +1551,7 @@ export class World {
     this.fogBase = fogTo;
     // storm clouds: soft grey on a cloudy day, slate in a storm, dim blue at night; they swell in as it clouds over
     this.stormMat.color.set(night ? '#5a5f70' : '#f2f0ee').lerp(new Color(night ? '#30333f' : '#9a9ca6'), MathUtils.clamp((this.overcast - 0.55) * 2.5, 0, 1));
+    this.stormMat.emissiveIntensity = 0.25 * (1 - p.glow) * (1 - Math.max(0, this.overcast - 0.6) * 2);
     if (this.fairCloudMat) this.fairCloudMat.emissiveIntensity = 0.45 * (1 - p.glow) * (1 - 0.6 * this.overcast);
     const swell = MathUtils.smoothstep(this.overcast, 0.12, 0.55);
     for (const c of this.stormClouds.children) c.scale.setScalar(Math.max(0.001, c.userData.size * (0.55 + 0.45 * swell)));
