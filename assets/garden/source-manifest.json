@@ -1,5 +1,5 @@
 {
-  "description": "Raw user-supplied source models that are NOT stored in Git (too large). The canonical copies live in the user's Google Drive folder below; place a copy at `path` locally before running the Blender scripts and verify with: sha256sum <path>",
+  "description": "Raw user-supplied source models that are NOT stored in Git (too large). The canonical copies live in the Google Drive folder below (one flat folder; each Drive file's description repeats its SHA-256 and repo path). Place a copy at `path` locally before running the Blender scripts and verify with: sha256sum <path>",
   "files": [
     {
       "path": "assets/garden/blender/lighthouse-ai.glb",
@@ -7,7 +7,7 @@
       "bytes": 25107872,
       "used_by": "games/garden/scripts/blender/lighthouse_from_ai.py",
       "linear": "BD-291",
-      "drive_file_id": null
+      "drive_file_id": "1VrQGD1kKDSvRjIEjmL_8PRFR_BnFIbmP"
     },
     {
       "path": "assets/garden/blender/industry/source/train_station.glb",
@@ -15,7 +15,7 @@
       "bytes": 38089840,
       "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
       "linear": "BD-217",
-      "drive_file_id": null
+      "drive_file_id": "1URTz-Y39H9ogj4APJiEOV3S79PwqMesI"
     },
     {
       "path": "assets/garden/blender/industry/source/flower_wagon.glb",
@@ -23,7 +23,7 @@
       "bytes": 34453468,
       "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
       "linear": "BD-217",
-      "drive_file_id": null
+      "drive_file_id": "1H6eMNOUfmZSjS9variRrGBD1zdHUboPW"
     },
     {
       "path": "assets/garden/blender/industry/source/cargo_wagon.glb",
@@ -31,7 +31,7 @@
       "bytes": 31711740,
       "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
       "linear": "BD-217",
-      "drive_file_id": null
+      "drive_file_id": "1TuAi1-Lwm8xH2B9rRMzRBut_RoIODF9D"
     },
     {
       "path": "assets/garden/blender/industry/source/locomotive.glb",
@@ -39,13 +39,14 @@
       "bytes": 42027456,
       "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
       "linear": "BD-217",
-      "drive_file_id": null
+      "drive_file_id": "1MomlNo4YVvQ2mSI8v_u-Rwah02ZXSC0w"
     }
   ],
   "storage": {
     "provider": "Google Drive",
-    "folder": "05-Tools-Generated",
-    "folder_id": "1PRYZx0QmMUS-h8acLnlWmtx4gUfkaeJ8"
+    "folder": "05-Tools-Generated/duet-garden-source-models",
+    "folder_id": "1Lsxgiq9L3vEylSsqVQoitrNIL5cfB4J5",
+    "parent_folder_id": "1PRYZx0QmMUS-h8acLnlWmtx4gUfkaeJ8"
   },
-  "note": "drive_file_id null = not uploaded to the folder yet; fill it in after uploading."
+  "note": "drive_file_id null = not uploaded yet; upload to the folder, then fill it in."
 }
