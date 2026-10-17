@@ -1,86 +1,81 @@
-# BD-188 · Quaternius 备用 3D 资产
+# BD-188 — Quaternius Reserve 3D Assets
 
-保存用户提供的四个资源包中整理过的模型，供后续需求选用。本次没有接入游戏：全部文件位于 `assets/`，没有放进 `games/*/public/`，不修改场景、商店、动画加载器或玩法，也不增加网页入口。金毛模型、设计图、制作草稿及其生成器不包含在本目录或本次 PR 中。
+This directory stores processed models from four user-provided asset packs for potential future use. The original library import **did not integrate these models into gameplay**: assets were kept under assets/, not under games/*/public/, and did not modify scene loading, the shop, animation systems, mechanics, or navigation. The golden retriever model, concept drawings, drafts, and their generators are not part of this reserve collection.
 
-## 内容与约定
+## Contents and conventions
 
-| 目录 | 数量 | 内容 | 坐标与尺寸 |
+| Directory | GLBs | Contents | Coordinate and size conventions |
 | --- | ---: | --- | --- |
-| `library/animals/` | 12 | Animated Animals 原包动物 | Y 向上、+Z 朝前，脚底在 y=0，按物种设定游戏高度（见下） |
-| `library/farm/` | 7 | 农场动物，留待 BD-201 选用 | 同上 |
-| `library/monsters/` | 50 | 怪物，留待 BD-208 选用 | 同上 |
-| `library/fish/` | 3 | 小丑鱼、河豚、灯鱼候选 | Y 向上、+Z 朝前（与其他模型一致），原点在鱼身中心，0.3 单位长 |
-| `library/fish-variants/` | 7 | 为现有鱼品种准备的配色/体形变体及透明 PNG 缩略图 | 同上，长度与 `pond.ts` 现有鱼一致（0.22–0.4） |
+| library/animals/ | 12 | Animals from Ultimate Animated Animals | Y up, +Z forward, feet at y=0, species-specific game heights |
+| library/farm/ | 7 | Farm animals, reserved for BD-201 | Same conventions |
+| library/monsters/ | 50 | Monsters, reserved for later game systems | Same conventions |
+| library/fish/ | 3 | Clownfish, pufferfish, and tetra candidates | Y up, +Z forward, origin at body center, length 0.3 game units |
+| library/fish-variants/ | 7 | Recolored/reshaped pond fish variants and transparent PNG previews | Same conventions; lengths match pond.ts fish (0.22–0.4) |
 
-共 **79 个 GLB，56,040,676 字节（约 53 MiB）**，另有 7 张鱼类缩略图。原包中的柴犬、哈士奇和巴哥仍作为原物种保存；它们不是金毛改造稿。四个资源包的全部原始文件不在此次保存范围内。
+There are **79 GLBs, totaling 56,040,676 bytes (approximately 53 MiB)**, plus seven fish preview PNGs. The source packs' Shiba Inu, husky, and pug remain their original breeds and are not modified golden retrievers. The complete original four packs are not stored here.
 
-模型包含骨架、动画、材质和所需纹理，缓冲区及纹理内嵌，无外部路径依赖。转换时清理隐藏建模残留与无面顶点，统一哑光材质、朝向和尺度；保持原有模型细节与骨骼。陆生动作名转为小写连字符，鱼只保留 `swim` / `swim_fast`。GLB 优化脚本复用重复数据并减少冗余动画采样，无需增加运行时解码器。
+Models retain skeletons, animations, materials, and required embedded textures/buffers, with no external path dependencies. Conversion removes hidden authoring debris and unreferenced vertices, normalizes matte materials, scale, and forward direction, and preserves model and skeleton details. Land animal clip names use lowercase hyphenated identifiers; fish retain swim and swim_fast. GLB optimization deduplicates repeated data and reduces unnecessary animation samples, without adding runtime decoders.
 
-`catalog.json` 是完整索引：包含资源路径、原素材相对路径、候选状态、许可证、坐标约定、字节数、三角形数、动作名和 SHA-256。`candidate` / `reserved` 均表示尚未应用，不能据此视为美术验收或玩法已完成。
+catalog.json is the complete per-asset index, storing target and original paths, candidate status, license, coordinates, byte size, triangle counts, animation names, and SHA-256 values. **candidate and reserved mean not yet deployed**; these states do not indicate completed style acceptance or game integration.
 
-## 游戏比例
+## In-game size conventions
 
-所有模型都按花园世界单位导出，**放进场景时缩放为 1**，不需要再乘系数（参照：成年金毛约 1.31 高，小屋 3.95 高）。
-陆生动物的头顶高度写在 `catalog.json` 的 `game_height`，来自 `prepare_quaternius.py` 的 `HEIGHTS` 表：宠物按约 1.5 倍真实大小画，
-大型动物适当压缩，马不会接近屋檐。
+All models are exported in Garden world units: **use scene scale 1** without additional multipliers. For reference, an adult golden retriever is approximately 1.31 units tall and the cottage is 3.95 units tall.
 
-| 物种 | 高度 | 物种 | 高度 |
+Land animal head heights are recorded as game_height in catalog.json and set by the HEIGHTS table in prepare_quaternius.py. Pets are exaggerated to roughly 1.5 times realistic scale; larger animals are compressed so that horses do not approach the cottage roofline.
+
+| Species | Height | Species | Height |
 | --- | ---: | --- | ---: |
-| 巴哥 | 0.75 | 驴 | 1.7 |
-| 狐狸 / 猪 | 0.9 | 鹿 / 牛 | 1.8 |
-| 柴犬 | 1.0 | 羊驼 / 公牛 | 1.9 |
-| 绵羊 | 1.1 | 马 / 斑马 | 2.0 |
-| 哈士奇 / 狼 | 1.2 | 雄鹿（含角） | 2.2 |
+| Pug | 0.75 | Donkey | 1.7 |
+| Fox / pig | 0.9 | Deer / cow | 1.8 |
+| Shiba Inu | 1.0 | Alpaca / bull | 1.9 |
+| Sheep | 1.1 | Horse / zebra | 2.0 |
+| Husky / wolf | 1.2 | Stag (including antlers) | 2.2 |
 
-怪物暂按类型给默认高度：big 1.6、blob 0.9、flying 1.1（飞行怪物的悬停由动作决定，静止姿态脚底也在 y=0）。
-鱼按 `length` 等比缩放，不再压扁高度；Quaternius 的鱼鳍偏高，池塘已加深到 -0.45（`pond.ts` 的 `POND_BOTTOM`），按鱼的实际高度决定游动深度，长到最大也不会露出水面；`check_library.py` 会检查每条鱼放得下。
+Monster provisional heights: big 1.6, blob 0.9, flying 1.1. Flying poses hover through animation, while the unanimated rest position still has feet at y=0.
 
-## 鱼类变体说明
+Fish are uniformly scaled by length without flattening their height. Since Quaternius fins are tall, the pond bottom has been deepened to -0.45 (POND_BOTTOM in pond.ts). Fish swimming depth is set from the true body height so even fully grown fish remain underwater. check_library.py checks that every variant fits.
 
-| 变体 ID | 原素材 | 调整与限制 |
+## Fish variants
+
+| Variant ID | Source model | Changes and limitations |
 | --- | --- | --- |
-| `kohaku` / `sanke` / `ogon` | Koi | 红白锦鲤 / 大正三色 / 黄金锦鲤配色 |
-| `ryukin` | Goldfish | 琉金配色 |
-| `guppy` | BlueGoldfish | 蓝银配色近似；原包没有孔雀鱼 |
-| `betta` | Betta | 蓝紫配色 |
-| `angel` | MoorishIdol | 增高收窄及黑白配色近似；原包没有淡水神仙鱼 |
+| kohaku / sanke / ogon | Koi | Red-and-white, Taisho three-color, and metallic gold koi palettes |
+| ryukin | Goldfish | Ryukin coloration |
+| guppy | BlueGoldfish | Approximate blue/silver guppy coloring; the pack has no guppy |
+| betta | Betta | Blue/purple palette |
+| angel | MoorishIdol | Taller/narrower black-and-white approximation; the pack has no freshwater angelfish |
 
-鱼类变体长度与现有池塘鱼一致，等比缩放（高度 0.18–0.32）。没有兰寿：原包只有带背鳍的金鱼，做不出兰寿，池塘继续用代码生成的兰寿。两个近似品种均在 `library/fish-variants/manifest.json` 与总索引中标记 `approximation: true`。新增鱼未设定售价或稀有度。PNG 缩略图从相同 GLB 离线渲染。
+Variants match current pond fish lengths and remain uniformly scaled (height 0.18–0.32). There is no ranchu model: the original pack only contains dorsal-finned goldfish, so the pond retains its procedural ranchu. The two approximate species are flagged with approximation: true in library/fish-variants/manifest.json and the main catalog. New fish have no assigned prices or rarity. Each PNG thumbnail was rendered offline from its corresponding GLB.
 
-## 来源与许可证
+## Source and license
 
-四个 ZIP 均由用户提供，包内许可为 **CC0 1.0**；原文保存在 `licenses/{animals,farm,fish,monsters}.txt`。`sources.json` 记录原始 ZIP 文件名、大小与 SHA-256，便于追溯。模型作者为 Quaternius，本目录包含转换与配色/体形调整版本。
+The user supplied four ZIP archives with **CC0 1.0** licenses. License texts are preserved under licenses/{animals,farm,fish,monsters}.txt. sources.json stores archive names, sizes, and SHA-256 hashes for traceability. Quaternius created the source models; this folder stores processed, recolored, and resized versions.
 
-## 重建与校验
+## Rebuilding and validation
 
-1. 将四个资源包（原始 ZIP，或 `sources.json` 中 `rebuilt_from` 记录的 tar.xz 重新打包版）解压至同一个临时目录，保留包内的顶层目录名；原始压缩包不提交仓库。
-2. 使用 Blender 5.x 转换（`--repo` 指向当前检出）：
+1. Extract the four packs (original ZIPs or their repackaged tar.xz forms described under rebuilt_from in sources.json) into one temporary directory. Keep the original top-level pack directory names. Do **not** commit the original archive files.
+2. Convert with Blender 5.x; point --repo at the current checkout:
 
-   ```sh
-   blender --background --factory-startup --python scripts/assets/prepare_quaternius.py -- \
-     --sources /path/to/extracted-packs --repo /path/to/game-center
-   ```
+       blender --background --factory-startup --python scripts/assets/prepare_quaternius.py -- \
+         --sources /path/to/extracted-packs --repo /path/to/game-center
 
-   可以添加 `--only library|farm|fish|fish-candidates` 分批转换；所有输出都位于本备用库。
+   Optionally pass --only library|farm|fish|fish-candidates to process a subset. Outputs remain inside this reserve library.
 
-3. 压缩导出的模型；仅对两种鱼类游动动作修复循环接缝：
+3. Optimize the exported models and repair swimming-loop boundaries for the two applicable fish animations:
 
-   ```sh
-   python3 scripts/assets/optimize_glb.py assets/garden/quaternius/library
-   python3 scripts/assets/optimize_glb.py assets/garden/quaternius/library/fish assets/garden/quaternius/library/fish-variants --repair-loops
-   ```
+       python3 scripts/assets/optimize_glb.py assets/garden/quaternius/library
+       python3 scripts/assets/optimize_glb.py assets/garden/quaternius/library/fish assets/garden/quaternius/library/fish-variants --repair-loops
 
-4. 在 Blender 中从鱼类变体生成缩略图：
+4. Render thumbnails for fish variants through Blender:
 
-   ```sh
-   blender --background --factory-startup --python scripts/assets/render_portraits.py -- --repo /path/to/game-center
-   ```
+       blender --background --factory-startup --python scripts/assets/render_portraits.py -- --repo /path/to/game-center
 
-5. 转换或优化后刷新索引，再执行只读校验：
+5. Refresh the detailed catalog after converting/optimizing, then run a read-only validation:
 
-   ```sh
-   python3 scripts/assets/check_library.py --update-catalog
-   python3 scripts/assets/check_library.py
-   ```
+       python3 scripts/assets/check_library.py --update-catalog
+       python3 scripts/assets/check_library.py
 
-校验覆盖全部 GLB 的二进制边界、内嵌资源、有限数值、三角形索引、骨架引用、动画采样及索引哈希；按蒙皮后的静止姿态检查陆生模型脚底在 y=0、高度与 `game_height` 相差不超过 2%，鱼长度与 `length` 一致且竖直居中；所有非骨骼节点等比缩放，每个材质都有颜色，鱼长到最大时放得进池塘，并确认模型全部编入索引、7 张缩略图有效。它不替代未来接入时的动画效果、品种外观和性能验收。BD-188 的金毛及游戏应用仍不在本次交付范围内。
+The validator covers GLB binary chunk boundaries, embedded data, finite numeric values, mesh index bounds, skin references, animation samples, and catalog file hashes. With skinning applied in the rest pose, it checks land animal feet at y=0 and game_height within 2%; fish length matching length and vertical centering; uniform scale on non-skeleton nodes; colors on every material; fully grown fish fitting in the pond; inclusion of all library models in the catalog; and seven valid previews.
+
+Passing these checks is **not** a substitute for future animation, species appearance, mobile performance, or in-game integration review. The golden retriever work and production game use remain outside the original BD-188 reserve-library deliverable.
