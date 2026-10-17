@@ -5,6 +5,8 @@ import { freeSP, stockSP } from './warehouse-capacity.js';
 import { normalizeLighthouse, refuelLighthouse, upgradeLighthouse, recordNavigationWeather, type Lighthouse } from './lighthouse.js';
 import { normalizeFreight, type Freight } from './lighthouse-freight.js';
 import { advanceFreight } from './freight-scheduler.js';
+import { normalizeResourceIsland, buildResourceFacility, type ResourceIsland } from './resource-island.js';
+import { emergencyPurchase } from './emergency-purchase.js';
 import { normalizeRailway, settleRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
@@ -561,6 +563,7 @@ export interface Garden {
   lighthouse: Lighthouse;
   freight: Freight;
   railway: Railway;
+  resourceIsland: ResourceIsland;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
   /** The farm island's animals and what they leave around (BD-201). */
@@ -575,6 +578,8 @@ export type Action =
   | { op: 'enableRailway' }
   | { op: 'sendRailway'; material: string; amount: number }
   | { op: 'upgradeRailway' }
+  | { op: 'buildResourceFacility'; facility: string; expected: number }
+  | { op: 'emergencyPurchase'; item: string; n: number }
   | { op: 'queueFactory'; factory: string; recipe: string }
   | { op: 'collectFactory'; factory: string; id: string }
   /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
@@ -717,6 +722,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   normalizeLighthouse(g, now);
   normalizeFreight(g);
   normalizeRailway(g, now);
+  normalizeResourceIsland(g, now);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
@@ -1455,6 +1461,11 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'enableRailway': enableRailway(g, now); break;
     case 'sendRailway': sendRailway(g, a.material, a.amount, now, who); break;
     case 'upgradeRailway': upgradeRailway(g, now); break;
+    case 'buildResourceFacility':
+      buildResourceFacility(g, a.facility, a.expected, who, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `resource-build:${a.facility}:${a.expected + 1}` });
+      break;
+    case 'emergencyPurchase': emergencyPurchase(g, a.item, a.n, who, now); break;
     case 'queueFactory': {
       const o = queueFactory(g, a.factory, a.recipe, who, now);
       // Legacy direct supply (older clients): no transit leg, inputs go straight to the factory.

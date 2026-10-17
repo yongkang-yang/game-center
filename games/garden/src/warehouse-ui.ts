@@ -7,6 +7,7 @@ import { SELL_PRICE } from './farm';
 import { decorThumb, treeThumb, img } from './scene/thumbs';
 import { isIncoming, specialSP } from './warehouse-capacity';
 import { addNeeds } from './needs';
+import { EMERGENCY_CATALOG, PURCHASE_MAX } from './emergency-purchase';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const tabs = ['原料', '加工品', '农场', '装饰', '特殊物品/收藏'];
@@ -21,7 +22,7 @@ export function setupWarehouse(ctx: {
 }) {
   const modal = document.getElementById('warehouseModal')!, body = document.getElementById('warehouseBody')!;
   const button = document.getElementById('btnWarehouse')!;
-  let tab = 0, selected = '', upgrading = false, pending = false;
+  let tab = 0, selected = '', upgrading = false, pending = false, purchaseQuantity = 1;
   const visible = (m: typeof MATERIALS[number], g: Garden) => !m.soon || have(g.warehouse, m.id) > 0 || g.warehouse.central?.deliveries.some((d) => d.stock[m.id]) || FACTORIES.some((f) => ordersFor(g, f.id).some((o) => o.output === m.id));
   function specialHtml(g: Garden, id: string) {
     const c = g.warehouse.central!, it = c.items[id], n = c.special[id] ?? 0;
@@ -50,10 +51,14 @@ export function setupWarehouse(ctx: {
         const info = materialDetails(m.id), history = c.history.filter((e) => e.item === m.id).slice(-8).reverse();
         const transit = c.deliveries.filter((d) => (d.stock[m.id] ?? 0) > 0);
         const outputs = FACTORIES.flatMap((f) => ordersFor(g, f.id).filter((o) => o.output === m.id).map((o) => ({ f, o })));
+        const flights = g.freight.voyages.filter((v) => v.route.to === 'home' && (v.cargo[m.id] ?? 0) > 0);
+        const price = EMERGENCY_CATALOG[m.id as keyof typeof EMERGENCY_CATALOG];
         detail = `<section class="warehouse-detail"><h3>${m.icon} ${m.name} <small>当前持有 ${have(w, m.id)}</small></h3>
           <dl><dt>来源</dt><dd>${info.sources.map(esc).join('；')}</dd><dt>去向 / 用途</dt><dd>${info.uses.map(esc).join('、')}</dd><dt>生产地</dt><dd>${esc(info.production)}</dd>
-          <dt>工厂已分配</dt><dd>${factoryAllocation(g, m.id, t)}（已扣除，含在途原料、输入缓冲及制作中）</dd><dt>在途</dt><dd>入库 ${transit.filter(isIncoming).reduce((n, d) => n + (d.stock[m.id] ?? 0), 0)} · 出库 ${transit.filter((d) => !isIncoming(d)).reduce((n, d) => n + (d.stock[m.id] ?? 0), 0)}（均不在当前持有内）</dd></dl>
+          <dt>工厂已分配</dt><dd>${factoryAllocation(g, m.id, t)}（已扣除，含在途原料、输入缓冲及制作中）</dd><dt>在途</dt><dd>入库 ${transit.filter(isIncoming).reduce((n, d) => n + (d.stock[m.id] ?? 0), 0) + flights.reduce((n, v) => n + (v.cargo[m.id] ?? 0), 0)} · 出库 ${transit.filter((d) => !isIncoming(d)).reduce((n, d) => n + (d.stock[m.id] ?? 0), 0)}（均不在当前持有内）</dd></dl>
           ${transit.map((d) => `<p class="warehouse-route">🚃 ${esc(d.route)} · ×${d.stock[m.id]}<br><small>预计 ${date(d.arrivesAt)} 到达 · ${Math.max(0, Math.ceil((d.arrivesAt - t) / 1000))} 秒</small></p>`).join('')}
+          ${flights.map((v) => `<p class="warehouse-route">⛵ 资源岛 → 南天门 → 中央仓库 · ×${v.cargo[m.id]}<br><small>预计 ${date(v.arrivesAt)} 到港，卸货后才入库</small></p>`).join('')}
+          ${price ? `<section class="warehouse-output"><div><b>高价应急采购</b><p>每件 ✿${price}，少量应急补充。采购不解锁岛屿或航路。</p><label>数量 <select data-wh-purchase-quantity aria-label="采购数量">${Array.from({ length: PURCHASE_MAX }, (_, i) => `<option value="${i + 1}" ${purchaseQuantity === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label><p>合计 ✿${price * purchaseQuantity} · 占 ${SP[m.id] * purchaseQuantity} SP</p><button class="pill small" data-wh-purchase="${m.id}" ${g.petals < price * purchaseQuantity || freeSP(w) < SP[m.id] * purchaseQuantity ? 'disabled' : ''}>确认采购 ${purchaseQuantity} 件</button></div></section>` : ''}
           ${outputs.map(({ f, o }) => `<div class="warehouse-output"><span>${esc(f.name)}输出缓冲 · ×${o.amount}<small>${o.readyAt <= t ? '等待装车' : `预计 ${date(o.readyAt)} 完成`}</small></span><button class="pill small" data-wh-ship="${f.id}:${o.id}" ${o.readyAt <= t && freeSP(w) >= o.amount * SP[o.output] ? '' : 'disabled'}>运回主岛</button></div>`).join('')}
           ${SELL_PRICE[m.id] ? `<button class="pill small" data-wh-sell="${m.id}" ${have(w, m.id) ? '' : 'disabled'}>出售 1 个 · ✿${SELL_PRICE[m.id]}</button>` : ''}
           <button class="pill small" data-wh-plan>查看扩建与材料需求</button><h4>最近入库、支出与运输</h4>${history.length ? `<ul class="warehouse-history">${history.map((e) => `<li><span>${esc(e.reason)} <b>${e.amount > 0 ? '+' : ''}${e.amount || '—'}</b></span><small>${date(e.at)} · ${esc(g.members.find((member) => member.id === e.by)?.nick ?? '花园成员')}${e.route ? ` · ${esc(e.route)}` : ''}</small></li>`).join('')}</ul>` : '<p class="muted">暂无记录。旧库存已保留，新的变动会从这里开始记录。</p>'}</section>`;
@@ -126,7 +131,12 @@ export function setupWarehouse(ctx: {
     if (b.dataset.whSell) { action = { op: 'sell', what: b.dataset.whSell as MaterialId, n: 1 }; message = '出售好了'; }
     if (b.dataset.whShip) { const [factory, id] = b.dataset.whShip.split(':'); action = { op: 'dispatchFactory', factory, id }; message = '成品已装车，仓库已预留空间'; }
     if (b.dataset.whDeposit) { action = { op: 'warehouseDeposit', item: b.dataset.whDeposit, n: 1 }; message = '已将选中的物品放入共享仓库'; }
+    if (b.dataset.whPurchase) { action = { op: 'emergencyPurchase', item: b.dataset.whPurchase, n: purchaseQuantity }; message = '高价应急采购已入库'; }
     if (action) { pending = true; render(); try { await ctx.act([action], message); } finally { pending = false; body.innerHTML = ''; render(); } }
+  });
+  body.addEventListener('change', (e) => {
+    const select = e.target as HTMLSelectElement;
+    if (select.hasAttribute('data-wh-purchase-quantity')) { purchaseQuantity = Number(select.value); render(); }
   });
   addNeeds(() => {
     const g = ctx.garden(); if (!g) return [];
