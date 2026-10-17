@@ -1,5 +1,5 @@
-// UI for building the manor (BD-211) and the farm (BD-201): the warehouse and building plan (in the shop's
-// 扩建 tab and in the cottage blackboard's notice center), the site, the animals' cards and the farm's chips in
+// UI for building the manor (BD-211) and the farm (BD-201): the building plan (the cottage blackboard's
+// 建设 page), the site, the animals' cards and the farm's chips in
 // 「花园需要你」. Everything goes through `act` like the rest of the garden.
 import {
   type Garden, type Action, type MaterialId, type AnimalKind, type Built, MATERIALS, materialOf, warehouseCap, have,
@@ -30,10 +30,6 @@ const nick = (g: Garden, id: string) => g.members.find((m) => m.id === id)?.nick
 
 export function setupManor(ctx: ManorContext) {
   // ---------- warehouse + building plan (shop tab and the notice board) ----------
-  function warehouseHtml(g: Garden) {
-    return `<h3 class="sec">主岛中央仓库 · 两个人一起用</h3><p class="muted">材料、装饰和收藏都在仓库里。</p><button class="pill" data-open-warehouse>打开仓库</button>`;
-  }
-
   function costLine(p: { petals: number; materials: Partial<Record<MaterialId, number>> }) {
     return [`✿ ${p.petals}`, ...Object.entries(p.materials).map(([id, n]) => `${icon(id as MaterialId)} ${n}`)].join(' · ');
   }
@@ -77,8 +73,8 @@ export function setupManor(ctx: ManorContext) {
   }
   const builtList = (list: Built[]) => `<ul class="built">${list.map((b) => `<li><b>${esc(projectOf(b.project)?.name ?? b.project)}</b> · ${fmt(b.at)} · ${b.names.filter(Boolean).map(esc).join(' & ')}</li>`).join('')}</ul>`;
   const fmt = (t: number) => { const d = new Date(t); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
-  /** The shop's 扩建 tab: the building plan and the warehouse. */
-  const shopHtml = () => { const g = ctx.garden(); return g ? `<div class="plan">${planHtml(g, ctx.now())}</div>${warehouseHtml(g)}` : ''; };
+  /** The blackboard's 建设 page: the building site or the projects that can start, and what is built. */
+  const planPageHtml = () => { const g = ctx.garden(); return g ? `<div class="plan">${planHtml(g, ctx.now())}</div>` : ''; };
   const showPlan = () => ctx.openConstruction();
 
   // ---------- the farm's cards ----------
@@ -183,5 +179,5 @@ export function setupManor(ctx: ManorContext) {
     return out;
   });
 
-  return { shopHtml, showPlan, onPick, builtList };
+  return { planHtml: planPageHtml, showPlan, onPick, builtList };
 }
