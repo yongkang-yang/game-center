@@ -6,6 +6,7 @@
 
 1. `catalog.json` 是**库目录（library registry）**，告诉开发代理有哪些素材库；`libraries[].catalog` 指向该库的**逐资产索引**。可使用 `python3 scripts/assets/find_garden_asset.py <关键词>` 按素材 ID、来源或路径查询；不传关键词则列出所有已有索引资产。
 2. 现有 `quaternius/catalog.json` 保留为已入库 79 个候选模型的权威逐资产记录；其 `candidate` / `reserved` **不代表已批准或已在游戏中使用**，不要将原索引批量重写为 approved。
+3. `runtime/catalog.json` 是在 `games/garden/public/models/` 发现的 **25 个现有 GLB 文件清单**，状态为 `inventory`，表示“存在，但来源/许可/美术批准状态尚需核查”，**不代表确认在当前玩法中被加载**。日后查源码与原始记录后再逐一完善来源与状态。
 3. `blender/` 存放源文件，`reference/` 存放经过允许保存的参考图和最终确认图；程序化素材可直接引用 `games/garden/src/scene/` 下的源代码。
 4. `Stylized Nature MegaKit` 在总登记表中只是**研究候选**，尚未导入模型。正式使用前审查版本、许可证、源文件、预览和与 `games/garden/DESIGN.md` 的一致性。
 
