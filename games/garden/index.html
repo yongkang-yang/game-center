@@ -11,6 +11,10 @@
 </head>
 <body>
 <div id="stage"></div>
+<div id="boardAccess" hidden>
+  <button id="boardRead" aria-label="门口小黑板：打开公告中心首页" aria-haspopup="dialog"></button>
+  <button id="boardNotice" aria-label="小黑板纸条：打开未读消息" aria-haspopup="dialog">✉</button>
+</div>
 
 <div id="hud" hidden>
   <header class="top">
@@ -216,9 +220,11 @@
   </div>
 </div>
 
-<div class="modal" id="newsModal" hidden>
-  <div class="sheet">
-    <h2>最近更新</h2>
+<div class="modal" id="newsModal" role="dialog" aria-modal="true" aria-labelledby="newsTitle" hidden>
+  <div class="sheet notice-sheet">
+    <h2 id="newsTitle" tabindex="-1">小黑板 · 公告中心</h2>
+    <div class="notice-heading"><button class="pill" id="noticeBack" data-notice="home">返回小黑板</button><span id="noticeCount" aria-live="polite"></span></div>
+    <nav class="tabs" id="newsTabs" aria-label="公告栏目"><button data-notice="messages">消息</button><button data-notice="construction">建设</button><button data-notice="memories">花园纪事</button></nav>
     <div id="newsList" class="news"></div>
     <div class="row end"><button class="pill" data-close>关闭</button></div>
   </div>

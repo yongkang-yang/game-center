@@ -95,6 +95,7 @@ export function memberView(g: Garden, who: string): Garden {
     grants: m.grants.filter((x) => visible(x, who)).map((x, index) => x.scope === 'shared' && x.sourceQuest && m.instances.some((q) => q.id === x.sourceInstanceId && q.scope === 'personal' && q.ownerMemberId !== who)
       ? { ...x, grantId: `shared-decor:${index}`, sourceInstanceId: 'personal-reward', sourceQuest: null } : x), seen: { [who]: m.seen[who] ?? 0 } };
   view.stories = personalStories(g.stories, who);
+  view.newsRead = { [who]: [...(g.newsRead?.[who] ?? [])] };
   warehouseMemberView(view.warehouse, who);
   return view;
 }
