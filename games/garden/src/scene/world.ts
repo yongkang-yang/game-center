@@ -285,7 +285,15 @@ export class World {
   private wind = 0;
   private overcast = 0;          // smoothed toward OVERCAST[weatherKind]
   private stormClouds = new Group();
-  private stormMat = new MeshStandardMaterial({ color: '#9aa1aa', flatShading: true, roughness: 1, transparent: true, opacity: 0 });
+  private stormMat = (() => {
+    const m = new MeshStandardMaterial({ color: '#9aa1aa', flatShading: true, roughness: 1, transparent: true, opacity: 0, depthWrite: false });
+    // Clouds fade out as the camera comes near, so a high overview never looks through a cloud's underside.
+    m.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
+        '#include <dithering_fragment>\n  gl_FragColor.a *= smoothstep(9.0, 22.0, length(vViewPosition));');
+    };
+    return m;
+  })();
   private groundMat = flat({ side: DoubleSide });
   /** 0..1: how much snow lies on upward-facing ground (lit like the grass, so it never glows at night). */
   private snowU = { value: 0 };
