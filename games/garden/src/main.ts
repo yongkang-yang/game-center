@@ -437,6 +437,7 @@ function setTool(t: Tool) {
   $('seedBar').hidden = t !== 'plant';
   $('subBar').hidden = t !== 'sign' && t !== 'decor';
   document.body.dataset.tool = t;
+  world.setPlotHints(t === 'plant' || t === 'water' || t === 'harvest');
   if (t !== 'decor') { decorKind = null; ghostAt = null; world.previewDecor(null); }
   if (t === 'sign') renderSignBar();
   if (t === 'decor') renderDecorBar();

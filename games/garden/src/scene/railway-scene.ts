@@ -1,12 +1,13 @@
 import { Group, Vector3, Quaternion, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Mesh, PointLight, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
 import type { Garden } from '../sim';
 import { hasIndustry } from '../industry';
-import { Geo, P, lantern } from './artisan';
+import { Geo, P, Rand, lantern } from './artisan';
 import { cachedModel } from './model-cache';
 import * as art from './scenery';
 import { seasonAt } from './seasons';
 
 /** Stations on the open side of the line, away from the manor and the factory, each on its own islet; y is the platform top. */
+const PIER_ROCK:art.Ramp=['#8d8379','#a19588','#b4a899','#c5baab','#d4cabb'];
 export const STATIONS=[
   {name:'主岛站',x:7,y:.13,z:-11.3,toward:1},   // the track lies on its +z side
   {name:'工厂站',x:49.3,y:.53,z:-12.35,toward:-1}, // the track lies on its -z side
@@ -35,7 +36,10 @@ export class RailwayScene {
       geo.box(a.x,a.y-.12,a.z,1.14,.1,.18,P.wooddark,Math.atan2(t.x,t.z));
       for(const side of [-1,1]) {const d=right.clone().multiplyScalar(side*GAUGE/2);geo.cyl(a.clone().add(d).setY(a.y-.035).toArray() as [number,number,number],b.clone().add(d).setY(b.y-.035).toArray() as [number,number,number],.035,P.metal2,5);}
       if(Math.round(s/.42)%16===0&&s<43) {
-        geo.box(a.x,a.y-1.1,a.z,1.55,.35,1.2,P.rock2);geo.cyl([a.x,a.y-.75,a.z],[a.x,a.y-.24,a.z],.28,P.stone,6,.19);geo.box(a.x,a.y-.24,a.z,1.2,.12,.4,P.stone,Math.atan2(t.x,t.z));
+        // a mossy rock pier under the track, in the island rim's style
+        const pr=new Rand(Math.round(s*7));
+        art.lobe(geo,pr,[a.x,a.y-1.15,a.z],[.62,.55,.55],PIER_ROCK,false,.1,.6);art.lobe(geo,pr,[a.x+.2,a.y-.62,a.z-.1],[.38,.4,.36],PIER_ROCK,false,.1,.6);
+        art.lobe(geo,pr,[a.x,a.y-.32,a.z],[.42,.16,.36],art.leafRamp(P.grass3),false,.08,.5);
       }
     }
     // Each station stands on its own small floating islet on the outer side of the line, clear of the
@@ -65,8 +69,9 @@ export class RailwayScene {
       const model=load?cachedModel(`industry/${name}${lod?'.lod':''}`,()=>this.key=''):null;
       car.userData.modelReady=!!model;
       if(model)car.add(model.clone(true));else {
-        const geo=new Geo();geo.box(0,.38,0,.86,.5,name==='locomotive'?2.4:1.85,name==='locomotive'?P.roof2:P.woodlight);
-        if(name==='locomotive'){geo.cyl([0,.9,.5],[0,1.35,.5],.12,P.metal,7);geo.box(0,.8,-.65,.9,.65,.7,P.roof);}
+        // placeholder until the models load: the same dark green and brass as the real train
+        const geo=new Geo();geo.box(0,.38,0,.86,.5,name==='locomotive'?2.2:1.7,name==='locomotive'?'#3d5a3f':P.wood);
+        if(name==='locomotive'){geo.cyl([0,.63,-.2],[0,.63,1.0],.32,'#3d5a3f',10);geo.cyl([0,.9,.75],[0,1.35,.75],.11,'#c9a24a',7);geo.box(0,.8,-.65,.9,.65,.7,'#2f4733');geo.box(0,1.15,-.65,1.0,.08,.85,P.metal);}
         car.add(this.mesh(geo));
         for(const side of [-1,1])for(const [i,z] of (name==='locomotive'?[-.64,0,.64]:[-.64,.64]).entries()) {
           const wheelGeo=new Geo();wheelGeo.cyl([-.035,0,0],[.035,0,0],.19,P.metal,10);
@@ -98,7 +103,7 @@ export class RailwayScene {
     const front=this.cars.children[0],lampGeo=new Geo();lampGeo.ell(0,1.05,1.1,.1,.1,.065,P.window2,8,4);front.add(this.mesh(lampGeo));front.add(this.light);this.light.position.set(0,1.05,1.2);
     for(const st of STATIONS) {
       const {x,z}=st,y=st.y+.06;
-      const label=stationLabel(st.name);label.position.set(x,y+2.45,z);label.userData.industry='railway';this.stations.add(label);
+      const label=stationLabel(st.name);label.position.set(x,y+2.9,z+st.toward*.4); // above the building, nudged toward the track, clear of workshop labelslabel.userData.industry='railway';this.stations.add(label);
       const model=load?cachedModel(`industry/train_station${lod?'.lod':''}`,()=>this.key=''):null;
       // the building sits on the platform's back half and faces the track
       if(model){const station=model.clone(true);station.position.set(x,y,z-st.toward*.05);station.rotation.y=st.toward>0?Math.PI:0;station.traverse(o=>o.userData.industry='railway');this.stations.add(station);}

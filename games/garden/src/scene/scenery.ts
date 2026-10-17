@@ -131,7 +131,7 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
       // moss cushion
       const ramp = r.choice(mossRamps), n = 1 + Math.floor(r.random() * 3), slump = r.random() < 0.3;
       for (let i = 0; i < n; i++) {
-        const sz = r.uniform(0.2, 0.42) * s0 * (i === 0 ? 1.2 : 1);
+        const sz = r.uniform(0.14, 0.48) * s0 * (i === 0 ? 1.25 : 0.9);
         const y = top - lip * r.uniform(0.25, 0.6) - (slump && i > 0 ? sz * 1.4 : 0);
         lobe(g, r, at(r.uniform(1.0, 1.045), y, r.uniform(-0.25, 0.25) * s0), [sz * r.uniform(1.1, 1.5), sz * r.uniform(0.9, 1.2), sz * r.uniform(0.9, 1.2)], ramp, false, 0.07);
       }
@@ -147,7 +147,7 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
           p0 = p1;
         }
       }
-      a += r.uniform(0.05, 0.13);
+      a += r.uniform(0.04, 0.2);
     } else if (roll < 0.86) {
       // a rock breaking through the turf at the rim, sometimes with a small companion
       const sz = r.uniform(0.18, 0.4) * s0;
@@ -155,7 +155,7 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
       if (r.random() < 0.5) lobe(g, r, at(1.02, top - lip * 0.7, r.uniform(-0.3, 0.3) * s0), [sz * 0.55, sz * 0.5, sz * 0.5], rockRamp, false, 0.1, 0.7);
       a += r.uniform(0.05, 0.1);
     } else {
-      a += r.uniform(0.03, 0.08); // a bare stretch of turf
+      a += r.uniform(0.04, 0.16); // a bare stretch of turf
     }
   }
 }
@@ -391,7 +391,7 @@ export function sandField(g: Geo, r: Rand, hx: number, hz: number, x = 0, z = 0)
   const lift: number[][] = [];
   for (let i = 0; i <= nx; i++) { lift.push([]); for (let j = 0; j <= nz; j++) {
     const edge = i === 0 || j === 0 || i === nx || j === nz;
-    lift[i].push(edge ? 0 : r.uniform(0, 0.022)); } }
+    lift[i].push(edge ? 0 : r.uniform(0, 0.011)); } }
   const P3 = (i: number, j: number): V3 => {
     const jx = i > 0 && i < nx ? r.uniform(-0.04, 0.04) : 0, jz = j > 0 && j < nz ? r.uniform(-0.04, 0.04) : 0;
     return [x - hx + (i * 2 * hx) / nx + jx, top + lift[i][j], z - hz + (j * 2 * hz) / nz + jz];
@@ -417,13 +417,13 @@ export function sandField(g: Geo, r: Rand, hx: number, hz: number, x = 0, z = 0)
 }
 
 /** Lawn detail: low dark grass clumps and small clusters of white clover flowers scattered over the grass. */
-export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: number) => boolean, y = 0) {
-  const clump = leafRamp(P.grass3);
+export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: number) => boolean, y = 0, season: Season = 'summer') {
+  const clump = leafRamp(GRASS_BY_SEASON[season][2]), winter = season === 'winter';
   for (let k = 0; k < 140; k++) {
     const a = r.random() * Math.PI * 2, rad = R(a) * Math.sqrt(r.random()) * 0.88, x = rad * Math.cos(a), z = rad * Math.sin(a);
     if (blocked(x, z)) continue;
-    if (r.random() < 0.6) {
-      // a clump of blades: a few thin leaves fanning up from one spot
+    if (r.random() < 0.6 || winter) {
+      // a clump of blades (no clover flowers in winter): a few thin leaves fanning up from one spot
       const n = 4 + Math.floor(r.random() * 3), h = r.uniform(0.12, 0.2);
       for (let i = 0; i < n; i++) {
         const t = (i / n) * Math.PI * 2 + r.uniform(-0.3, 0.3);

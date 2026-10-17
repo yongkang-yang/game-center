@@ -12,7 +12,8 @@ export class LighthouseScene {
   private tank = new Group();
   private lenses = new Group();
   private beam = new Mesh(new ConeGeometry(2, 1, 12, 1, true).translate(0, -.5, 0).rotateX(Math.PI / 2),
-    new MeshBasicMaterial({ color: P.window2, transparent: true, opacity: .055, side: DoubleSide, depthWrite: false, blending: AdditiveBlending }));
+    // warm, additive and outside the fog so it never reads as a grey cone
+    new MeshBasicMaterial({ color: '#ffd896', transparent: true, opacity: .055, side: DoubleSide, depthWrite: false, blending: AdditiveBlending, fog: false, toneMapped: false }));
   private key = '';
   private state?: Lighthouse;
   private offset = 0;
