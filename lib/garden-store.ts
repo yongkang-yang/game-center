@@ -1,6 +1,8 @@
 // Garden rows: load and optimistic read-modify-write, shared by the garden API routes.
 import { gameDb, HttpError } from './game-db.js';
 import { Garden, GardenError } from '../games/garden/src/sim.js';
+import { withLedger, type LedgerEvent } from '../games/garden/src/economy.js';
+import { accountBalances, bufferedEvents } from './garden-ledger.js';
 
 export const normCode = (c: unknown) => String(c ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 6);
 
@@ -14,13 +16,28 @@ export async function load(sql: Sql, code: string) {
 
 /** Read-modify-write with retries; `fn` mutates the garden. */
 export async function update(sql: Sql, code: string, fn: (g: Garden, now: number) => void) {
+  const started = performance.now();
   for (let attempt = 0; attempt < 4; attempt++) {
     const { g, version } = await load(sql, code);
     const now = Date.now();
-    try { fn(g, now); } catch (e) { if (e instanceof GardenError) throw new HttpError(400, e.message); throw e; }
+    const before = accountBalances(g);
+    const events: LedgerEvent[] = [];
+    try { withLedger((event) => events.push(event), () => fn(g, now)); }
+    catch (e) { if (e instanceof GardenError) throw new HttpError(400, e.message); throw e; }
+    // RETURNING runs only for the winning CAS row. The function's inserts/aggregates and this
+    // UPDATE are one PostgreSQL statement/transaction: any ledger failure rolls back the state.
+    // Never move the function to a second HTTP request or swallow a database error here.
     const rows = await sql`UPDATE gardens SET state = ${JSON.stringify(g)}::jsonb, version = version + 1, updated_at = now()
-      WHERE code = ${code} AND version = ${version} RETURNING version`;
-    if (rows.length) return { g, now };
+      WHERE code = ${code} AND version = ${version} RETURNING version,
+      garden_record_economy(economy_id, version, ${JSON.stringify(bufferedEvents(events, version + 1))}::jsonb,
+        ${JSON.stringify(before)}::jsonb, ${JSON.stringify(accountBalances(g, before))}::jsonb,
+        ${now}::bigint, ${g.tz ?? 0}::integer) AS ledger`;
+    if (rows.length) {
+      const metrics = { event: 'garden_economy_commit', attempts: attempt + 1,
+        durationMs: Math.round(performance.now() - started), ...rows[0].ledger };
+      if (metrics.mismatches) console.error(metrics); else console.info(metrics);
+      return { g, now };
+    }
   }
   throw new HttpError(409, '花园正忙，请再试一次');
 }
