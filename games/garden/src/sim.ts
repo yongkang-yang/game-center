@@ -1,3 +1,4 @@
+import { readHomeNews, type HomeMemory } from './home-news.js';
 import { normalizeIndustry, queueFactory, collectFactory, factoryOf, type Industry } from './industry.js';
 import { normalizeWarehouse, settleDeliveries, warehouseAction, recordStockChange, ledgerSnapshot, recordOverflow, ledgerProduction, ledgerTransfer, type WarehouseAction } from './warehouse.js';
 import { freeSP, stockSP } from './warehouse-capacity.js';
@@ -532,6 +533,8 @@ export interface Garden {
   memos: Memo[];               // dates on the little blackboard by the door
   mysteries?: Mysteries;
   stories?: Stories; // personal witnessed facts; filtered at every API boundary
+  newsRead?: Record<string, string[]>; // exact visible IDs, independent for each member
+  homeMemories?: HomeMemory[]; // dates actually celebrated during a visit; never backfilled
   chalkRevision?: number;     // survives clearing; guards whole-work edits
   chalk: Chalk | null;          // what you drew on it in chalk
   /** The shared warehouse of building materials (BD-211). */
@@ -547,6 +550,7 @@ export interface Garden {
 }
 
 export type Action =
+  | { op: 'readHomeNews'; ids: string[] }
   | WarehouseAction
   | { op: 'refuelLighthouse'; source: 'warehouse' | 'emergency' | 'purchase'; n: number; id: string }
   | { op: 'upgradeLighthouse'; part: 'tank' | 'power'; expected: number; id: string }
@@ -674,6 +678,8 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.rainAt ??= 0;
   g.wishes ??= [];
   g.memos ??= [];
+  g.newsRead ??= {};
+  g.homeMemories ??= [];
   // the mysteries were redesigned (in-garden steps): older progress starts over
   if (g.mysteries && g.mysteries.version !== MYSTERIES_VERSION) g.mysteries = emptyMysteries();
   g.stories = normalizeStories(g.stories);
@@ -930,8 +936,6 @@ const spend = (g: Garden, n: number) => {
 
 /** The chalkboard stands on the porch, left of the door (same deck as the coffee table). */
 export const BOARD_AT: [number, number] = cottagePoint(-0.72, 1.98);
-/** The building-plan notice board on the grass by the cottage (BD-211). */
-export const PLAN_AT: [number, number] = cottagePoint(2.95, 2.25);
 const bedPoint = cottagePoint(-1.4, 3.55), bowlPoint = cottagePoint(-2.15, 3.0);
 export const DEFAULT_PET_BED = { island: HOME, x: bedPoint[0], z: bedPoint[1] };
 export const PET_BOWL = { x: bowlPoint[0], z: bowlPoint[1] };
@@ -1074,7 +1078,6 @@ const PET_SCENERY: [number, number, number][] = [
   [4.4, 2.9, 0.4], [1.15, 4.55, 0.2],
   [...cottagePoint(-2.35, 0.8), 0.4], [...cottagePoint(2.25, -0.4), 0.4],
   [...cottagePoint(1.25, 3.4), 0.4], // daily gift
-  [...PLAN_AT, 0.45], // the building plan board
 ];
 function petSpaceOk(g: Garden, x: number, z: number, radius: number) {
   if (!petWalkable(g, x, z)) return false;
@@ -1148,6 +1151,9 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
   const me = g.members.find((m) => m.id === who);
   if (!me) throw new GardenError('你不是这个花园的主人');
   switch (a.op) {
+    case 'readHomeNews':
+      if (!readHomeNews(g, who, a.ids)) throw new GardenError('这条消息暂时无法阅读');
+      break;
     case 'warehouseDonate': case 'warehouseUpgrade': case 'warehouseDeposit':
       warehouseAction(g, a, who, now); break;
     case 'supplyFactory':
@@ -1710,6 +1716,19 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
   // Refuelling, consuming warehouse stock or collecting production can unblock an installed line.
   advanceFreight(g, now);
   settle(g, now);
+  // A visit/action witnesses today's celebration, not every missed date since the last session.
+  const member = g.members.find((m) => m.id === who);
+  if (member) {
+    const today = boardToday(g, now), day = localDate(g, now).day;
+    const titles = today.events.map((e) => e.line);
+    if (!titles.length && today.fireworks && today.theme !== 'build') titles.push(`${today.small} · ${today.big}`);
+    for (const title of titles) {
+      const id = `home:date:${day}:${title}`;
+      let memory = g.homeMemories!.find((e) => e.id === id);
+      if (!memory) { memory = { id, at: now, title, by: [], names: [] }; g.homeMemories!.push(memory); }
+      if (!memory.by.includes(who)) { memory.by.push(who); memory.names.push(member.nick); }
+    }
+  }
   settleRailway(g, now);
 }
 

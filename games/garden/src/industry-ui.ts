@@ -11,7 +11,7 @@ const duration = (ms: number) => ms >= 3600_000 ? `${Math.ceil(ms / 3600_000)} �
 export function setupIndustry(ctx: ManorContext & { followTrain: () => void; collected: (factory: FactoryId, material: string) => void; openWarehouse: () => void }) {
   function factoryHtml(g: Garden, id: FactoryId) {
     const f = factoryOf(id)!, t = ctx.now(), queue = ordersFor(g, id);
-    if (!factoryBuilt(g, id)) return `<h3>${f.name}</h3><p>${factoryClosed(id) ? '这间工坊暂时还不能开工。' : '先到扩建计划板放奠基石，可以自己选择先建哪一间。'}</p>`;
+    if (!factoryBuilt(g, id)) return `<h3>${f.name}</h3><p>${factoryClosed(id) ? '这间工坊暂时还不能开工。' : '先到小黑板的「建设」栏放奠基石，可以自己选择先建哪一间。'}</p>`;
     const cards = f.recipes.map((r) => {
       const enough = Object.entries(r.inputs).every(([id, n]) => have(g.railway.enabled ? g.railway.depot : g.warehouse, id as never) >= n!);
       const can = enough && queue.length < QUEUE_CAP;
@@ -52,7 +52,7 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
     const g = ctx.garden(); if (!g || !hasIndustry(g)) return '';
     return `<h3 class="sec">工厂岛</h3><p class="muted">每间一次做一单，最多排 ${QUEUE_CAP} 单。先建哪间由你们选。</p>
       <div class="btns"><button class="pill" data-industry="railway">查看车站</button><button class="pill" data-industry="visit">去工厂岛</button></div>
-      ${FACTORIES.map((f) => `<div class="item"><div class="item-t"><b>${f.name}</b><small>${factoryBuilt(g, f.id) ? `${readyOrders(g, f.id, ctx.now()).length} 单可收 · 队列 ${ordersFor(g, f.id).length}/${QUEUE_CAP}` : factoryClosed(f.id) ? '暂时还不能开工' : '到扩建计划板建造'}</small></div>
+      ${FACTORIES.map((f) => `<div class="item"><div class="item-t"><b>${f.name}</b><small>${factoryBuilt(g, f.id) ? `${readyOrders(g, f.id, ctx.now()).length} 单可收 · 队列 ${ordersFor(g, f.id).length}/${QUEUE_CAP}` : factoryClosed(f.id) ? '暂时还不能开工' : '到小黑板的「建设」栏建造'}</small></div>
         ${factoryBuilt(g, f.id) ? `<button class="primary small" data-industry="factory:${f.id}">查看订单</button>` : ''}</div>`).join('')}`;
   };
   async function collect(id: FactoryId, orderId: string) {

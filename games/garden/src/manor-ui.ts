@@ -1,9 +1,9 @@
 // UI for building the manor (BD-211) and the farm (BD-201): the warehouse and building plan (in the shop's
-// 扩建 tab and on the notice board by the cottage), the site, the animals' cards and the farm's chips in
+// 扩建 tab and in the cottage blackboard's notice center), the site, the animals' cards and the farm's chips in
 // 「花园需要你」. Everything goes through `act` like the rest of the garden.
 import {
   type Garden, type Action, type MaterialId, type AnimalKind, type Built, MATERIALS, materialOf, warehouseCap, have,
-  PROJECTS, projectOf, availableProjects, remaining, stonesMissing, buildProgress, deliveredShare, isBuilt,
+  projectOf, availableProjects, remaining, stonesMissing, buildProgress, deliveredShare, isBuilt,
   ANIMALS, animalState, canMilk, hensOut, farmHas, hasFarm, farmNight, SELL_PRICE, HOUR,
 } from './sim';
 import { addNeeds, type Need } from './needs';
@@ -16,6 +16,7 @@ export interface ManorContext {
   openInfo: (fn: () => string) => void;
   hideInfo: () => void;
   toast: (msg: string, kind?: '' | 'bad' | 'love', ms?: number) => void;
+  openConstruction: () => void;
   openShop: (tab: 'land') => void;
   flyToIsland: (id: string) => void;
   sfx: { tap: () => void; coin: () => void; harvest: () => void };
@@ -68,11 +69,9 @@ export function setupManor(ctx: ManorContext) {
       const next = availableProjects(g);
       parts.push(next.length ? next.map((p) => `<div class="item"><div class="item-t"><b>${esc(p.name)}</b><small>${esc(p.blurb)}<br>需要 ${costLine(p)} · 工期约 ${p.hours} 小时</small></div>
         <button class="primary small" data-manor="stone:${p.id}">放奠基石开工</button></div>`).join('')
-        : '<p class="muted">计划板上的扩建都完成了，下一项敬请期待 ✿</p>');
+        : '<p class="muted">目前没有可开始的建设，先享受花园吧 ✿</p>');
       parts.push('<p class="muted small-print">两个人各放一块奠基石才能动工；材料谁都可以送，一点一点送也行。</p>');
     }
-    const later = PROJECTS.filter((p) => !p.closed && !isBuilt(g, p.id) && !availableProjects(g).includes(p) && g.expansion.site?.project !== p.id);
-    if (later.length) parts.push(`<p class="muted small-print">之后：${later.map((p) => esc(p.name)).join(' → ')}</p>`);
     if (g.expansion.built.length) parts.push(`<h3 class="sec">已完成</h3>${builtList(g.expansion.built)}`);
     return parts.join('');
   }
@@ -80,7 +79,7 @@ export function setupManor(ctx: ManorContext) {
   const fmt = (t: number) => { const d = new Date(t); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
   /** The shop's 扩建 tab: the building plan and the warehouse. */
   const shopHtml = () => { const g = ctx.garden(); return g ? `<div class="plan">${planHtml(g, ctx.now())}</div>${warehouseHtml(g)}` : ''; };
-  const showPlan = () => ctx.openInfo(() => { const g = ctx.garden(); return g ? `<h3>扩建计划</h3>${planHtml(g, ctx.now())}${warehouseHtml(g)}` : ''; });
+  const showPlan = () => ctx.openConstruction();
 
   // ---------- the farm's cards ----------
   function animalHtml(g: Garden, id: string, t: number) {
