@@ -961,7 +961,8 @@ function tap(x: number, y: number, pointer: string) {
       return;
     case 'gift': openGift(); return;
     case 'industry': void industryUI.onPick(hit.id!); return;
-    case 'lighthouse': lighthouseUI.show(); return;
+    // the first tap flies over to the lighthouse island; a tap there opens its panel
+    case 'lighthouse': if (world.view !== 'lighthouse') world.flyTo('lighthouse'); else lighthouseUI.show(); return;
     case 'farm': void manorUI.onPick(hit.id!); return;
     case 'petBed': startPetInteraction('bed'); return;
     case 'dog':
