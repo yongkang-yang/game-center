@@ -96,7 +96,7 @@ for name in ['locomotive','cargo_wagon','flower_wagon','train_station']:
    bpy.ops.mesh.primitive_cube_add(size=1,location=(px,py,1.01));beam=bpy.context.object;beam.dimensions=(w,d,.06);bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);paint_interface(beam,f'trellis-beam-{i}');beam.data.color_attributes.active_color.data.foreach_set('color',np.tile([.19,.23,.085,1],len(beam.data.loops)).astype(np.float32))
  for i,z in enumerate(zs):
   bpy.ops.mesh.primitive_cylinder_add(vertices=8,radius=.035,depth=.81,location=(0,-z,.19),rotation=(0,math.pi/2,0));paint_interface(bpy.context.object,f'axle-shaft-{i}')
- for key,z in [('coupler-front',1.53 if name=='locomotive' else 1.18),('coupler-rear',-1.53 if name=='locomotive' else -1.18)]:
+ for key,z in [('coupler-front',{'locomotive':1.22,'cargo_wagon':.95,'flower_wagon':1.04}[name]),('coupler-rear',-{'locomotive':1.22,'cargo_wagon':.95,'flower_wagon':1.04}[name])]:
   empty=bpy.data.objects.new(key,None);bpy.context.collection.objects.link(empty);empty.location=(0,-z,.32)
  assert all(f'wheel-{side}-{i}' in buckets for side in ['left','right'] for i in range(len(zs))), 'Missing wheel region'
  if name!='locomotive': assert 'cargo' in buckets, 'Missing detachable cargo'
@@ -107,7 +107,7 @@ for name in ['locomotive','cargo_wagon','flower_wagon','train_station']:
   if obj.type=='MESH':
    for p in obj.data.polygons:p.use_smooth=False
  meshes=[obj for obj in bpy.data.objects if obj.type=='MESH'];original={obj:obj.data.copy() for obj in meshes}
- row={'name':name,'path':'industry/'+name+'.glb','length':length,'couplerFront':[0,.32,1.53 if name=='locomotive' else 1.18],'couplerRear':[0,.32,-1.53 if name=='locomotive' else -1.18],'wheelPivots':[[x,.19,z] for x in [-.405,.405] for z in zs],'cargoNode':'cargo' if name!='locomotive' else None,'bounds':{}}
+ row={'name':name,'path':'industry/'+name+'.glb','length':length,'couplerFront':[0,.32,{'locomotive':1.22,'cargo_wagon':.95,'flower_wagon':1.04}[name]],'couplerRear':[0,.32,-{'locomotive':1.22,'cargo_wagon':.95,'flower_wagon':1.04}[name]],'wheelPivots':[[x,.19,z] for x in [-.405,.405] for z in zs],'cargoNode':'cargo' if name!='locomotive' else None,'bounds':{}}
  for lod in [False,True]:
   for obj in meshes:
    obj.data=original[obj].copy()

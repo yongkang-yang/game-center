@@ -1,5 +1,6 @@
 // Island scenery in the "artisan" style, laid out on the game's own coordinates (plots, pond, islet, paths).
 // Everything here is static and returns geometry into a Geo; World turns it into a few merged meshes.
+import { Color, IcosahedronGeometry, Vector3 } from 'three';
 import { Geo, Rand, P, V3, foliage, barrel, pottery, wheelbarrow, wateringCan, mushroom, lantern, linspace } from './artisan';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
@@ -8,7 +9,7 @@ export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export const GRASS_BY_SEASON: Record<Season, [string, string, string, string]> = {
   spring: ['#8db35c', '#9cbb67', '#7da653', '#83a656'],
   summer: [P.grass, '#93ad5f', '#7c9c53', P.lip],
-  autumn: ['#93a457', '#a2ab62', '#86984f', '#8a9a53'],
+  autumn: ['#8ea958', '#a0b063', '#81994f', '#87a055'],
   winter: ['#a2b392', '#b9c6aa', '#8fa182', '#98a98a'],
 };
 export const TREE_BY_SEASON: Record<Season, string[]> = {
@@ -35,17 +36,38 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
     const rad = R(a) * mul * bumps[i];
     return [cx + rad * Math.cos(a), y + (r.random() - 0.5) * bump, cz + rad * Math.sin(a)];
   });
-  const rings = [ring(1, top, 0.04), ring(1.02, top - 0.17, 0.1), ring(0.99, top - 0.47, 0.1), ring(0.86, top - height * 0.27, 0.24), ring(0.67, top - height * 0.5, 0.31), ring(0.33, top - height, 0.22)];
+  const lip = Math.min(0.68, 0.3 + height * 0.06); // turf thickness, scaled down for the small islets
+  const rings = [ring(1, top, 0.04), ring(1.035, top - lip * 0.4, 0.08), ring(1.015, top - lip, 0.1), ring(0.9, top - height * 0.3, 0.24), ring(0.67, top - height * 0.52, 0.31), ring(0.33, top - height, 0.22)];
   // the grass cap: concentric bands cut into cells, so colour varies in patches instead of pie wedges
   const bands = [0, 0.22, 0.42, 0.6, 0.76, 0.9].map((f) => (f ? ring(f, top + 0.012 - f * 0.012) : null));
-  for (let b = 1; b <= bands.length; b++) {
-    const outer = b === bands.length ? rings[0] : bands[b]!;
-    const innerR = bands[b - 1];
+  // Inside 0.9 of the radius the cap is a fine polar mesh with soft, mottled colour (the reference's lawn):
+  // larger light and dark drifts from smooth noise, plus small per-facet variation. Its outer edge follows the
+  // coarse 0.9 ring exactly (points on its straight segments), so it meets the rim band without cracks.
+  // A separate RNG keeps the main one, and everything placed with it, unchanged.
+  {
+    const mr = new Rand(seed * 7 + 3), edge = bands[bands.length - 1]!, sub = 4, M = n * sub, B = 14;
+    const tones = [G3, mixHex(G3, G1, 0.5), G1, mixHex(G1, G2, 0.5), G2];
+    const ph = [mr.uniform(0, 6.28), mr.uniform(0, 6.28), mr.uniform(0, 6.28)];
+    const noise = (x: number, z: number) => 0.5 + 0.36 * Math.sin(x * 0.55 + ph[0]) * Math.cos(z * 0.62 + ph[1])
+      + 0.16 * Math.sin((x + z) * 1.3 + ph[2]) + 0.06 * Math.sin(x * 2.9 - z * 2.3);
+    const pt = (k: number, b: number): V3 => {
+      const f = b / B, i = Math.floor(k / sub) % n, t = (k % sub) / sub, e0 = edge[i], e1 = edge[(i + 1) % n];
+      const ex = e0[0] + (e1[0] - e0[0]) * t, ez = e0[2] + (e1[2] - e0[2]) * t;
+      return [cx + (ex - cx) * f, top + 0.012 - f * 0.9 * 0.012, cz + (ez - cz) * f];
+    };
+    const tone = (a: V3, b: V3, c: V3) => {
+      const v = noise((a[0] + b[0] + c[0]) / 3 - cx, (a[2] + b[2] + c[2]) / 3 - cz) + mr.uniform(-0.09, 0.09); // island-local, so moving an island never changes it
+      return tones[Math.max(0, Math.min(4, Math.floor(v * 5)))];
+    };
+    for (let b = 0; b < B; b++) for (let k = 0; k < M; k++) {
+      const a0 = pt(k, b), a1 = pt(k + 1, b), b0 = pt(k, b + 1), b1 = pt(k + 1, b + 1);
+      if (b === 0) { g.tri(a0, b1, b0, tone(a0, b1, b0)); continue; }
+      g.tri(a0, a1, b1, tone(a0, a1, b1)); g.tri(a0, b1, b0, tone(a0, b1, b0));
+    }
+    for (let k = 0; k < 5 * n; k++) r.random(); // the old inner bands' colour draws, so later scenery keeps its place
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
-      const col = r.choice([G1, G1, G1, G1, G2, G3]);
-      if (!innerR) g.tri([cx, top + 0.012, cz], outer[j], outer[i], col);
-      else g.quad(innerR[i], innerR[j], outer[j], outer[i], col);
+      g.quad(edge[i], edge[j], rings[0][j], rings[0][i], r.choice([G1, G1, G1, G1, G2, G3]));
     }
   }
   for (let k = 0; k < rings.length - 1; k++) {
@@ -53,6 +75,7 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
       const j = (i + 1) % n;
       let c1: string, c2: string;
       if (k === 0) { c1 = c2 = r.choice([G3, LIP, G1]); }
+      else if (k === 1) { c1 = c2 = r.choice([G3, LIP, LIP]); }
       else { c1 = r.choice([P.rock, P.rock1, P.rock2, P.rock3, P.rock4]); c2 = r.choice([P.rock, P.rock1, P.rock2, P.rock3]); }
       g.tri(rings[k][i], rings[k + 1][i], rings[k][j], c1);
       g.tri(rings[k + 1][i], rings[k + 1][j], rings[k][j], c2);
@@ -90,8 +113,64 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
       g.cyl(old, [px, yy, pz], 0.016, P.leaf, 4);
       old = [px, yy, pz];
       if (j % 2 === 0) for (const side of [-1, 1]) g.leaf([px, yy, pz], [px + side * 0.14 * Math.sin(a), yy - 0.08, pz - side * 0.14 * Math.cos(a)], 0.085, r.choice([P.leaf, P.leaf2, P.leaf3]));
+      // little blossoms along the trailing vines, as in the reference art
+      if (j % 3 === 1 && k % 3 !== 2) blossom(g, r, [px + 0.06 * Math.cos(a), yy, pz + 0.06 * Math.sin(a)], 0.055, r.choice(BLOSSOM));
     }
   }
+  // A natural rim: walking around the edge with uneven steps, each stretch is a moss cushion (one to three
+  // lumps of mixed size, some slumping lower), a weathered rock breaking through the turf, or bare turf.
+  // Some cushions trail a short leafy vine. Nothing here is walkable or placeable; it only dresses the cliff.
+  const mossRamps = [leafRamp(G3), leafRamp(LIP), leafRamp(P.leaf3)];
+  const rockRamp: Ramp = ['#8d8379', '#a19588', '#b4a899', '#c5baab', '#d4cabb'];
+  const s0 = Math.min(1, height / 4.7 + 0.35);
+  for (let a = r.uniform(0, 0.2); a < Math.PI * 2; ) {
+    const rad = R(a), ca = Math.cos(a), sa = Math.sin(a);
+    const at = (out: number, y: number, side = 0): V3 => [cx + (rad * out) * ca - side * sa, y, cz + (rad * out) * sa + side * ca];
+    const roll = r.random();
+    if (roll < 0.64) {
+      // moss cushion
+      const ramp = r.choice(mossRamps), n = 1 + Math.floor(r.random() * 3), slump = r.random() < 0.3;
+      for (let i = 0; i < n; i++) {
+        const sz = r.uniform(0.14, 0.48) * s0 * (i === 0 ? 1.25 : 0.9);
+        const y = top - lip * r.uniform(0.25, 0.6) - (slump && i > 0 ? sz * 1.4 : 0);
+        lobe(g, r, at(r.uniform(1.0, 1.045), y, r.uniform(-0.25, 0.25) * s0), [sz * r.uniform(1.1, 1.5), sz * r.uniform(0.9, 1.2), sz * r.uniform(0.9, 1.2)], ramp, false, 0.07);
+      }
+      if (r.random() < 0.35) {
+        // a short vine falling from the cushion
+        let p0 = at(1.03, top - lip * 0.7, 0);
+        const len = r.uniform(0.5, 1.4) * s0, steps = Math.max(3, Math.round(len / 0.16));
+        for (let j = 1; j <= steps; j++) {
+          const p1: V3 = [p0[0] + r.uniform(-0.03, 0.03), p0[1] - len / steps, p0[2] + r.uniform(-0.03, 0.03)];
+          g.cyl(p0, p1, 0.014, P.leaf, 4);
+          if (j % 2 === 0) for (const side of [-1, 1]) g.leaf(p1, [p1[0] + side * 0.11 * sa, p1[1] - 0.06, p1[2] - side * 0.11 * ca], 0.07, r.choice([P.leaf, P.leaf2, P.leaf3]));
+          if (j === steps && r.random() < 0.5) blossom(g, r, p1, 0.05, r.choice(BLOSSOM));
+          p0 = p1;
+        }
+      }
+      a += r.uniform(0.04, 0.2);
+    } else if (roll < 0.86) {
+      // a rock breaking through the turf at the rim, sometimes with a small companion
+      const sz = r.uniform(0.18, 0.4) * s0;
+      lobe(g, r, at(r.uniform(0.99, 1.03), top - lip * r.uniform(0.15, 0.55), 0), [sz * r.uniform(1.0, 1.4), sz * r.uniform(0.8, 1.1), sz], rockRamp, false, 0.1, 0.7);
+      if (r.random() < 0.5) lobe(g, r, at(1.02, top - lip * 0.7, r.uniform(-0.3, 0.3) * s0), [sz * 0.55, sz * 0.5, sz * 0.5], rockRamp, false, 0.1, 0.7);
+      a += r.uniform(0.05, 0.1);
+    } else {
+      a += r.uniform(0.04, 0.16); // a bare stretch of turf
+    }
+  }
+}
+
+/** A hex colour part way from a to b. */
+function mixHex(a: string, b: string, t: number) { return '#' + new Color(a).lerp(new Color(b), t).getHexString(); }
+
+const BLOSSOM = ['#fff7ec', '#fff7ec', '#ffd9e4', '#fde9b8'];
+/** A five-petal blossom facing out and slightly up. */
+export function blossom(g: Geo, r: Rand, c: V3, s: number, color: string) {
+  for (let p = 0; p < 5; p++) {
+    const a = p * 1.2566 + r.uniform(0, 0.3);
+    g.ell(c[0] + Math.cos(a) * s * 0.55, c[1] + Math.sin(a) * s * 0.55, c[2], s * 0.48, s * 0.48, s * 0.2, color, 5, 2);
+  }
+  g.ell(c[0], c[1], c[2] + s * 0.05, s * 0.28, s * 0.28, s * 0.18, P.gold, 5, 2);
 }
 
 // ---------- the cottage (built at the origin facing +z; the World places and rotates it) ----------
@@ -262,12 +341,13 @@ export function cottageToWorld(cx: number, cz: number, rot: number, lx: number, 
 
 // ---------- fence, beds, lanterns ----------
 export function fence(g: Geo, corners: [number, number][], gateX: number | null) {
+  // slim post-and-rail fence after the reference art: square posts with a small cap, two thin rails
   const post = (x: number, z: number) => {
-    g.box(x, 0, z, 0.16, 0.68, 0.16, P.wood);
-    g.cone(x, 0.68, z, 0.13, 0.22, P.woodlight, 4);
+    g.box(x, 0, z, 0.1, 0.56, 0.1, P.wood);
+    g.box(x, 0.56, z, 0.13, 0.04, 0.13, P.woodlight);
   };
   const rails = (x1: number, z1: number, x2: number, z2: number) => {
-    for (const h of [0.4, 0.64]) g.cyl([x1, h, z1], [x2, h, z2], 0.064, P.woodlight, 6);
+    for (const h of [0.26, 0.46]) g.cyl([x1, h, z1], [x2, h, z2], 0.035, P.woodmid, 5);
   };
   for (let e = 0; e < corners.length; e++) {
     const a = corners[e], b = corners[(e + 1) % corners.length];
@@ -285,49 +365,178 @@ export function fence(g: Geo, corners: [number, number][], gateX: number | null)
   }
 }
 
-/** A raised bed frame around a plot: low boards with nail heads, a soil rim and a few pebbles. */
+/**
+ * A planting plot after the reference art: warm sandy soil (the soil mesh itself is the World's) edged with a
+ * low rounded log border and a few pebbles, with tiny leaf tufts at two corners. No tall boards.
+ */
 export function bed(g: Geo, r: Rand, x: number, z: number, size: number, y0 = 0) {
-  const h = size / 2 + 0.035;
+  const h = size / 2 + 0.03, top = y0 + 0.16; // the border sits level with the soil top
   for (const sign of [-1, 1]) {
-    g.box(x + sign * h, y0, z, 0.06, 0.24, size + 0.13, P.soilrim);
-    g.box(x, y0, z + sign * h, size + 0.07, 0.24, 0.06, P.woodlight);
-    for (const d of [-0.38, 0.38]) {
-      g.cyl([x + d * size, y0 + 0.24, z + sign * h], [x + d * size, y0 + 0.246, z + sign * h], 0.011, P.metal, 5);
-      g.cyl([x + sign * h, y0 + 0.24, z + d * size], [x + sign * h, y0 + 0.246, z + d * size], 0.011, P.metal, 5);
+    g.cyl([x - h, top, z + sign * h], [x + h, top, z + sign * h], 0.045, r.choice([P.woodlight, P.woodmid]), 6);
+    g.cyl([x + sign * h, top, z - h], [x + sign * h, top, z + h], 0.045, r.choice([P.woodlight, P.woodmid]), 6);
+  }
+  for (const [sx, sz] of [[-1, -1], [1, 1]] as const) foliage(g, r, x + sx * (h + 0.02), y0 + 0.08, z + sz * (h + 0.02), 0.07);
+  for (let k = 0; k < 4; k++) {
+    g.ell(x + r.uniform(-0.4, 0.4) * size, y0 + 0.2, z + r.uniform(-0.4, 0.4) * size, r.uniform(0.02, 0.035), 0.014, 0.022, r.choice([P.stone, P.stone2]), 5, 3);
+  }
+}
+
+/** A continuous raised patch of light sandy soil (half sizes hx, hz) with a soft rounded rim and a few pebbles. */
+export function sandField(g: Geo, r: Rand, hx: number, hz: number, x = 0, z = 0) {
+  // Tilled earth, not a slab: a fine mesh of small facets with gently lifted vertices and close sand tones,
+  // so light catches the surface unevenly. Facets are far smaller than a plot and coloured at random per
+  // triangle, so no tiles or plot grid can be read in it.
+  const top = 0.1, step = 0.17, sand = ['#dcb488', '#d8ae82', '#e0ba8f', '#d3a97c', '#dfb78b'];
+  const nx = Math.ceil((hx * 2) / step), nz = Math.ceil((hz * 2) / step);
+  const lift: number[][] = [];
+  for (let i = 0; i <= nx; i++) { lift.push([]); for (let j = 0; j <= nz; j++) {
+    const edge = i === 0 || j === 0 || i === nx || j === nz;
+    lift[i].push(edge ? 0 : r.uniform(0, 0.011)); } }
+  const P3 = (i: number, j: number): V3 => {
+    const jx = i > 0 && i < nx ? r.uniform(-0.04, 0.04) : 0, jz = j > 0 && j < nz ? r.uniform(-0.04, 0.04) : 0;
+    return [x - hx + (i * 2 * hx) / nx + jx, top + lift[i][j], z - hz + (j * 2 * hz) / nz + jz];
+  };
+  const pts: V3[][] = [];
+  for (let i = 0; i <= nx; i++) { pts.push([]); for (let j = 0; j <= nz; j++) pts[i].push(P3(i, j)); }
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const a = pts[i][j + 1], b = pts[i + 1][j + 1], c = pts[i + 1][j], d = pts[i][j];
+    if (r.random() < 0.5) { g.tri(a, b, c, r.choice(sand)); g.tri(a, c, d, r.choice(sand)); }
+    else { g.tri(a, b, d, r.choice(sand)); g.tri(b, c, d, r.choice(sand)); }
+  }
+  // crumbs of darker soil, small clods and a few pebbles
+  for (let k = 0; k < 90; k++) g.ell(x + r.uniform(-hx, hx) * 0.97, top + 0.012, z + r.uniform(-hz, hz) * 0.97, r.uniform(0.015, 0.03), 0.01, r.uniform(0.012, 0.025), r.choice(['#b98d62', '#c49a6e', '#a97f57']), 5, 2);
+  for (let k = 0; k < 26; k++) { const sz = r.uniform(0.035, 0.06); g.ell(x + r.uniform(-hx, hx) * 0.95, top + sz * 0.3, z + r.uniform(-hz, hz) * 0.95, sz, sz * 0.6, sz * 0.8, r.choice(['#c9a073', '#bf956a']), 6, 3); }
+  // rounded rim where the sand meets the lawn
+  const edge = (a: V3, b: V3) => g.cyl(a, b, 0.06, '#c79e72', 6);
+  edge([x - hx, top - 0.02, z - hz], [x + hx, top - 0.02, z - hz]); edge([x + hx, top - 0.02, z - hz], [x + hx, top - 0.02, z + hz]);
+  edge([x + hx, top - 0.02, z + hz], [x - hx, top - 0.02, z + hz]); edge([x - hx, top - 0.02, z + hz], [x - hx, top - 0.02, z - hz]);
+  for (let k = 0; k < 14; k++) g.ell(x + r.uniform(-hx, hx), top + 0.02, z + r.uniform(-hz, hz), r.uniform(0.02, 0.04), 0.016, 0.025, r.choice([P.stone, P.stone2]), 5, 3);
+  // tufts of grass creeping in along the edge
+  for (let k = 0; k < 22; k++) { const side = r.random() < 0.5, t = r.uniform(-1, 1), o = r.random() < 0.5 ? -1 : 1;
+    foliage(g, r, side ? x + o * (hx - 0.06) : x + t * hx * 0.95, top + 0.03, side ? z + t * hz * 0.95 : z + o * (hz - 0.06), 0.06); }
+}
+
+/** Lawn detail: low dark grass clumps and small clusters of white clover flowers scattered over the grass. */
+export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: number) => boolean, y = 0, season: Season = 'summer') {
+  const clump = leafRamp(GRASS_BY_SEASON[season][2]), winter = season === 'winter';
+  for (let k = 0; k < 140; k++) {
+    const a = r.random() * Math.PI * 2, rad = R(a) * Math.sqrt(r.random()) * 0.88, x = rad * Math.cos(a), z = rad * Math.sin(a);
+    if (blocked(x, z)) continue;
+    if (r.random() < 0.6 || winter) {
+      // a clump of blades (no clover flowers in winter): a few thin leaves fanning up from one spot
+      const n = 4 + Math.floor(r.random() * 3), h = r.uniform(0.12, 0.2);
+      for (let i = 0; i < n; i++) {
+        const t = (i / n) * Math.PI * 2 + r.uniform(-0.3, 0.3);
+        g.leaf([x, y, z], [x + Math.cos(t) * h * 0.45, y + h, z + Math.sin(t) * h * 0.45], 0.035, r.choice(clump), clump[0], clump[1]);
+      }
+    } else {
+      // clover: a few round leaves and two or three tiny white flowers
+      for (let i = 0; i < 3; i++) lobe(g, r, [x + r.uniform(-0.06, 0.06), y + 0.02, z + r.uniform(-0.06, 0.06)], [0.05, 0.02, 0.05], clump, false, 0.05, 0.6);
+      const f = 2 + Math.floor(r.random() * 2);
+      for (let i = 0; i < f; i++) blossom(g, r, [x + r.uniform(-0.08, 0.08), y + r.uniform(0.06, 0.1), z + r.uniform(-0.08, 0.08)], 0.035, '#fffaf0');
     }
   }
-  for (let k = 0; k < 6; k++) {
-    g.ell(x + r.uniform(-0.42, 0.42) * size, y0 + 0.21, z + r.uniform(-0.4, 0.4) * size, r.uniform(0.018, 0.04), 0.015, 0.022, r.choice([P.soilrim, P.soil3, P.stone]), 5, 3);
+}
+
+/** Flat stepping stones along a straight line (garden aisles), slightly irregular like the reference path. */
+export function steppingStones(g: Geo, r: Rand, a: [number, number], b: [number, number], gap = 0.42, y = 0.012) {
+  const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / gap));
+  for (let k = 0; k <= n; k++) {
+    const t = k / n, x = a[0] + (b[0] - a[0]) * t + r.uniform(-0.03, 0.03), z = a[1] + (b[1] - a[1]) * t + r.uniform(-0.03, 0.03);
+    g.ell(x, y, z, r.uniform(0.12, 0.15), 0.025, r.uniform(0.1, 0.13), r.choice([P.stone2, '#d8ccb6', '#cfc2ab']), 7, 2);
   }
 }
 
 export { lantern };
 
 // ---------- trees, ground cover ----------
-export function tree(g: Geo, r: Rand, x: number, z: number, s: number, leaves: string[], snow = false, y = 0) {
-  g.cyl([x, y, z], [x + 0.04 * s, y + 3.0 * s, z], 0.18 * s, P.wood, 9, 0.1 * s);
-  for (let k = 0; k < 9; k++) {
-    const a = k * 2.3999;
-    const bx = x + Math.cos(a) * r.uniform(0.55, 1.0) * s, bz = z + Math.sin(a) * r.uniform(0.45, 0.85) * s, by = y + r.uniform(2.4, 3.6) * s;
-    g.cyl([x, y + 1.6 * s, z], [bx, by, bz], 0.082 * s, P.wood, 6, 0.035 * s);
-    for (let j = 0; j < 3; j++) {
-      const ex = bx + r.uniform(-0.34, 0.34) * s, ey = by + r.uniform(-0.18, 0.25) * s, ez = bz + r.uniform(-0.3, 0.3) * s;
-      const sx = r.uniform(0.4, 0.66) * s, sy = r.uniform(0.32, 0.52) * s, sz = r.uniform(0.4, 0.62) * s;
-      g.ell(ex, ey, ez, sx, sy, sz, r.choice(leaves), 8, 4);
-      if (snow && j === 0) g.ell(ex, ey + sy * 0.6, ez, sx * 0.8, sy * 0.35, sz * 0.8, '#f4f7fb', 7, 3);
-    }
-  }
-  // roots
-  for (let k = 0; k < 7; k++) {
-    const a = (k * Math.PI * 2) / 7;
-    g.cyl([x, y + 0.45 * s, z], [x + 0.44 * s * Math.cos(a), y + 0.02, z + 0.37 * s * Math.sin(a)], 0.052 * s, P.wooddark, 5, 0.024 * s);
+// Storybook trees after the user's reference art (BD-294): a short flared trunk forking into visible limbs,
+// under a wide dome of soft low-poly lobes. Each lobe takes one colour family; its faces are painted
+// darker underneath and lighter on top (five steps), so the crown reads as one rounded volume.
+export type Ramp = [string, string, string, string, string];
+const LOBE = new IcosahedronGeometry(1, 2);
+const SNOW = '#eef2f6';
+const rampCache = new Map<string, Ramp>();
+/** Five shades around a base leaf colour: underside .. sunlit top, slightly richer than the base. */
+export function leafRamp(base: string): Ramp {
+  let ramp = rampCache.get(base);
+  if (ramp) return ramp;
+  const hsl = { h: 0, s: 0, l: 0 };
+  new Color(base).getHSL(hsl);
+  const c = new Color();
+  ramp = [-0.17, -0.09, 0, 0.07, 0.13].map((dl, i) =>
+    '#' + c.setHSL(hsl.h + (i - 2) * 0.008, Math.min(1, hsl.s + 0.06), Math.min(0.92, Math.max(0.08, hsl.l + dl))).getHexString()) as Ramp;
+  rampCache.set(base, ramp);
+  return ramp;
+}
+const _a = new Vector3(), _b = new Vector3(), _c = new Vector3();
+/** One soft lobe: an icosphere with gentle per-vertex jitter, faces coloured by how much they look up. */
+export function lobe(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, snow = false, jitter = 0.045, under = 0.82) {
+  const pos = LOBE.getAttribute('position');
+  const scale = new Map<string, number>();
+  const v = (i: number): V3 => {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), k = `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`;
+    let m = scale.get(k);
+    if (m === undefined) { m = 1 + r.uniform(-jitter, jitter); scale.set(k, m); }
+    return [c[0] + x * rad[0] * m, c[1] + (y < 0 ? y * under : y) * rad[1] * m, c[2] + z * rad[2] * m];
+  };
+  for (let i = 0; i < pos.count; i += 3) {
+    const a = v(i), b = v(i + 1), d = v(i + 2);
+    const ny = _b.fromArray(b).sub(_a.fromArray(a)).cross(_c.fromArray(d).sub(_a)).normalize().y;
+    const step = Math.max(0, Math.min(4, Math.round((ny * 0.5 + 0.5) * 4 + r.uniform(-0.22, 0.22))));
+    g.tri(a, b, d, snow && ny > 0.5 ? SNOW : ramp[step]);
   }
 }
+/**
+ * A broadleaf tree. `leaves` is the season's palette: each tree takes one colour from it (so autumn mixes
+ * orange, gold and green trees, spring brings blossom), and its lobes are shaded from that colour.
+ * Footprint and height stay close to the previous tree (crown radius about 2·s, top about 4.4·s).
+ */
+export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leaves: string[], snow = false, y = 0) {
+  const r = new Rand(Math.floor(outer.random() * 4294967296)); // one draw from the caller, so its later layout is stable
+  const ramp = leafRamp(r.choice(leaves));
+  const bark = P.wood, barkDark = P.wooddark;
+  g.cyl([x, y, z], [x + 0.03 * s, y + 1.35 * s, z], 0.3 * s, bark, 9, 0.2 * s);
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.047 + 0.35;
+    g.cyl([x, y + 0.36 * s, z], [x + 0.52 * s * Math.cos(a), y + 0.02, z + 0.46 * s * Math.sin(a)], 0.1 * s, barkDark, 5, 0.035 * s);
+  }
+  // four curved limbs reaching most of the way to the crown's edge
+  const turn = r.uniform(0, Math.PI * 2);
+  for (let k = 0; k < 4; k++) {
+    const a = turn + k * (Math.PI / 2) + r.uniform(-0.3, 0.3), ca = Math.cos(a), sa = Math.sin(a) * 0.9;
+    const mid: V3 = [x + ca * 0.5 * s, y + 1.75 * s, z + sa * 0.5 * s];
+    g.cyl([x, y + 1.15 * s, z], mid, 0.15 * s, bark, 6, 0.1 * s);
+    g.cyl(mid, [x + ca * 1.05 * s, y + 2.3 * s, z + sa * 1.05 * s], 0.1 * s, bark, 6, 0.05 * s);
+  }
+  const cy = y + 2.75 * s, ph = r.uniform(0, 1);
+  for (let k = 0; k < 6; k++) {
+    const a = ((k + ph) / 6) * Math.PI * 2 + r.uniform(-0.2, 0.2), d = r.uniform(1.1, 1.25) * s, sz = r.uniform(0.72, 0.82) * s;
+    lobe(g, r, [x + Math.cos(a) * d, cy + r.uniform(-0.05, 0.12) * s, z + Math.sin(a) * d * 0.9], [sz, sz * 0.88, sz], ramp, snow);
+  }
+  for (let k = 0; k < 4; k++) {
+    const a = ((k + ph + 0.5) / 4) * Math.PI * 2, sz = r.uniform(0.78, 0.88) * s;
+    lobe(g, r, [x + Math.cos(a) * 0.65 * s, cy + 0.6 * s, z + Math.sin(a) * 0.65 * s * 0.9], [sz, sz * 0.78, sz], ramp, snow);
+  }
+  lobe(g, r, [x, cy + 1.05 * s, z], [0.8 * s, 0.55 * s, 0.76 * s], ramp, snow);
+}
 
-/** A round leafy shrub (a few overlapping blobs). */
-export function shrub(g: Geo, r: Rand, x: number, z: number, s = 1, y = 0) {
-  for (let k = 0; k < 3; k++) {
-    g.ell(x + r.uniform(-0.2, 0.2) * s, y + (0.18 + r.random() * 0.1) * s, z + r.uniform(-0.2, 0.2) * s, (0.28 + r.random() * 0.12) * s, (0.24 + r.random() * 0.1) * s, (0.26 + r.random() * 0.1) * s, r.choice([P.grass3, P.leaf2, P.leaf3]), 7, 4);
+/** A columnar cypress: a tall soft spindle in deep greens with a smaller tip lobe (about 3.6·s tall). */
+export function cypress(g: Geo, r: Rand, x: number, z: number, s: number, snow = false, y = 0) {
+  const ramp: Ramp = ['#2c4a2e', '#365a37', '#436b40', '#527d49', '#628f53'];
+  g.cyl([x, y, z], [x, y + 0.3 * s, z], 0.1 * s, P.wood, 6, 0.08 * s);
+  lobe(g, r, [x, y + 1.55 * s, z], [0.55 * s, 1.45 * s, 0.55 * s], ramp, snow, 0.035);
+  lobe(g, r, [x + 0.06 * s, y + 2.75 * s, z], [0.32 * s, 0.75 * s, 0.32 * s], ramp, snow, 0.035);
+}
+
+/** A round leafy shrub: two or three soft lobes in one green family. */
+export function shrub(g: Geo, outer: Rand, x: number, z: number, s = 1, y = 0) {
+  const r = new Rand(Math.floor(outer.random() * 4294967296));
+  const ramp = leafRamp(r.choice([P.grass3, P.leaf2, P.leaf3]));
+  const n = 2 + Math.floor(r.random() * 2);
+  for (let k = 0; k < n; k++) {
+    const sz = (0.26 + r.random() * 0.1) * s;
+    lobe(g, r, [x + r.uniform(-0.18, 0.18) * s, y + (0.16 + r.random() * 0.08) * s, z + r.uniform(-0.18, 0.18) * s], [sz, sz * 0.85, sz * 0.95], ramp);
   }
 }
 

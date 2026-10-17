@@ -1,8 +1,8 @@
 import {LANDSCAPE} from '../src/landscape';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
-import {trainPoses,railPoint,railWheel,RAIL_LENGTH,COUPLER_Y,COUPLER_Z,type RailModel} from '../src/scene/rail-path';
-let maxGap=0,maxContact=0,minGap=Infinity;
+import {trainPoses,railPoint,railWheel,RAIL_LENGTH,COUPLER_Y,COUPLER_Z,BODY_Z,type RailModel} from '../src/scene/rail-path';
+let maxGap=0,maxContact=0,minGap=Infinity,maxBodyGap=0;
 for(const models of [['locomotive','cargo_wagon'],['locomotive','flower_wagon'],['locomotive','cargo_wagon','flower_wagon'],['locomotive','cargo_wagon','flower_wagon','cargo_wagon']] as RailModel[][]) {
  for(let s=10;s<RAIL_LENGTH-1;s+=.08) {
   const poses=trainPoses(s,models);
@@ -16,13 +16,13 @@ for(const models of [['locomotive','cargo_wagon'],['locomotive','flower_wagon'],
     const prev=poses[i-1];const rear=new Vector3(0,COUPLER_Y,-COUPLER_Z[prev.model]).applyQuaternion(prev.rotation).add(prev.position);
     const front=new Vector3(0,COUPLER_Y,COUPLER_Z[p.model]).applyQuaternion(p.rotation).add(p.position);
     maxGap=Math.max(maxGap,front.distanceTo(rear));
-    minGap=Math.min(minGap,prev.position.distanceTo(p.position)-(prev.model==='locomotive'?1.4:1.05)-1.05);
+    const bodyGap=prev.position.distanceTo(p.position)-BODY_Z[prev.model][1]-BODY_Z[p.model][0];minGap=Math.min(minGap,bodyGap);maxBodyGap=Math.max(maxBodyGap,bodyGap);
    }
   }
  }
 }
-assert.ok(maxGap<1e-6,`coupler gap ${maxGap}`);assert.ok(maxContact<.025,`wheel/rail contact ${maxContact}`);assert.ok(minGap>.2,`body clearance ${minGap}`);
-console.log({maxCouplerGap:maxGap,maxContactError:maxContact,minBodyClearance:minGap});
+assert.ok(maxGap<1e-6,`coupler gap ${maxGap}`);assert.ok(maxContact<.025,`wheel/rail contact ${maxContact}`);assert.ok(minGap>.08,`body clearance ${minGap}`);assert.ok(maxBodyGap<.32,`cars run close together ${maxBodyGap}`);
+console.log({maxCouplerGap:maxGap,maxContactError:maxContact,minBodyClearance:minGap,maxBodyGap});
 
 // Native resources retain their original IDs/positions and regrow rules; the line runs outside them.
 let nativeClearance=Infinity;

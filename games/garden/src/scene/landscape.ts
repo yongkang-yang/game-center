@@ -28,13 +28,26 @@ export class Landscape {
       this.batches.push({ mesh, items, active: [] });
       this.group.add(mesh);
     };
-    batch(LANDSCAPE.filter((x) => x.kind === 'stone'), (g) => g.ell(0, 0, 0, 1, 0.55, 0.8, P.stone2, 7, 4));
+    // rounded boulders after the reference art: a main lobe and a smaller one leaning on it, warm grey,
+    // within the same footprint as the old single stone (tap radius unchanged)
+    const STONE: art.Ramp = ['#8f857b', '#a39889', '#b5aa9a', '#c6bcac', '#d6cdbd'];
+    batch(LANDSCAPE.filter((x) => x.kind === 'stone'), (g) => {
+      const r = new Rand(31);
+      art.lobe(g, r, [0, 0.02, 0], [0.92, 0.58, 0.76], STONE, false, 0.07, 0.5);
+      art.lobe(g, r, [0.5, -0.04, 0.32], [0.46, 0.36, 0.42], STONE, false, 0.07, 0.5);
+    });
     batch(LANDSCAPE.filter((x) => x.kind === 'shrub'), (g) => art.shrub(g, new Rand(77), 0, 0));
     batch(LANDSCAPE.filter((x) => x.kind === 'mushroom'), (g) => art.mushroom(g, 0, 0, 0, 1));
     for (let color = 0; color < 4; color++) {
       batch(LANDSCAPE.filter((x) => x.kind === 'flower' && x.seed % 4 === color), (g) => {
-        g.cyl([0, 0, 0], [0, 0.24, 0], 0.014, P.leaf, 4);
-        g.ell(0, 0.27, 0, 0.075, 0.056, 0.075, [P.white, P.pink, P.purple, P.yellow][color], 6, 3);
+        // a little leafy clump with three flowers on short stems
+        const r = new Rand(11 + color), petal = [P.white, P.pink, P.purple, P.yellow][color];
+        art.lobe(g, r, [0, 0.05, 0], [0.13, 0.09, 0.12], art.leafRamp(P.leaf2), false, 0.08, 0.6);
+        for (const [dx, dz, h] of [[0, 0, 0.27], [0.08, 0.05, 0.21], [-0.07, 0.06, 0.18]] as const) {
+          g.cyl([dx * 0.4, 0.05, dz * 0.4], [dx, h, dz], 0.012, P.leaf, 4);
+          for (let p = 0; p < 5; p++) { const a = p * 1.2566; g.ell(dx + Math.cos(a) * 0.035, h + 0.01, dz + Math.sin(a) * 0.035, 0.03, 0.012, 0.03, petal, 5, 2); }
+          g.ell(dx, h + 0.02, dz, 0.016, 0.012, 0.016, P.gold, 5, 2);
+        }
       });
     }
     for (const item of LANDSCAPE.filter((x) => x.kind === 'tree')) {

@@ -14,7 +14,7 @@ export type V3 = [number, number, number];
 export const P = {
   grass: '#86a657', grass2: '#a3b96b', grass3: '#71944e', lip: '#7c9c53',
   leaf: '#427b44', leaf2: '#579853', leaf3: '#78ab54',
-  rock: '#8c7775', rock1: '#a38d83', rock2: '#b9a196', rock3: '#726c79', rock4: '#c4ac96',
+  rock: '#9a8279', rock1: '#ad968a', rock2: '#c0a898', rock3: '#867a80', rock4: '#cbb39c',
   soil: '#785338', soil2: '#865d3d', soil3: '#684830', soilrim: '#986f49',
   wood: '#94633e', woodlight: '#bc8653', wooddark: '#593b30', woodmid: '#ad784b',
   walls: '#f1dfbc', walls2: '#f8e9c9', stone: '#b9ab9c', stone2: '#d1c2a7',
