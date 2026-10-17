@@ -36,6 +36,9 @@ VIEWS = {
     'beds': "garden.world.flyTo('garden',true)",
     'cottage': "garden.world.flyTo('cottage',true)",
     # A low close-up across the beds toward the pond: trees, flowers, rocks and path surface together.
+    # The island rim from just outside the edge: moss, rocks and vines on the cliff.
+    'rim': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(14,2.2,12.5);"
+           "w.controls.target.set(6.2,-0.7,5.2);w.controls.update()})()",
     'closeup': "(()=>{const w=garden.world;w.flyTo('garden',true);const t=w.controls.target;"
                "w.camera.position.set(t.x+5.5,t.y+4.2,t.z+8.5);w.controls.update()})()",
 }
