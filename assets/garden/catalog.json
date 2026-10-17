@@ -25,6 +25,15 @@
       "catalog": null,
       "source_url": "https://quaternius.com/packs/stylizednaturemegakit.html",
       "note": "Proposed nature kit for trees, flowers, rocks and paths. Not imported; verify license, selected edition, formats and final art fit before adding files."
+    },
+    {
+      "id": "hunyuan-companions",
+      "name": "User-supplied garden companions and seed bird",
+      "status": "approved",
+      "catalog": "assets/garden/pets/catalog.json",
+      "readme": "assets/garden/pets/README.md",
+      "source_records": "assets/garden/source-manifest.json",
+      "note": "Three adoptable companions; the bird is a wild seed pest, never a pet. Imported for BD-188 follow-up on 2026-10-17."
     }
   ]
 }

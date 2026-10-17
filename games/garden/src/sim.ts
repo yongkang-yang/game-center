@@ -211,7 +211,7 @@ export const PROBLEMS: Record<ProblemKind, { name: string; icon: string; desc: s
   weeds: { name: '杂草', icon: '草', desc: '杂草在抢养分，长得慢了一半', fix: '拔草', rate: 0.5 },
   snail: { name: '蜗牛', icon: '蜗', desc: '夜里爬来一只蜗牛，正在啃叶子', fix: '把蜗牛请走', rate: 0 },
   mildew: { name: '白粉病', icon: '病', desc: '叶子上长了一层白粉，需要修剪', fix: '修剪病叶', rate: 0 },
-  bird: { name: '偷种子的鸟', icon: '鸟', desc: '一只小鸟蹲在地里找种子吃', fix: '把鸟赶走', rate: 0 },
+  bird: { name: '偷种子的鸟', icon: '鸟', desc: '小鸟正在找种子，六小时内赶走或喂饱宠物可护住种子', fix: '把鸟赶走', rate: 0 },
   rabbit: { name: '偷吃的兔子', icon: '兔', desc: '一只野兔在啃叶子', fix: '把兔子赶走', rate: 0 },
   squirrel: { name: '刨土的松鼠', icon: '鼠', desc: '一只松鼠在这里刨坑藏坚果，把苗刨松了', fix: '把松鼠赶走', rate: 0.3 },
   frost: { name: '霜冻', icon: '霜', desc: '夜里结霜了，所有植物都冻得不长了', fix: '给植物盖上布', rate: 0 },
@@ -221,7 +221,7 @@ export const PROBLEMS: Record<ProblemKind, { name: string; icon: string; desc: s
 };
 
 export type HappeningKind = 'bees' | 'rainbow' | 'fireflies' | 'cat' | 'rain' | 'storm' | 'drought' | 'migrants' | 'chase' | 'dig' | 'realrain';
-export interface Happening { id: string; kind: HappeningKind; at: number; until: number; claimedBy?: string[]; what?: string; plot?: number }
+export interface Happening { guard?: 'dog' | CompanionKind; id: string; kind: HappeningKind; at: number; until: number; claimedBy?: string[]; what?: string; plot?: number }
 export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; reward: number }> = {
   bees: { name: '蜜蜂来授粉', desc: '一群蜜蜂来过，几株花苞长得更快了', reward: 0 },
   rainbow: { name: '彩虹', desc: '雨后出了彩虹，点一下彩虹许个愿吧', reward: 10 },
@@ -231,13 +231,31 @@ export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; rew
   storm: { name: '暴风雨', desc: '刮了一场暴风雨，浇透了花园，也吹倒了东西', reward: 0 },
   drought: { name: '热浪', desc: '接下来两天很热，浇一次水只能撑平时的一半', reward: 0 },
   migrants: { name: '候鸟路过', desc: '一群候鸟在小岛上歇脚', reward: 3 },
-  chase: { name: '小狗看家', desc: '小狗把来捣乱的小动物赶跑了', reward: 0 },
+  chase: { name: '宠物看家', desc: '宠物把来捣乱的小动物赶跑了', reward: 0 },
   dig: { name: '小狗挖到了宝贝', desc: '小狗在草地里刨出了一个小包裹，点它看看', reward: 8 },
   realrain: { name: '下雨了', desc: '外面真的下雨了，花园里的植物都喝饱了水', reward: 0 },
 };
 
 export type LogKind = 'industry' | 'farm' | 'build' | 'landscape' | 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
 export interface LogEntry { by: string; kind: LogKind; at: number; plot?: number; species?: SpeciesId; what?: string }
+
+// ---------- companion pets (independent of dog health, work schedules and stories) ----------
+export const COMPANIONS = [
+  { kind: 'squirrel', name: '松鼠', icon: '🐿️', food: '坚果', blurb: '会蹦跳、啃坚果，也会帮忙赶鸟' },
+  { kind: 'rabbit', name: '兔子', icon: '🐇', food: '青草', blurb: '会跳跃、啃青草，也会帮忙赶鸟' },
+  { kind: 'orange-cat', name: '橘猫', icon: '🐈', food: '猫粮', blurb: '会散步、晒太阳，摸摸会打滚，也会帮忙赶鸟' },
+] as const;
+export type CompanionKind = typeof COMPANIONS[number]['kind'];
+export interface Companion {
+  adoptedAt: number; by: string; fedUntil: number; petted: Record<string, number>;
+}
+export const companionOf = (kind: string) => COMPANIONS.find((p) => p.kind === kind);
+export const BIRD_FEED_HOURS = 6;
+/** Named pets are never pest problems. Only the dog continues to repel wild rabbits/squirrels. */
+export function birdGuard(g: Garden, now: number): 'dog' | CompanionKind | null {
+  if (petGuards(g, now)) return 'dog';
+  return COMPANIONS.find((p) => (g.companions?.[p.kind]?.fedUntil ?? -Infinity) >= now)?.kind ?? null;
+}
 
 // ---------- pet ----------
 export interface Pet {
@@ -526,6 +544,9 @@ export interface Garden {
   album: Album;
   daily: Record<string, number>; // member id -> local day number of the last opened daily surprise
   pet: Pet | null;
+  companions?: Partial<Record<CompanionKind, Companion>>;
+  /** Bounded ordinary-care notices; older clients safely ignore this field. No story or ledger data. */
+  seedLosses?: { id: string; plot: number; at: number }[];
   loc: Loc | null;              // where the weather comes from (null = weather off)
   weather: Weather | null;
   rainAt: number;               // last time real rain watered the garden
@@ -590,6 +611,7 @@ export type Action =
   | { op: 'shakeTree'; id: string }
   | { op: 'expand' }
   | { op: 'daily' }
+  | { op: 'adoptCompanion' | 'feedCompanion' | 'petCompanion'; kind: CompanionKind }
   | { op: 'adopt'; name: string }
   | { op: 'feedPet'; food?: PetFoodId }
   | { op: 'petPet' }
@@ -670,6 +692,8 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.lastTick ??= Math.max(g.createdAt, now - 2 * WINDOW);
   g.album ??= emptyAlbum();
   g.daily ??= {};
+  g.companions ??= {};
+  g.seedLosses = (g.seedLosses ?? []).filter((x) => x.at > now - 3 * 24 * HOUR).slice(-20);
   if (g.pet === undefined) g.pet = null;
   if (g.pet) g.pet.bed ??= { ...DEFAULT_PET_BED };
   // Older saves stored world x/z without an island: every object goes to the island it stands on. The main
@@ -785,11 +809,13 @@ export function tick(g: Garden, now: number) {
   if (now - g.lastTick > 12 * WINDOW) g.lastTick = now - 12 * WINDOW - ((now - g.lastTick) % WINDOW);
   while (g.lastTick + WINDOW <= now && n < 16) {
     const t = g.lastTick + WINDOW;
+    settleBirds(g, t);
     settle(g, t);
     roll(g, t);
     g.lastTick = t;
     n++;
   }
+  settleBirds(g, now);
   g.happenings = g.happenings.filter((h) => h.until > now - 3 * 24 * HOUR).slice(-30);
   settle(g, now);
   settlePet(g, now);
@@ -797,6 +823,29 @@ export function tick(g: Garden, now: number) {
   if (built) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
   settleFarm(g, now);
   settleRailway(g, now);
+}
+
+/** One deadline per bird. No client position/animation can remove a plant or grant a story fact. */
+export function settleBirds(g: Garden, now: number) {
+  const remove = new Set<string>();
+  for (const bird of g.problems.filter((p) => p.kind === 'bird')) {
+    const plant = g.plots[bird.target];
+    const guarded = birdGuard(g, now), scarecrow = g.decor.some((d) => d.kind === 'scarecrow');
+    const stale = !plant || plant.plantedAt > bird.at || plant.cut || plant.species === 'starlight' || progress(plant, now).stage > 1;
+    if (guarded || scarecrow || stale) {
+      remove.add(bird.id);
+      if (guarded) g.happenings.push({ id: `chase:${bird.id}`, kind: 'chase', at: now, until: now + 4 * HOUR, claimedBy: [], what: 'bird', plot: bird.target, guard: guarded });
+    } else if (now >= bird.at + BIRD_FEED_HOURS * HOUR) {
+      g.plots[bird.target] = null;
+      remove.add(bird.id);
+      (g.seedLosses ??= []).push({ id: `eaten:${bird.id}`, at: bird.at + BIRD_FEED_HOURS * HOUR, plot: bird.target });
+      g.seedLosses = g.seedLosses.slice(-20);
+    }
+  }
+  g.problems = g.problems.filter((p) => !remove.has(p.id));
+  for (const p of g.problems.filter((p) => p.target >= 0)) if (!g.plots[p.target] && p.kind !== 'weeds') remove.add(p.id);
+  g.problems = g.problems.filter((p) => !remove.has(p.id));
+  rerateAll(g, now);
 }
 
 function roll(g: Garden, t: number) {
@@ -840,11 +889,12 @@ function roll(g: Garden, t: number) {
     if (weedable.length) opts.push([2, () => addProblem('weeds', pick(weedable))]);
     if (night && growing.length) opts.push([2, () => addProblem('snail', pick(growing).i)]);
     if (leafy.length) opts.push([1, () => addProblem('mildew', pick(leafy).i)]);
-    const seeds = planted.filter((x) => stage(x.p) <= 1 && free(x.i));
+    const seeds = planted.filter((x) => x.p.species !== 'starlight' && !x.p.cut && stage(x.p) <= 1 && free(x.i));
     const guarded = petGuards(g, t);
     const critter = (kind: ProblemKind, i: number) => {
       // a fed dog chases the animal off before it does any harm
-      if (guarded) addHappening('chase', 4, kind); else addProblem(kind, i);
+      const guard = kind === 'bird' ? birdGuard(g, t) : guarded ? 'dog' : null;
+      if (guard) { addHappening('chase', 4, kind, i); g.happenings[g.happenings.length - 1].guard = guard; } else addProblem(kind, i);
     };
     if (seeds.length && !g.decor.some((d) => d.kind === 'scarecrow')) opts.push([3, () => critter('bird', pick(seeds).i)]);
     if (leafy.length || growing.length) opts.push([2, () => critter('rabbit', pick(leafy.length ? leafy : growing).i)]);
@@ -873,7 +923,7 @@ function roll(g: Garden, t: number) {
     }]);
     if (!night) opts.push([1, () => { addHappening('rainbow', 3); }]);
     if (night) opts.push([3, () => addHappening('fireflies', 6)]);
-    opts.push([2, () => addHappening('cat', 12)]);
+    if (!g.companions?.['orange-cat']) opts.push([2, () => addHappening('cat', 12)]);
     if (!real) opts.push([2, () => { addHappening('rain', 3); waterAll(g, t); }]);
     if (g.pet && g.pet.affection >= 40 && !night) opts.push([1, () => addHappening('dig', 12)]);
     if (!night && [3, 4, 9, 10, 11].includes(month)) opts.push([1, () => addHappening('migrants', 6)]);
@@ -1503,6 +1553,27 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       pushLog(g, { by: who, kind: 'gift', at: now });
       break;
     }
+    case 'adoptCompanion':
+    case 'feedCompanion':
+    case 'petCompanion': {
+      const def = companionOf(a.kind);
+      if (!def) throw new GardenError('没有这种宠物');
+      const pets = g.companions ??= {};
+      const p = pets[def.kind];
+      if (a.op === 'adoptCompanion') {
+        if (p) return; // two members/retries adopt the same shared companion only once
+        pets[def.kind] = { adoptedAt: now, by: who, fedUntil: now + 24 * HOUR, petted: {} };
+        pushLog(g, { by: who, kind: 'pet', at: now, what: `adopt:${def.kind}` });
+      } else {
+        if (!p) throw new GardenError('还没有领养它');
+        if (a.op === 'feedCompanion') {
+          if (p.fedUntil > now + 12 * HOUR) throw new GardenError('它还饱着，晚点再喂');
+          p.fedUntil = Math.min(now + 36 * HOUR, Math.max(p.fedUntil, now) + 24 * HOUR);
+        } else p.petted[who] = now;
+      }
+      settleBirds(g, now);
+      break;
+    }
     case 'adopt': {
       if (g.pet) throw new GardenError('已经有一只小狗了');
       const name = a.name.trim().slice(0, 10);
@@ -1724,6 +1795,7 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
   advanceFreight(g, now);
   tick(g, now);
   actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined, mysteries));
+  settleBirds(g, now);
   // Refuelling, consuming warehouse stock or collecting production can unblock an installed line.
   advanceFreight(g, now);
   settle(g, now);

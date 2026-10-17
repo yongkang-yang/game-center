@@ -1,3 +1,5 @@
+import { Companions } from './companions';
+import { petModel } from './pet-model';
 import type { IslandPoint } from '../islands';
 import { RailwayScene } from './railway-scene';
 import { projectOf } from '../expansion';
@@ -157,7 +159,7 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   return m;
 }
 
-export interface Pick { kind: 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'companion' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
@@ -241,6 +243,8 @@ export class World {
   onUserMove: (() => void) | null = null;
   private giftObj = giftBox();
   dog = new Dog();
+  companions = new Companions();
+  private birdFlights = new Group();
   dogObservation!: DogObservation;
   onDogObservationChange: ((active: boolean) => void) | null = null;
   onDogObservationDetail: ((text: string) => void) | null = null;
@@ -379,6 +383,7 @@ export class World {
     this.buildClouds();
     this.buildStormClouds();
     this.dog.addTo(this.scene);
+    this.scene.add(this.companions.group, this.birdFlights);
     this.scene.add(this.wfx.group);
     this.initSnow();
     this.seasonFx = new SeasonFx(SEASON, SPOT_POS.chimney.p.clone(), [{ x: 5.2, y: 3.4, z: -3.5, r: 1.1, kind: 'tree', id: 'native-tree:large' }, { x: 6.6, y: 2.2, z: -1.2, r: 0.7, kind: 'tree', id: 'native-tree:small' }]);
@@ -823,6 +828,10 @@ export class World {
     for (const g of this.problems.children) {
       const id = g.userData.pid as string;
       if (id && !keep.has(id) && this.problemsReady) {
+        if (g.userData.birdAt) {
+          const flight = petModel('bird'); flight.position.copy(g.userData.birdAt);
+          flight.userData.flight = 0; this.birdFlights.add(flight);
+        }
         const b = g.children[g.children.length - 1];
         this.burst(b.position.clone().add(new Vector3(0, -0.3, 0)), ['#dfe6c9', '#b9c79a', '#f4f1e4'], 12, 0.6, 0.9);
       }
@@ -836,7 +845,8 @@ export class World {
       else if (p.target === ALL) pos = new Vector3(0, 2.6, GARDEN_Z);
       else {
         const c = plotCenter(p.target);
-        const m = problemModel(p.kind, p.id.length * 31 + p.target);
+        const m = ['bird', 'rabbit', 'squirrel'].includes(p.kind) ? petModel(p.kind as 'bird' | 'rabbit' | 'squirrel', { problem: p.id }) : problemModel(p.kind, p.id.length * 31 + p.target);
+        if (p.kind === 'bird') g.userData.birdAt = c.clone();
         m.position.copy(c);
         g.add(m);
         pos = c.clone().setY(c.y + Math.max(0.7, plantHeight(p.target) + 0.25));
@@ -1399,7 +1409,10 @@ export class World {
   }
 
   private clearGroup(g: Group) {
-    for (const c of [...g.children]) { g.remove(c); c.traverse((o) => { const m = o as Mesh; if (m.geometry && !o.userData.shared && !(o as unknown as { isSprite?: boolean }).isSprite) m.geometry.dispose(); }); }
+    for (const c of [...g.children]) { g.remove(c); c.traverse((o) => { const m = o as Mesh; if (m.geometry && !o.userData.shared && !(o as unknown as { isSprite?: boolean }).isSprite) {
+      m.geometry.dispose();
+      if (o.userData.ownedMaterial) (m.material as MeshStandardMaterial).dispose();
+    } }); }
   }
 
   pick(clientX: number, clientY: number): Pick | null {
@@ -1407,7 +1420,7 @@ export class World {
     const home = this.home.pick(this.ray,this.insideHome);
     if (this.insideHome) return home ? {kind:'home',plot:-1,id:home.id} : null;
     const targets: Object3D[] = [
-      ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
+      ...this.companions.group.children, ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
       this.lighthouse.group,
       ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
       ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
@@ -1428,6 +1441,7 @@ export class World {
         if (u.questChest) return { kind: 'questChest', plot: -1 };
         if (u.gift) return { kind: 'gift', plot: -1 };
         if (u.petBed) return { kind: 'petBed', plot: -1 };
+        if (u.companion) return { kind: 'companion', plot: -1, id: u.companion };
         if (u.dog) return { kind: 'dog', plot: -1 };
         if (u.problem) return { kind: 'problem', plot: -1, id: u.problem };
         if (u.spot && !u.hint) return { kind: 'spot', plot: -1, id: u.spot };
@@ -1581,6 +1595,13 @@ export class World {
     this.snowCover += (wantSnow - this.snowCover) * Math.min(1, dt * (wantSnow > this.snowCover ? 0.03 : 0.08));
     this.snowU.value = Math.min(1, this.snowCover / 0.42) * 0.85;
     this.dog.update(dt, t);
+    this.companions.update(dt, t);
+    for (const flight of [...this.birdFlights.children]) {
+      flight.userData.flight += dt;
+      flight.position.add(new Vector3(dt * 1.4, dt * 2, -dt * 2));
+      flight.rotation.x = -.25;
+      if (flight.userData.flight > 1.4) { flight.removeFromParent(); flight.traverse((o) => { const m = o as Mesh; if (m.isMesh && !o.userData.shared) { m.geometry.dispose(); (m.material as MeshStandardMaterial).dispose(); } }); }
+    }
     this.updateDogObservation(dt);
     this.signs.traverse((o) => { if (o.userData.bob) { o.position.y = 0.98 + Math.sin(t * 3) * 0.05; o.rotation.y = t * 2; } });
     this.glowMat.emissiveIntensity *= 0.98 + Math.random() * 0.04;
@@ -1598,7 +1619,10 @@ export class World {
 
   private animateExtras(t: number, dt: number) {
     const bob = (o: Object3D) => { if (typeof o.userData.bob === 'number') o.position.y = o.userData.bob + Math.sin(t * 2.6 + o.position.x) * 0.06; };
-    this.problems.traverse(bob);
+    this.problems.traverse((o) => {
+      bob(o);
+      if (o.userData.animal === 'bird') o.rotation.x = -.04 + Math.sin(t * 5) * .035;
+    });
     for (const o of this.plotMarks.children) { o.position.y = o.userData.bob + Math.sin(t * 2.4 + o.position.x * 1.7) * 0.05; if (o.userData.mark === 'thirsty') o.scale.setScalar(0.5 + Math.max(0, Math.sin(t * 3)) * 0.06); }
     for (const o of this.questMarks.children) if (typeof o.userData.glint === 'number') { o.rotation.y = t * 1.6; o.position.y = o.userData.glint + Math.sin(t * 2) * 0.05; ((o as Mesh).material as MeshBasicMaterial).opacity = 0.35 + 0.55 * Math.max(0, Math.sin(t * 1.3)); }
     this.spots.children.forEach((o) => {
