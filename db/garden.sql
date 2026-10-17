@@ -13,3 +13,12 @@ CREATE TABLE IF NOT EXISTS gardens (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Audit trail of read-only operator visits (api/garden/operator.ts). Each visit is also recorded in the
+-- garden's own state so its members are told.
+CREATE TABLE IF NOT EXISTS garden_operator_access (
+  id     uuid PRIMARY KEY,
+  code   text NOT NULL,
+  reason text NOT NULL,
+  at     timestamptz NOT NULL DEFAULT now()
+);

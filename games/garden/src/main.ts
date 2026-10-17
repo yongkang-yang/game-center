@@ -28,7 +28,7 @@ import {
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
-import { api, getPlayer, ApiError, BUILD } from './net';
+import { api, getPlayer, ApiError, BUILD, operator, operatorApi } from './net';
 import { setupNoticeCenter } from './notice-center';
 import { loadProgress } from './loading';
 import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
@@ -40,7 +40,8 @@ const gardenObservations = setupGardenObservations(observationsUI);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** This browser's player id. Re-read before acting: another tab may have set it after this one loaded. */
 let me = getPlayer().id;
-const syncMe = () => { me = getPlayer().id; };
+// While viewing as operator, the page acts locally as the garden's first member (nothing is sent).
+const syncMe = () => { me = operator.active && operator.viewAs ? operator.viewAs : getPlayer().id; };
 addEventListener('storage', (e) => {
   if (e.key !== 'gamecenter:player' && e.key !== 'garden:code' && e.key !== null) return;
   if (e.key === 'garden:code') code = e.newValue ?? '';
@@ -347,6 +348,22 @@ function adopt(reply: { garden: Garden; now: number }) {
   garden = reply.garden;
   offset = reply.now - Date.now();
   render();
+  noticeOperatorViews();
+}
+
+/** Members are told, once each, when an operator has opened their garden read-only, and why. */
+let operatorNoticeShown = '';
+function noticeOperatorViews() {
+  if (operator.active || !garden) return;
+  const unseen = (garden.operatorViews ?? []).filter((v) => !v.seenBy.includes(me));
+  if (!unseen.length) return;
+  const key = unseen.map((v) => v.id).join(',');
+  if (key === operatorNoticeShown) return;
+  operatorNoticeShown = key;
+  const last = unseen[unseen.length - 1], when = new Date(last.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const more = unseen.length > 1 ? `（另有 ${unseen.length - 1} 次）` : '';
+  toast(`运营人员在 ${when} 只读查看了这座花园${more}：${last.reason}。查看时没有改动任何东西。`, '', 9000);
+  void act([{ op: 'ackOperatorViews' }]);
 }
 
 async function refresh(quiet = true) {
@@ -386,7 +403,8 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
   busy = true;
   try {
     const reply = await api.act(gardenCode, actions);
-    if (getPlayer().id !== playerId || code !== gardenCode) return false;
+    syncMe();
+    if (me !== playerId || code !== gardenCode) return false; // another tab switched player (or garden) meanwhile
     adopt(reply);
     observationsUI.show(reply.observations);
     const action = actions.find((a) => a.op === 'clearLandscape' || a.op === 'plant' || a.op === 'water');
@@ -402,6 +420,7 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
 
 function forget() {
   code = ''; garden = null; mysteriesUI.reset(); observationsUI.reset(); dogFinds.sync('', '');
+  if (operator.active) return; // the operator's own saved garden is never touched
   try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
 }
 
@@ -2053,7 +2072,7 @@ function awaySummary(since: number): string | null {
 
 async function enter(reply: { garden: Garden; now: number; code?: string }, fresh: 'created' | 'joined' | null) {
   if (reply.code) code = reply.code;
-  try { localStorage.setItem(CODE_KEY, code); } catch { /* ignore */ }
+  if (!operator.active) try { localStorage.setItem(CODE_KEY, code); } catch { /* ignore */ }
   history.replaceState(null, '', location.pathname + (q.has('h') ? `?h=${q.get('h')}` : ''));
   $('welcome').hidden = true;
   $('hud').hidden = false;
@@ -2157,6 +2176,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   $('btnHome').hidden = !location.pathname.startsWith('/garden');
   setTool('look');
   const joinCode = q.get('join')?.toUpperCase().replace(/[^0-9A-Z]/g, '');
+  if (operator.active) { code = ''; await operatorBoot(); return; }
   try {
     if (joinCode && joinCode !== code) { openWelcome(undefined, joinCode); return; }
     if (!code) { openWelcome(); return; }
@@ -2175,6 +2195,35 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
     loadProgress.finish();
   }
 })();
+
+/** ?operator: pick any garden to open read-only. Opening is recorded and shown to its members. */
+async function operatorBoot() {
+  const banner = document.createElement('div');
+  banner.className = 'operator-banner';
+  banner.textContent = '运营只读查看 · 每次打开都会记录并告知玩家 · 在这里的操作不会保存';
+  banner.style.cssText = 'position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:60;background:#7a3b2e;color:#fff6e7;font:600 13px/1 sans-serif;padding:7px 14px;border-radius:0 0 12px 12px;pointer-events:none';
+  document.body.appendChild(banner);
+  try {
+    const { gardens } = await operatorApi.list();
+    const panel = document.createElement('div');
+    panel.style.cssText = 'position:fixed;inset:48px 16px auto;max-width:560px;margin:auto;max-height:75vh;overflow:auto;z-index:59;background:#fff8ec;color:#3b2f25;border-radius:16px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.25);font:14px/1.5 sans-serif';
+    panel.innerHTML = '<b>选择要查看的花园</b><p style="margin:4px 0 10px;opacity:.75">打开后，两位成员下次进入时会看到「运营人员只读查看了花园」以及你填写的原因。</p>';
+    for (const gd of gardens) {
+      const b = document.createElement('button');
+      b.style.cssText = 'display:block;width:100%;text-align:left;margin:4px 0;padding:8px 10px;border-radius:10px;border:1px solid #d9c6a5;background:#fff;cursor:pointer';
+      b.textContent = `${gd.name || '（未命名）'} · ${gd.code} · ${gd.members} 人 · ${new Date(gd.updatedAt).toLocaleString('zh-CN')}`;
+      b.onclick = async () => {
+        const reason = (prompt('查看原因（玩家会看到这条原因）', '排查玩家反馈的问题') ?? '').trim();
+        if (!reason) return;
+        try { const reply = await operatorApi.open(gd.code, reason); panel.remove(); code = reply.code; syncMe(); await enter(reply, null); }
+        catch (e) { toast((e as Error).message, 'bad'); }
+      };
+      panel.appendChild(b);
+    }
+    document.body.appendChild(panel);
+  } catch (e) { toast((e as Error).message, 'bad', 8000); }
+  finally { loadProgress.finish(); }
+}
 
 (window as unknown as { garden: unknown }).garden = { world, get state() { return garden; }, act, setTool, plotAction, refresh, tap, openShop, openAlbum, openBoard, openNotices: noticeCenter.open };
 void ALL;
