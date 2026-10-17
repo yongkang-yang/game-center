@@ -11,6 +11,7 @@ import { HOME, ISLAND_DESIGN, defaultIslands, reachable, linksFor, alongLink, ty
 import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
 import { DogAnimation, DogClip, loadDog } from './dog-animation';
 import { DogLife, type DogStoryCue, type HabitStore } from './dog-life';
+import { PetNavigation } from './pet-navigation';
 import { LANDSCAPE } from '../landscape';
 import { regrown } from '../regrow';
 
@@ -335,7 +336,7 @@ export class Dog {
       this.obstacleKey = key;
       if (this.lifeAction) { this.lifeAction = null; this.timer = 0; }
       this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared], islands: structuredClone(g.islands ?? defaultIslands()) };
-      this.grid = null;
+      this.navigation.reset();
       this.recoverGrass();
       if (this.path.length) this.goTo(this.target.clone());
     }
@@ -500,7 +501,7 @@ export class Dog {
   }
 
   // ---------- path finding: shortest route through a visibility graph over the open grass ----------
-  private grid: Vector3[] | null = null;
+  private navigation = new PetNavigation();
   private path: Vector3[] = [];
   private fetchPlanned = false;
   private goTo(p: Vector3) {
@@ -509,46 +510,7 @@ export class Dog {
     this.stuck = 0;
   }
   private plan(a: Vector3, b: Vector3): Vector3[] {
-    a = a.clone().setY(0); b = b.clone().setY(0);
-    if (this.clearPath(a, b)) return [b];
-    if (!this.grid) {
-      const g: Vector3[] = [];
-      // petWalkable already pads the pond and buildings. An extra .18 margin
-      // on a .5 grid erased the real passage from the default bed past the pond.
-      for (let x = -8; x <= 8; x += 0.25) for (let z = -7; z <= 7; z += 0.25) if (this.walkable(x, z)) g.push(new Vector3(x, 0, z));
-      // the narrow bridge decks and each reachable island's grass ring
-      const sats = this.satellites();
-      for (const p of [...bridgePaths(this.obstacles.islands), ...sats.flatMap((i) => islandRing(i.id))]) if (this.walkable(p.x, p.z)) g.push(new Vector3(p.x, 0, p.z));
-      for (const i of sats) { const at = ISLAND_DESIGN[i.id].at; for (let k = 0; k < 20; k++) { const a = k * Math.PI / 10, x = at.x + Math.cos(a) * 1.45, z = at.z + Math.sin(a) * 1.45; if (this.walkable(x, z)) g.push(new Vector3(x, 0, z)); } }
-      this.grid = g;
-    }
-    const nodes = [a, ...this.grid, b];
-    const n = nodes.length, dist = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), done = new Array(n).fill(false);
-    dist[0] = 0;
-    for (;;) {
-      let u = -1;
-      for (let i = 0; i < n; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
-      if (u < 0 || u === n - 1) break;
-      done[u] = true;
-      for (let v = 0; v < n; v++) {
-        if (done[v]) continue;
-        const d = nodes[u].distanceTo(nodes[v]);
-        if (d > 2.6 || dist[u] + d >= dist[v]) continue;
-        if (!this.clearPath(nodes[u], nodes[v])) continue;
-        dist[v] = dist[u] + d; prev[v] = u;
-      }
-    }
-    if (dist[n - 1] === Infinity) return []; // unreachable: never pretend the dog picked up a distant ball
-    const out: Vector3[] = [];
-    for (let v = n - 1; v > 0; v = prev[v]) out.unshift(nodes[v].clone());
-    // skip waypoints we can see past
-    const smooth: Vector3[] = [];
-    let from = a;
-    for (let i = 0; i < out.length; i++) {
-      if (i < out.length - 1 && this.clearPath(from, out[i + 1])) continue;
-      smooth.push(out[i]); from = out[i];
-    }
-    return smooth;
+    return this.navigation.plan(this.obstacles, a, b);
   }
 
   private decide() {
