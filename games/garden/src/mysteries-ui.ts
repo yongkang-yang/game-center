@@ -29,14 +29,19 @@ const $ = (id: string) => document.getElementById(id)!;
 const knownItem = (g: Garden, id: string) => g.mysteries?.catalog?.find(it => it.id === id);
 export const itemIcon = (it: MysteryItem) => `<img class="mystery-icon" src="${import.meta.env.BASE_URL}${esc(it.icon)}" alt="${esc(it.name)}" width="52" height="52">`;
 const rarity = { common: '普通', rare: '稀有', legendary: '传说' };
+/** Keepsakes grouped by rarity, rarest first; each group folds so a long collection stays one screen tall. */
 export function collectionHtml(g: Garden) {
-  const grants = g.mysteries?.grants ?? [];
+  const grants = (g.mysteries?.grants ?? []).filter(x => knownItem(g, x.itemId));
   if (!grants.length) return '';
-  return `<h3 class="sec">秘境收藏 · ${grants.length}</h3><div class="mystery-collection">${grants.map(x => grantHtml(x, g)).join('') || '<p class="muted">收好的小物件会记在这里。</p>'}</div>`;
+  const order = ['legendary', 'rare', 'common'] as const;
+  const groups = order.map(r => [r, grants.filter(x => knownItem(g, x.itemId)!.rarity === r)] as const).filter(([, list]) => list.length);
+  return `<div class="keepsakes">${groups.map(([r, list], i) => `<details class="keep-group ${r}"${i === 0 ? ' open' : ''}><summary><b>${rarity[r]}</b><span>${list.length} 件</span></summary>
+    <div class="mystery-collection">${list.map(x => grantHtml(x, g)).join('')}</div></details>`).join('')}</div>`;
 }
 function grantHtml(x: MysteryGrant, g: Garden) {
   const it = knownItem(g, x.itemId); if (!it) return '';
-  return `<article class="mystery-item ${it.rarity}">${itemIcon(it)}<div><b>${esc(it.name)}</b><small>${rarity[it.rarity]} · ${x.scope === 'shared' ? '花园共享' : '仅自己可见'}</small><p>${esc(it.description)}</p><small>${new Date(x.claimedAt).toLocaleDateString('zh-CN')}${it.placeable ? x.placedAt ? ' · 已放置' : ' · 装饰仓库中' : ' · 永久收藏'}</small>${x.nicknameSnapshot?.length ? `<small>一起点亮：${x.nicknameSnapshot.map(esc).join('、')}</small>` : ''}</div></article>`;
+  const meta = [x.scope === 'shared' ? '花园共享' : '仅自己可见', new Date(x.claimedAt).toLocaleDateString('zh-CN'), it.placeable ? x.placedAt ? '已放置' : '在装饰仓库' : '永久收藏'];
+  return `<article class="mystery-item ${it.rarity}">${itemIcon(it)}<div><b>${esc(it.name)}</b><small>${meta.join(' · ')}</small><p>${esc(it.description)}</p>${x.nicknameSnapshot?.length ? `<small>一起点亮：${x.nicknameSnapshot.map(esc).join('、')}</small>` : ''}</div></article>`;
 }
 export function setupMysteries(options: {
   state: () => { garden: Garden | null; me: string }; act: (actions: Action[]) => Promise<boolean>;
@@ -84,7 +89,7 @@ export function setupMysteries(options: {
     const html = (['active', 'claimable', 'completed'] as const).map((status, i) => {
       const list = quests.filter((q) => q.status === status);
       return `<section><h3 class="sec">${['进行中', '可领取', '已完成'][i]} · ${list.length}</h3>${list.map((q) => card(q, g, me)).join('') || '<p class="muted small-print">这里暂时没有任务。</p>'}</section>`;
-    }).join('') + collectionHtml(g) + ((g.mysteries?.grants ?? []).some(x => knownItem(g, x.itemId)?.placeable && !x.placedAt) ? '<button class="pill" data-quest-place>去装饰仓库</button>' : '');
+    }).join('') + (collectionHtml(g) ? `<h3 class="sec">秘境收藏</h3>${collectionHtml(g)}` : '') + ((g.mysteries?.grants ?? []).some(x => knownItem(g, x.itemId)?.placeable && !x.placedAt) ? '<button class="pill" data-quest-place>去装饰仓库</button>' : '');
     if (body.innerHTML !== html) body.innerHTML = html;
   }
   button.addEventListener('click', async () => {
