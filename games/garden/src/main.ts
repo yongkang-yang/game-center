@@ -126,6 +126,7 @@ const warehouseUI = setupWarehouse({ garden: () => garden, me: () => me, now, ac
 const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act: (a, ok, snd) => act(a, ok, snd),
   openWarehouse: () => warehouseUI.open(),
   openInfo, hideInfo, toast, openShop, flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); }, sfx,
+  followTrain: () => { world.followTrain(); $('btnReset').hidden = false; },
   collected: (id, material) => world.industry.collectFx(id, material),
 });
 const lighthouseUI = setupLighthouse({ garden: () => garden, now, act, openInfo,

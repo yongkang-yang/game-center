@@ -16,6 +16,12 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 for (const file of await readdir(src)) {
   if (!file.endsWith('.glb')) continue;
   const doc = await io.read(join(src, file));
+  // Keep animation pivots stable: quantization may recenter mesh nodes, especially LOD.
+  // Put the quantized geometry below a mesh-less pivot, which retains the measured rail interface.
+  for (const node of doc.getRoot().listNodes()) if (/^wheel-(left|right)-[0-9]+$/.test(node.getName()) && node.getMesh()) {
+    const shape = doc.createNode('rolling-shape-' + node.getName().slice(6)).setMesh(node.getMesh());
+    node.setMesh(null).addChild(shape);
+  }
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
   await writeFile(join(out, file), await io.writeBinary(doc));
 }
