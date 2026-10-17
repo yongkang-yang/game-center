@@ -43,62 +43,6 @@
       "textures": 0
     },
     {
-      "name": "train_station",
-      "lod": false,
-      "triangles": 18000,
-      "bytes": 534344,
-      "textures": 0
-    },
-    {
-      "name": "train_station",
-      "lod": true,
-      "triangles": 3500,
-      "bytes": 113088,
-      "textures": 0
-    },
-    {
-      "name": "locomotive",
-      "lod": false,
-      "triangles": 7000,
-      "bytes": 212880,
-      "textures": 0
-    },
-    {
-      "name": "locomotive",
-      "lod": true,
-      "triangles": 3500,
-      "bytes": 111380,
-      "textures": 0
-    },
-    {
-      "name": "cargo_wagon",
-      "lod": false,
-      "triangles": 4500,
-      "bytes": 137620,
-      "textures": 0
-    },
-    {
-      "name": "cargo_wagon",
-      "lod": true,
-      "triangles": 3500,
-      "bytes": 109124,
-      "textures": 0
-    },
-    {
-      "name": "flower_wagon",
-      "lod": false,
-      "triangles": 4500,
-      "bytes": 149564,
-      "textures": 0
-    },
-    {
-      "name": "flower_wagon",
-      "lod": true,
-      "triangles": 3500,
-      "bytes": 117848,
-      "textures": 0
-    },
-    {
       "name": "warehouse",
       "lod": false,
       "triangles": 18000,
@@ -111,10 +55,66 @@
       "triangles": 3500,
       "bytes": 113176,
       "textures": 0
+    },
+    {
+      "name": "train_station",
+      "lod": false,
+      "triangles": 12960,
+      "bytes": 388848,
+      "textures": 0
+    },
+    {
+      "name": "train_station",
+      "lod": true,
+      "triangles": 2851,
+      "bytes": 90256,
+      "textures": 0
+    },
+    {
+      "name": "locomotive",
+      "lod": false,
+      "triangles": 6713,
+      "bytes": 225764,
+      "textures": 0
+    },
+    {
+      "name": "locomotive",
+      "lod": true,
+      "triangles": 2341,
+      "bytes": 90164,
+      "textures": 0
+    },
+    {
+      "name": "cargo_wagon",
+      "lod": false,
+      "triangles": 4294,
+      "bytes": 145300,
+      "textures": 0
+    },
+    {
+      "name": "cargo_wagon",
+      "lod": true,
+      "triangles": 1496,
+      "bytes": 60276,
+      "textures": 0
+    },
+    {
+      "name": "flower_wagon",
+      "lod": false,
+      "triangles": 4006,
+      "bytes": 144096,
+      "textures": 0
+    },
+    {
+      "name": "flower_wagon",
+      "lod": true,
+      "triangles": 1394,
+      "bytes": 64960,
+      "textures": 0
     }
   ],
   "trainTotal": {
-    "triangles": 16000,
-    "bytes": 500064
+    "triangles": 15013,
+    "bytes": 515160
   }
 }

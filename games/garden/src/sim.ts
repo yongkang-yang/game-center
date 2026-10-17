@@ -4,6 +4,7 @@ import { freeSP, stockSP } from './warehouse-capacity.js';
 import { normalizeLighthouse, refuelLighthouse, upgradeLighthouse, recordNavigationWeather, type Lighthouse } from './lighthouse.js';
 import { normalizeFreight, type Freight } from './lighthouse-freight.js';
 import { advanceFreight } from './freight-scheduler.js';
+import { normalizeRailway, settleRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
@@ -538,6 +539,7 @@ export interface Garden {
   industry: Industry;
   lighthouse: Lighthouse;
   freight: Freight;
+  railway: Railway;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
   /** The farm island's animals and what they leave around (BD-201). */
@@ -548,6 +550,9 @@ export type Action =
   | WarehouseAction
   | { op: 'refuelLighthouse'; source: 'warehouse' | 'emergency' | 'purchase'; n: number; id: string }
   | { op: 'upgradeLighthouse'; part: 'tank' | 'power'; expected: number; id: string }
+  | { op: 'enableRailway' }
+  | { op: 'sendRailway'; material: string; amount: number }
+  | { op: 'upgradeRailway' }
   | { op: 'queueFactory'; factory: string; recipe: string }
   | { op: 'collectFactory'; factory: string; id: string }
   /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
@@ -683,6 +688,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   settleDeliveries(g.warehouse, now);
   normalizeLighthouse(g, now);
   normalizeFreight(g);
+  normalizeRailway(g, now);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
@@ -782,6 +788,7 @@ export function tick(g: Garden, now: number) {
   const built = settleExpansion(g, now);
   if (built) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
   settleFarm(g, now);
+  settleRailway(g, now);
 }
 
 function roll(g: Garden, t: number) {
@@ -1408,10 +1415,13 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       pushLog(g, { by: who, kind: 'tree', at: now, what: `shake:${got}` });
       break;
     }
+    case 'enableRailway': enableRailway(g, now); break;
+    case 'sendRailway': sendRailway(g, a.material, a.amount, now, who); break;
+    case 'upgradeRailway': upgradeRailway(g, now); break;
     case 'queueFactory': {
       const o = queueFactory(g, a.factory, a.recipe, who, now);
       // Legacy direct supply (older clients): no transit leg, inputs go straight to the factory.
-      ledgerTransfer(factoryOf(a.factory)!.recipes.find((r) => r.id === a.recipe)!.inputs, 'shared:warehouse', `shared:factory:${a.factory}`, `order:${o.id}:supply`, now, who, 'queueFactory', { order: o.id, factory: a.factory });
+      ledgerTransfer(factoryOf(a.factory)!.recipes.find((r) => r.id === a.recipe)!.inputs, g.railway?.enabled ? 'shared:depot:rail-factory' : 'shared:warehouse', `shared:factory:${a.factory}`, `order:${o.id}:supply`, now, who, 'queueFactory', { order: o.id, factory: a.factory });
       pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${o.output}:${o.amount}` }); break;
     }
     case 'refuelLighthouse':
@@ -1700,6 +1710,7 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
   // Refuelling, consuming warehouse stock or collecting production can unblock an installed line.
   advanceFreight(g, now);
   settle(g, now);
+  settleRailway(g, now);
 }
 
 /** A sign stays on the map until everyone it was written for has read it. */

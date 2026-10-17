@@ -1,3 +1,4 @@
+import { RailwayScene } from './railway-scene';
 import { projectOf } from '../expansion';
 import { LighthouseScene } from './lighthouse-scene';
 import { IndustryScene } from './industry-scene';
@@ -335,7 +336,7 @@ export class World {
     this.controls.cursor.set(0.6, 0.2, 0.8);
     this.controls.maxTargetRadius = PAN_RADIUS;
     this.controls.minDistance = 2.2;
-    this.controls.addEventListener('start', () => { this.tween = null; this.userMoved = true; this.onUserMove?.(); });
+    this.controls.addEventListener('start', () => { this.tween = null; this.userMoved = true; this.trainRide=null; this.onUserMove?.(); });
     this.controls.maxDistance = 46;
     this.controls.minPolarAngle = 0.35;
     this.controls.maxPolarAngle = 1.32;
@@ -371,6 +372,7 @@ export class World {
     this.scene.add(this.isletBadge);
     this.sea = this.makeSea();
     this.buildDistant();
+    this.railway = new RailwayScene(this.scene, this.lanternMat);
     this.industry = new IndustryScene(() => this.islandGroup('factory'), this.groundMat, this.lanternMat, SEASON);
     this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, SEASON, LEAVES_NOW);
     this.buildPlanBoard();
@@ -1221,6 +1223,7 @@ export class World {
     this.controls.maxTargetRadius = view === 'lighthouse' ? Math.max(60, this.panRadius()) : this.panRadius();
     this.userMoved = false;
     const aspect = this.camera.aspect;
+    this.trainRide=null;
     let target: Vector3, offset: Vector3;
     if (view === 'lighthouse') { target = new Vector3(-34, -.8, -30); offset = new Vector3(8, 5, 11); }
     else if (view === 'garden') { target = new Vector3(0.1, 0.5, 1.0); offset = new Vector3(5.2, 7.2, 10.2); }
@@ -1355,6 +1358,13 @@ export class World {
 
   // ---------- the manor's building plan and the farm (BD-211 / BD-201) ----------
   farm!: FarmScene;
+  railway!: RailwayScene;
+  private trainRide: { t: number; from: Vector3; to: Vector3 } | null = null;
+  followTrain() {
+    this.stopFollowingDog(); if(this.insideHome)this.exitHome(); this.tween=null; this.spin=false;
+    const target=this.railway.headPosition.clone();
+    this.trainRide={t:matchMedia('(prefers-reduced-motion: reduce)').matches?1.8:0,from:this.controls.target.clone(),to:target};
+  }
   industry!: IndustryScene;
   private plan = new Group();
   private cup = new Group();
@@ -1388,6 +1398,7 @@ export class World {
     this.farm.sync(g, now);
     this.industry.sync(g, now);
     this.lighthouse.sync(g.lighthouse, now);
+    this.railway.sync(g, now);
     this.cup.visible = cupForMe;
     // floating rocks drift away from where the farm (or its site) now stands
     const farmThere = building || g.islands.some((i) => i.id === FARM);
@@ -1406,7 +1417,7 @@ export class World {
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
       this.lighthouse.group,
-      ...this.industry.pickables, ...this.farm.pickables, ...this.plan.children, ...(this.cup.visible ? this.cup.children : []),
+      ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...this.plan.children, ...(this.cup.visible ? this.cup.children : []),
       ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
@@ -1541,6 +1552,13 @@ export class World {
     this.pond.update(dt);
     this.debris.update(t, dt);
     this.farm.update(dt, t, Date.now() + this.farmClock);
+    this.railway.update(dt,t,this.camera,this.controls.target,this.low,this.night);
+    if(this.trainRide) {
+      this.trainRide.t+=dt;const k=Math.min(1,this.trainRide.t/1.8);
+      const target=this.trainRide.from.clone().lerp(this.railway.headPosition,k);
+      this.controls.target.copy(target);this.camera.position.copy(target).add(new Vector3(4,3.4,6));
+      this.controls.update();
+    }
     this.industry.update(dt, t, this.camera, this.controls.target, this.low, this.night, this.camera.aspect < 1);
     // The manor's decorative background islets can sit between this camera and the far district.
     // They are scenery, not playable islands; hide them while focusing on industry.
