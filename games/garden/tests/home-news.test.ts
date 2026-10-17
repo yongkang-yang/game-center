@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { newGarden, join, normalize, applyAll, boardToday, PROJECTS, HOUR } from '../src/sim';
 import { homeNews, unreadHomeNews, readHomeNews } from '../src/home-news';
-import { memberView } from '../src/mysteries';
+import { memberView } from '../../../lib/garden-mysteries';
 import { update, type Sql } from '../../../lib/garden-store';
 import { applyStoryRequest } from '../../../lib/garden-stories';
 

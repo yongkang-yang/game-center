@@ -9,7 +9,7 @@ import { normalizeRailway, settleRailway, enableRailway, sendRailway, upgradeRai
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
-import { mysteryEvent, questAction, questDig, starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb } from './mysteries.js';
+import { starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb, type MysteryPolicy } from './mysteries.js';
 import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
@@ -84,7 +84,7 @@ export const SPECIES: Species[] = [
 /** Sakura used to be a bed plant; old logs and albums still mention it. It is a tree on the grass now. */
 const LEGACY: Species[] = [{ id: 'sakura', name: '樱花树', hours: 144, colors: ['#f9c5d5', '#f6b0c8', '#fde0ea'], blurb: '', price: 0, yield: 0, look: 'sakura' }];
 /** Quest-only: the starlight from the 两颗星星 mystery (never in the shop). */
-export const STARLIGHT: Species = { id: 'starlight', name: '星光', hours: 4, colors: ['#ffe9a8', '#cfe6ff', '#fff6d6'], blurb: '夜里会发光的星形小花', price: 0, yield: 3, look: 'starlight' };
+export const STARLIGHT: Species = { id: 'starlight', name: '发光的小花', hours: 4, colors: ['#ffe9a8', '#cfe6ff', '#fff6d6'], blurb: '夜里会发光的星形小花', price: 0, yield: 3, look: 'starlight' };
 export const speciesOf = (id: string) => (SPECIES.find((s) => s.id === id) ?? (id === 'starlight' ? STARLIGHT : undefined) ?? LEGACY.find((s) => s.id === id))!;
 
 export type FishKind = 'kohaku' | 'sanke' | 'ogon' | 'ranchu' | 'ryukin' | 'guppy' | 'betta' | 'angel';
@@ -105,9 +105,9 @@ export const MAX_FISH = 10;
 export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom' | 'barrel' | 'can' | 'wheelbarrow' | 'ancient_chest' | 'twin_star_lamp' | 'crystal_tree';
 export interface DecorInfo { kind: DecorKind; name: string; price: number; blurb: string; questOnly?: boolean }
 export const DECOR: DecorInfo[] = [
-  { kind: 'ancient_chest', name: '古老宝箱', price: 0, blurb: '旧钥匙开启的青铜木箱', questOnly: true },
-  { kind: 'twin_star_lamp', name: '双星花灯', price: 0, blurb: '两颗星星一起亮起', questOnly: true },
-  { kind: 'crystal_tree', name: '发光水晶树', price: 0, blurb: '藏宝图尽头的晶体树', questOnly: true },
+  { kind: 'ancient_chest', name: '木箱', price: 0, blurb: '花园里的木箱', questOnly: true },
+  { kind: 'twin_star_lamp', name: '花灯', price: 0, blurb: '花园里的花灯', questOnly: true },
+  { kind: 'crystal_tree', name: '晶体装饰', price: 0, blurb: '花园里的晶体装饰', questOnly: true },
   { kind: 'pot', name: '花盆', price: 10, blurb: '一盆小花' },
   { kind: 'mushroom', name: '蘑菇', price: 8, blurb: '红顶白点的小蘑菇' },
   { kind: 'lamp', name: '花园灯', price: 15, blurb: '晚上会亮' },
@@ -563,8 +563,10 @@ export type Action =
   | { op: 'gatherSand' }
   | { op: 'observe'; place: import('./stories.js').ObservationPlace }
   | { op: 'quest'; instanceId: string; verb: QuestVerb }
+  | { op: 'questHelp'; instanceId: string; level: number; key: string }
   | { op: 'questRead'; at: number }
   | { op: 'questDig'; x: number; z: number }
+  | { op: 'questSearch'; x: number; z: number }
   | { op: 'plant'; plot: number; species: SpeciesId; seed: number }
   | { op: 'water'; plots: number[] }
   | { op: 'clear'; plot: number }
@@ -1136,18 +1138,19 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState = {}) {
   return true;
 }
 
-/** Applies one action by `who` at `now`. Throws GardenError for actions that make no sense. */
-export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void): void {
+/** Applies one action by `who` at `now`. Server mutations inject the exploration policy via applyStoryRequest.
+ * Without that policy this is only an optimistic preview; it cannot discover clues or reveal hints. */
+export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void, mysteries?: MysteryPolicy): void {
   if (!g.members.some((m) => m.id === who)) throw new GardenError('你不是这个花园的主人');
   normalizeWarehouse(g.warehouse);
   const before = ledgerSnapshot(g);
-  applyCore(g, a, who, now, fact);
+  applyCore(g, a, who, now, fact, mysteries);
   recordStockChange(g, before, a, who, now);
 }
 function requireStorage(g: Garden, stock: Stock) {
   if (stockSP(stock) > freeSP(g.warehouse)) throw new GardenError('仓库空间不足，先使用材料或预交升级材料吧');
 }
-function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void): void {
+function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void, mysteries?: MysteryPolicy): void {
   const me = g.members.find((m) => m.id === who);
   if (!me) throw new GardenError('你不是这个花园的主人');
   switch (a.op) {
@@ -1166,10 +1169,16 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     }
     // Server-only observation policy is applied by applyStoryRequest; optimistic UI has no effect.
     case 'observe': fact?.({ source: 'observe', place: a.place }); break;
-    case 'quest': questAction(g, a.instanceId, a.verb, who, now); break;
+    case 'questHelp': mysteries?.help(g, a.instanceId, a.level, a.key, who, now); break;
+    case 'quest': mysteries?.action(g, a.instanceId, a.verb, who, now); break;
+    case 'questSearch': {
+      if (!Number.isFinite(a.x) || !Number.isFinite(a.z)) throw new GardenError('这里无法探索');
+      mysteries?.search(g, who, a.x, a.z, now);
+      break;
+    }
     case 'questDig': {
       if (!Number.isFinite(a.x) || !Number.isFinite(a.z)) throw new GardenError('这里挖不到东西');
-      questDig(g, who, a.x, a.z, now);
+      mysteries?.dig(g, who, a.x, a.z, now);
       pushLog(g, { by: who, kind: 'landscape', at: now, what: 'quest-dig' });
       break;
     }
@@ -1204,8 +1213,8 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         p.lastWateredBy = who;
         done.push(i);
       }
-      if (!done.length && notMine) throw new GardenError('这是 TA 的星光，要 TA 亲手来浇');
-      if (done.length) { const h = localHour(g, now); mysteryEvent(g, 'water', who, now, { night: h >= 20 || h < 6 }); }
+      if (!done.length && notMine) throw new GardenError('这株花要由种下它的人来浇');
+      if (done.length) { const h = localHour(g, now); mysteries?.event(g, 'water', who, now, { night: h >= 20 || h < 6 }); }
       if (done.length) {
         pushLog(g, { by: who, kind: 'water', at: now, plot: done.length === 1 ? done[0] : undefined });
         fact?.({ source: 'water', place: 'beds' });
@@ -1238,7 +1247,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       if (!n) throw new GardenError('还没有开好的花可以收获');
       g.petals += got;
       g.album.harvested += n;
-      mysteryEvent(g, 'harvest', who, now);
+      mysteries?.event(g, 'harvest', who, now);
       fact?.({ source: 'harvest', place: 'beds' });
       pushLog(g, { by: who, kind: 'harvest', at: now, what: `${n}:${got}` });
       break;
@@ -1280,7 +1289,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       if (g.fedUntil > now + 12 * HOUR) throw new GardenError('鱼还饱着，晚点再喂');
       g.fedUntil = Math.min(now + 36 * HOUR, Math.max(g.fedUntil, now) + FEED_HOURS * HOUR);
       pushLog(g, { by: who, kind: 'feed', at: now });
-      mysteryEvent(g, 'feed', who, now);
+      mysteries?.event(g, 'feed', who, now);
       fact?.({ source: 'feed', place: 'pond' });
       break;
     }
@@ -1326,13 +1335,14 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     }
     case 'buyDecor': {
       const d = DECOR.find((x) => x.kind === a.kind);
-      if (!d || d.questOnly) throw new GardenError('这种装饰只能通过探索获得');
+      if (!d || d.questOnly) throw new GardenError('没有这种装饰');
       spend(g, d.price);
       g.inventory[d.kind] = (g.inventory[d.kind] ?? 0) + 1;
       pushLog(g, { by: who, kind: 'buy', at: now, what: d.name });
       break;
     }
     case 'place': {
+      mysteries?.place(g, a.kind, who);
       if (!DECOR.some((x) => x.kind === a.kind)) throw new GardenError('没有这种装饰');
       if (!(g.inventory[a.kind] ?? 0)) throw new GardenError('仓库里没有这个了');
       if (g.decor.length >= MAX_DECOR) throw new GardenError('装饰太多啦');
@@ -1348,6 +1358,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'pickup': {
       const d = g.decor.find((x) => x.id === a.id);
       if (!d) return;
+      mysteries?.pickup(g, d.id, who);
       g.decor = g.decor.filter((x) => x !== d);
       g.inventory[d.kind] = (g.inventory[d.kind] ?? 0) + 1;
       syncMysteryPlacement(g);
@@ -1395,7 +1406,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       g.landscapeEvents.push(landscapeClearEvent(item.id, who, now));
       g.petals += item.reward;
       storeAll(g.warehouse, landscapeMaterials(item));
-      mysteryEvent(g, 'cleanup', who, now, { objectId: item.id });
+      mysteries?.event(g, 'cleanup', who, now, { objectId: item.id });
       fact?.({ source: 'cleanup', place: 'meadow', objectId: item.id });
       pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
       break;
@@ -1708,11 +1719,11 @@ export function applyWeather(g: Garden, w: Weather, now: number) {
 }
 
 /** Brings the garden up to `now` (events, blooms), then applies the actions. Used by server and client alike. */
-export function applyAll(g: Garden, actions: Action[], who: string, now: number, fact?: (f: GardenFact, index: number) => void) {
+export function applyAll(g: Garden, actions: Action[], who: string, now: number, fact?: (f: GardenFact, index: number) => void, mysteries?: MysteryPolicy) {
   normalize(g, now);
   advanceFreight(g, now);
   tick(g, now);
-  actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined));
+  actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined, mysteries));
   // Refuelling, consuming warehouse stock or collecting production can unblock an installed line.
   advanceFreight(g, now);
   settle(g, now);

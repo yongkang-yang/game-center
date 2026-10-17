@@ -5,7 +5,7 @@ import {
 } from '../src/islands';
 import { islandRadius } from '../src/layout';
 import { LANDSCAPE, landscapeItem } from '../src/landscape';
-import { CHEST_AT, MAP_X } from '../src/mysteries';
+import { CHEST_AT, MAP_X } from '../../../lib/garden-mysteries';
 
 const now = Date.UTC(2026, 9, 15, 12);
 const close = (a: number, b: number, eps = 1e-9) => Math.abs(a - b) < eps;

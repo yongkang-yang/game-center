@@ -5,7 +5,6 @@ import { materialDetails, factoryAllocation, UPGRADE_COSTS } from './warehouse';
 import { FACTORIES, ordersFor } from './industry';
 import { SELL_PRICE } from './farm';
 import { decorThumb, treeThumb, img } from './scene/thumbs';
-import { mysteryItem } from './mysteries';
 import { isIncoming, specialSP } from './warehouse-capacity';
 import { addNeeds } from './needs';
 
@@ -72,8 +71,10 @@ export function setupWarehouse(ctx: {
       const grants = (g.mysteries?.grants ?? []).filter((x) => x.scope === 'shared' || x.ownerMemberId === ctx.me());
       content = '<p class="muted">收藏不占材料 SP。个人物品仅自己可见，安全返乡后由你选择是否共享入库。</p><div class="warehouse-decor-grid">';
       content += specialIds.filter((id) => !c.items[id].category || c.items[id].category === 'special' || c.items[id].kind === 'collection').map((id) => specialHtml(g, id)).join('');
-      content += grants.filter((x) => mysteryItem(x.itemId).category !== 'decor').map((x) => {
-        const it = mysteryItem(x.itemId);
+      // BD-281: only items in this member's server-filtered catalogue are known on the client.
+      const known = (id: string) => g.mysteries?.catalog?.find((it) => it.id === id);
+      content += grants.filter((x) => { const it = known(x.itemId); return it && it.category !== 'decor'; }).map((x) => {
+        const it = known(x.itemId)!;
         return `<article class="warehouse-decor"><img src="${import.meta.env.BASE_URL}${it.icon}" alt="${it.name}" width="64" height="64"><b>${it.name} ×1</b><small>${x.scope === 'shared' ? '两人共享' : '个人收藏'} · 0 SP</small><p>${it.description}</p><small>来源：已完成的探索 · 去向：永久收藏<br>获得于 ${date(x.claimedAt)}</small></article>`;
       }).join('');
       content += '</div>';
