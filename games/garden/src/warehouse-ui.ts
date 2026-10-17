@@ -1,0 +1,137 @@
+import type { Garden, Action, DecorKind, TreeKind } from './sim';
+import { DECOR, TREES, saplingName } from './sim';
+import { MATERIALS, have, materialOf, SP, capacity, usedSP, reservedSP, freeSP, type MaterialId } from './materials';
+import { materialDetails, factoryAllocation, UPGRADE_COSTS } from './warehouse';
+import { FACTORIES, ordersFor } from './industry';
+import { SELL_PRICE } from './farm';
+import { decorThumb, treeThumb, img } from './scene/thumbs';
+import { isIncoming, specialSP } from './warehouse-capacity';
+import { addNeeds } from './needs';
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const tabs = ['原料', '加工品', '农场', '装饰', '特殊物品/收藏'];
+const farm = new Set(['milk', 'egg', 'fertilizer']);
+const date = (t: number) => new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const amountLabel = (id: string) => id === 'petals' ? '花瓣' : materialOf(id)?.name ?? id;
+export function setupWarehouse(ctx: {
+  garden: () => Garden | null; me: () => string; now: () => number;
+  act: (a: Action[], ok?: string) => Promise<boolean>;
+  place: (kind: DecorKind | `tree:${TreeKind}`) => void;
+  openShop: () => void; openPlan: () => void;
+}) {
+  const modal = document.getElementById('warehouseModal')!, body = document.getElementById('warehouseBody')!;
+  const button = document.getElementById('btnWarehouse')!;
+  let tab = 0, selected = '', upgrading = false, pending = false;
+  const visible = (m: typeof MATERIALS[number], g: Garden) => !m.soon || have(g.warehouse, m.id) > 0 || g.warehouse.central?.deliveries.some((d) => d.stock[m.id]) || FACTORIES.some((f) => ordersFor(g, f.id).some((o) => o.output === m.id));
+  function specialHtml(g: Garden, id: string) {
+    const c = g.warehouse.central!, it = c.items[id], n = c.special[id] ?? 0;
+    if (!it) return '';
+    const transit = c.deliveries.filter((d) => (d.stock[id] ?? 0) > 0);
+    return `<article class="warehouse-decor"><span class="warehouse-icon">${esc(it.icon)}</span><b>${esc(it.name)} ×${n}</b><small>共享库存 · ${specialSP(it)} SP / 个</small><p>来源：${it.sources.map(esc).join('、')}</p><p>去向 / 用途：${it.uses.filter((u) => u.knowledge <= (c.knowledge[ctx.me()] ?? 0)).map((u) => esc(u.text)).join('、') || '用途尚未明晰'}</p>${transit.map((d) => `<p class="warehouse-route">${esc(d.route)} · ×${d.stock[id]}<br>预计 ${date(d.arrivesAt)} 到达 · 卸货前不计入持有</p>`).join('')}${c.history.filter((e) => e.item === id).slice(-4).reverse().map((e) => `<small>${date(e.at)} ${esc(e.reason)} ${e.amount > 0 ? '+' : ''}${e.amount}</small>`).join('')}</article>`;
+  }
+  function render() {
+    const g = ctx.garden(); if (!g || modal.hidden) return;
+    const w = g.warehouse, c = w.central!, t = ctx.now();
+    const specialIds = Object.keys(c.items).filter((id) => (c.special[id] ?? 0) > 0 || c.deliveries.some((d) => (d.stock[id] ?? 0) > 0));
+    const next = w.level + 1, cost = UPGRADE_COSTS[next];
+    const header = `<div class="warehouse-summary"><div><span class="warehouse-eyebrow">主岛 · 两个人共享</span><h2 id="warehouseTitle">仓库 <small>Lv${w.level}</small></h2></div><button class="pill" data-wh-upgrade ${cost ? '' : 'disabled'}>${cost ? '扩容升级' : '已达 Lv3'}</button></div>
+      <div class="warehouse-cap"><b>${usedSP(w)} / ${capacity(w)} SP</b><span>在途预留 ${reservedSP(w)} · 可用 ${freeSP(w)}</span></div>
+      <progress class="warehouse-meter" max="${capacity(w)}" value="${Math.min(capacity(w), usedSP(w) + reservedSP(w))}" aria-label="材料仓储容量"></progress>
+      ${usedSP(w) > capacity(w) ? '<p class="warehouse-notice">原有库存已完整保留；使用或预交材料腾出空间后，即可继续入库。</p>' : ''}
+      <nav class="warehouse-tabs" aria-label="仓库分类">${tabs.map((name, i) => `<button class="${tab === i ? 'on' : ''}" data-wh-tab="${i}" aria-pressed="${tab === i}">${name}</button>`).join('')}</nav>`;
+    let content = '';
+    if (tab < 3) {
+      const materials = MATERIALS.filter((m) => visible(m, g) && (tab === 2 ? farm.has(m.id) : !farm.has(m.id) && (tab === 0 ? m.tier === 1 : m.tier > 1)));
+      if (!materials.some((m) => m.id === selected)) selected = materials[0]?.id ?? '';
+      const cards = materials.map((m) => `<button class="warehouse-item ${selected === m.id ? 'on' : ''}" data-wh-item="${m.id}" aria-pressed="${selected === m.id}"><span class="warehouse-icon" aria-hidden="true">${m.icon}</span><b>${m.name}</b><strong>×${have(w, m.id)}</strong><small>${SP[m.id]} SP / 个</small></button>`).join('');
+      const m = materialOf(selected);
+      let detail = '';
+      if (m) {
+        const info = materialDetails(m.id), history = c.history.filter((e) => e.item === m.id).slice(-8).reverse();
+        const transit = c.deliveries.filter((d) => (d.stock[m.id] ?? 0) > 0);
+        const outputs = FACTORIES.flatMap((f) => ordersFor(g, f.id).filter((o) => o.output === m.id).map((o) => ({ f, o })));
+        detail = `<section class="warehouse-detail"><h3>${m.icon} ${m.name} <small>当前持有 ${have(w, m.id)}</small></h3>
+          <dl><dt>来源</dt><dd>${info.sources.map(esc).join('；')}</dd><dt>去向 / 用途</dt><dd>${info.uses.map(esc).join('、')}</dd><dt>生产地</dt><dd>${esc(info.production)}</dd>
+          <dt>工厂已分配</dt><dd>${factoryAllocation(g, m.id, t)}（已扣除，含在途原料、输入缓冲及制作中）</dd><dt>在途</dt><dd>入库 ${transit.filter(isIncoming).reduce((n, d) => n + (d.stock[m.id] ?? 0), 0)} · 出库 ${transit.filter((d) => !isIncoming(d)).reduce((n, d) => n + (d.stock[m.id] ?? 0), 0)}（均不在当前持有内）</dd></dl>
+          ${transit.map((d) => `<p class="warehouse-route">🚃 ${esc(d.route)} · ×${d.stock[m.id]}<br><small>预计 ${date(d.arrivesAt)} 到达 · ${Math.max(0, Math.ceil((d.arrivesAt - t) / 1000))} 秒</small></p>`).join('')}
+          ${outputs.map(({ f, o }) => `<div class="warehouse-output"><span>${esc(f.name)}输出缓冲 · ×${o.amount}<small>${o.readyAt <= t ? '等待装车' : `预计 ${date(o.readyAt)} 完成`}</small></span><button class="pill small" data-wh-ship="${f.id}:${o.id}" ${o.readyAt <= t && freeSP(w) >= o.amount * SP[o.output] ? '' : 'disabled'}>运回主岛</button></div>`).join('')}
+          ${SELL_PRICE[m.id] ? `<button class="pill small" data-wh-sell="${m.id}" ${have(w, m.id) ? '' : 'disabled'}>出售 1 个 · ✿${SELL_PRICE[m.id]}</button>` : ''}
+          <button class="pill small" data-wh-plan>查看扩建与材料需求</button><h4>最近入库、支出与运输</h4>${history.length ? `<ul class="warehouse-history">${history.map((e) => `<li><span>${esc(e.reason)} <b>${e.amount > 0 ? '+' : ''}${e.amount || '—'}</b></span><small>${date(e.at)} · ${esc(g.members.find((member) => member.id === e.by)?.nick ?? '花园成员')}${e.route ? ` · ${esc(e.route)}` : ''}</small></li>`).join('')}</ul>` : '<p class="muted">暂无记录。旧库存已保留，新的变动会从这里开始记录。</p>'}</section>`;
+      }
+      content = `<div class="warehouse-grid">${cards || '<p class="muted">这里暂时没有物品。</p>'}</div>${detail}${specialIds.filter((id) => c.items[id].kind !== 'collection' && c.items[id].category === (tab === 0 ? 'raw' : tab === 1 ? 'processed' : 'farm')).map((id) => specialHtml(g, id)).join('')}`;
+    } else if (tab === 3) {
+      content = '<p class="muted">装饰与树苗不占材料 SP，摆出来后两个人都能看见。摆放时可旋转，点场景中的装饰可收回。</p><div class="warehouse-decor-grid">';
+      content += DECOR.filter((d) => (g.inventory[d.kind] ?? 0) + g.decor.filter((x) => x.kind === d.kind).length > 0).map((d) => {
+        const placed = g.decor.filter((x) => x.kind === d.kind), n = g.inventory[d.kind] ?? 0;
+        return `<article class="warehouse-decor">${img(decorThumb(d.kind), d.name)}<b>${d.name}</b><small>可摆放 ${n} · 已摆放 ${placed.length}</small><p>${esc(d.blurb)}</p><small>来源：${d.questOnly ? '已领取的探索奖励' : '小店、每日小惊喜'} · 用途：花园摆放</small><div class="btns"><button class="pill small" data-wh-place="${d.kind}" ${n ? '' : 'disabled'}>摆放 / 旋转</button>${placed.map((x) => `<button class="pill small" data-wh-pickup="${esc(x.id)}">收回一件</button>`).join('')}</div></article>`;
+      }).join('');
+      content += TREES.filter((tree) => (g.saplings[tree.kind] ?? 0) > 0).map((tree) => `<article class="warehouse-decor">${img(treeThumb(tree.kind, 0), tree.name)}<b>${saplingName(tree.kind)}</b><small>可种植 ${g.saplings[tree.kind]} · 已种植 ${g.trees.filter((x) => x.kind === tree.kind).length}</small><button class="pill small" data-wh-place="tree:${tree.kind}">种在花园</button></article>`).join('');
+      content += '</div><button class="pill" data-wh-shop>去小店挑装饰</button>';
+    } else {
+      const grants = (g.mysteries?.grants ?? []).filter((x) => x.scope === 'shared' || x.ownerMemberId === ctx.me());
+      content = '<p class="muted">收藏不占材料 SP。个人物品仅自己可见，安全返乡后由你选择是否共享入库。</p><div class="warehouse-decor-grid">';
+      content += specialIds.filter((id) => !c.items[id].category || c.items[id].category === 'special' || c.items[id].kind === 'collection').map((id) => specialHtml(g, id)).join('');
+      // BD-281: only items in this member's server-filtered catalogue are known on the client.
+      const known = (id: string) => g.mysteries?.catalog?.find((it) => it.id === id);
+      content += grants.filter((x) => { const it = known(x.itemId); return it && it.category !== 'decor'; }).map((x) => {
+        const it = known(x.itemId)!;
+        return `<article class="warehouse-decor"><img src="${import.meta.env.BASE_URL}${it.icon}" alt="${it.name}" width="64" height="64"><b>${it.name} ×1</b><small>${x.scope === 'shared' ? '两人共享' : '个人收藏'} · 0 SP</small><p>${it.description}</p><small>来源：已完成的探索 · 去向：永久收藏<br>获得于 ${date(x.claimedAt)}</small></article>`;
+      }).join('');
+      content += '</div>';
+      const bag = c.bags[ctx.me()];
+      if (bag) content += `<h3>我的远征行囊 · ${bag.returned ? '已安全返乡' : '远征中'}</h3>${[...Object.entries(bag.stock), ...Object.entries(bag.special)].filter(([, n]) => n > 0).map(([id, n]) => `<div class="warehouse-output"><span>${esc(materialOf(id)?.name ?? c.items[id]?.name ?? id)} ×${n}<small>个人持有 · 尚未共享</small></span><button class="pill small" data-wh-deposit="${esc(id)}" ${bag.returned ? '' : 'disabled'}>共享入库 1 个</button></div>`).join('') || '<p class="muted">行囊空空的。</p>'}`;
+      if (!grants.length && !Object.values(c.special).some((n) => n > 0) && !bag) content += '<p class="warehouse-empty">慢慢收集，留住每一份小纪念。</p>';
+    }
+    const upgrade = upgrading && cost ? `<section class="warehouse-upgrade"><h3>扩容至 Lv${next} · ${[100, 200, 400][next - 1]} SP</h3><p>可以分批预交，交出的材料不再占 SP。交齐后点升级即可扩容。</p>${Object.entries(cost).map(([id, n]) => {
+      const paid = c.upgrade[id as MaterialId] ?? 0, held = id === 'petals' ? g.petals : have(w, id as MaterialId), give = Math.min(n! - paid, held);
+      return `<div class="warehouse-output"><span>${amountLabel(id)} ${paid}/${n}</span><button class="pill small" data-wh-donate="${id}:${give}" ${give > 0 ? '' : 'disabled'}>${paid >= n! ? '已交齐' : `预交 ${give}`}</button></div>`;
+    }).join('')}<button class="primary" data-wh-finish ${Object.entries(cost).every(([id, n]) => (c.upgrade[id as MaterialId] ?? 0) >= n!) ? '' : 'disabled'}>升级到 Lv${next}</button></section>` : '';
+    const html = header + upgrade + content;
+    const focusKey = (document.activeElement as HTMLElement | null)?.dataset;
+    const previous = focusKey ? JSON.stringify({ ...focusKey }) : '';
+    if (body.innerHTML !== html) {
+      body.innerHTML = html;
+      if (previous) Array.from(body.querySelectorAll<HTMLElement>('button')).find((el) => JSON.stringify({ ...el.dataset }) === previous)?.focus({ preventScroll: true });
+    }
+    if (pending) body.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.disabled = true; });
+  }
+  function close() { modal.hidden = true; button.setAttribute('aria-expanded', 'false'); button.focus(); }
+  function open() { modal.hidden = false; button.setAttribute('aria-expanded', 'true'); render(); document.getElementById('warehouseClose')!.focus(); }
+  button.addEventListener('click', open);
+  document.getElementById('warehouseClose')!.addEventListener('click', close);
+  modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+  modal.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    if (e.key === 'Tab') {
+      const buttons = [...modal.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+      if (e.shiftKey && document.activeElement === buttons[0]) { e.preventDefault(); buttons.at(-1)?.focus(); }
+      else if (!e.shiftKey && document.activeElement === buttons.at(-1)) { e.preventDefault(); buttons[0]?.focus(); }
+    }
+  });
+  document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-open-warehouse]')) { document.getElementById('shopModal')!.hidden = true; open(); } });
+  body.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!b || b.disabled || pending) return;
+    if (b.dataset.whTab !== undefined) { tab = Number(b.dataset.whTab); selected = ''; render(); return; }
+    if (b.dataset.whItem) { selected = b.dataset.whItem; render(); return; }
+    if (b.hasAttribute('data-wh-upgrade')) { upgrading = !upgrading; render(); return; }
+    if (b.dataset.whPlace) { close(); ctx.place(b.dataset.whPlace as DecorKind); return; }
+    if (b.hasAttribute('data-wh-plan')) { close(); ctx.openPlan(); return; }
+    if (b.hasAttribute('data-wh-shop')) { close(); ctx.openShop(); return; }
+    const g = ctx.garden(); if (!g) return;
+    let action: Action | undefined, message = '';
+    if (b.dataset.whDonate) { const [what, n] = b.dataset.whDonate.split(':'); action = { op: 'warehouseDonate', what: what as MaterialId, n: Number(n), level: g.warehouse.level + 1 }; message = '升级材料收好了，也腾出了仓库空间'; }
+    if (b.hasAttribute('data-wh-finish')) { action = { op: 'warehouseUpgrade', level: g.warehouse.level + 1 }; message = '仓库更宽敞了'; }
+    if (b.dataset.whPickup) { action = { op: 'pickup', id: b.dataset.whPickup }; message = '收回装饰仓库了'; }
+    if (b.dataset.whSell) { action = { op: 'sell', what: b.dataset.whSell as MaterialId, n: 1 }; message = '出售好了'; }
+    if (b.dataset.whShip) { const [factory, id] = b.dataset.whShip.split(':'); action = { op: 'dispatchFactory', factory, id }; message = '成品已装车，仓库已预留空间'; }
+    if (b.dataset.whDeposit) { action = { op: 'warehouseDeposit', item: b.dataset.whDeposit, n: 1 }; message = '已将选中的物品放入共享仓库'; }
+    if (action) { pending = true; render(); try { await ctx.act([action], message); } finally { pending = false; body.innerHTML = ''; render(); } }
+  });
+  addNeeds(() => {
+    const g = ctx.garden(); if (!g) return [];
+    if (freeSP(g.warehouse) < 10) return [{ id: 'warehouse-full', text: '📦 仓库快满了，使用材料或预交扩容材料', priority: 50, tone: '', run: open }];
+    return [];
+  });
+  return { open, render };
+}

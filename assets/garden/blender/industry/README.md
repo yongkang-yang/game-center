@@ -60,3 +60,13 @@ The `warehouse/` orthographic PNGs and `warehouse/previews/` are inspection rend
 ## BD-217 boundary
 
 Station, locomotive, cargo wagon and flower wagon are compressed **static source assets only** in this delivery. This does not establish track gauge, wheel pivots, detachable cargo, coupler anchors, mixed-train assembly or curve/station clearance. Those require the separate measurement, mesh separation, alignment and dynamic acceptance work specified in BD-217. The original single-mesh AI exports must not be treated as already rigged train components.
+
+## BD-217 railway integration (2026-10-17)
+
+The four train/station assets now have a separate integrated runtime pipeline;
+see [BD-217.md](BD-217.md) for rebuilding, rail gauge, wheel/coupler measurements,
+transport ledgers, compatibility and #61/#64 integration boundaries. The earlier
+"static assets only" section above describes the BD-216 handoff, not this delivery.
+The four supplied original GLBs are now tracked in `source/`, at the user's explicit
+request. Their checksums still match `SOURCE_SHA256SUMS.txt`. Review screenshots
+and updated four-view renders go only to the temporary screenshot branch.

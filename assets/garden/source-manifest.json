@@ -1,0 +1,52 @@
+{
+  "description": "Raw user-supplied source models that are NOT stored in Git (too large). The canonical copies live in the Google Drive folder below (one flat folder; each Drive file's description repeats its SHA-256 and repo path). Place a copy at `path` locally before running the Blender scripts and verify with: sha256sum <path>",
+  "files": [
+    {
+      "path": "assets/garden/blender/lighthouse-ai.glb",
+      "sha256": "f4ba16be5042dc67cfb550b64a6970a2d757022f3f4333e9243d3bc0bea51982",
+      "bytes": 25107872,
+      "used_by": "games/garden/scripts/blender/lighthouse_from_ai.py",
+      "linear": "BD-291",
+      "drive_file_id": "private-id"
+    },
+    {
+      "path": "assets/garden/blender/industry/source/train_station.glb",
+      "sha256": "f7063448371163a996d58ca402f0b05509ee6db71d82a6b5ef37d03c189ccadf",
+      "bytes": 38089840,
+      "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
+      "linear": "BD-217",
+      "drive_file_id": "private-id"
+    },
+    {
+      "path": "assets/garden/blender/industry/source/flower_wagon.glb",
+      "sha256": "d5ba823a10d201f0f474d869624965c62968e99310135e2ef0d1f20c25131145",
+      "bytes": 34453468,
+      "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
+      "linear": "BD-217",
+      "drive_file_id": "private-id"
+    },
+    {
+      "path": "assets/garden/blender/industry/source/cargo_wagon.glb",
+      "sha256": "0445cc4600f993f9894fff5f47626b0930ed29f40682c26d99e4334b5d3738d2",
+      "bytes": 31711740,
+      "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
+      "linear": "BD-217",
+      "drive_file_id": "private-id"
+    },
+    {
+      "path": "assets/garden/blender/industry/source/locomotive.glb",
+      "sha256": "c6dde0f4067838e3d536c2a795e44202e28bfd76826c16c749367bc07db96f85",
+      "bytes": 42027456,
+      "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
+      "linear": "BD-217",
+      "drive_file_id": "private-id"
+    }
+  ],
+  "storage": {
+    "provider": "Google Drive",
+    "folder": "05-Tools-Generated/duet-garden-source-models",
+    "folder_id": "private-id",
+    "parent_folder_id": "private-id"
+  },
+  "note": "drive_file_id null = not uploaded yet; upload to the folder, then fill it in."
+}

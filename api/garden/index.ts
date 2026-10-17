@@ -6,24 +6,21 @@
 //   POST /api/garden { op: 'act', code, actions: [] }   -> { garden, now, observations }
 import { applyStoryRequest } from '../../lib/garden-stories.js';
 import type { Observation } from '../../games/garden/src/stories.js';
-import { memberView } from '../../games/garden/src/mysteries.js';
+import { memberView } from '../../lib/garden-mysteries.js';
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
 import { load, update, normCode } from '../../lib/garden-store.js';
-import { Garden, Action, applyAll, newGarden, join, normalize, GardenError, validGarden, applyWeather, Weather } from '../../games/garden/src/sim.js';
-import { weatherFrom } from '../../games/garden/src/weather.js';
-import { buienradarFeed } from '../../lib/buienradar.js';
-
-const WEATHER_TTL = 10 * 60_000;
-const weatherStale = (g: Garden, now: number) => !!g.loc && (!g.weather || now - g.weather.at > WEATHER_TTL);
-/** Current weather for the garden's place, or null (feed down / weather off). Never throws. */
-async function freshWeather(g: Garden, now: number): Promise<Weather | null> {
-  if (!weatherStale(g, now)) return null;
-  try { const feed = await buienradarFeed(); return feed && g.loc ? weatherFrom(feed, g.loc.lat, g.loc.lon, now) : null; }
-  catch { return null; }
-}
+import { Garden, Action, applyAll, newGarden, join, normalize, GardenError, validGarden } from '../../games/garden/src/sim.js';
+import { freshGardenWeather, commitGardenWeather } from '../../lib/garden-weather.js';
 
 const ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ALPHA[b & 31]).join('');
+
+/** True when settling to now changed anything that must be persisted (not just clock-only fuel/navigation). */
+function economicChange(before: Garden, after: Garden) {
+  const strip = (g: Garden) => JSON.stringify({ warehouse: g.warehouse, freight: g.freight, industry: g.industry, railway: g.railway,
+    petals: g.petals, lighthouse: g.lighthouse && { ...g.lighthouse, fuel: 0, settledAt: 0, burned: 0, navigation: [] } });
+  return strip(before) !== strip(after);
+}
 
 export async function GET(req: Request) {
   try {
@@ -33,14 +30,21 @@ export async function GET(req: Request) {
     const code = normCode(new URL(req.url).searchParams.get('code'));
     const { g } = await load(sql, code);
     if (!g.members.some((m) => m.id === id)) throw new HttpError(403, '你还不是这个花园的成员');
-    normalize(g, Date.now());
-    const w = await freshWeather(g, Date.now());
-    if (w) {
-      // weather changed: store it (and let rain water the garden) — a normal read-modify-write
-      const { g: g2, now } = await update(sql, code, (x, now) => { applyAll(x, [], id, now); if (weatherStale(x, now)) applyWeather(x, { ...w, at: now }, now); });
-      return json({ garden: memberView(g2, id), now });
-    }
-    return json({ garden: memberView(g, id), now: Date.now() });
+    const at = Date.now();
+    normalize(g, at);
+    const w = await freshGardenWeather(g, at);
+    // Settlement is deterministic from the stored row and the clock, so a read only needs to write
+    // when weather arrived or an economic event (arrival, departure, accident, unload) became due.
+    // Clock-only fields (fuel level, navigation history) are recomputed on every read. Writing on
+    // every 20 s poll would bump the row version and make real actions lose CAS races.
+    const probe = structuredClone(g);
+    applyAll(probe, [], id, at);
+    if (!w && !economicChange(g, probe)) return json({ garden: memberView(probe, id), now: at });
+    const { g: current, now } = await update(sql, code, (x, now) => {
+      applyAll(x, [], id, now);
+      commitGardenWeather(x, w, now);
+    });
+    return json({ garden: memberView(current, id), now });
   } catch (e) { return fail(e instanceof GardenError ? new HttpError(403, e.message) : e); }
 }
 

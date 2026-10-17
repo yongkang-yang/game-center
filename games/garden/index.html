@@ -11,6 +11,10 @@
 </head>
 <body>
 <div id="stage"></div>
+<div id="boardAccess" hidden>
+  <button id="boardRead" aria-label="门口小黑板：打开公告中心首页" aria-haspopup="dialog"></button>
+  <button id="boardNotice" aria-label="小黑板纸条：打开未读消息" aria-haspopup="dialog">✉</button>
+</div>
 
 <div id="hud" hidden>
   <header class="top">
@@ -53,7 +57,7 @@
     <button data-tool="harvest"><svg viewBox="0 0 24 24"><path d="M5 20c3-1 5-4 6-8M12 12c0-3 2-6 6-7-1 4-3 7-6 7zM12 12C9 12 6 10 5 6c4 0 7 2 7 6zM12 12c1 3 3 6 7 8"/></svg><span>收获</span></button>
     <button data-tool="sign"><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/></svg><span>留言</span></button>
     <button data-tool="feed"><svg viewBox="0 0 24 24"><path d="M3 12c3-4 7-5 11-3l4-3v12l-4-3c-4 2-8 1-11-3zM8 11.5h.01"/></svg><span>喂鱼</span></button>
-    <button data-tool="decor"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.5-.8z"/></svg><span>装饰</span></button>
+    <button id="btnWarehouse" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.5-.8z"/></svg><span>仓库</span></button>
     <button data-tool="dig"><svg viewBox="0 0 24 24"><path d="M14 3l7 7-3 3-2-2-6 6 1 1-3 3-4-4 3-3 1 1 6-6-2-2z"/></svg><span>铲除</span></button>
   <span class="divider" aria-hidden="true"></span>
     <button id="btnCam" class="cam" aria-expanded="false" title="镜头 · 留影 · 沉浸"><svg viewBox="0 0 24 24"><path d="M8 5 6 8H3v12h18V8h-3l-2-3Z"/><circle cx="12" cy="13" r="3.5"/></svg><span>镜头</span></button>
@@ -216,14 +220,22 @@
   </div>
 </div>
 
-<div class="modal" id="newsModal" hidden>
-  <div class="sheet">
-    <h2>最近更新</h2>
+<div class="modal" id="newsModal" role="dialog" aria-modal="true" aria-labelledby="newsTitle" hidden>
+  <div class="sheet notice-sheet">
+    <h2 id="newsTitle" tabindex="-1">小黑板 · 公告中心</h2>
+    <div class="notice-heading"><button class="pill" id="noticeBack" data-notice="home">返回小黑板</button><span id="noticeCount" aria-live="polite"></span></div>
+    <nav class="tabs" id="newsTabs" aria-label="公告栏目"><button data-notice="messages">消息</button><button data-notice="construction">建设</button><button data-notice="memories">花园纪事</button></nav>
     <div id="newsList" class="news"></div>
     <div class="row end"><button class="pill" data-close>关闭</button></div>
   </div>
 </div>
 
+<div class="modal" id="warehouseModal" role="dialog" aria-modal="true" aria-labelledby="warehouseTitle" hidden>
+  <div class="card warehouse-panel">
+    <button class="x" id="warehouseClose" aria-label="关闭仓库">×</button>
+    <div id="warehouseBody"></div>
+  </div>
+</div>
 <div class="modal" id="shopModal" hidden>
   <div class="sheet wide shop-sheet">
     <div class="shop-head"><h2>花园小店</h2><span class="pill petals static"><span class="petal-ico">✿</span><b id="shopPetals">0</b></span></div>
