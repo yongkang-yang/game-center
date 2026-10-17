@@ -107,7 +107,7 @@ export class Post {
     // Daylight keeps a light, warm vignette and full color; a dusky blue frame and softer color only at night.
     this.grade.uniforms.vignette.value = 0.1 + 0.18 * night;
     this.grade.uniforms.vigColor.value.set('#5a4a3c').lerp(VIG_NIGHT, night);
-    this.grade.uniforms.saturation.value = 1.0 - 0.07 * night;
+    this.grade.uniforms.saturation.value = 1.04 - 0.11 * night;
   }
   render() { this.composer.render(); }
 }
