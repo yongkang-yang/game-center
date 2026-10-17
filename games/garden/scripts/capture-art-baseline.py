@@ -55,6 +55,7 @@ async def main(out: pathlib.Path, only: list[str] | None, weather: str, month: i
         context = await browser.new_context(viewport={'width': 1280, 'height': 900}, device_scale_factor=1)
         await context.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         page = await context.new_page()
+        page.set_default_timeout(180000)  # heavy weather effects load slowly under software rendering
         page.on('pageerror', lambda e: errors.append(str(e)))
         query = f'?h=12&w={weather}&low=1' + (f'&month={month}' if month else '')
         await page.goto(BASE + '/garden/' + query, wait_until='domcontentloaded', timeout=120000)
