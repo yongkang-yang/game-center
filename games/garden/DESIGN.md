@@ -1,92 +1,104 @@
-# Duet Garden · 美术总规范（Art Direction）
+# Duet Garden — Art Direction and Visual Standards
 
-> **长期唯一风格基准**：童话绘本 Low Poly（低多边形）。适用于 Garden 已有内容、主岛、工业与资源岛、修仙大陆、人物、动物及未来扩展。  
-> 本文只规定**如何呈现**，不规定**玩家如何布局**，也不替作者决定大陆地理、宗门、剧情或解锁规则。  
-> 相关规划：Linear [BD-183](https://linear.app/yongkang/issue/BD-183)（风格总纲）、[BD-222](https://linear.app/yongkang/issue/BD-222)（性能）、[BD-225](https://linear.app/yongkang/issue/BD-225)（修仙世界总纲）。
+> **Single long-term art direction:** Storybook Low Poly. This standard applies to the existing garden, manor, industrial and resource islands, cultivation continent, characters, animals, and all future environments.
+>
+> This document defines **visual presentation, not player placement**. It does not prescribe the geography, settlement layout, roads, sects, world history, or game mechanics that the author and players decide.
+>
+> Planning: [BD-183](https://linear.app/yongkang/issue/BD-183) (global art direction), [BD-222](https://linear.app/yongkang/issue/BD-222) (performance), and [BD-225](https://linear.app/yongkang/issue/BD-225) (cultivation world).
 
-## 1. 目标与决策方式
+## 1. Visual goal and decision priority
 
-- **核心气质**：温暖、精致、自然、可居住；像一本能走进去的童话绘本，而不是空旷的功能模型展示。
-- **视觉语言**：明显的低多边形轮廓和适量几何切面；形体圆润饱满，层次丰富但不过度复杂；颜色柔和而清晰。
-- **不是**：写实材质、照片纹理、尖锐暗黑的统一造型、过度光晕、霓虹饱和色、随机堆砌细节。
-- **保留**：原有小岛轮廓、建筑/道路/农田等玩法约束、玩家自己决定摆放和布局的权利。风格参考只用于美术品质，**不复制参考图地形或设施位置**。
-- **判定优先级**：用户确认的视觉效果图 > 本文正式约束 > 候选素材的展示图。冲突或重大风格变化必须先讨论并由用户确认，再调整规范与代码。
+- **Emotional qualities:** warm, polished, natural, and lived-in; a welcoming illustrated storybook world rather than a sparse arrangement of functional game models.
+- **Shared visual language:** intentionally visible low-polygon faces, softly rounded and full silhouettes, tasteful detail layering, gentle color separation, and clear readability.
+- **Avoid:** photorealistic materials, photographic textures, consistently jagged or dark fantasy modeling, excessive bloom, neon saturation, and indiscriminate detail clutter.
+- **Preserve:** the existing island silhouettes, building and farming gameplay constraints, roads and interaction systems, and the players' freedom to choose where and how objects are placed. The reference is a **quality and atmosphere** target, not a landscape blueprint.
+- **Approval priority:** user-approved final visual reference > this approved standard > third-party asset previews. Discuss and obtain approval before changing the direction, then update the standards and implementation as appropriate.
 
-### 参考图管理
+### Visual references and their provenance
 
-- 本轮对话中用户提供的 **图一** 是整体美术品质与氛围的目标；**图二** 是当前游戏对照。**两图的地图、建筑数量与布局不作为复制目标。**
-- 图片尚未登记到仓库时，**不得谎称仓库已有图或引用不存在的文件**。经用户同意保存后，放 `assets/garden/reference/style/` 并在本文补充真实相对路径；保留授权来源。
-- 任何样板改造必须保留**同镜头、同时间、同季节、同画质**的改造前后截图，避免把地图丰富程度误当作材质/光照进步。
+- The **first image supplied by the user in the art-direction discussion** is the target for visual polish and storybook atmosphere. The **second image** is the current in-game baseline. Neither image is a target for island shape, structure count, paths, or placement.
+- The original reference images have **not yet been saved to this repository**. Do not invent filenames or claim that the images exist locally. Once the user approves their storage and licensing is understood, place permitted reference files under assets/garden/reference/style/ and replace this descriptive pointer with actual checked-in paths.
+- Compare upgrades using the **same camera, time of day, season, quality settings, and weather**. Do not mistake different player-built layouts or vegetation counts for lighting/material improvements.
 
-## 2. 全局视觉语言
+## 2. Core art language
 
-### 光照与颜色
+### Lighting and palette
 
-- 白天：偏暖的日照、柔和的天空补光、清晰但不脏黑的接触阴影。让背光面仍能看到物体原本颜色。
-- 夜晚：保留夜的气氛；灯笼/窗户是温暖的局部光源，不应把所有物体无差别提亮。
-- 雨、雪、雾、四季：保留既有天气与季节功能；风格变化不能导致闪亮、过曝、极黑阴影或操作对象难以识别。
-- **现有运行时基准**：`src/scene/artisan.ts` 的调色板 `P`，以及 `world.ts` 的光照/色彩处理。这里的方向是目标，不代表现有代码已经达到目标；实际调色需先截图验证再修改。
-- 色彩关系：主岛以草木绿、奶油白、陶土橙、暖灰石、水蓝作主次配合；通过同色不同亮度与色温建立层次，不把所有区域涂成一种绿。具体色值经游戏截图验收确定后再更新 `P`。
+- **Daylight:** gently warm key light, soft sky fill, readable contact shadows, and recognizable material color even on surfaces facing away from the sun.
+- **Night:** retain an unmistakably nighttime environment. Windows, lanterns, and lights serve as localized warm highlights rather than indiscriminately brightening the entire scene.
+- **Weather and seasons:** preserve current rain, snow, fog, and seasonal systems. Visual changes must not introduce blown highlights, abrupt brightness jumps, crushed black shadows, or unreadable interactable objects.
+- **Current implementation baseline:** the P palette in src/scene/artisan.ts and lighting/color processing in src/scene/world.ts. These are current values, **not approved final target colors**. Evaluate actual screenshots before modifying them.
+- **Manor color families:** foliage greens, cream walls, terracotta roofs, warm gray stone, and fresh blue-green water. Use tonal, saturation, and temperature differences to create structure without making every zone the same green. Confirm concrete color values with in-game comparisons before updating the palette.
 
-### 形状、材质和细节
+### Models, materials, and detail
 
-- 树木：树冠饱满，有清晰主次团块；树干与树冠比例稳定；树种、成长阶段、季节需要可辨认。
-- 花草：叶片、花瓣、花序层次清楚，远景也有可辨识轮廓；避免只有几片巨大平面或密集细线造成噪点。
-- 岩石与浮空岛：暖灰或地区适宜的配色，岩块体积有主次变化；悬浮岛下部不能长期死黑；维持现有地形轮廓及碰撞逻辑。
-- 道路：石板/土路边缘及材质风格统一，避免写实照片纹理和高频重复纹理；**道路线路完全由玩法或玩家决定**。
-- 建筑与设施：屋顶、墙体、窗户、门、栏杆、机器与道具在厚度、颜色、比例、表面处理上属于同一世界；生产设施允许保留自己的功能形状。
-- 材质默认使用顶点色/纯色与柔和明暗。若某个成熟资产只有少量**可控的手绘贴图**才能达到目标，允许在用户确认后作有据可查的例外；不直接导入写实纹理。贴图压缩、尺寸和性能按 BD-222 审核。
-- 特效不压过玩法反馈，尤其是发光、云雾、雨雪、水面与夜灯。
+- **Trees:** rounded and generously filled crowns with distinct large and secondary masses; coherent trunk/crown ratios; recognizable species, ages, and seasons.
+- **Flowers and grass:** readable stems, leaves, and layered blossoms from the practical camera distance; avoid a few overscaled flat planes or noisy thin lines.
+- **Rocks and floating islands:** warm gray or region-appropriate mineral palettes; large and small faceted masses that support one silhouette; avoid permanently black undersides. Preserve actual island topology and collision behavior.
+- **Paths and roads:** coherent stone, wood, and soil materials and edge treatment, without photographic or highly repetitive textures. **The player or the gameplay system determines every route.**
+- **Buildings and machinery:** roofs, walls, openings, fences, tools, and machines share related shape thickness, scale, and material treatment; functional industrial silhouettes may remain distinct.
+- **Materials:** use solid or vertex colors and gentle light/shadow variation by default. An asset may use a **small controlled hand-painted texture** only when it materially improves visual quality and the user explicitly approves the exception. Do not import realistic photo-based materials. Review texture compression and budgets under BD-222.
+- **Effects:** fog, clouds, water, weather, particles, emissive surfaces, and bloom must complement rather than conceal gameplay and scene geometry.
 
-### 比例与阅读性
+### Scale and player readability
 
-- 保持角色、宠物、树木、道路、建筑的尺度关系；已有交互区域、成长阶段、装饰放置与存档不得因换模型而失效。
-- 用游戏实际镜头和手机尺寸检查可交互性；增加细节不能遮住种植地、路口、角色或提示信息。
-- 细节集中于模型外观的合理层次；**不强制规定花草、建筑、路面的摆放密度和布局**。
+- Keep believable and consistent proportions between characters, pets, trees, roads, buildings, and small scenery.
+- Visual changes cannot break interaction hit areas, plant growth stages, placement freedom, save compatibility, or current gameplay.
+- Review object occlusion and readability at real gameplay camera distances and mobile viewport sizes. Polished detail must not obscure planting plots, intersections, characters, or interface cues.
+- **Do not prescribe landscaping density, building arrangement, or path layout.** The player controls the garden.
 
-## 3. 分世界扩展：同一语言，不同氛围
+## 3. One art direction, different worlds
 
-| 区域 | 可变化的内容 | 必须一致的内容 |
+| World or region | Allowed individual visual personality | Common requirements |
 | --- | --- | --- |
-| 主岛 / 田园 | 暖绿、花木、陶土、家居灯光 | 圆润的低模轮廓、柔和材质、统一比例 |
-| 资源 / 工业岛 | 海岸、冰雪、火山、工业功能色 | 同一造型语言、清晰功能反馈、资源复用 |
-| 出生修仙大陆 | 中国仙侠山门、青黛山岭、云海、林地、古建 | 童话绘本式低模质量、手作感、不写实化 |
-| 上界 / 后续大陆 | 更特殊的环境色、建筑文化、妖族外观 | 与 Garden 同源的轮廓/材质/角色尺度原则 |
+| Manor and pastoral islands | Warm green foliage, flowers, terracotta, gentle household lighting | Soft low-poly silhouettes, material consistency, coherent scale |
+| Resource and industrial islands | Seaside, snowy, volcanic, and machine-related accents | The same form language, readable function, reusable assets |
+| Origin cultivation continent | Original Chinese xianxia architecture, blue-green mountains, cloud seas, wooded valleys and temples | Storybook-level low-poly polish, a handcrafted feel, not photorealism |
+| Upper realm and future continents | Distinct local climates, architecture, cultural motifs, and intelligent creature design | Recognizably related shapes, materials, character scale, and visual quality |
 
-- 地域名称、地理关系和宗门设定，以 [BD-278](https://linear.app/yongkang/issue/BD-278) 的用户已确认内容为准；不从概念图反向发明地图。
-- 地图按 [BD-234](https://linear.app/yongkang/issue/BD-234) 分区制作和加载；不为了远景完整度强迫加载整个大陆。
-- 12 位上界智慧大妖独立设计，参见 [BD-265](https://linear.app/yongkang/issue/BD-265)：必须各具独特轮廓与生平痕迹，不复用普通怪物模型作为主要身份形象。
-- 美术预览与玩家可见素材须避免泄露尚未发现的宗门、地点、人物真身、封印与剧情信息；开发库与玩家界面分开。
+- Region names, coordinates, terrain relationships, sects, and historical facts must come from **user-approved content in [BD-278](https://linear.app/yongkang/issue/BD-278)**. Do not invent a canonical map based on a concept painting.
+- Follow [BD-234](https://linear.app/yongkang/issue/BD-234) for geographic partitions and load/unload boundaries; a large-looking continent does not justify loading it all at once.
+- All 12 named intelligent upper-realm creatures require distinctive original character designs under [BD-265](https://linear.app/yongkang/issue/BD-265): their silhouettes, clothing, and lived histories must remain identifiable. Ordinary monster GLBs do not substitute for their primary character models.
+- Keep internal spoilers and author-facing concept art separate from player-visible previews, maps, model browsers, and announcements. Do not reveal undiscovered regions, sects, true identities, seals, or story outcomes.
 
-## 4. 资产优先策略
+## 4. Asset reuse and production priority
 
-1. **先找现有的**：查 `assets/garden/catalog.json` 及其指向的子索引、`games/garden/public/models/` 和 `src/scene/` 中的程序化模型。
-2. **质量优先于制作方式**：已有许可合适、能满足视觉品质的模型优先复用；必要时改色、缩放、减面或精修。不要因“代码能做”就拒绝更精致的现成模型。
-3. **再找合法第三方素材**：优先许可证清楚、允许游戏中再发布和修改的资源；下载前核实适用范围、版本和来源。候选参考：[Quaternius Stylized Nature MegaKit](https://quaternius.com/packs/stylizednaturemegakit.html)；**候选不等于已下载、已入库或已获美术批准**。
-4. **最后原创建模**：简单几何可代码生成，较复杂的资源可 AI 辅助或 Blender 制作，遵守 `AGENTS.md` 约束。
-5. 将通过审核的资产写入现有或新的**独立资产登记表**，登记稳定 ID、来源/许可、模型与源文件路径、预览图、适用世界、状态、性能信息。区分 `inventory`（只读盘点，来源/许可待核）、`candidate`（待评估）、`reserved`（预留）、`approved`（美术批准）、`in-game`（已接入并验收）；旧库字段按原脚本兼容，不批量假设全部已通过。
+1. **Search existing work first.** Check assets/garden/catalog.json and its child catalogs, games/garden/public/models/, and existing procedural assets in src/scene/. Use scripts/assets/find_garden_asset.py to search the indexed models.
+2. **Select by quality and fit, not how an asset was made.** Reuse properly licensed, sufficiently polished assets when they meet design and gameplay needs. Recolor, resize, decimate, or refine as appropriate. Do not prefer an inferior procedural placeholder merely because code can produce it.
+3. **Evaluate externally licensed libraries when necessary.** Verify the exact license, redistributability, version, and source before importing. [Quaternius Stylized Nature MegaKit](https://quaternius.com/packs/stylizednaturemegakit.html) is a **candidate for evaluation**, not an asset pack that has already been acquired, imported, or approved.
+4. **Create original models as needed.** Code is appropriate for simple shapes, while more intricate geometry may use user-generated AI drafts or manual Blender production, subject to AGENTS.md.
+5. **Catalog approved results.** Record a stable Asset ID, source/license, original and runtime paths, preview, intended world, status, and relevant size/geometry/animation data in the corresponding library catalog. Preserve the historical Quaternius catalog structure; do not falsely relabel unreviewed assets as approved.
 
-### 原创提示词的最小记录
+Use explicit asset states:
 
-- 在**相关 Linear 资产 Issue** 中仅记录**最初使用的完整提示词**和**最后一次用户确认的效果图或图片附件/路径**，可补充四张独立正交参考图与文件路径（确实需要建模时）。
-- 中间几十次 AI 微调**不记录提示词历史**；不要求每个版本截图；无提示词的现成模型填“不适用”，不能编造。
-- 另记录制作进度：是否实际生成模型、是否有源文件、是否导出 GLB、是否入库、是否接入、是否通过视觉与性能验收；**概念图完成不等于 3D 模型完成**。
-- Linear 原生模板由用户另行建立；**本规范只说明必备信息，不在 GitHub 另造 Linear 模板**。
+- inventory — a discovered file whose origin, license, or art quality still requires review.
+- candidate — being considered but not approved.
+- reserved — known and held for possible future use.
+- approved — passed visual and licensing review for reuse.
+- in-game — actually integrated and validated in the game.
+- deprecated — no longer recommended for new use.
 
-## 5. 美术验收与性能
+### Minimum tracking for original model generation
 
-- 同场景固定机位对比：默认/近景、白天/夜晚、必要的天气和季节、桌面和 390px 手机宽度。
-- 检查四项：① 风格与参考图的质感；② 与附近现有模型协调；③ 玩家可交互区域、遮挡和存档；④ 帧率、下载体积、场景退出后的资源清理。
-- 由**未参与制作的人或代理**独立审阅截图；用户对主要角色、重要建筑和风格方向拥有最终确认权。
-- 压缩、三角面预算及延迟加载遵守 [BD-222](https://linear.app/yongkang/issue/BD-222) 和 `AGENTS.md`。修仙大陆模型仅在选择出发后按地区加载，不能进入主岛首屏。
-- 每次有视觉影响的 Pull Request 提供对比截图和资产登记路径。未达到目标则继续调整，不把“使用了素材包”当作验收通过。
+- Store **only the first complete prompt actually used** and **the last concept/result image explicitly approved by the user** in the **related Linear asset issue**. Include the four separate orthographic images and their real paths when modeling requires them.
+- **Do not record the revision history of iterative AI prompting**, even if the image was refined dozens of times. Never invent a prompt for a ready-made asset; indicate not applicable.
+- Track separate checkboxes for whether a 3D model was actually generated, the source file exists, GLB was exported, the asset was cataloged, it was integrated, and visual/performance acceptance passed. **An approved concept image is not a finished 3D model.**
+- The user will maintain native Linear issue templates. This file defines required production information but **does not create a parallel GitHub issue template**.
 
-## 6. 第一轮应用计划（待开发，非已完成）
+## 5. Visual acceptance and performance
 
-1. 固定镜头截图，确认当前主岛材质与日间/夜间显示状况。
-2. **先调光照、阴影、草地/岩石/水体色彩**；不能简单提高曝光。
-3. 对树木、花草、道路、岩石评估现成素材与程序化模型的视觉品质，选择必要的替换或适配。
-4. 小范围验收：保持玩家布局和玩法不变，检验材质、轮廓、视觉层次与手机性能。
-5. 达标后推广到主岛其他现有物件，再建立修仙大陆**接引区的视觉样板**，不提前制作整个地图。
+- Keep comparable screenshots at the same camera framing: default view and close-ups; day/night; relevant weather and seasons; desktop and a 390px mobile viewport.
+- Review four areas: **(1)** target style and atmosphere, **(2)** coherence with neighboring assets, **(3)** player interaction, occlusion and saved state, **(4)** frame rate, download size, and memory release when leaving a region.
+- Require an **independent reviewer not involved in production**. The user makes the final calls on visual direction, prominent buildings, and important characters.
+- Follow [BD-222](https://linear.app/yongkang/issue/BD-222) and AGENTS.md for compression, triangle budgets, and lazy loading. Cultivation-continent models only begin loading after a relevant flight destination is selected; they must not enter the manor's first-screen asset bundle.
+- Every visual PR should include comparative screenshots and actual asset IDs/paths. Importing a licensed model by itself is **not evidence of successful art review**.
 
-> 本文是美术方向与验收规范；具体改造由 Linear 任务承接。若仅修改本文，不能声称游戏已经完成视觉升级。
+## 6. First visual-upgrade pass (planned, not implemented)
+
+1. Capture baseline screenshots and verify the current manor's materials in daylight and at night.
+2. Adjust **lighting, fill, shadow behavior, grass/rock/water colors first**, rather than merely increasing exposure.
+3. Assess existing procedural models and licensed candidates for trees, flowers, roads, and rocks; selectively reuse or adapt better assets.
+4. Validate a limited area without modifying player layout, gameplay logic, or save state. Check mobile appearance and performance.
+5. Expand the proven treatment to existing manor features, then create a **small origin-continent arrival-area style sample** without prebuilding the entire map.
+
+> This file establishes standards, **not completed visual implementation**. Linear issues own the production work; modifying this document alone does not constitute a successful art upgrade.
