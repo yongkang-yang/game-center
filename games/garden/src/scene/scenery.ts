@@ -97,13 +97,46 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
       if (j % 3 === 1 && k % 3 !== 2) blossom(g, r, [px + 0.06 * Math.cos(a), yy, pz + 0.06 * Math.sin(a)], 0.055, r.choice(BLOSSOM));
     }
   }
-  // mossy lip: soft green lumps rolling over the rim, so the grass cap overhangs the cliff
-  const mossRamp = leafRamp(G3);
-  const drapes = Math.round(n * 0.9);
-  for (let k = 0; k < drapes; k++) {
-    const a = (k / drapes) * Math.PI * 2 + r.uniform(-0.05, 0.05), rad = R(a) * 1.0;
-    const sz = r.uniform(0.22, 0.34) * Math.min(1, height / 4.7 + 0.35);
-    lobe(g, r, [cx + rad * 1.02 * Math.cos(a), top - lip * 0.55, cz + rad * 1.02 * Math.sin(a)], [sz * 1.4, sz * 1.25, sz * 1.15], mossRamp, false, 0.06);
+  // A natural rim: walking around the edge with uneven steps, each stretch is a moss cushion (one to three
+  // lumps of mixed size, some slumping lower), a weathered rock breaking through the turf, or bare turf.
+  // Some cushions trail a short leafy vine. Nothing here is walkable or placeable; it only dresses the cliff.
+  const mossRamps = [leafRamp(G3), leafRamp(LIP), leafRamp(P.leaf3)];
+  const rockRamp: Ramp = ['#8d8379', '#a19588', '#b4a899', '#c5baab', '#d4cabb'];
+  const s0 = Math.min(1, height / 4.7 + 0.35);
+  for (let a = r.uniform(0, 0.2); a < Math.PI * 2; ) {
+    const rad = R(a), ca = Math.cos(a), sa = Math.sin(a);
+    const at = (out: number, y: number, side = 0): V3 => [cx + (rad * out) * ca - side * sa, y, cz + (rad * out) * sa + side * ca];
+    const roll = r.random();
+    if (roll < 0.64) {
+      // moss cushion
+      const ramp = r.choice(mossRamps), n = 1 + Math.floor(r.random() * 3), slump = r.random() < 0.3;
+      for (let i = 0; i < n; i++) {
+        const sz = r.uniform(0.2, 0.42) * s0 * (i === 0 ? 1.2 : 1);
+        const y = top - lip * r.uniform(0.25, 0.6) - (slump && i > 0 ? sz * 1.4 : 0);
+        lobe(g, r, at(r.uniform(1.0, 1.045), y, r.uniform(-0.25, 0.25) * s0), [sz * r.uniform(1.1, 1.5), sz * r.uniform(0.9, 1.2), sz * r.uniform(0.9, 1.2)], ramp, false, 0.07);
+      }
+      if (r.random() < 0.35) {
+        // a short vine falling from the cushion
+        let p0 = at(1.03, top - lip * 0.7, 0);
+        const len = r.uniform(0.5, 1.4) * s0, steps = Math.max(3, Math.round(len / 0.16));
+        for (let j = 1; j <= steps; j++) {
+          const p1: V3 = [p0[0] + r.uniform(-0.03, 0.03), p0[1] - len / steps, p0[2] + r.uniform(-0.03, 0.03)];
+          g.cyl(p0, p1, 0.014, P.leaf, 4);
+          if (j % 2 === 0) for (const side of [-1, 1]) g.leaf(p1, [p1[0] + side * 0.11 * sa, p1[1] - 0.06, p1[2] - side * 0.11 * ca], 0.07, r.choice([P.leaf, P.leaf2, P.leaf3]));
+          if (j === steps && r.random() < 0.5) blossom(g, r, p1, 0.05, r.choice(BLOSSOM));
+          p0 = p1;
+        }
+      }
+      a += r.uniform(0.05, 0.13);
+    } else if (roll < 0.86) {
+      // a rock breaking through the turf at the rim, sometimes with a small companion
+      const sz = r.uniform(0.18, 0.4) * s0;
+      lobe(g, r, at(r.uniform(0.99, 1.03), top - lip * r.uniform(0.15, 0.55), 0), [sz * r.uniform(1.0, 1.4), sz * r.uniform(0.8, 1.1), sz], rockRamp, false, 0.1, 0.7);
+      if (r.random() < 0.5) lobe(g, r, at(1.02, top - lip * 0.7, r.uniform(-0.3, 0.3) * s0), [sz * 0.55, sz * 0.5, sz * 0.5], rockRamp, false, 0.1, 0.7);
+      a += r.uniform(0.05, 0.1);
+    } else {
+      a += r.uniform(0.03, 0.08); // a bare stretch of turf
+    }
   }
 }
 
@@ -327,14 +360,37 @@ export function bed(g: Geo, r: Rand, x: number, z: number, size: number, y0 = 0)
 
 /** A continuous raised patch of light sandy soil (half sizes hx, hz) with a soft rounded rim and a few pebbles. */
 export function sandField(g: Geo, r: Rand, hx: number, hz: number, x = 0, z = 0) {
-  // one even colour, so no tiles or plot grid can be read in it
-  const top = 0.1;
-  g.quad([x - hx, top, z + hz], [x + hx, top, z + hz], [x + hx, top, z - hz], [x - hx, top, z - hz], '#dcb488');
+  // Tilled earth, not a slab: a fine mesh of small facets with gently lifted vertices and close sand tones,
+  // so light catches the surface unevenly. Facets are far smaller than a plot and coloured at random per
+  // triangle, so no tiles or plot grid can be read in it.
+  const top = 0.1, step = 0.17, sand = ['#dcb488', '#d8ae82', '#e0ba8f', '#d3a97c', '#dfb78b'];
+  const nx = Math.ceil((hx * 2) / step), nz = Math.ceil((hz * 2) / step);
+  const lift: number[][] = [];
+  for (let i = 0; i <= nx; i++) { lift.push([]); for (let j = 0; j <= nz; j++) {
+    const edge = i === 0 || j === 0 || i === nx || j === nz;
+    lift[i].push(edge ? 0 : r.uniform(0, 0.022)); } }
+  const P3 = (i: number, j: number): V3 => {
+    const jx = i > 0 && i < nx ? r.uniform(-0.04, 0.04) : 0, jz = j > 0 && j < nz ? r.uniform(-0.04, 0.04) : 0;
+    return [x - hx + (i * 2 * hx) / nx + jx, top + lift[i][j], z - hz + (j * 2 * hz) / nz + jz];
+  };
+  const pts: V3[][] = [];
+  for (let i = 0; i <= nx; i++) { pts.push([]); for (let j = 0; j <= nz; j++) pts[i].push(P3(i, j)); }
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const a = pts[i][j + 1], b = pts[i + 1][j + 1], c = pts[i + 1][j], d = pts[i][j];
+    if (r.random() < 0.5) { g.tri(a, b, c, r.choice(sand)); g.tri(a, c, d, r.choice(sand)); }
+    else { g.tri(a, b, d, r.choice(sand)); g.tri(b, c, d, r.choice(sand)); }
+  }
+  // crumbs of darker soil, small clods and a few pebbles
+  for (let k = 0; k < 90; k++) g.ell(x + r.uniform(-hx, hx) * 0.97, top + 0.012, z + r.uniform(-hz, hz) * 0.97, r.uniform(0.015, 0.03), 0.01, r.uniform(0.012, 0.025), r.choice(['#b98d62', '#c49a6e', '#a97f57']), 5, 2);
+  for (let k = 0; k < 26; k++) { const sz = r.uniform(0.035, 0.06); g.ell(x + r.uniform(-hx, hx) * 0.95, top + sz * 0.3, z + r.uniform(-hz, hz) * 0.95, sz, sz * 0.6, sz * 0.8, r.choice(['#c9a073', '#bf956a']), 6, 3); }
   // rounded rim where the sand meets the lawn
   const edge = (a: V3, b: V3) => g.cyl(a, b, 0.06, '#c79e72', 6);
   edge([x - hx, top - 0.02, z - hz], [x + hx, top - 0.02, z - hz]); edge([x + hx, top - 0.02, z - hz], [x + hx, top - 0.02, z + hz]);
   edge([x + hx, top - 0.02, z + hz], [x - hx, top - 0.02, z + hz]); edge([x - hx, top - 0.02, z + hz], [x - hx, top - 0.02, z - hz]);
-  for (let k = 0; k < 14; k++) g.ell(x + r.uniform(-hx, hx), top + 0.01, z + r.uniform(-hz, hz), r.uniform(0.02, 0.04), 0.014, 0.025, r.choice([P.stone, P.stone2]), 5, 3);
+  for (let k = 0; k < 14; k++) g.ell(x + r.uniform(-hx, hx), top + 0.02, z + r.uniform(-hz, hz), r.uniform(0.02, 0.04), 0.016, 0.025, r.choice([P.stone, P.stone2]), 5, 3);
+  // tufts of grass creeping in along the edge
+  for (let k = 0; k < 22; k++) { const side = r.random() < 0.5, t = r.uniform(-1, 1), o = r.random() < 0.5 ? -1 : 1;
+    foliage(g, r, side ? x + o * (hx - 0.06) : x + t * hx * 0.95, top + 0.03, side ? z + t * hz * 0.95 : z + o * (hz - 0.06), 0.06); }
 }
 
 /** Flat stepping stones along a straight line (garden aisles), slightly irregular like the reference path. */
