@@ -3,6 +3,14 @@ import type { Garden } from '../sim';
 import { hasIndustry } from '../industry';
 import { Geo, P, lantern } from './artisan';
 import { cachedModel } from './model-cache';
+import * as art from './scenery';
+import { seasonAt } from './seasons';
+
+/** Stations on the open side of the line, away from the manor and the factory, each on its own islet; y is the platform top. */
+export const STATIONS=[
+  {name:'主岛站',x:7,y:.13,z:-11.3,toward:1},   // the track lies on its +z side
+  {name:'工厂站',x:49.3,y:.53,z:-12.35,toward:-1}, // the track lies on its -z side
+] as const;
 import { railPoint, railWheel, trainPoses, RAIL_LENGTH, GAUGE, COUPLER_Y, COUPLER_Z, type RailModel } from './rail-path';
 export class RailwayScene {
   readonly root=new Group(); readonly pickables:Object3D[]=[];
@@ -30,12 +38,17 @@ export class RailwayScene {
         geo.box(a.x,a.y-1.1,a.z,1.55,.35,1.2,P.rock2);geo.cyl([a.x,a.y-.75,a.z],[a.x,a.y-.24,a.z],.28,P.stone,6,.19);geo.box(a.x,a.y-.24,a.z,1.2,.12,.4,P.stone,Math.atan2(t.x,t.z));
       }
     }
-    for(const [x,y,z] of [[8.2,.03,-7.8],[49,.43,-12.8]]) {
-      geo.box(x,y-.2,z,7.2,.2,2.2,P.stone);geo.box(x,y,z,6.8,.12,1.8,P.woodlight);
-      for(const dx of [-3,3])geo.cyl([x+dx,y-1.7,z],[x+dx,y-.2,z],.3,P.rock2,6,.22);
-      lantern(geo,x-2.8,z+.35,y,.85);
-      const lamp=new PointLight('#ffca86',0,5,1.5);lamp.position.set(x,1.2+y,z+.4);this.root.add(lamp);this.stationLights.push(lamp);
-
+    // Each station stands on its own small floating islet on the outer side of the line, clear of the
+    // manor and factory islands: a compact stone platform the length of the building, one lantern.
+    for(const st of STATIONS) {
+      const {x,y,z,toward:t}=st,season=seasonAt().season;
+      // an oval islet under the platform, pushed away from the track so it never meets the big islands
+      art.island(geo,(a)=>(2.5+.2*Math.sin(a*3+x))*Math.hypot(Math.cos(a),Math.sin(a)*.62)/Math.hypot(Math.cos(a)*.62*1.3,Math.sin(a)*.62),x,z-t*.75,y-.16,2.2,Math.round(x*13),season,{vines:7,pillars:6,stones:8});
+      geo.box(x,y-.16,z,4.5,.16,1.6,P.stone);geo.box(x,y,z,4.3,.06,1.42,P.stone2);
+      // a pale safety edge along the side facing the track
+      geo.box(x,y+.03,z+t*.73,4.3,.05,.12,'#e9d9b8');
+      lantern(geo,x-2.0,z-t*.55,y,.85);lantern(geo,x+2.0,z-t*.55,y,.85);
+      const lamp=new PointLight('#ffca86',0,5,1.5);lamp.position.set(x,1.2+y,z);this.root.add(lamp);this.stationLights.push(lamp);
     }
     this.staticRoot.add(this.mesh(geo));
     const smokeGeo=new Geo();smokeGeo.ell(0,0,0,.13,.13,.13,'#e7dfd3',6,3);
@@ -83,11 +96,13 @@ export class RailwayScene {
       car.traverse(o=>o.userData.industry='railway');this.cars.add(car);
     }
     const front=this.cars.children[0],lampGeo=new Geo();lampGeo.ell(0,1.05,1.1,.1,.1,.065,P.window2,8,4);front.add(this.mesh(lampGeo));front.add(this.light);this.light.position.set(0,1.05,1.2);
-    for(const [x,y,z] of [[8.2,.15,-7.6],[49,.55,-12.65]]) {
-      const label=stationLabel(x<20?'主岛站':'工厂站');label.position.set(x,y+2.45,z);label.userData.industry='railway';this.stations.add(label);
+    for(const st of STATIONS) {
+      const {x,z}=st,y=st.y+.06;
+      const label=stationLabel(st.name);label.position.set(x,y+2.45,z);label.userData.industry='railway';this.stations.add(label);
       const model=load?cachedModel(`industry/train_station${lod?'.lod':''}`,()=>this.key=''):null;
-      if(model){const station=model.clone(true);station.position.set(x,y,z);station.traverse(o=>o.userData.industry='railway');this.stations.add(station);}
-      else {const geo=new Geo();geo.box(x,y,z,2.5,.8,.8,P.walls);geo.box(x,y+.8,z,2.8,.15,1.1,P.roof2);this.stations.add(this.mesh(geo));}
+      // the building sits on the platform's back half and faces the track
+      if(model){const station=model.clone(true);station.position.set(x,y,z-st.toward*.05);station.rotation.y=st.toward>0?Math.PI:0;station.traverse(o=>o.userData.industry='railway');this.stations.add(station);}
+      else {const geo=new Geo();geo.box(x,y,z-st.toward*.2,2.5,.8,.8,P.walls);geo.box(x,y+.8,z-st.toward*.2,2.8,.15,1.1,P.roof2);this.stations.add(this.mesh(geo));}
     }
     this.pickables.splice(0,this.pickables.length,this.staticRoot,this.cars,this.stations);
   }

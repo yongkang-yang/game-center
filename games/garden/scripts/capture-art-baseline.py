@@ -39,6 +39,10 @@ VIEWS = {
     # The island rim from just outside the edge: moss, rocks and vines on the cliff.
     'rim': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(14,2.2,12.5);"
            "w.controls.target.set(6.2,-0.7,5.2);w.controls.update()})()",
+    # Distant lighthouse islet and the factory island, for checking that later additions share the style.
+    'lighthouse': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(-22,4,-16);"
+                  "w.controls.target.set(-33.5,-1.5,-30);w.controls.update()})()",
+    'factory': "(()=>{const w=garden.world;w.flyTo('island:factory',true)})()",
     'closeup': "(()=>{const w=garden.world;w.flyTo('garden',true);const t=w.controls.target;"
                "w.camera.position.set(t.x+5.5,t.y+4.2,t.z+8.5);w.controls.update()})()",
 }

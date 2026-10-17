@@ -50,12 +50,12 @@ async def main():
    await page.evaluate('(low)=>{garden.world.setQuality(low);garden.world.renderer.shadowMap.enabled=false}',device=='mobile')
    for view,s,position,target in [
     ('overview',8,None,None),
-    ('main-station',10,[12,5,-20],[8,.7,-8.9]),
+    ('main-station',10,[11,5,-19],[7,.7,-10.4]),
     ('straight',11,[10,4.6,-21.4],[8,.7,-9.5]),
     ('couplers',11,[10,2.2,-14.4],[9.6,.5,-9.5]),
     ('curve',27,[30,5,-3],[24,.8,-13]),
     ('slope',34,[34,4,-7],[30,.9,-15]),
-    ('factory-station',53,[45,6,-21],[49,1,-14.5]),
+    ('factory-station',53,[54,6,-5],[49.3,1,-13.4]),
     ('unloaded',53,[45,5,-21],[49,.8,-14.5]),
    ]:
     if options.only and view not in options.only:continue
@@ -63,7 +63,7 @@ async def main():
     await page.wait_for_timeout(1200)
     # Fit fixed rail viewpoints independently for the narrow viewport; coupling views intentionally remain macro.
     if view not in ['overview','couplers']:
-     await page.evaluate('''(view)=>{const w=garden.world;w.update(0);w.scene.updateMatrixWorld(true);const points=[];const v=w.controls.target.clone();for(const car of w.railway.cars.children)for(const x of [-.7,.7])for(const y of [-.15,1.7])for(const z of [-1.65,1.65])points.push(v.clone().set(x,y,z).applyMatrix4(car.matrixWorld));if(view.includes('station')){const home=view==='main-station';for(const x of [-3.8,3.8])for(const y of [-1.5,2.8])for(const z of [-1.2,1.2])points.push(v.clone().set((home?8.2:49)+x,y,(home?-7.6:-12.65)+z));}for(let i=0;i<30;i++){w.camera.updateMatrixWorld();if(points.every(p=>{const q=p.clone().project(w.camera);return Math.abs(q.x)<.88&&Math.abs(q.y)<.82}))break;const offset=w.camera.position.clone().sub(w.controls.target);w.camera.position.copy(w.controls.target).addScaledVector(offset,1.08);w.controls.update();}}''',view)
+     await page.evaluate('''(view)=>{const w=garden.world;w.update(0);w.scene.updateMatrixWorld(true);const points=[];const v=w.controls.target.clone();for(const car of w.railway.cars.children)for(const x of [-.7,.7])for(const y of [-.15,1.7])for(const z of [-1.65,1.65])points.push(v.clone().set(x,y,z).applyMatrix4(car.matrixWorld));if(view.includes('station')){const home=view==='main-station';for(const x of [-3.8,3.8])for(const y of [-1.5,2.8])for(const z of [-1.2,1.2])points.push(v.clone().set((home?7:49.3)+x,y,(home?-11.3:-12.35)+z));}for(let i=0;i<30;i++){w.camera.updateMatrixWorld();if(points.every(p=>{const q=p.clone().project(w.camera);return Math.abs(q.x)<.88&&Math.abs(q.y)<.82}))break;const offset=w.camera.position.clone().sub(w.controls.target);w.camera.position.copy(w.controls.target).addScaledVector(offset,1.08);w.controls.update();}}''',view)
 
     if view=='unloaded':
      await page.request.post(BASE+'/api/dev/skip?h=1');await page.evaluate('garden.refresh()');await page.wait_for_timeout(1000)
