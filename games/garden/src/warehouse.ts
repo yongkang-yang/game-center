@@ -42,7 +42,7 @@ export function recordStorage(w: Warehouse, entry: Omit<StorageEntry, 'id'>) {
 }
 /** Actions whose ledger events are emitted explicitly (transfers/conversions), not by diffing. */
 const EXPLICIT_LEDGER_OPS = new Set<string>(['warehouseDonate', 'warehouseUpgrade', 'warehouseDeposit',
-  'supplyFactory', 'dispatchFactory', 'queueFactory', 'collectFactory', 'refuelLighthouse', 'sendRailway']);
+  'supplyFactory', 'dispatchFactory', 'queueFactory', 'collectFactory', 'refuelLighthouse', 'sendRailway', 'emergencyPurchase', 'buildResourceFacility']);
 const DIFF_KIND: Partial<Record<string, LedgerKind>> = { deliver: 'donate' };
 /**
  * Ledger fallback for every other action: a balance that went up came from outside the garden
@@ -83,6 +83,7 @@ export function recordStockChange(g: Garden, snapshot: ReturnType<typeof ledgerS
     queueFactory: '分配工厂原料', supplyFactory: '原料装车前往工厂', collectFactory: '旧版工厂收取入库', sell: '出售',
     deliver: '扩建捐献', leaveMilk: '留一杯牛奶', fertilize: '花圃施肥',
     warehouseDonate: '仓库升级预交', warehouseDeposit: '本人选择共享入库',
+    emergencyPurchase: '高价应急采购',
   };
   for (const id of new Set([...Object.keys(before), ...Object.keys(g.warehouse.stock)])) {
     const amount = have(g.warehouse, id as MaterialId) - (before[id as MaterialId] ?? 0);
@@ -221,9 +222,10 @@ export function warehouseMemberView(w: Warehouse, who: string) {
 export function materialDetails(id: MaterialId) {
   const m = materialOf(id)!;
   const sources = [m.from];
-  if (id === 'wood') sources.unshift('海滩山林岛·伐木区（待开放）');
-  if (id === 'stone') sources.unshift('资源岛·采石区（待开放）');
-  if (id === 'sand') sources.splice(0, 1, '资源岛·沙滩采集区（待开放）');
+  if (id === 'wood') sources.unshift('海滩山林岛·伐木区');
+  if (id === 'stone') sources.unshift('海滩山林岛·采石场');
+  if (id === 'sand') sources.splice(0, 1, '海滩山林岛·采沙点');
+  if (['wood', 'stone', 'sand'].includes(id)) sources.push('主岛仓库·高价应急采购');
   const producers = FACTORIES.filter((f) => f.recipes.some((r) => r.output === id));
   for (const f of producers) sources.push(`工厂岛·${f.name}`);
   const uses = FACTORIES.filter((f) => f.recipes.some((r) => (r.inputs[id] ?? 0) > 0)).map((f) => f.name);

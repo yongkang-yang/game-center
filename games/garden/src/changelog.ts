@@ -5,6 +5,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-17-collection-status', date: '2026-10-17', title: '库存与运输更清楚了', items: [
+    '已开放地点的面板可以查看本地库存、集货和自动往返状态，设施施工完成时会有提示',
+    '仓库材料详情可以少量高价应急采购，船运和采购来源分别记录',
+  ] },
   { id: '2026-10-17-transport-controls', date: '2026-10-17', title: '运输操作更方便了', items: [
     '已开放地点的运输面板可以查看在途货物、分配数量和到站状态',
     '运输时会先留好接收位置；放满了就等一等，材料不会丢失',
