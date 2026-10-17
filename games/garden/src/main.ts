@@ -1,5 +1,6 @@
 import { setupWarehouse } from './warehouse-ui';
 import { setupIndustry } from './industry-ui';
+import { setupLighthouse } from './lighthouse-ui';
 import { setupDogFinds } from './dog-finds-ui';
 import { setupGardenObservations } from './garden-observations-ui';
 import { setupObservations } from './observations-ui';
@@ -126,6 +127,9 @@ const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act:
   openWarehouse: () => warehouseUI.open(),
   openInfo, hideInfo, toast, openShop, flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); }, sfx,
   collected: (id, material) => world.industry.collectFx(id, material),
+});
+const lighthouseUI = setupLighthouse({ garden: () => garden, now, act, openInfo,
+  visit: () => { hideInfo(); world.flyTo('lighthouse'); },
 });
 
 function render() {
@@ -929,6 +933,7 @@ function tap(x: number, y: number, pointer: string) {
       return;
     case 'gift': openGift(); return;
     case 'industry': void industryUI.onPick(hit.id!); return;
+    case 'lighthouse': lighthouseUI.show(); return;
     case 'farm': void manorUI.onPick(hit.id!); return;
     case 'petBed': startPetInteraction('bed'); return;
     case 'dog':

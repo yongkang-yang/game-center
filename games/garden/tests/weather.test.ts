@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
-import { classify, weatherFrom, listStations } from '../src/weather';
+import { classify, weatherFrom, listStations, buienradarMeasurement } from '../src/weather';
 import { newGarden, join, apply, applyAll, applyWeather, HOUR, petAge, petHungry, petGuards, GardenError, Weather, CRITTERS } from '../src/sim';
+
+assert.equal(buienradarMeasurement('2026-10-17T15:00:00'), '2026-10-17T13:00:00.000Z');
+assert.equal(buienradarMeasurement('2026-01-17T15:00:00'), '2026-01-17T14:00:00.000Z');
+assert.equal(buienradarMeasurement('2026-10-17T15:00:00+02:00'), '2026-10-17T13:00:00.000Z');
+assert.equal(buienradarMeasurement('2026-10-25T02:30:00'), '', 'ambiguous DST hour is not cargo-loss evidence');
+assert.equal(buienradarMeasurement('2026-03-29T02:30:00'), '', 'nonexistent civil hour is rejected');
+assert.equal(buienradarMeasurement(''), '');
 
 // ---------- Buienradar parsing ----------
 assert.equal(classify('Zwaar bewolkt met regen en kans op onweer', '', 2), 'thunder');
