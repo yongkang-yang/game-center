@@ -891,3 +891,25 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
 .shop-link { background: var(--grain), #fffbf2 !important; }
 .shop-link .pill.small { margin: 0; flex: none; }
 #newsTitle:focus, #warehouseTitle:focus { outline: none; }
+
+/* review fixes: panels stay clear of the bottom dock and keep their top edge when switching tabs */
+@media (min-width: 561px) {
+  .modal.drawer, #warehouseModal { place-items: start end; padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+  .modal.drawer .panel { max-height: 100%; }
+}
+.notice-pages .pill.small { height: 40px; }
+.panel-x:focus:not(:focus-visible), .warehouse-panel button:focus:not(:focus-visible) { outline: none; }
+.topdock .news-dot.on-btn { top: 4px; right: 6px; }
+.tabs.six button { white-space: nowrap; }
+@media (max-width: 440px) {
+  .tabs.six { gap: 2px; }
+  .tabs.six button { padding: 7px 2px; font-size: 12.5px; }
+  .shop-sheet .item { flex-wrap: wrap; }
+  .shop-sheet .item .item-t { flex-basis: calc(100% - 90px); }
+  .shop-sheet .item .primary.small, .shop-sheet .item .pill.small { margin-left: auto; }
+}
+@media (max-width: 560px) {
+  body[data-tool="plant"] .hint { display: none; }
+  body[data-tool="plant"] .reset-view { bottom: calc(200px + env(safe-area-inset-bottom)); }
+  .seed small { white-space: nowrap; font-size: 10.5px; }
+}

@@ -1946,7 +1946,7 @@ function positionBoardAccess() {
   $('boardRead').style.left = `${pos.x}px`; $('boardRead').style.top = `${pos.y}px`;
   $('boardNotice').style.left = `${notePos.x + 8}px`; $('boardNotice').style.top = `${notePos.y + 8}px`;
   const corner = world.toScreen(board.localToWorld(new Vector3(-.43, .58, .1)));
-  $('boardNotice').style.setProperty('--notice-scale', String(Math.min(1, Math.max(.5, Math.hypot(notePos.x - corner.x, notePos.y - corner.y) / 72))));
+  $('boardNotice').style.setProperty('--notice-scale', String(Math.min(1.1, Math.max(.85, Math.hypot(notePos.x - corner.x, notePos.y - corner.y) / 72))));
 }
 syncNewsDot();
 
