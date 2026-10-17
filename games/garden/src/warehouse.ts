@@ -14,8 +14,11 @@ export type WarehouseAction =
   | { op: 'supplyFactory'; factory: string; recipe: string }
   | { op: 'warehouseDeposit'; item: string; n: number };
 export const UPGRADE_COSTS: Record<number, Partial<Record<MaterialId | 'petals', number>>> = {
-  2: { plank: 12, brick: 8, glass: 4, petals: 200 },
-  3: { steel: 12, cement: 20, glass: 20, metal: 15, petals: 800 },
+  // Lv2 uses only what the current chain produces (wood is easier than stone early on).
+  // Lv3 needs glass, so it opens together with sand from the resource islands (BD-223), when
+  // 400 SP is actually needed. Steel/cement/metal stay reserved for the airport tier.
+  2: { plank: 12, brick: 8, wood: 10, petals: 200 },
+  3: { plank: 30, brick: 24, glass: 10, petals: 800 },
 };
 export const FACTORY_TRANSIT_MS = 60_000;
 export function normalizeWarehouse(w: Warehouse) {

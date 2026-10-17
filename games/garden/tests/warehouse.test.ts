@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { apply, applyAll, newGarden, join, normalize, type Garden, type Action, HOUR } from '../src/sim';
-import { capacity, usedSP, freeSP, reservedSP, SP, have, store, take, stockSP } from '../src/materials';
+import { capacity, usedSP, freeSP, reservedSP, SP, have, store, take, stockSP, materialOf } from '../src/materials';
 import { normalizeWarehouse, UPGRADE_COSTS, FACTORY_TRANSIT_MS, loseCarriedMaterials, materialDetails } from '../src/warehouse';
 import { memberView } from '../src/mysteries';
 import { applyStoryRequest } from '../../../lib/garden-stories';
@@ -31,6 +31,12 @@ function factory(g: Garden) { g.expansion.built = ['factory', 'sawmill'].map((pr
   assert.ok(materialDetails('wood').sources.includes('海滩山林岛·伐木区（待开放）'));
   assert.ok(materialDetails('wood').uses.includes('锯木坊'));
 }
+// Lv2 must be reachable with today's chain (no sand/glass yet); Lv3 waits for glass (BD-223).
+{
+  for (const id of Object.keys(UPGRADE_COSTS[2])) if (id !== 'petals') assert.ok(!materialOf(id)!.soon && id !== 'glass', `Lv2 needs ${id}`);
+  assert.ok(UPGRADE_COSTS[3].glass);
+  for (const id of ['steel', 'cement', 'metal']) assert.equal(UPGRADE_COSTS[3][id as never], undefined);
+}
 // Gradual donation removes SP immediately, keeps prepaid materials separate, upgrades exactly once.
 {
   const g = make(), w = g.warehouse; g.petals = 2000;
@@ -48,7 +54,7 @@ function factory(g: Garden) { g.expansion.built = ['factory', 'sawmill'].map((pr
     assert.deepEqual(w.central!.upgrade, {}); assert.throws(() => act(g, { op: 'warehouseUpgrade', level }), /等级/);
   }
   for (const n of [NaN, Infinity, -1, 0, 1.1]) assert.throws(() => act(make(), { op: 'warehouseDonate', level: 2, what: 'plank', n }), /有效数量/);
-  assert.throws(() => act(make(), { op: 'warehouseDonate', level: 2, what: 'wood', n: 1 }), /不需要/);
+  assert.throws(() => act(make(), { op: 'warehouseDonate', level: 2, what: 'stone', n: 1 }), /不需要/);
   assert.throws(() => act(make(), { op: 'warehouseUpgrade', level: 2 }), /没交齐/);
 }
 // Paid factory output stays buffered until dispatched; transit reserves room, never counts as held.
