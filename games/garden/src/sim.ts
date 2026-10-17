@@ -511,6 +511,10 @@ export interface Garden {
   createdAt: number;
   tz: number;                 // creator's UTC offset in minutes (for "night")
   operatorViews?: OperatorView[]; // read-only operator visits, shown to both members
+  /** An operator's test garden (test-garden.ts): limits can be skipped there, never in a player's garden. */
+  test?: boolean;
+  /** Test gardens only: ms the garden's clock runs ahead of real time ("skip time"). */
+  testSkew?: number;
   members: Member[];
   plots: (Plant | null)[];
   signs: Sign[];

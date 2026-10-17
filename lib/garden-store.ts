@@ -16,7 +16,7 @@ export async function load(sql: Sql, code: string) {
 export async function update(sql: Sql, code: string, fn: (g: Garden, now: number) => void) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const { g, version } = await load(sql, code);
-    const now = Date.now();
+    const now = Date.now() + (g.testSkew ?? 0); // only operator test gardens carry a skew
     try { fn(g, now); } catch (e) { if (e instanceof GardenError) throw new HttpError(400, e.message); throw e; }
     const rows = await sql`UPDATE gardens SET state = ${JSON.stringify(g)}::jsonb, version = version + 1, updated_at = now()
       WHERE code = ${code} AND version = ${version} RETURNING version`;
