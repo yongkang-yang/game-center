@@ -7,3 +7,6 @@ games/woodslide/scripts/out
 
 # Local acceptance captures and scratch scripts
 /work/
+
+# Raw source models are kept outside Git; see assets/garden/source-manifest.json
+/assets/garden/blender/lighthouse-ai.glb

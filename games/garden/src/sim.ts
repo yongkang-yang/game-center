@@ -1,6 +1,9 @@
 import { normalizeIndustry, queueFactory, collectFactory, factoryOf, type Industry } from './industry.js';
 import { normalizeWarehouse, settleDeliveries, warehouseAction, recordStockChange, ledgerSnapshot, recordOverflow, ledgerProduction, ledgerTransfer, type WarehouseAction } from './warehouse.js';
 import { freeSP, stockSP } from './warehouse-capacity.js';
+import { normalizeLighthouse, refuelLighthouse, upgradeLighthouse, recordNavigationWeather, type Lighthouse } from './lighthouse.js';
+import { normalizeFreight, type Freight } from './lighthouse-freight.js';
+import { advanceFreight } from './freight-scheduler.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
@@ -533,6 +536,8 @@ export interface Garden {
   /** The shared warehouse of building materials (BD-211). */
   warehouse: Warehouse;
   industry: Industry;
+  lighthouse: Lighthouse;
+  freight: Freight;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
   /** The farm island's animals and what they leave around (BD-201). */
@@ -541,6 +546,8 @@ export interface Garden {
 
 export type Action =
   | WarehouseAction
+  | { op: 'refuelLighthouse'; source: 'warehouse' | 'emergency' | 'purchase'; n: number; id: string }
+  | { op: 'upgradeLighthouse'; part: 'tank' | 'power'; expected: number; id: string }
   | { op: 'queueFactory'; factory: string; recipe: string }
   | { op: 'collectFactory'; factory: string; id: string }
   /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
@@ -674,6 +681,8 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   normalizeIndustry(g);
   normalizeWarehouse(g.warehouse);
   settleDeliveries(g.warehouse, now);
+  normalizeLighthouse(g, now);
+  normalizeFreight(g);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
@@ -1405,6 +1414,10 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       ledgerTransfer(factoryOf(a.factory)!.recipes.find((r) => r.id === a.recipe)!.inputs, 'shared:warehouse', `shared:factory:${a.factory}`, `order:${o.id}:supply`, now, who, 'queueFactory', { order: o.id, factory: a.factory });
       pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${o.output}:${o.amount}` }); break;
     }
+    case 'refuelLighthouse':
+      refuelLighthouse(g, a.source, a.n, a.id, who, now); break;
+    case 'upgradeLighthouse':
+      upgradeLighthouse(g, a.part, a.expected, a.id, who, now); break;
     case 'collectFactory': {
       const o = collectFactory(g, a.factory, a.id, now);
       ledgerProduction(o, a.factory, o.inputs ?? factoryOf(a.factory)!.recipes.find((r) => r.id === o.recipe)?.inputs ?? {});
@@ -1582,6 +1595,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         g.loc = { lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100, name: String(a.loc.name ?? '').slice(0, 30) };
       } else g.loc = null;
       g.weather = null;
+      if (g.lighthouse) g.lighthouse.weather = null;
       break;
     case 'seen':
       me.lastSeen = now;
@@ -1664,6 +1678,7 @@ function needPet(g: Garden) {
 
 /** Server only: records the latest real weather; rain and snow water the garden (at most every 3 hours). */
 export function applyWeather(g: Garden, w: Weather, now: number) {
+  recordNavigationWeather(g, w, now);
   g.weather = w;
   if (WET_WEATHER.includes(w.kind) && w.kind !== 'snow' && now - g.rainAt > 3 * HOUR) {
     g.rainAt = now;
@@ -1679,8 +1694,11 @@ export function applyWeather(g: Garden, w: Weather, now: number) {
 /** Brings the garden up to `now` (events, blooms), then applies the actions. Used by server and client alike. */
 export function applyAll(g: Garden, actions: Action[], who: string, now: number, fact?: (f: GardenFact, index: number) => void) {
   normalize(g, now);
+  advanceFreight(g, now);
   tick(g, now);
   actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined));
+  // Refuelling, consuming warehouse stock or collecting production can unblock an installed line.
+  advanceFreight(g, now);
   settle(g, now);
 }
 
