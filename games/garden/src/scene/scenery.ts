@@ -308,7 +308,7 @@ export { lantern };
 // Storybook trees after the user's reference art (BD-294): a short flared trunk forking into visible limbs,
 // under a wide dome of soft low-poly lobes. Each lobe takes one colour family; its faces are painted
 // darker underneath and lighter on top (five steps), so the crown reads as one rounded volume.
-type Ramp = [string, string, string, string, string];
+export type Ramp = [string, string, string, string, string];
 const LOBE = new IcosahedronGeometry(1, 2);
 const SNOW = '#eef2f6';
 const rampCache = new Map<string, Ramp>();
@@ -326,14 +326,14 @@ export function leafRamp(base: string): Ramp {
 }
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3();
 /** One soft lobe: an icosphere with gentle per-vertex jitter, faces coloured by how much they look up. */
-export function lobe(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, snow = false, jitter = 0.045) {
+export function lobe(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, snow = false, jitter = 0.045, under = 0.82) {
   const pos = LOBE.getAttribute('position');
   const scale = new Map<string, number>();
   const v = (i: number): V3 => {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), k = `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`;
     let m = scale.get(k);
     if (m === undefined) { m = 1 + r.uniform(-jitter, jitter); scale.set(k, m); }
-    return [c[0] + x * rad[0] * m, c[1] + (y < 0 ? y * 0.82 : y) * rad[1] * m, c[2] + z * rad[2] * m];
+    return [c[0] + x * rad[0] * m, c[1] + (y < 0 ? y * under : y) * rad[1] * m, c[2] + z * rad[2] * m];
   };
   for (let i = 0; i < pos.count; i += 3) {
     const a = v(i), b = v(i + 1), d = v(i + 2);
