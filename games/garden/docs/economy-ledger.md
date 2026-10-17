@@ -7,7 +7,7 @@ The garden row in `gardens.state` stays the **only authority for balances**. The
 ## What exists now (`src/economy.ts`)
 
 - **One SP table** (`SP`). Warehouse, factory depot, train cargo and freight all use it. Do not add another weight table.
-- **One reservation model**: an inbound delivery in `warehouse.central.deliveries` reserves destination space (`reservedSP`) at departure and becomes stock only on arrival. Features must not add their own `reserved` counters.
+- **One reservation model**: destination space is reserved at departure and becomes stock only on arrival. Central deliveries (`warehouse.central.deliveries`) and every other movement (voyages, train trips) via `reserveInbound(w, key, cargo)` / `releaseInbound(w, key)` are all counted in SP by `reservedSP()`. Features must not add their own per-kind `reserved` counters.
 - **Ledger events** (`LedgerEvent`) are emitted through `ledger()` into a request-scoped sink installed with `withLedger(sink, fn)`. Without a sink (browser, previews, unsaved reads) nothing is emitted.
 - **Accounts**: `shared:petals`, `shared:warehouse`, `shared:warehouse-upgrade`, `shared:lighthouse`, `shared:transit:<delivery>`, `shared:factory:<id>`, `shared:depot:<id>`, `personal:<member>:bag`, and outside `source:<reason>` / `sink:<reason>`.
 

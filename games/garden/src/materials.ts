@@ -2,7 +2,7 @@
 // Raw-material sources belong to their feature; new sand acquisition is reserved for BD-223.
 import type { LandscapeItem } from './landscape.js';
 import { freeSP, SP, type StorageState } from './warehouse-capacity.js';
-export { capacity, usedSP, reservedSP, freeSP, stockSP, SP } from './warehouse-capacity.js';
+export { capacity, usedSP, reservedSP, freeSP, stockSP, SP, reserveInbound, releaseInbound } from './warehouse-capacity.js';
 
 export type MaterialId =
   | 'wood' | 'stone' | 'sand' | 'ore' | 'seed' | 'ice' | 'milk' | 'egg' | 'fertilizer' // tier 1
@@ -34,7 +34,11 @@ export const isMaterial = (id: string): id is MaterialId => !!materialOf(id);
 
 export type Stock = Partial<Record<MaterialId, number>>;
 /** One canonical shared stock, migrated in place. Decorations remain in Garden.inventory. */
-export interface Warehouse { level: number; stock: Stock; central?: StorageState }
+/**
+ * `inbound` holds every reservation of destination space, keyed by a business id (voyage, trip,
+ * delivery). It is the single reservation model (economy-ledger.md): counted in SP by reservedSP().
+ */
+export interface Warehouse { level: number; stock: Stock; central?: StorageState; inbound?: Record<string, Partial<Record<string, number>>> }
 export const emptyWarehouse = (): Warehouse => ({ level: 1, stock: {} });
 // Quantity limit for legacy callers (not an independent per-kind capacity).
 export const warehouseCap = (w: Warehouse, id: MaterialId) => have(w, id) + Math.floor(freeSP(w) / SP[id]);
