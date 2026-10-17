@@ -1,4 +1,6 @@
+import { RailwayScene } from './railway-scene';
 import { projectOf } from '../expansion';
+import { LighthouseScene } from './lighthouse-scene';
 import { IndustryScene } from './industry-scene';
 // The floating island: terrain, cottage, fence, lanterns, tree, sea, distant islets, sky and the
 // time-of-day lighting. Plants and signs are added by the caller through plot anchors.
@@ -128,7 +130,7 @@ function palette(hour: number): Pal {
 // ---------- terrain helpers ----------
 // ---------- the world ----------
 /** Preset views; `island:<id>` flies to one island (the camera panel has a button per island). */
-export type CamView = 'overview' | 'garden' | 'cottage' | `island:${string}`;
+export type CamView = 'overview' | 'garden' | 'cottage' | 'lighthouse' | `island:${string}`;
 export type PlotMark = 'water' | 'thirsty' | 'harvest';
 const markCache = new Map<PlotMark, SpriteMaterial>();
 /** A round cream badge with a drawn icon: a water drop (blue; orange ring when it's been dry a while) or a flower. */
@@ -154,7 +156,7 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   return m;
 }
 
-export interface Pick { kind: 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
@@ -231,7 +233,7 @@ export class World {
   private signs = new Group();
   private hover = -1;
   private ray = new Raycaster();
-  private lighthouseLamp!: Mesh;
+  readonly lighthouse = new LighthouseScene();
   private fx: { obj: Object3D; t: number; life: number; vy: number[] }[] = [];
   hourOverride: number | null = null;
   /** Called when the player drags the view (to stop a slow spin etc.). */
@@ -332,7 +334,7 @@ export class World {
     this.controls.cursor.set(0.6, 0.2, 0.8);
     this.controls.maxTargetRadius = PAN_RADIUS;
     this.controls.minDistance = 2.2;
-    this.controls.addEventListener('start', () => { this.tween = null; this.userMoved = true; this.onUserMove?.(); });
+    this.controls.addEventListener('start', () => { this.tween = null; this.userMoved = true; this.trainRide=null; this.onUserMove?.(); });
     this.controls.maxDistance = 46;
     this.controls.minPolarAngle = 0.35;
     this.controls.maxPolarAngle = 1.32;
@@ -368,6 +370,7 @@ export class World {
     this.scene.add(this.isletBadge);
     this.sea = this.makeSea();
     this.buildDistant();
+    this.railway = new RailwayScene(this.scene, this.lanternMat);
     this.industry = new IndustryScene(() => this.islandGroup('factory'), this.groundMat, this.lanternMat, SEASON);
     this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, SEASON, LEAVES_NOW);
     this.buildMilkCup();
@@ -607,9 +610,6 @@ export class World {
     };
     // the lighthouse island
     isl(-34, -3, -30, 1.1, 11);
-    g.cyl([-33, -3, -30.5], [-33, 1.3, -30.5], 0.85, P.walls2, 8, 0.55);
-    for (const y of [-1.8, 0.0]) g.cyl([-33, y, -30.5], [-33, y + 0.45, -30.5], 0.72, P.roof3, 8, 0.66);
-    g.cone(-33, 1.8, -30.5, 0.8, 0.9, P.roof2, 8);
     g.box(-35.2, -3, -29.4, 2.4, 1.4, 1.8, P.walls);
     g.cone(-35.2, -1.6, -29.4, 1.7, 1.0, P.roof3, 4);
     g.box(-34.2, -2.6, -28.48, 0.4, 0.5, 0.05, P.window);
@@ -624,9 +624,7 @@ export class World {
     const grp = g.toGroup({ glow: this.windowMat, cast: false, receive: false });
     this.distantScenery.add(grp);
     this.scene.add(this.distantScenery);
-    this.lighthouseLamp = new Mesh(new SphereGeometry(0.42, 8, 6), new MeshBasicMaterial({ color: '#fff3c0', fog: false }));
-    this.lighthouseLamp.position.set(-33, 1.55, -30.5);
-    this.distantScenery.add(this.lighthouseLamp);
+    this.distantScenery.add(this.lighthouse.group);
   }
 
   private buildStormClouds() {
@@ -1216,13 +1214,17 @@ export class World {
   view: CamView = 'overview';
   /** Glide the camera to one of the preset views. */
   flyTo(view: CamView, instant = false) {
+    this.lighthouse.setDetailed(view === 'lighthouse');
     this.stopFollowingDog();
     if (this.insideHome) this.exitHome();
     this.view = view;
+    this.controls.maxTargetRadius = view === 'lighthouse' ? Math.max(60, this.panRadius()) : this.panRadius();
     this.userMoved = false;
     const aspect = this.camera.aspect;
+    this.trainRide=null;
     let target: Vector3, offset: Vector3;
-    if (view === 'garden') { target = new Vector3(0.1, 0.5, 1.0); offset = new Vector3(5.2, 7.2, 10.2); }
+    if (view === 'lighthouse') { target = new Vector3(-34, -.8, -30); offset = new Vector3(8, 5, 11); }
+    else if (view === 'garden') { target = new Vector3(0.1, 0.5, 1.0); offset = new Vector3(5.2, 7.2, 10.2); }
     else if (view === 'cottage') {
       const [x, z] = cottagePoint(0, 1.2);
       target = new Vector3(x, 1.7, z); offset = new Vector3(4.6, 3.8, 9.4);
@@ -1238,7 +1240,15 @@ export class World {
         const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * aspect);
         offset = OVERVIEW_DIR.clone().multiplyScalar(Math.max(24, d.r * 1.1 / Math.sin(hfov / 2)));
       }
-    } else { const f = this.overviewFrame(); target = f.target; offset = OVERVIEW_DIR.clone().multiplyScalar(this.overviewDist() * f.scale); }
+    } else {
+      const f = this.overviewFrame(); target = f.target;
+      const direction = OVERVIEW_DIR.clone();
+      // Keep the installed lighthouse below the top edge without moving its island. Portrait
+      // framing also turns slightly so its lantern clears the care buttons on the left.
+      direction.y = Math.hypot(direction.x, direction.z) * Math.tan(MathUtils.degToRad(19));
+      if (aspect < 1) direction.applyAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(15));
+      offset = direction.normalize().multiplyScalar(this.overviewDist() * f.scale);
+    }
     if (view !== 'island:factory' && view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
     const to = target.clone().add(offset);
     this.controls.maxDistance = Math.max(this.controls.maxDistance, offset.length() + 8); // a wider manor: let the overview pull back that far
@@ -1254,7 +1264,7 @@ export class World {
     this.islandsKey = key;
     this.islands = list.map((i) => ({ ...i }));
     if (this.outdoorCamera) this.outdoorCamera.radius = this.panRadius(); // inside the cottage: applies on the way out
-    else this.controls.maxTargetRadius = this.panRadius();
+    else this.controls.maxTargetRadius = this.view === 'lighthouse' ? Math.max(60, this.panRadius()) : this.panRadius();
     // a new island in the manor widens the overview; follow it unless you've moved the view yourself
     const scale = this.overviewFrame().scale;
     const first = !this.framed; this.framed = true;
@@ -1346,6 +1356,13 @@ export class World {
 
   // ---------- the manor's building plan and the farm (BD-211 / BD-201) ----------
   farm!: FarmScene;
+  railway!: RailwayScene;
+  private trainRide: { t: number; from: Vector3; to: Vector3 } | null = null;
+  followTrain() {
+    this.stopFollowingDog(); if(this.insideHome)this.exitHome(); this.tween=null; this.spin=false;
+    const target=this.railway.headPosition.clone();
+    this.trainRide={t:matchMedia('(prefers-reduced-motion: reduce)').matches?1.8:0,from:this.controls.target.clone(),to:target};
+  }
   industry!: IndustryScene;
   private cup = new Group();
   private farmClock = 0;
@@ -1369,6 +1386,8 @@ export class World {
     this.syncBridges(g.islands, building);
     this.farm.sync(g, now);
     this.industry.sync(g, now);
+    this.lighthouse.sync(g.lighthouse, now);
+    this.railway.sync(g, now);
     this.cup.visible = cupForMe;
     // floating rocks drift away from where the farm (or its site) now stands
     const farmThere = building || g.islands.some((i) => i.id === FARM);
@@ -1386,7 +1405,8 @@ export class World {
     if (this.insideHome) return home ? {kind:'home',plot:-1,id:home.id} : null;
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
-      ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
+      this.lighthouse.group,
+      ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
       ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
@@ -1397,6 +1417,7 @@ export class World {
       let o: Object3D | null = h.object;
       while (o) {
         const u = o.userData;
+        if (u.lighthouse) return { kind: 'lighthouse', plot: -1 };
         if (u.industry) return { kind: 'industry', plot: -1, id: u.industry };
         if (u.farm) return { kind: 'farm', plot: -1, id: u.farm };
         if (u.landscape) return { kind: 'landscape', plot: -1, id: u.landscape };
@@ -1490,7 +1511,6 @@ export class World {
     for (const sp of this.glowSprites) (sp.material as SpriteMaterial).opacity = p.glow * 0.3;
     for (const l of this.lampLights) l.intensity = p.glow * 6;
     this.renderer.toneMappingExposure = p.exposure;
-    this.lighthouseLamp.visible = p.glow > 0.3;
     gpu.day.value = Math.max(0, 1 - p.glow * 1.2) * (1 - 0.7 * this.overcast);
     // a fire in the hearth on winter days and autumn evenings: smoke, and warmer windows
     const cosy = SEASON === 'winter' || (SEASON === 'autumn' && (hour >= 16.5 || hour < 9)) || ['snow', 'sleet', 'hail'].includes(this.weatherKind ?? '');
@@ -1521,6 +1541,13 @@ export class World {
     this.pond.update(dt);
     this.debris.update(t, dt);
     this.farm.update(dt, t, Date.now() + this.farmClock);
+    this.railway.update(dt,t,this.camera,this.controls.target,this.low,this.night);
+    if(this.trainRide) {
+      this.trainRide.t+=dt;const k=Math.min(1,this.trainRide.t/1.8);
+      const target=this.trainRide.from.clone().lerp(this.railway.headPosition,k);
+      this.controls.target.copy(target);this.camera.position.copy(target).add(new Vector3(4,3.4,6));
+      this.controls.update();
+    }
     this.industry.update(dt, t, this.camera, this.controls.target, this.low, this.night, this.camera.aspect < 1);
     // The manor's decorative background islets can sit between this camera and the far district.
     // They are scenery, not playable islands; hide them while focusing on industry.
@@ -1554,7 +1581,7 @@ export class World {
     this.updateDogObservation(dt);
     this.signs.traverse((o) => { if (o.userData.bob) { o.position.y = 0.98 + Math.sin(t * 3) * 0.05; o.rotation.y = t * 2; } });
     this.glowMat.emissiveIntensity *= 0.98 + Math.random() * 0.04;
-    if (this.lighthouseLamp.visible) (this.lighthouseLamp.material as MeshBasicMaterial).color.setScalar(0.6 + 0.4 * Math.max(0, Math.sin(t * 2)));
+    this.lighthouse.update(t, this.night, ['drizzle', 'rain', 'fog', 'heavy', 'thunder', 'sleet', 'hail'].includes(this.weatherKind ?? ''));
     for (const f of this.fx) {
       f.t += dt;
       f.obj.children.forEach((c, k) => { c.position.y = Math.max(0.05, c.position.y + f.vy[k] * dt); f.vy[k] -= 6 * dt; });
