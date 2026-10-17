@@ -40,6 +40,14 @@
       "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
       "linear": "BD-217",
       "drive_file_id": "1MomlNo4YVvQ2mSI8v_u-Rwah02ZXSC0w"
+    },
+    {
+      "path": "assets/garden/blender/passenger-plane-ai.glb",
+      "sha256": "4dec792c459760629a20f1027a6a650113c85801e6e5ab1542a50170aa54bd7c",
+      "bytes": 28420588,
+      "used_by": "games/garden/scripts/blender/passenger_from_ai.py",
+      "linear": "BD-219",
+      "drive_file_id": "1Erc421ee3Q3Lv5aIlF-nfMz2R4MzriDV"
     }
   ],
   "storage": {

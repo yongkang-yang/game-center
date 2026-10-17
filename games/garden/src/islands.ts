@@ -9,7 +9,7 @@ import { islandRadius } from './layout.js';
 export type IslandId = string;
 export type IslandTheme = 'home' | 'flower-islet' | 'farm' | 'factory' | 'mine' | 'runway';
 /** The manor (home and its satellites, close together) and the far-away industry district. */
-export type Region = 'manor' | 'industry';
+export type Region = 'manor' | 'industry' | 'airport';
 export interface Vec3 { x: number; y: number; z: number }
 export interface Island {
   id: IslandId;
@@ -30,11 +30,15 @@ export const HOME: IslandId = 'home';
 export const FLOWER_ISLET: IslandId = 'flower-islet';
 export const FACTORY: IslandId = 'factory';
 export const FARM: IslandId = 'farm';
+export const RUNWAYS = ['runway-1', 'runway-2', 'runway-3'] as const;
+export const RUNWAY_LENGTH = 12;
+export const AIRPORT_AT = { x: -420, y: -70, z: -450 } as const;
 /** The farm grows by projects: 1 the chicken coop, 2 the pig pen, 3 the cow barn. */
 export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 3, factory: 1, mine: 1, runway: 1 };
 
 /** The design: where each island sits. A save lists the ones that exist (see `normalizeIslands`). */
 export const ISLAND_DESIGN: Record<IslandId, Omit<Island, 'level'>> = {
+  ...Object.fromEntries(RUNWAYS.map((id, index) => [id, { id, theme: 'runway' as const, region: 'airport' as const, at: { x: AIRPORT_AT.x + (index - 1) * RUNWAY_LENGTH, y: AIRPORT_AT.y, z: AIRPORT_AT.z }, rot: 0 }])),
   [FACTORY]: { id: FACTORY, theme: 'factory', region: 'industry', at: { x: 49, y: 0.4, z: -20 }, rot: 0 },
   [HOME]: { id: HOME, theme: 'home', region: 'manor', at: { x: 0, y: 0, z: 0 }, rot: 0 },
   [FLOWER_ISLET]: { id: FLOWER_ISLET, theme: 'flower-islet', region: 'manor', at: { x: 11.7, y: -0.75, z: 7.2 }, rot: 0 },
@@ -86,7 +90,7 @@ export const isletOutline = (a: number) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0
 /** Rough size of an island for framing the camera and picking: centre (world) and radius. */
 export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level'>) {
   const at = pose(i.id).at;
-  const r = i.theme === 'home' ? 9.6 * (1 + 0.16 * (i.level - 1)) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : i.theme === 'factory' ? FACTORY_R + .4 : 6;
+  const r = i.theme === 'home' ? 9.6 * (1 + 0.16 * (i.level - 1)) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : i.theme === 'factory' ? FACTORY_R + .4 : i.theme === 'runway' ? 7 : 6;
   return { x: at.x, y: at.y, z: at.z, r };
 }
 

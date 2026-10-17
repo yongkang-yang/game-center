@@ -401,7 +401,7 @@ function onDay(m: { mo: number; da: number }, y: number, mo: number, da: number)
   if (m.mo === 2 && m.da === 29 && !isLeap(y)) return mo === 2 && da === 28;
   return m.mo === mo && m.da === da;
 }
-export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary' | 'build';
+export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary' | 'build' | 'flight';
 export interface BoardToday {
   small: string; big: string; sub: string; theme: BoardTheme; fireworks: boolean; together: number | null;
   events: { title: string; line: string; kind: MemoKind }[];
@@ -437,6 +437,7 @@ export function boardToday(g: Garden, now: number): BoardToday {
   const built = (g.expansion?.built ?? []).filter((b) => localDate(g, b.at).day === today.day).at(-1);
   if (built && !events.length) {
     const p = projectOf(built.project);
+    if (built.project === 'runway_3') return { small: '云间的纪念日', big: '跑道通航啦', sub: built.names.filter(Boolean).join(' & '), theme: 'flight', fireworks: true, together, events };
     return { small: '庄园扩建完成', big: p?.name ?? '新地方', sub: built.names.filter(Boolean).join(' & ') + (countLine ? ` · ${countLine}` : ''), theme: 'build', fireworks: true, together, events };
   }
   if (events.length) {
@@ -1459,7 +1460,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       break;
     case 'deliver':
       if (a.what !== 'petals' && !isMaterial(a.what)) throw new GardenError('没有这种材料');
-      deliver(g, a.what, a.n, now);
+      deliver(g, a.what, a.n, now, who);
       break;
     case 'feedAnimals': feedAnimals(g, a.kind, now); pushLog(g, { by: who, kind: 'farm', at: now, what: `feed:${a.kind}` }); break;
     case 'petAnimal': petAnimal(g, a.id, now); break;
@@ -1732,7 +1733,7 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
   if (member) {
     const today = boardToday(g, now), day = localDate(g, now).day;
     const titles = today.events.map((e) => e.line);
-    if (!titles.length && today.fireworks && today.theme !== 'build') titles.push(`${today.small} · ${today.big}`);
+    if (!titles.length && today.fireworks && today.theme !== 'build' && today.theme !== 'flight') titles.push(`${today.small} · ${today.big}`);
     for (const title of titles) {
       const id = `home:date:${day}:${title}`;
       let memory = g.homeMemories!.find((e) => e.id === id);
