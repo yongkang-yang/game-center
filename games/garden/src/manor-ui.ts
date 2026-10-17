@@ -68,7 +68,8 @@ export function setupManor(ctx: ManorContext) {
         : '<p class="muted">目前没有可开始的建设，先享受花园吧 ✿</p>');
       parts.push('<p class="muted small-print">两个人各放一块奠基石才能动工；材料谁都可以送，一点一点送也行。</p>');
     }
-    if (g.expansion.built.length) parts.push(`<h3 class="sec">已完成</h3>${builtList(g.expansion.built)}`);
+    // finished projects are kept in 纪念册 › 扩建; here just a count
+    if (g.expansion.built.length) parts.push(`<p class="muted small-print">已经建成 ${g.expansion.built.length} 处，在「纪念册 · 扩建」里回看。</p>`);
     return parts.join('');
   }
   const builtList = (list: Built[]) => `<ul class="built">${list.map((b) => `<li><b>${esc(projectOf(b.project)?.name ?? b.project)}</b> · ${fmt(b.at)} · ${b.names.filter(Boolean).map(esc).join(' & ')}</li>`).join('')}</ul>`;
