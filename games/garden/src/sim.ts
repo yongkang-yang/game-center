@@ -1,8 +1,15 @@
-import { normalizeIndustry, queueFactory, collectFactory, type Industry } from './industry.js';
+import { readHomeNews, type HomeMemory } from './home-news.js';
+import { normalizeIndustry, queueFactory, collectFactory, factoryOf, type Industry } from './industry.js';
+import { normalizeWarehouse, settleDeliveries, warehouseAction, recordStockChange, ledgerSnapshot, recordOverflow, ledgerProduction, ledgerTransfer, type WarehouseAction } from './warehouse.js';
+import { freeSP, stockSP } from './warehouse-capacity.js';
+import { normalizeLighthouse, refuelLighthouse, upgradeLighthouse, recordNavigationWeather, type Lighthouse } from './lighthouse.js';
+import { normalizeFreight, type Freight } from './lighthouse-freight.js';
+import { advanceFreight } from './freight-scheduler.js';
+import { normalizeRailway, settleRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
-import { mysteryEvent, questAction, questDig, starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb } from './mysteries.js';
+import { starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb, type MysteryPolicy } from './mysteries.js';
 import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
@@ -77,7 +84,7 @@ export const SPECIES: Species[] = [
 /** Sakura used to be a bed plant; old logs and albums still mention it. It is a tree on the grass now. */
 const LEGACY: Species[] = [{ id: 'sakura', name: '樱花树', hours: 144, colors: ['#f9c5d5', '#f6b0c8', '#fde0ea'], blurb: '', price: 0, yield: 0, look: 'sakura' }];
 /** Quest-only: the starlight from the 两颗星星 mystery (never in the shop). */
-export const STARLIGHT: Species = { id: 'starlight', name: '星光', hours: 4, colors: ['#ffe9a8', '#cfe6ff', '#fff6d6'], blurb: '夜里会发光的星形小花', price: 0, yield: 3, look: 'starlight' };
+export const STARLIGHT: Species = { id: 'starlight', name: '发光的小花', hours: 4, colors: ['#ffe9a8', '#cfe6ff', '#fff6d6'], blurb: '夜里会发光的星形小花', price: 0, yield: 3, look: 'starlight' };
 export const speciesOf = (id: string) => (SPECIES.find((s) => s.id === id) ?? (id === 'starlight' ? STARLIGHT : undefined) ?? LEGACY.find((s) => s.id === id))!;
 
 export type FishKind = 'kohaku' | 'sanke' | 'ogon' | 'ranchu' | 'ryukin' | 'guppy' | 'betta' | 'angel';
@@ -98,9 +105,9 @@ export const MAX_FISH = 10;
 export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom' | 'barrel' | 'can' | 'wheelbarrow' | 'ancient_chest' | 'twin_star_lamp' | 'crystal_tree';
 export interface DecorInfo { kind: DecorKind; name: string; price: number; blurb: string; questOnly?: boolean }
 export const DECOR: DecorInfo[] = [
-  { kind: 'ancient_chest', name: '古老宝箱', price: 0, blurb: '旧钥匙开启的青铜木箱', questOnly: true },
-  { kind: 'twin_star_lamp', name: '双星花灯', price: 0, blurb: '两颗星星一起亮起', questOnly: true },
-  { kind: 'crystal_tree', name: '发光水晶树', price: 0, blurb: '藏宝图尽头的晶体树', questOnly: true },
+  { kind: 'ancient_chest', name: '木箱', price: 0, blurb: '花园里的木箱', questOnly: true },
+  { kind: 'twin_star_lamp', name: '花灯', price: 0, blurb: '花园里的花灯', questOnly: true },
+  { kind: 'crystal_tree', name: '晶体装饰', price: 0, blurb: '花园里的晶体装饰', questOnly: true },
   { kind: 'pot', name: '花盆', price: 10, blurb: '一盆小花' },
   { kind: 'mushroom', name: '蘑菇', price: 8, blurb: '红顶白点的小蘑菇' },
   { kind: 'lamp', name: '花园灯', price: 15, blurb: '晚上会亮' },
@@ -526,11 +533,16 @@ export interface Garden {
   memos: Memo[];               // dates on the little blackboard by the door
   mysteries?: Mysteries;
   stories?: Stories; // personal witnessed facts; filtered at every API boundary
+  newsRead?: Record<string, string[]>; // exact visible IDs, independent for each member
+  homeMemories?: HomeMemory[]; // dates actually celebrated during a visit; never backfilled
   chalkRevision?: number;     // survives clearing; guards whole-work edits
   chalk: Chalk | null;          // what you drew on it in chalk
   /** The shared warehouse of building materials (BD-211). */
   warehouse: Warehouse;
   industry: Industry;
+  lighthouse: Lighthouse;
+  freight: Freight;
+  railway: Railway;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
   /** The farm island's animals and what they leave around (BD-201). */
@@ -538,14 +550,23 @@ export interface Garden {
 }
 
 export type Action =
+  | { op: 'readHomeNews'; ids: string[] }
+  | WarehouseAction
+  | { op: 'refuelLighthouse'; source: 'warehouse' | 'emergency' | 'purchase'; n: number; id: string }
+  | { op: 'upgradeLighthouse'; part: 'tank' | 'power'; expected: number; id: string }
+  | { op: 'enableRailway' }
+  | { op: 'sendRailway'; material: string; amount: number }
+  | { op: 'upgradeRailway' }
   | { op: 'queueFactory'; factory: string; recipe: string }
   | { op: 'collectFactory'; factory: string; id: string }
   /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
   | { op: 'gatherSand' }
   | { op: 'observe'; place: import('./stories.js').ObservationPlace }
   | { op: 'quest'; instanceId: string; verb: QuestVerb }
+  | { op: 'questHelp'; instanceId: string; level: number; key: string }
   | { op: 'questRead'; at: number }
   | { op: 'questDig'; x: number; z: number }
+  | { op: 'questSearch'; x: number; z: number }
   | { op: 'plant'; plot: number; species: SpeciesId; seed: number }
   | { op: 'water'; plots: number[] }
   | { op: 'clear'; plot: number }
@@ -659,6 +680,8 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.rainAt ??= 0;
   g.wishes ??= [];
   g.memos ??= [];
+  g.newsRead ??= {};
+  g.homeMemories ??= [];
   // the mysteries were redesigned (in-garden steps): older progress starts over
   if (g.mysteries && g.mysteries.version !== MYSTERIES_VERSION) g.mysteries = emptyMysteries();
   g.stories = normalizeStories(g.stories);
@@ -669,6 +692,11 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.expansion ??= emptyExpansion();
   g.farm ??= emptyFarm();
   normalizeIndustry(g);
+  normalizeWarehouse(g.warehouse);
+  settleDeliveries(g.warehouse, now);
+  normalizeLighthouse(g, now);
+  normalizeFreight(g);
+  normalizeRailway(g, now);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
@@ -768,6 +796,7 @@ export function tick(g: Garden, now: number) {
   const built = settleExpansion(g, now);
   if (built) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
   settleFarm(g, now);
+  settleRailway(g, now);
 }
 
 function roll(g: Garden, t: number) {
@@ -909,8 +938,6 @@ const spend = (g: Garden, n: number) => {
 
 /** The chalkboard stands on the porch, left of the door (same deck as the coffee table). */
 export const BOARD_AT: [number, number] = cottagePoint(-0.72, 1.98);
-/** The building-plan notice board on the grass by the cottage (BD-211). */
-export const PLAN_AT: [number, number] = cottagePoint(2.95, 2.25);
 const bedPoint = cottagePoint(-1.4, 3.55), bowlPoint = cottagePoint(-2.15, 3.0);
 export const DEFAULT_PET_BED = { island: HOME, x: bedPoint[0], z: bedPoint[1] };
 export const PET_BOWL = { x: bowlPoint[0], z: bowlPoint[1] };
@@ -1053,7 +1080,6 @@ const PET_SCENERY: [number, number, number][] = [
   [4.4, 2.9, 0.4], [1.15, 4.55, 0.2],
   [...cottagePoint(-2.35, 0.8), 0.4], [...cottagePoint(2.25, -0.4), 0.4],
   [...cottagePoint(1.25, 3.4), 0.4], // daily gift
-  [...PLAN_AT, 0.45], // the building plan board
 ];
 function petSpaceOk(g: Garden, x: number, z: number, radius: number) {
   if (!petWalkable(g, x, z)) return false;
@@ -1112,17 +1138,47 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState = {}) {
   return true;
 }
 
-/** Applies one action by `who` at `now`. Throws GardenError for actions that make no sense. */
-export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void): void {
+/** Applies one action by `who` at `now`. Server mutations inject the exploration policy via applyStoryRequest.
+ * Without that policy this is only an optimistic preview; it cannot discover clues or reveal hints. */
+export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void, mysteries?: MysteryPolicy): void {
+  if (!g.members.some((m) => m.id === who)) throw new GardenError('你不是这个花园的主人');
+  normalizeWarehouse(g.warehouse);
+  const before = ledgerSnapshot(g);
+  applyCore(g, a, who, now, fact, mysteries);
+  recordStockChange(g, before, a, who, now);
+}
+function requireStorage(g: Garden, stock: Stock) {
+  if (stockSP(stock) > freeSP(g.warehouse)) throw new GardenError('仓库空间不足，先使用材料或预交升级材料吧');
+}
+function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void, mysteries?: MysteryPolicy): void {
   const me = g.members.find((m) => m.id === who);
   if (!me) throw new GardenError('你不是这个花园的主人');
   switch (a.op) {
+    case 'readHomeNews':
+      if (!readHomeNews(g, who, a.ids)) throw new GardenError('这条消息暂时无法阅读');
+      break;
+    case 'warehouseDonate': case 'warehouseUpgrade': case 'warehouseDeposit':
+      warehouseAction(g, a, who, now); break;
+    case 'supplyFactory':
+      warehouseAction(g, a, who, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${a.recipe}:1` }); break;
+    case 'dispatchFactory': {
+      const o = g.industry.queues[a.factory as keyof typeof g.industry.queues]?.find((o) => o.id === a.id);
+      warehouseAction(g, a, who, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `dispatch:${a.factory}:${o!.output}:${o!.amount}` }); break;
+    }
     // Server-only observation policy is applied by applyStoryRequest; optimistic UI has no effect.
     case 'observe': fact?.({ source: 'observe', place: a.place }); break;
-    case 'quest': questAction(g, a.instanceId, a.verb, who, now); break;
+    case 'questHelp': mysteries?.help(g, a.instanceId, a.level, a.key, who, now); break;
+    case 'quest': mysteries?.action(g, a.instanceId, a.verb, who, now); break;
+    case 'questSearch': {
+      if (!Number.isFinite(a.x) || !Number.isFinite(a.z)) throw new GardenError('这里无法探索');
+      mysteries?.search(g, who, a.x, a.z, now);
+      break;
+    }
     case 'questDig': {
       if (!Number.isFinite(a.x) || !Number.isFinite(a.z)) throw new GardenError('这里挖不到东西');
-      questDig(g, who, a.x, a.z, now);
+      mysteries?.dig(g, who, a.x, a.z, now);
       pushLog(g, { by: who, kind: 'landscape', at: now, what: 'quest-dig' });
       break;
     }
@@ -1157,8 +1213,8 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
         p.lastWateredBy = who;
         done.push(i);
       }
-      if (!done.length && notMine) throw new GardenError('这是 TA 的星光，要 TA 亲手来浇');
-      if (done.length) { const h = localHour(g, now); mysteryEvent(g, 'water', who, now, { night: h >= 20 || h < 6 }); }
+      if (!done.length && notMine) throw new GardenError('这株花要由种下它的人来浇');
+      if (done.length) { const h = localHour(g, now); mysteries?.event(g, 'water', who, now, { night: h >= 20 || h < 6 }); }
       if (done.length) {
         pushLog(g, { by: who, kind: 'water', at: now, plot: done.length === 1 ? done[0] : undefined });
         fact?.({ source: 'water', place: 'beds' });
@@ -1191,7 +1247,7 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
       if (!n) throw new GardenError('还没有开好的花可以收获');
       g.petals += got;
       g.album.harvested += n;
-      mysteryEvent(g, 'harvest', who, now);
+      mysteries?.event(g, 'harvest', who, now);
       fact?.({ source: 'harvest', place: 'beds' });
       pushLog(g, { by: who, kind: 'harvest', at: now, what: `${n}:${got}` });
       break;
@@ -1233,7 +1289,7 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
       if (g.fedUntil > now + 12 * HOUR) throw new GardenError('鱼还饱着，晚点再喂');
       g.fedUntil = Math.min(now + 36 * HOUR, Math.max(g.fedUntil, now) + FEED_HOURS * HOUR);
       pushLog(g, { by: who, kind: 'feed', at: now });
-      mysteryEvent(g, 'feed', who, now);
+      mysteries?.event(g, 'feed', who, now);
       fact?.({ source: 'feed', place: 'pond' });
       break;
     }
@@ -1279,13 +1335,14 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
     }
     case 'buyDecor': {
       const d = DECOR.find((x) => x.kind === a.kind);
-      if (!d || d.questOnly) throw new GardenError('这种装饰只能通过探索获得');
+      if (!d || d.questOnly) throw new GardenError('没有这种装饰');
       spend(g, d.price);
       g.inventory[d.kind] = (g.inventory[d.kind] ?? 0) + 1;
       pushLog(g, { by: who, kind: 'buy', at: now, what: d.name });
       break;
     }
     case 'place': {
+      mysteries?.place(g, a.kind, who);
       if (!DECOR.some((x) => x.kind === a.kind)) throw new GardenError('没有这种装饰');
       if (!(g.inventory[a.kind] ?? 0)) throw new GardenError('仓库里没有这个了');
       if (g.decor.length >= MAX_DECOR) throw new GardenError('装饰太多啦');
@@ -1301,6 +1358,7 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
     case 'pickup': {
       const d = g.decor.find((x) => x.id === a.id);
       if (!d) return;
+      mysteries?.pickup(g, d.id, who);
       g.decor = g.decor.filter((x) => x !== d);
       g.inventory[d.kind] = (g.inventory[d.kind] ?? 0) + 1;
       syncMysteryPlacement(g);
@@ -1333,20 +1391,22 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
         const scale = regrown(g, now).get(item.id);
         if (!scale) throw new GardenError('这里已经整理过了，过些日子才会再长出来');
         const r = regrowReward(item, scale);
+        // Renewable: a full warehouse never blocks the petals; materials that don't fit aren't created.
         g.regrow[item.id] = now;
         fact?.({ source: 'cleanup', place: 'meadow', objectId: item.id });
         g.petals += r.petals;
-        storeAll(g.warehouse, r.materials);
+        recordOverflow(r.materials, storeAll(g.warehouse, r.materials), a.op, who, now);
         pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
         break;
       }
       const reason = landscapeClearReason(g, item);
       if (reason) throw new GardenError(reason);
+      requireStorage(g, landscapeMaterials(item));
       g.cleared.push(item.id);
       g.landscapeEvents.push(landscapeClearEvent(item.id, who, now));
       g.petals += item.reward;
       storeAll(g.warehouse, landscapeMaterials(item));
-      mysteryEvent(g, 'cleanup', who, now, { objectId: item.id });
+      mysteries?.event(g, 'cleanup', who, now, { objectId: item.id });
       fact?.({ source: 'cleanup', place: 'meadow', objectId: item.id });
       pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
       break;
@@ -1367,16 +1427,28 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
       const got = shakePetals(g, t, who, now);
       t.shaken[who] = dayOf(g, now);
       g.petals += got;
-      store(g.warehouse, 'wood', 1); // a twig or two falls with the petals
+      // a twig or two falls with the petals; a full warehouse never blocks the petals
+      recordOverflow({ wood: 1 }, { wood: store(g.warehouse, 'wood', 1) }, a.op, who, now);
       pushLog(g, { by: who, kind: 'tree', at: now, what: `shake:${got}` });
       break;
     }
+    case 'enableRailway': enableRailway(g, now); break;
+    case 'sendRailway': sendRailway(g, a.material, a.amount, now, who); break;
+    case 'upgradeRailway': upgradeRailway(g, now); break;
     case 'queueFactory': {
       const o = queueFactory(g, a.factory, a.recipe, who, now);
+      // Legacy direct supply (older clients): no transit leg, inputs go straight to the factory.
+      ledgerTransfer(factoryOf(a.factory)!.recipes.find((r) => r.id === a.recipe)!.inputs, g.railway?.enabled ? 'shared:depot:rail-factory' : 'shared:warehouse', `shared:factory:${a.factory}`, `order:${o.id}:supply`, now, who, 'queueFactory', { order: o.id, factory: a.factory });
       pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${o.output}:${o.amount}` }); break;
     }
+    case 'refuelLighthouse':
+      refuelLighthouse(g, a.source, a.n, a.id, who, now); break;
+    case 'upgradeLighthouse':
+      upgradeLighthouse(g, a.part, a.expected, a.id, who, now); break;
     case 'collectFactory': {
       const o = collectFactory(g, a.factory, a.id, now);
+      ledgerProduction(o, a.factory, o.inputs ?? factoryOf(a.factory)!.recipes.find((r) => r.id === o.recipe)?.inputs ?? {});
+      ledgerTransfer({ [o.output]: o.amount }, `shared:factory:${a.factory}`, 'shared:warehouse', `order:${o.id}:collect`, now, who, 'collectFactory', { order: o.id, factory: a.factory });
       pushLog(g, { by: who, kind: 'industry', at: now, what: `collect:${a.factory}:${o.output}:${o.amount}` }); break;
     }
     case 'gatherSand':
@@ -1426,7 +1498,8 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
       g.daily[who] = day;
       g.petals += gift.petals;
       if (gift.decor) g.inventory[gift.decor] = (g.inventory[gift.decor] ?? 0) + 1;
-      if (gift.materials) storeAll(g.warehouse, gift.materials);
+      // A full warehouse never blocks the gift: petals and decor always arrive.
+      if (gift.materials) recordOverflow(gift.materials, storeAll(g.warehouse, gift.materials), a.op, who, now);
       pushLog(g, { by: who, kind: 'gift', at: now });
       break;
     }
@@ -1549,6 +1622,7 @@ export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f:
         g.loc = { lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100, name: String(a.loc.name ?? '').slice(0, 30) };
       } else g.loc = null;
       g.weather = null;
+      if (g.lighthouse) g.lighthouse.weather = null;
       break;
     case 'seen':
       me.lastSeen = now;
@@ -1631,6 +1705,7 @@ function needPet(g: Garden) {
 
 /** Server only: records the latest real weather; rain and snow water the garden (at most every 3 hours). */
 export function applyWeather(g: Garden, w: Weather, now: number) {
+  recordNavigationWeather(g, w, now);
   g.weather = w;
   if (WET_WEATHER.includes(w.kind) && w.kind !== 'snow' && now - g.rainAt > 3 * HOUR) {
     g.rainAt = now;
@@ -1644,11 +1719,28 @@ export function applyWeather(g: Garden, w: Weather, now: number) {
 }
 
 /** Brings the garden up to `now` (events, blooms), then applies the actions. Used by server and client alike. */
-export function applyAll(g: Garden, actions: Action[], who: string, now: number, fact?: (f: GardenFact, index: number) => void) {
+export function applyAll(g: Garden, actions: Action[], who: string, now: number, fact?: (f: GardenFact, index: number) => void, mysteries?: MysteryPolicy) {
   normalize(g, now);
+  advanceFreight(g, now);
   tick(g, now);
-  actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined));
+  actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined, mysteries));
+  // Refuelling, consuming warehouse stock or collecting production can unblock an installed line.
+  advanceFreight(g, now);
   settle(g, now);
+  // A visit/action witnesses today's celebration, not every missed date since the last session.
+  const member = g.members.find((m) => m.id === who);
+  if (member) {
+    const today = boardToday(g, now), day = localDate(g, now).day;
+    const titles = today.events.map((e) => e.line);
+    if (!titles.length && today.fireworks && today.theme !== 'build') titles.push(`${today.small} · ${today.big}`);
+    for (const title of titles) {
+      const id = `home:date:${day}:${title}`;
+      let memory = g.homeMemories!.find((e) => e.id === id);
+      if (!memory) { memory = { id, at: now, title, by: [], names: [] }; g.homeMemories!.push(memory); }
+      if (!memory.by.includes(who)) { memory.by.push(who); memory.names.push(member.nick); }
+    }
+  }
+  settleRailway(g, now);
 }
 
 /** A sign stays on the map until everyone it was written for has read it. */

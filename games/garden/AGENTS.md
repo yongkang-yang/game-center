@@ -213,6 +213,7 @@ Every visual or scene change must pass these steps:
 - **Separate story source material from player announcements:** Internal drafts, biographies, secret plots, and future plans do not belong in public in-game updates. Files in a public repository can themselves reveal spoilers; keep genuinely secret material in an access-controlled private location.
 - **Anniversaries and celebrations:** Present significant dates through the blackboard by the cottage.
 - **Player wishes:** In-game wishes create Linear issues in the Build team, Duet Garden project, and synchronize status to the wish board. Internal planning and discussion belong to Linear.
+- **Economy and ledger (BD-295):** Any feature that creates, moves, converts, consumes or loses petals, materials, fuel or special items follows games/garden/docs/economy-ledger.md: use the single SP table and the delivery-based reservations in the central warehouse, emit ledger events with deterministic IDs, and never store ledger history in the garden JSONB. A full warehouse never blocks renewable rewards (petals and decor still arrive).
 - **Backwards-compatible rules:** When changing sim.ts, keep old saves readable through normalize(). Use system version migration when resetting mechanics rather than editing live data in place.
 - **Older deployed clients:** Server APIs must handle older clients; the UI prompts for refresh after deployment.
 

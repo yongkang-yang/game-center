@@ -4,14 +4,14 @@
 // Dev routes: /api/dev/skip?h=3 (clock), /api/dev/weather?desc=onbewolkt&rain=0, /api/dev/petals?n=999,
 //   /api/dev/growth?plot=0&t=1 (bloom fraction), POST /api/dev/js (body: JS run with (g, now) on every garden).
 import { applyStoryRequest } from '../lib/garden-stories.ts';
-import { memberView } from '../games/garden/src/mysteries.ts';
+import { memberView } from '../lib/garden-mysteries.ts';
 import http from 'node:http'; import { readFileSync, existsSync, statSync } from 'node:fs'; import { join as pjoin, extname } from 'node:path';
 import { newGarden, join, applyAll, normalize, Garden, applyWeather, speciesOf } from '../games/garden/src/sim.ts';
 import { weatherFrom, listStations } from '../games/garden/src/weather.ts';
 // fake Buienradar: POST /api/dev/weather?desc=...&rain=..&temp=..&gust=..
 let wx = { desc: 'Zwaar bewolkt met regen', rain: 1.4, temp: 11, gust: 9, wind: 6 };
 const feed = () => ({ actual: { stationmeasurements: [
-  { stationid: 6344, stationname: 'Meetstation Rotterdam', regio: 'Rotterdam', lat: 51.95, lon: 4.45, timestamp: new Date().toISOString(), weatherdescription: wx.desc, iconurl: '', temperature: wx.temp, windspeed: wx.wind, windgusts: wx.gust, precipitation: wx.rain },
+  { stationid: 6344, stationname: 'Meetstation Rotterdam', regio: 'Rotterdam', lat: 51.95, lon: 4.45, timestamp: new Date(Date.now() + skew).toISOString(), weatherdescription: wx.desc, iconurl: '', temperature: wx.temp, windspeed: wx.wind, windgusts: wx.gust, precipitation: wx.rain },
   { stationid: 6240, stationname: 'Meetstation Schiphol', regio: 'Amsterdam', lat: 52.3, lon: 4.77, weatherdescription: 'Zonnig', temperature: 14, windspeed: 3 },
   { stationid: 6260, stationname: 'Meetstation De Bilt', regio: 'Utrecht', lat: 52.1, lon: 5.18, weatherdescription: 'Lichte sneeuwval', temperature: -1, windspeed: 2 },
 ] } });
@@ -59,7 +59,8 @@ http.createServer(async (req, res) => {
         if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
         if (!g.members.some((m) => m.id === id)) return send(res, 403, { error: '你还不是这个花园的成员' });
         normalize(g, now);
-        if (g.loc && (!g.weather || now - g.weather.at > 600_000)) { applyAll(g, [], id, now); const w = weatherFrom(feed(), g.loc.lat, g.loc.lon, now); if (w) applyWeather(g, w, now); }
+        applyAll(g, [], id, now);
+        if (g.loc && (!g.weather || now - g.weather.at > 600_000)) { const w = weatherFrom(feed(), g.loc.lat, g.loc.lon, now); if (w) applyWeather(g, w, now); }
         return send(res, 200, { garden: memberView(g, id), now });
       }
       const b = JSON.parse(body);
