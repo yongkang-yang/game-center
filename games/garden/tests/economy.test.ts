@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { apply, newGarden, join, normalize, type Garden, type Action, HOUR } from '../src/sim';
-import { have, usedSP, freeSP } from '../src/materials';
+import { have, usedSP, freeSP, reserveInbound, releaseInbound, reservedSP } from '../src/materials';
 import { FACTORY_TRANSIT_MS, HISTORY_PER_ITEM, HISTORY_TOTAL, recordStorage } from '../src/warehouse';
 import { withLedger, type LedgerEvent } from '../src/economy';
 
@@ -86,4 +86,15 @@ const net = (events: LedgerEvent[], account: string, resource: string) =>
   const g = make(); normalize(g, now);
   apply(g, { op: 'daily' } as Action, 'a', now);
 }
-console.log('economy: ledger conservation, idempotent ids, over-cap gifts, bounded UI cache');
+
+
+// Keyed inbound reservations share the one SP capacity with central deliveries.
+{
+  const g = make(); normalize(g, now);
+  reserveInbound(g.warehouse, 'voyage-1', { wood: 5 });
+  assert.equal(reservedSP(g.warehouse), 10); assert.equal(freeSP(g.warehouse), 90);
+  releaseInbound(g.warehouse, 'voyage-1', { wood: 2 }); assert.equal(reservedSP(g.warehouse), 6);
+  releaseInbound(g.warehouse, 'voyage-1'); assert.equal(reservedSP(g.warehouse), 0);
+  assert.deepEqual(g.warehouse.inbound, {});
+}
+console.log('economy: ledger conservation, idempotent ids, over-cap gifts, bounded UI cache, keyed reservations');

@@ -32,5 +32,23 @@ export const stockSP = (stock: Stock) => Object.entries(stock).reduce((n, [id, c
 export const cargoSP = (w: Warehouse, stock: Cargo) => Object.entries(stock).reduce((n, [id, count]) => n + Math.max(0, count ?? 0) * (SP[id as MaterialId] ?? specialSP(w.central?.items[id])), 0);
 export const usedSP = (w: Warehouse) => stockSP(w.stock) + Object.entries(w.central?.special ?? {}).reduce((n, [id, count]) => n + count * specialSP(w.central?.items[id]), 0);
 export const isIncoming = (d: Delivery) => d.destination === 'home';
-export const reservedSP = (w: Warehouse) => (w.central?.deliveries ?? []).reduce((n, d) => n + (isIncoming(d) ? cargoSP(w, d.stock) : 0), 0);
+export const reservedSP = (w: Warehouse) => (w.central?.deliveries ?? []).reduce((n, d) => n + (isIncoming(d) ? cargoSP(w, d.stock) : 0), 0)
+  + Object.values(w.inbound ?? {}).reduce((n, cargo) => n + cargoSP(w, cargo), 0);
+/** Reserves destination space for an inbound movement (voyage, train trip). Caller checks freeSP first. */
+export function reserveInbound(w: Warehouse, key: string, cargo: Cargo) {
+  const entry = ((w.inbound ??= {})[key] ??= {});
+  for (const [id, n] of Object.entries(cargo)) if (n) entry[id] = (entry[id] ?? 0) + n;
+  if (!Object.keys(entry).length) delete w.inbound![key];
+}
+/** Releases part of a reservation (lost cargo), or all of it when `cargo` is omitted (arrival). */
+export function releaseInbound(w: Warehouse, key: string, cargo?: Cargo) {
+  const entry = w.inbound?.[key];
+  if (!entry) return;
+  if (!cargo) { delete w.inbound![key]; return; }
+  for (const [id, n] of Object.entries(cargo)) {
+    entry[id] = Math.max(0, (entry[id] ?? 0) - (n ?? 0));
+    if (!entry[id]) delete entry[id];
+  }
+  if (!Object.keys(entry).length) delete w.inbound![key];
+}
 export const freeSP = (w: Warehouse) => Math.max(0, capacity(w) - usedSP(w) - reservedSP(w));
