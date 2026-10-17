@@ -12,6 +12,13 @@
       "note": "Existing 79 reserve GLBs. Candidate/reserved entries are NOT style-approved or necessarily in use."
     },
     {
+      "id": "runtime-files",
+      "name": "Existing Garden runtime model inventory",
+      "status": "inventory",
+      "catalog": "assets/garden/runtime/catalog.json",
+      "note": "25 GLBs found in public/models. Inventory status only: source/license and final art approval require audit; no claim of active game use."
+    },
+    {
       "id": "stylized-nature-megakit",
       "name": "Quaternius Stylized Nature MegaKit",
       "status": "research",
