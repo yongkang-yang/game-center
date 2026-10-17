@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / "assets/garden/catalog.json"
 ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 STATES = {"research", "stored-candidates", "inventory", "approved"}
-ASSET_STATES = {"candidate", "reserved", "approved", "in-game", "deprecated"}
+ASSET_STATES = {"inventory", "candidate", "reserved", "approved", "in-game", "deprecated"}
 
 
 def safe_file(relative):
