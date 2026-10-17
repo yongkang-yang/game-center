@@ -28,6 +28,25 @@ export function listStations(feed: unknown): Station[] {
 }
 const cleanName = (n: string) => n.replace(/^Meetstation\s+/i, '');
 
+/** Buienradar station timestamps without an offset are Dutch civil time, NOT the function host's zone.
+ * Reject the ambiguous hour at the autumn DST switch instead of guessing evidence for a cargo loss. */
+export function buienradarMeasurement(value: string): string {
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(value)) {
+    const at = Date.parse(value); return Number.isFinite(at) ? new Date(at).toISOString() : '';
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/.exec(value);
+  if (!match) return '';
+  const [, year, month, day, hour, minute, second, ms = '0'] = match;
+  const civil = Date.UTC(+year, +month - 1, +day, +hour, +minute, +second, +ms.padEnd(3, '0'));
+  const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit',
+    day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const candidates = [60, 120].map((offset) => civil - offset * 60_000).filter((at) => {
+    const parts = Object.fromEntries(formatter.formatToParts(at).map((p) => [p.type, p.value]));
+    return parts.year === year && parts.month === month && parts.day === day && parts.hour === hour && parts.minute === minute && parts.second === second;
+  });
+  return candidates.length === 1 ? new Date(candidates[0]).toISOString() : '';
+}
+
 /**
  * Buienradar's icon letters (iconurl ends in e.g. ".../30x30/q.png"), as documented by its users:
  * a/aa clear · b/j/o/r partly cloudy · c/p cloudy · d/n fog · f/h/k drizzle-showers · l/q rain (q heavy)
@@ -84,7 +103,7 @@ export function weatherFrom(feed: unknown, lat: number, lon: number, now: number
     rain,
     station: cleanName(s.stationname ?? ''),
     at: now,
-    measured: s.timestamp ?? '',
+    measured: buienradarMeasurement(s.timestamp ?? ''),
   };
 }
 

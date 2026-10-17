@@ -1,3 +1,5 @@
+import {enableRailway,LEG_MS} from '../src/railway';
+import {inboundOf} from '../src/materials';
 // Exercise the real optimistic update/retry loop with a tagged SQL test double.
 // Both callers read the SAME version first, so conservation depends on the retry.
 import assert from 'node:assert/strict';
@@ -60,3 +62,17 @@ async function race(g: Garden, actions: Action[]) {
   assert.equal(state.log.filter((x) => x.kind === 'industry' && x.what?.startsWith('collect:')).length, 1);
 }
 console.log('industry concurrency: real CAS retry preserves both orders, rejects overspending and double collection');
+
+{
+ const g=make();enableRailway(g,now);store(g.warehouse,'wood',8);
+ const {state,outcomes}=await race(g,[{op:'sendRailway',material:'wood',amount:8}]);
+ assert.equal(outcomes.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(have(state.warehouse,'wood'),0);assert.equal(state.railway.trip?.cargo.wood,8);
+}
+{
+ const g=make();enableRailway(g,now-LEG_MS*2);g.railway.trip={id:1,from:'factory',to:'home',departedAt:now-LEG_MS-1000,arrivesAt:now-1000,cargo:{plank:4}};g.railway.nextTrip=2;g.warehouse.inbound={'rail-trip-1':{plank:4}};
+ const {state,outcomes}=await race(g,[]);
+ assert.equal(outcomes.filter(x=>x.status==='fulfilled').length,2);
+ assert.equal(have(state.warehouse,'plank'),4);assert.equal(inboundOf(state.warehouse,'plank'),0);assert.equal(state.railway.delivered.plank,4);assert.equal(state.railway.trip,null);
+}
+console.log('railway concurrency: one shared allocation and exactly one arrival credit under CAS retry');

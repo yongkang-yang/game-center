@@ -4,3 +4,10 @@ dist
 .env*
 games/woodslide/scripts/out
 .blender-venv/
+
+# Local acceptance captures and scratch scripts
+/work/
+
+# Raw source models are kept outside Git; see assets/garden/source-manifest.json
+/assets/garden/blender/lighthouse-ai.glb
+/assets/garden/blender/industry/source/*.glb

@@ -1,4 +1,6 @@
+import { setupWarehouse } from './warehouse-ui';
 import { setupIndustry } from './industry-ui';
+import { setupLighthouse } from './lighthouse-ui';
 import { setupDogFinds } from './dog-finds-ui';
 import { setupGardenObservations } from './garden-observations-ui';
 import { setupObservations } from './observations-ui';
@@ -27,8 +29,7 @@ import {
 import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
 import { api, getPlayer, ApiError, BUILD } from './net';
-import { CHANGELOG, LATEST_CHANGE } from './changelog';
-import { hasUnreadNews, previouslyReadEvent, renderNewsEntries } from './news';
+import { setupNoticeCenter } from './notice-center';
 import { loadProgress } from './loading';
 import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
@@ -113,12 +114,24 @@ const mineHidden = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by 
 const freeSpots = () => SPOTS.filter((s) => (!garden || spotAvailable(garden, s.id)) && !garden?.notes.some((n) => n.spot === s.id && !n.foundAt)).map((s) => s.id);
 
 const manorUI = setupManor({ garden: () => garden, me: () => me, now: () => now(), act: (a, ok, snd) => act(a, ok, snd), openInfo: (fn) => openInfo(fn), hideInfo: () => hideInfo(),
+  openConstruction: () => { hideInfo(); noticeCenter.open('construction'); },
   toast: (m, k, ms) => toast(m, k, ms), openShop: (t) => openShop(t), flyToIsland: (id) => setView(`island:${id}`), sfx });
 const mysteriesUI = setupMysteries({ state: () => ({ garden, me }), act: (actions) => act(actions), place: () => { if (world.insideHome) world.exitHome(); setTool('decor'); }, toast });
 
+const warehouseUI = setupWarehouse({ garden: () => garden, me: () => me, now, act,
+  place: (kind) => { if (world.insideHome) world.exitHome(); setTool('decor'); decorKind = kind; renderDecorBar(); updateHint(); },
+  openShop: () => openShop('decor'), openPlan: () => manorUI.showPlan(),
+});
+
 const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act: (a, ok, snd) => act(a, ok, snd),
+  openConstruction: () => noticeCenter.open('construction'),
+  openWarehouse: () => warehouseUI.open(),
   openInfo, hideInfo, toast, openShop, flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); }, sfx,
+  followTrain: () => { world.followTrain(); $('btnReset').hidden = false; },
   collected: (id, material) => world.industry.collectFx(id, material),
+});
+const lighthouseUI = setupLighthouse({ garden: () => garden, now, act, openInfo,
+  visit: () => { hideInfo(); world.flyTo('lighthouse'); },
 });
 
 function render() {
@@ -127,13 +140,14 @@ function render() {
   const t = now();
   normalize(garden, t);
   tick(garden, t);
+  warehouseUI.render();
   const night = world.night;
   setNight(night);
 
   world.setIsletOpen(garden.isletOpen);
   world.setIslands(shownIslands(garden)); // a new island under construction counts too
   world.syncManor(garden, t, !!garden.farm.cup && garden.farm.cup.by !== me);
-  if (garden.expansion.built.length) syncNewsDot();
+  syncNewsDot();
   renderIslandButtons(shownIslands(garden));
   world.setFrost(garden.problems.some((p) => p.kind === 'frost'));
   garden.plots.forEach((p, i) => {
@@ -595,8 +609,7 @@ function showTree(id: string) {
 }
 
 const KIND_NAME: Record<MemoKind, string> = { together: '在一起', birthday: '生日', day: '纪念日' };
-function showBoardCard() {
-  openInfo(() => {
+function boardHomeHtml() {
     if (!garden) return '';
     const t = now(), bt = boardToday(garden, t), up = upcomingMemos(garden, t, 5), nm = nextMilestone(bt.together);
     const list = up.map((u) => `<div class="memo-row"><b>${esc(u.title)}</b><small>${u.mo} 月 ${u.da} 日 · ${u.inDays === 0 ? '<span class="warn">就是今天</span>' : `还有 ${u.inDays} 天`}${u.kind !== 'birthday' && u.years > 0 ? ` · ${u.years} 周年` : ''}</small></div>`).join('');
@@ -606,8 +619,8 @@ function showBoardCard() {
       ${list ? `<div class="memo-list">${list}</div>` : '<p class="muted">还没有记下日子。</p>'}
       ${garden.chalk ? `<p class="muted">黑板上的作品是${esc(nickOf(garden.chalk.by))}${ago(garden.chalk.at)}留下的。</p>` : ''}
       <div class="btns"><button class="pill small" data-chalk="1">✎ 拿粉笔写写画画</button><button class="pill small" data-memos="1">编辑日子</button></div>`;
-  });
 }
+function showBoardCard() { hideInfo(); noticeCenter.open('home'); }
 
 function showDecor(id: string) {
   openInfo(() => {
@@ -928,6 +941,7 @@ function tap(x: number, y: number, pointer: string) {
       return;
     case 'gift': openGift(); return;
     case 'industry': void industryUI.onPick(hit.id!); return;
+    case 'lighthouse': lighthouseUI.show(); return;
     case 'farm': void manorUI.onPick(hit.id!); return;
     case 'petBed': startPetInteraction('bed'); return;
     case 'dog':
@@ -956,7 +970,7 @@ function tap(x: number, y: number, pointer: string) {
       if (q) act([{ op: 'quest', instanceId: q.id, verb: 'open' }], '打开了，去记录里看看 ✨', sfx.harvest);
       return;
     }
-    case 'chalk': openChalk(); return;
+    case 'chalk': showBoardCard(); return;
     case 'board': showBoardCard(); return;
     case 'tree': {
       const tr = garden.trees.find((x) => x.id === hit.id);
@@ -1083,11 +1097,11 @@ function renderShop() {
       break;
     case 'decor':
       html = DECOR.filter((d) => !d.questOnly).map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`, false, img(decorThumb(d.kind), d.name))).join('')
-        + `<p class="muted small-print">买来的装饰放在仓库里，用<b>装饰</b>工具摆到岛上。稻草人能防偷种子的鸟。</p>`;
+        + `<p class="muted small-print">买来的装饰放在仓库里，从<b>仓库 → 装饰</b>选择摆放。稻草人能防偷种子的鸟。</p>`;
       break;
     case 'tree':
       html = TREES.map((x) => card(saplingName(x.kind), `${x.blurb} · 种在草地上，约 ${x.days} 天长成 · 长大后每人每天摇一次掉 ✿ ${x.shake[0]}–${x.shake[1]}${g.saplings[x.kind] ? ` · 仓库里 ${g.saplings[x.kind]} 棵` : ''}`, x.price, '买', `data-buytree="${x.kind}"`, false, img(treeThumb(x.kind, 2), x.name)))
-        .join('') + `<p class="muted small-print">树苗放在仓库里，用<b>装饰</b>工具种到草地上；岛上最多 ${MAX_TREES} 棵，现在 ${g.trees.length} 棵。</p>`;
+        .join('') + `<p class="muted small-print">树苗放在仓库里，从<b>仓库 → 装饰</b>选择种到草地上；岛上最多 ${MAX_TREES} 棵，现在 ${g.trees.length} 棵。</p>`;
       break;
     case 'pet':
       html = g.pet ? card(g.pet.name, `你们的金毛 · ${PET_STAGES[petAge(g.pet, now()).stage]}`, 0, '看看它', 'data-showpet="1"', false, img(dogThumb(), '金毛'))
@@ -1115,7 +1129,7 @@ $('shopList').addEventListener('click', async (e) => {
   if (b.dataset.fish) await act([{ op: 'buyFish', kind: b.dataset.fish as never, id: uid() }], `${fishOf(b.dataset.fish).name}游进了池塘`, sfx.coin);
   if (b.dataset.buytree) await act([{ op: 'buyTree', kind: b.dataset.buytree as TreeKind }], `买了一棵${saplingName(b.dataset.buytree)}，用装饰工具种到草地上`, sfx.coin);
   if (b.dataset.buytreat) await act([{ op: 'buyTreat', food: b.dataset.buytreat as PetFoodId }], `买了${petFood(b.dataset.buytreat)!.name}，放进了储物柜`, sfx.coin);
-  if (b.dataset.buydecor) await act([{ op: 'buyDecor', kind: b.dataset.buydecor as DecorKind }], `买了${decorOf(b.dataset.buydecor).name}，用装饰工具摆出来`, sfx.coin);
+  if (b.dataset.buydecor) await act([{ op: 'buyDecor', kind: b.dataset.buydecor as DecorKind }], `买了${decorOf(b.dataset.buydecor).name}，去仓库的装饰分类摆出来`, sfx.coin);
   if (b.dataset.expand) { $('shopModal').hidden = true; openExpand(); }
   if (b.dataset.adopt) { $('shopModal').hidden = true; openAdopt(); return; }
   if (b.dataset.showpet) { $('shopModal').hidden = true; showPet(); return; }
@@ -1814,39 +1828,37 @@ addEventListener('garden:stale', () => {
   b.textContent = '花园有新版本了 · 点这里刷新';
   b.addEventListener('click', () => location.reload());
   document.body.appendChild(b);
+  syncNewsDot();
 });
 const pageBusy = () => [...document.querySelectorAll<HTMLElement>('.modal')].some((m) => !m.hidden) || document.body.dataset.home === 'inside';
 document.addEventListener('visibilitychange', () => { if (stale && document.visibilityState === "visible" && !pageBusy()) location.reload(); });
 
-// ---------- 最近更新：公开版本公告与已经完成的花园纪事分开记录 ----------
-const NEWS_KEY = 'garden.newsSeen'; // keep existing clients' read position
-const EVENT_NEWS_KEY = 'garden.eventSeen';
-const readNews = (key: string) => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
-/** Only a finished expansion becomes an entry. A plan never appears here. */
-const builtNews = () => (garden?.expansion.built ?? []).map((b) => {
-  const d = new Date(b.at), p = projectOf(b.project);
-  return { id: `built:${b.project}:${b.at}`, date: `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, title: `庄园扩建完成：${p?.name ?? b.project}`, items: [`${b.names.filter(Boolean).join(' 和 ')}一起盖好了${p?.name ?? ''}。${p?.blurb ?? ''}`] };
-}).reverse();
-function syncNewsDot() {
-  const latestBuilt = builtNews()[0]?.id ?? '';
-  const legacySeen = readNews(NEWS_KEY);
-  // Earlier clients saved completed expansion ids in the release key.
-  const eventSeen = previouslyReadEvent(readNews(EVENT_NEWS_KEY), legacySeen);
-  const unseen = hasUnreadNews(LATEST_CHANGE, legacySeen, latestBuilt, eventSeen);
-  $('newsDot').hidden = !unseen; $('moreDot').hidden = !unseen;
-}
-$('btnNews').addEventListener('click', () => {
-  const completed = builtNews();
-  $('newsList').innerHTML =
-    '<h3 class="news-group-title">功能与画面</h3>' + renderNewsEntries(CHANGELOG) +
-    (completed.length ? '<h3 class="news-group-title">花园纪事 · 已完成</h3>' + renderNewsEntries(completed) : '');
-  $('newsModal').hidden = false;
-  try {
-    localStorage.setItem(NEWS_KEY, LATEST_CHANGE);
-    if (completed.length) localStorage.setItem(EVENT_NEWS_KEY, completed[0].id);
-  } catch { /* private mode */ }
-  syncNewsDot();
+// ---------- one home notice center, shared by the blackboard and 最近更新 ----------
+const noticeCenter = setupNoticeCenter({ garden: () => garden, me: () => me, homeHtml: boardHomeHtml,
+  constructionHtml: () => manorUI.shopHtml(), act: a => act(a), chalk: openChalk,
+  memos: () => { openSettings(); setTimeout(() => $('setMemos').scrollIntoView({ block: 'center' }), 120); },
+  album: openAlbum, stale: () => stale,
 });
+function syncNewsDot() { noticeCenter.sync(); }
+$('btnNews').addEventListener('click', () => { hideInfo(); noticeCenter.open('messages'); });
+$('boardRead').addEventListener('click', showBoardCard);
+$('boardNotice').addEventListener('click', () => { hideInfo(); noticeCenter.open('unread'); });
+$('boardAccess').addEventListener('pointerdown', e => e.stopPropagation());
+// Native buttons follow the actual board. Their 44px targets also work without ray picking.
+function positionBoardAccess() {
+  const access = $('boardAccess');
+  access.hidden = !garden || world.insideHome || world.dogObservation.active || document.body.classList.contains('clean');
+  if (access.hidden) return;
+  const board = world.board.group;
+  const local = new Vector3(0, .96, .07), wp = board.localToWorld(local);
+  const projected = wp.clone().project(world.camera);
+  if (projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) { access.hidden = true; return; }
+  const pos = world.toScreen(wp), notePos = world.toScreen(board.localToWorld(new Vector3(.43, .58, .1)));
+  $('boardRead').style.left = `${pos.x}px`; $('boardRead').style.top = `${pos.y}px`;
+  $('boardNotice').style.left = `${notePos.x + 8}px`; $('boardNotice').style.top = `${notePos.y + 8}px`;
+  const corner = world.toScreen(board.localToWorld(new Vector3(-.43, .58, .1)));
+  $('boardNotice').style.setProperty('--notice-scale', String(Math.min(1, Math.max(.5, Math.hypot(notePos.x - corner.x, notePos.y - corner.y) / 72))));
+}
 syncNewsDot();
 
 // ---------- glass popovers: ⋯ menu (top-right) and 镜头 (bottom dock) ----------
@@ -2128,6 +2140,7 @@ function frame(t: number) {
   const dt = Math.max(0, (t - last) / 1000);
   last = t;
   world.update(Math.min(0.1, dt));
+  positionBoardAccess();
   if(world.insideHome)updateHomeTarget();
   if (!world.lowQuality && document.visibilityState === 'visible' && pacer.sample(dt, idle)) {
     world.setQuality(true); console.info('[garden] switched to low quality');
@@ -2163,5 +2176,5 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   }
 })();
 
-(window as unknown as { garden: unknown }).garden = { world, get state() { return garden; }, act, setTool, plotAction, refresh, tap, openShop, openAlbum, openBoard };
+(window as unknown as { garden: unknown }).garden = { world, get state() { return garden; }, act, setTool, plotAction, refresh, tap, openShop, openAlbum, openBoard, openNotices: noticeCenter.open };
 void ALL;

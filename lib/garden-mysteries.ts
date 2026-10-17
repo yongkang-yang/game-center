@@ -2,6 +2,7 @@
 // Versioned quest catalogue and deterministic rules. The complete state stays on the server;
 // only memberView() may cross the API boundary. Stored atomically with the garden row.
 import { personalStories } from '../games/garden/src/stories.js';
+import { warehouseMemberView } from '../games/garden/src/warehouse.js';
 import { emptyMysteries, type QuestId, type QuestVerb, type QuestInstance, type Contribution, type MysteryItem, type QuestDefinition, type QuestPresentation } from '../games/garden/src/mysteries.js';
 import type { Garden, DecorKind } from '../games/garden/src/sim.js';
 import { GardenError } from '../games/garden/src/sim.js';
@@ -247,6 +248,10 @@ export function memberView(g: Garden, who: string): Garden {
   view.log = view.log.filter(e => e.what !== 'quest-dig');
   view.notes = view.notes.map(n => n.by === who || n.foundBy === who ? n : { ...n, text: '' });
   view.stories = personalStories(g.stories, who);
+  // BD-279: each member sees only their own read notices. BD-230: only their own personal bag,
+  // and no item uses beyond their own knowledge stage.
+  view.newsRead = { [who]: [...(g.newsRead?.[who] ?? [])] };
+  warehouseMemberView(view.warehouse, who);
   return view;
 }
 export function questHelp(g: Garden, id: string, level: number, key: string, who: string, now: number) {

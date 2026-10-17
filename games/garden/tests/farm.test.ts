@@ -11,9 +11,12 @@ const make = () => { const g = newGarden('农场', { id: 'a', nick: '甲' }, t0,
 function build(g: Garden, id: ProjectId, at: number) {
   const p = projectOf(id)!;
   apply(g, { op: 'layStone', project: id }, 'a', at); apply(g, { op: 'layStone', project: id }, 'b', at);
-  for (const [m, n] of Object.entries(p.materials)) store(g.warehouse, m as never, n!);
+
   g.petals += p.petals;
-  for (const what of [...Object.keys(p.materials), 'petals']) apply(g, { op: 'deliver', what: what as never, n: 9999 }, 'a', at);
+  for (const what of [...Object.keys(p.materials), 'petals']) {
+    if (what !== 'petals') store(g.warehouse, what as never, p.materials[what as keyof typeof p.materials]!);
+    apply(g, { op: 'deliver', what: what as never, n: 9999 }, 'a', at);
+  }
   const done = at + p.hours * HOUR;
   tick(g, done);
   return done;
