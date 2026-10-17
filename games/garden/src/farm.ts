@@ -7,7 +7,7 @@
 import type { Garden } from './sim.js';
 import { GardenError, dayOf, HOUR } from './sim.js';
 import { FARM, ISLAND_DESIGN, farmOutline } from './islands.js';
-import { have, store, take, type MaterialId } from './materials.js';
+import { have, store, take, freeSP, type MaterialId } from './materials.js';
 
 export type AnimalKind = 'hen' | 'pig' | 'cow';
 export interface Animal { id: string; kind: AnimalKind; name: string; fedAt: number; mood: number; moodAt: number }
@@ -158,6 +158,7 @@ export function milkCow(g: Garden, now: number) {
   if (g.farm.milkedDay === dayOf(g, now)) throw new GardenError('今天已经挤过奶了，明天再来');
   const s = animalState(cow, now);
   const n = 1 + (s.fullness > 0 ? 1 : 0) + (s.mood >= 0.75 ? 1 : 0);
+  if (freeSP(g.warehouse) < n) throw new GardenError('仓库空间不足，先用掉一些材料再挤奶');
   if (!store(g.warehouse, 'milk', n)) throw new GardenError('仓库里的牛奶放满了，先用掉一些');
   g.farm.milkedDay = dayOf(g, now);
   return n;

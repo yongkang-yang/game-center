@@ -1,3 +1,4 @@
+import { setupWarehouse } from './warehouse-ui';
 import { setupIndustry } from './industry-ui';
 import { setupDogFinds } from './dog-finds-ui';
 import { setupGardenObservations } from './garden-observations-ui';
@@ -116,7 +117,13 @@ const manorUI = setupManor({ garden: () => garden, me: () => me, now: () => now(
   toast: (m, k, ms) => toast(m, k, ms), openShop: (t) => openShop(t), flyToIsland: (id) => setView(`island:${id}`), sfx });
 const mysteriesUI = setupMysteries({ state: () => ({ garden, me }), act: (actions) => act(actions), place: () => { if (world.insideHome) world.exitHome(); setTool('decor'); }, toast });
 
+const warehouseUI = setupWarehouse({ garden: () => garden, me: () => me, now, act,
+  place: (kind) => { if (world.insideHome) world.exitHome(); setTool('decor'); decorKind = kind; renderDecorBar(); updateHint(); },
+  openShop: () => openShop('decor'), openPlan: () => manorUI.showPlan(),
+});
+
 const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act: (a, ok, snd) => act(a, ok, snd),
+  openWarehouse: () => warehouseUI.open(),
   openInfo, hideInfo, toast, openShop, flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); }, sfx,
   collected: (id, material) => world.industry.collectFx(id, material),
 });
@@ -127,6 +134,7 @@ function render() {
   const t = now();
   normalize(garden, t);
   tick(garden, t);
+  warehouseUI.render();
   const night = world.night;
   setNight(night);
 
@@ -1076,11 +1084,11 @@ function renderShop() {
       break;
     case 'decor':
       html = DECOR.filter((d) => !d.questOnly).map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`, false, img(decorThumb(d.kind), d.name))).join('')
-        + `<p class="muted small-print">买来的装饰放在仓库里，用<b>装饰</b>工具摆到岛上。稻草人能防偷种子的鸟。</p>`;
+        + `<p class="muted small-print">买来的装饰放在仓库里，从<b>仓库 → 装饰</b>选择摆放。稻草人能防偷种子的鸟。</p>`;
       break;
     case 'tree':
       html = TREES.map((x) => card(saplingName(x.kind), `${x.blurb} · 种在草地上，约 ${x.days} 天长成 · 长大后每人每天摇一次掉 ✿ ${x.shake[0]}–${x.shake[1]}${g.saplings[x.kind] ? ` · 仓库里 ${g.saplings[x.kind]} 棵` : ''}`, x.price, '买', `data-buytree="${x.kind}"`, false, img(treeThumb(x.kind, 2), x.name)))
-        .join('') + `<p class="muted small-print">树苗放在仓库里，用<b>装饰</b>工具种到草地上；岛上最多 ${MAX_TREES} 棵，现在 ${g.trees.length} 棵。</p>`;
+        .join('') + `<p class="muted small-print">树苗放在仓库里，从<b>仓库 → 装饰</b>选择种到草地上；岛上最多 ${MAX_TREES} 棵，现在 ${g.trees.length} 棵。</p>`;
       break;
     case 'pet':
       html = g.pet ? card(g.pet.name, `你们的金毛 · ${PET_STAGES[petAge(g.pet, now()).stage]}`, 0, '看看它', 'data-showpet="1"', false, img(dogThumb(), '金毛'))
@@ -1108,7 +1116,7 @@ $('shopList').addEventListener('click', async (e) => {
   if (b.dataset.fish) await act([{ op: 'buyFish', kind: b.dataset.fish as never, id: uid() }], `${fishOf(b.dataset.fish).name}游进了池塘`, sfx.coin);
   if (b.dataset.buytree) await act([{ op: 'buyTree', kind: b.dataset.buytree as TreeKind }], `买了一棵${saplingName(b.dataset.buytree)}，用装饰工具种到草地上`, sfx.coin);
   if (b.dataset.buytreat) await act([{ op: 'buyTreat', food: b.dataset.buytreat as PetFoodId }], `买了${petFood(b.dataset.buytreat)!.name}，放进了储物柜`, sfx.coin);
-  if (b.dataset.buydecor) await act([{ op: 'buyDecor', kind: b.dataset.buydecor as DecorKind }], `买了${decorOf(b.dataset.buydecor).name}，用装饰工具摆出来`, sfx.coin);
+  if (b.dataset.buydecor) await act([{ op: 'buyDecor', kind: b.dataset.buydecor as DecorKind }], `买了${decorOf(b.dataset.buydecor).name}，去仓库的装饰分类摆出来`, sfx.coin);
   if (b.dataset.expand) { $('shopModal').hidden = true; openExpand(); }
   if (b.dataset.adopt) { $('shopModal').hidden = true; openAdopt(); return; }
   if (b.dataset.showpet) { $('shopModal').hidden = true; showPet(); return; }

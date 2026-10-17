@@ -27,7 +27,7 @@ export const PROJECTS: ProjectInfo[] = [
   { id: 'farm', name: '农场岛', blurb: '吊桥那头的一座小岛，先盖一间鸡舍，养三只母鸡', island: 'farm', level: 1, petals: 150, materials: { wood: 24, stone: 18 }, hours: 12, requires: [] },
   { id: 'pigsty', name: '猪圈', blurb: '农场上的猪圈和泥坑，住进两只小猪', island: 'farm', level: 2, petals: 120, materials: { wood: 20, stone: 10, egg: 6 }, hours: 12, requires: ['farm'] },
   { id: 'barn', name: '牛棚', blurb: '一座小红牛棚和一头奶牛，晚上可以喝到新鲜牛奶', island: 'farm', level: 3, petals: 180, materials: { wood: 30, stone: 16, egg: 8, fertilizer: 6 }, hours: 24, requires: ['pigsty'] },
-  { id: 'factory', name: '工厂岛', blurb: '云那头的工业小岛，有共享仓库，可以自己选先建哪间工厂', island: 'factory', level: 1, petals: 220, materials: { wood: 36, stone: 28, fertilizer: 8 }, hours: 24, requires: ['barn'] },
+  { id: 'factory', name: '工厂岛', blurb: '云那头的工业小岛，有工厂装卸缓冲，可以自己选先建哪间工厂', island: 'factory', level: 1, petals: 220, materials: { wood: 36, stone: 28, fertilizer: 8 }, hours: 24, requires: ['barn'] },
   { id: 'sawmill', name: '锯木坊', blurb: '木头慢慢锯成木板，五分钟做好一块', island: 'factory', level: 1, petals: 80, materials: { wood: 12, stone: 8 }, hours: 12, requires: ['factory'] },
   { id: 'brick_kiln', name: '砖窑', blurb: '把石头烧成暖红色的砖块', island: 'factory', level: 1, petals: 80, materials: { wood: 8, stone: 12 }, hours: 12, requires: ['factory'] },
   { id: 'glass_workshop', name: '玻璃坊', blurb: '把仓库里的沙子在炉火里熔成玻璃', island: 'factory', level: 1, petals: 80, materials: { wood: 10, stone: 10 }, hours: 12, requires: ['factory'],

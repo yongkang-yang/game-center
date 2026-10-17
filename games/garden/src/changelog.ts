@@ -5,6 +5,11 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-16-central-storage', date: '2026-10-16', title: '东西都收在仓库里', items: [
+    '工具栏的「仓库」可以分类查看材料、装饰和已有收藏，装饰仍能摆放、旋转和收回',
+    '材料共用仓储空间，可以一点点预交材料扩容；详情里能查看来源、用途和最近收支',
+    '运输中的材料会先留好空间，到达卸货后才算入当前持有',
+  ] },
   { id: '2026-10-16-tidy-fixes', date: '2026-10-16', title: '几处小修小补', items: [
     '整理掉的老树不会再飘落叶了；它长回来以后，秋天还会落叶',
     '草地上的小推车、木桶和喷壶变成了装饰：可以挪到别处，也可以收回仓库。原来的位置已经种了树的，它会先收进仓库，不会和树叠在一起',

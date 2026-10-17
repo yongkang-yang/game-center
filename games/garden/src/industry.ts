@@ -24,6 +24,8 @@ export const WAREHOUSE_AT = { x: -4.5, z: 1.65 };
 export interface FactoryOrder {
   id: string; recipe: string; output: MaterialId; amount: number;
   by: string; orderedAt: number; startedAt: number; readyAt: number;
+  /** New transport orders snapshot paid inputs; legacy jobs are already paid. */
+  inputs?: Stock; inputsArriveAt?: number;
 }
 export interface Industry {
   version: 1;
