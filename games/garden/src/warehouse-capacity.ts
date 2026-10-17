@@ -34,6 +34,8 @@ export const usedSP = (w: Warehouse) => stockSP(w.stock) + Object.entries(w.cent
 export const isIncoming = (d: Delivery) => d.destination === 'home';
 export const reservedSP = (w: Warehouse) => (w.central?.deliveries ?? []).reduce((n, d) => n + (isIncoming(d) ? cargoSP(w, d.stock) : 0), 0)
   + Object.values(w.inbound ?? {}).reduce((n, cargo) => n + cargoSP(w, cargo), 0);
+/** Units of one item currently reserved for inbound movements (all keys). */
+export const inboundOf = (w: Warehouse, id: string) => Object.values(w.inbound ?? {}).reduce((n, cargo) => n + (cargo[id] ?? 0), 0);
 /** Reserves destination space for an inbound movement (voyage, train trip). Caller checks freeSP first. */
 export function reserveInbound(w: Warehouse, key: string, cargo: Cargo) {
   const entry = ((w.inbound ??= {})[key] ??= {});

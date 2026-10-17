@@ -1,0 +1,12 @@
+{
+  "description": "Raw user-supplied source models that are NOT stored in Git (too large). Keep the originals in the user's own storage and place a copy at `path` locally before running the Blender scripts. Verify with: sha256sum <path>",
+  "files": [
+    {
+      "path": "assets/garden/blender/lighthouse-ai.glb",
+      "sha256": "f4ba16be5042dc67cfb550b64a6970a2d757022f3f4333e9243d3bc0bea51982",
+      "bytes": 25107872,
+      "used_by": "games/garden/scripts/blender/lighthouse_from_ai.py",
+      "linear": "BD-291"
+    }
+  ]
+}

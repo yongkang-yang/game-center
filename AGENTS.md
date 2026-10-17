@@ -9,6 +9,11 @@ A collection of browser games built with Vite and deployed on Vercel. Individual
 - Do not translate established code identifiers or Chinese player-facing UI/localized content merely to satisfy the repository-documentation language rule. Keep translations where they belong.
 - Do not store a substitute native Linear issue template in this repository; the user manages Linear templates in Linear.
 
+## Pull requests and large files
+
+- **Review screenshots are never committed** (all PRs). Keep them locally in work/ and show them in the PR's GitHub comments; the repository keeps only short acceptance notes and reproduction scripts.
+- **Raw user-supplied source models over 5 MB are not committed.** Record path, SHA-256, size and the script that uses them in assets/garden/source-manifest.json and gitignore that path; cleaned .blend sources and runtime GLBs are still committed.
+
 ## Duet Garden
 
 - Before any task touching games/garden/, **read games/garden/AGENTS.md and games/garden/DESIGN.md**. They contain the implementation process, art direction, asset reuse workflow, acceptance checks, and safety requirements.
