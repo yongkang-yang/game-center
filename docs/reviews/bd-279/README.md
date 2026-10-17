@@ -42,13 +42,13 @@ node docs/reviews/bd-279/notice-e2e.cjs
 
 | 视角 | 白天 | 夜晚 |
 | --- | --- | --- |
-| 桌面默认 | [截图](screenshots/desktop-day-overview.png) | [截图](screenshots/desktop-night-overview.png) |
-| 桌面小屋近景 | [截图](screenshots/desktop-day-close.png) | [截图](screenshots/desktop-night-close.png) |
-| 手机默认 | [截图](screenshots/phone-day-overview.png) | [截图](screenshots/phone-night-overview.png) |
-| 手机小屋近景 | [截图](screenshots/phone-day-close.png) | [截图](screenshots/phone-night-close.png) |
+| 桌面默认 | [截图](https://github.com/user-attachments/assets/66ef4f83-5ee5-4d51-beae-3156354c5981) | [截图](https://github.com/user-attachments/assets/20a23a84-a4f1-42fe-a4e8-d83416420cc2) |
+| 桌面小屋近景 | [截图](https://github.com/user-attachments/assets/2bf57dd5-a810-433b-b06a-c70744a730dd) | [截图](https://github.com/user-attachments/assets/72e737e3-0b25-42cf-94de-ca7b73d14a0a) |
+| 手机默认 | [截图](https://github.com/user-attachments/assets/5ece6f38-1179-4471-a097-198a776fbb6d) | [截图](https://github.com/user-attachments/assets/52caabee-e760-4608-a737-7a8fca6b32ef) |
+| 手机小屋近景 | [截图](https://github.com/user-attachments/assets/6129b398-f954-4901-a5b3-ea89728640ca) | [截图](https://github.com/user-attachments/assets/e8d81eff-e248-4ee0-bcee-2f086c4a798d) |
 
-- 桌面：[消息](screenshots/desktop-messages.png) · [建设](screenshots/desktop-construction.png) · [施工中](screenshots/desktop-building.png) · [纪事](screenshots/desktop-memories.png)
-- 手机：[消息](screenshots/phone-messages.png) · [建设](screenshots/phone-construction.png) · [纪事](screenshots/phone-memories.png)
+- 桌面：[消息](https://github.com/user-attachments/assets/b8401c1f-af53-4c4e-b5ef-c82f0336a22e) · [建设](https://github.com/user-attachments/assets/5a25f0de-64c3-422c-9758-6f6f2f2c2099) · [施工中](https://github.com/user-attachments/assets/4930bab7-3e29-42aa-a26a-0a63bbc7a438) · [纪事](https://github.com/user-attachments/assets/92fe7356-e518-4208-bdab-2e1ddaf059f3)
+- 手机：[消息](https://github.com/user-attachments/assets/c9b195da-85e0-4009-8f0a-6aced14ee3b7) · [建设](https://github.com/user-attachments/assets/dc301cee-6b2c-4502-8809-cfbd64b2f5f7) · [纪事](https://github.com/user-attachments/assets/93c29730-e4ce-4aa3-b120-98dab2fb35ee)
 - [浏览器验收结果](browser-result.json)
 
 ## 已知限制
