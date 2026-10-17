@@ -1,0 +1,105 @@
+# Runway milestones (BD-219)
+
+## Baseline and scope
+
+Built from main `6344573`, which contains PRs #61, #62, #63, #64 and #67. Read BD-282:
+construction celebrations are shared completed facts, not hidden-story discoveries. No story identity,
+future destination, cultivation content or secret trigger enters the public changelog.
+
+Three separate `runway_1`–`runway_3` projects use the existing shared construction site, independent
+member stones, incremental deliveries and scheduled completion. Each costs 300 petals, 24 cement,
+18 asphalt and 12 steel, followed by 24 hours of work. Costs are a baseline for future BD-218 output
+balancing; the one-to-two-week accumulation target cannot be measured until those producers exist.
+The first project requires the completed farm/barn and factory, two actual farm/factory/mine satellite
+islands, and some real stock of all three heavy materials. No debug purchase or fake source is added.
+Production and reliable material acquisition remain in BD-218 and the resource-island tasks. Existing
+construction sites remain deliverable even if the initial qualifying stock has since been used.
+
+Each completed segment is a separate island in the airport region. Positions are fixed and collinear,
+12 m apart. The airport is distant scenery from the manor, never included in manor framing. Its
+camera shows all three potential segments; camera buttons collapse them to one destination. The
+first segment's construction site is already visitable. Detailed geometry is built on approach and
+released on leaving; a small code silhouette is all that remains at home.
+
+## Completion and absence
+
+The existing `Built` record for the third segment is the authoritative opening timestamp, provided
+all three projects exist. It appears once in each member's home news and in the expansion album.
+The opening day's board uses airplane chalk art and fireworks, retaining existing anniversary
+priority. There is no second date receipt on every revisit. Re-reading, replaying, normalization and
+offline catch-up cannot change the scheduled date or issue rewards.
+
+Visiting the finished airport starts the inaugural visual once per page session. Members who were
+offline can replay it at any later date. Reduced-motion users see the parked aircraft by default and
+can explicitly choose a replay. The 90-second code path approaches and touches down only at the
+airport, rolls, taxis, takes off, then circles the manor once at altitude. This is presentation, never a
+freight voyage, actual passenger transport or persistent player discovery. It does not seize the camera.
+
+## Asset reuse
+
+- `airport/passenger`: supplied Hunyuan GLB, own-work, source 50,000 triangles / 28,420,588 bytes.
+  The source manifest records its exact SHA-256, Drive ID and cleanup script. The source is ignored.
+- `games/garden/scripts/blender/passenger_from_ai.py`: repeatable texture-to-vertex-colour baking,
+  cream/teal/blue-gray palette, no logos, flat shading, separate livery material, scale 4.8 m nose-to-tail,
+  Y up / forward +Z / bottom-centred origin. It preserves the supplied airplane geometry.
+- Cleaned editable source: `assets/garden/blender/passenger-plane.blend`.
+- Runtime: `games/garden/public/models/airport/passenger.glb` and `passenger.lod.glb`.
+- Meshopt compression and budget validation belong to `scripts/build.mjs`. Both exports contain no
+  textures or skeletal animations. Model failure omits the optional airplane decoration without
+  preventing access to construction, the garden or the completed memory.
+- `airport/runway-segment`, `airport/windsock`, `airport/edge-light`: route A, generated only in
+  `src/scene/airport-scene.ts`. No new complex mesh or generated concept artwork is required.
+
+Airport detail materials have their own fog setting so portrait framing remains legible without
+brightening the world. Focusing the airport hides the manor-only sea (which is above the distant
+runway), clouds and background islets; returning restores them and the original sky position.
+
+The aircraft is requested through `cachedModel`/`loadModel` only after visiting the completed region.
+Neither aircraft LOD is part of the startup wait. BD-221 owns the eventual airline name/logo/livery;
+current muted paint is neutral, replaceable presentation, not a newly declared airline identity.
+
+## Transport interfaces
+
+- **BD-220** owns terminal/tower/hangar construction, actual passenger destinations and purchased
+  working cargo aircraft. This task reserves a clear apron, not pretend operating buildings.
+- **BD-229/BD-231** own the actual resource depots, purchased vehicle, capacities and scheduled
+  resource flights. Finishing this runway is only one prerequisite; it never fabricates ownership of
+  a cargo plane or unlocks tropical resources by itself.
+- **BD-230/#61:** inbound aircraft resources must use the existing `home` destination in
+  `lighthouse-freight.ts`, which is the central warehouse. Airport cargo handling is a visual handoff,
+  not a second canonical stock or a direct factory credit. Use the single SP table and keyed inbound
+  reservations. Full storage pauses, never loses stock. Construction consumes shared stock through
+  the existing validated `deliver` operation. Donation IDs include project, material and cumulative
+delivered quantity, so same-time batch deliveries cannot collide.
+- **BD-291/#64:** actual cargo routes use `cargo-plane` and the trusted freight scheduler; set
+  `lighthouseManaged` for covered navigation routes. It already pauses new flights (including empty
+  positioning) on fuel exhaustion, permits in-flight completion, and records evidence-based losses
+  once. Airport tower control is local landing/takeoff presentation, not a replacement for lighthouse
+  navigation. The inaugural passenger visual has no cargo, fuel consumption or accident rolls.
+- **BD-232:** no landing, departure, unlock dependency or animation is added to the manor gate.
+  Its level-three dependency remains the snow cable car, outside this task.
+
+## Verification
+
+Run `npm test && npm run typecheck && npm run build`, plus `npm run test:garden:public` and
+`python3 scripts/assets/check_garden_catalog.py`. `airport.test.ts` covers gating, both member stones,
+three separate paid builds, offline completion, repeat settlement, personal news projection, shared
+ledger events and path continuity/airport-only ground operations.
+
+After building, run `npm run dev:garden:local`, then
+`python3 games/garden/scripts/capture-airport.py`. It creates only an in-memory local garden and
+captures desktop/390px day/night default/close, one/three segments, landing and the panel in ignored
+`work/bd-219/screenshots/`. It asserts unchanged Lv3 manor camera positions, zero first-screen
+airplane requests, detail release on return, no page exceptions and replay navigation. A pixel-visibility check rejects a sky-only airport frame,
+including the portrait sea-occlusion regression. Review images
+and model previews belong in PR comments, never in this repository. Independent visual review must
+be completed against these actual frames and DESIGN.md before submission.
+
+
+Independent review passed after checking the real screenshots and four separate model views. Findings
+fixed before submission: fragmented aircraft paint, portrait distance fog, and the manor sea occluding
+the airport from the farther portrait camera. Desktop and portrait keep the same manor camera before
+and after airport construction; this is a framing assertion, not a pixel comparison across auto quality
+levels. Close aircraft evidence explicitly forces high quality; normal frames use the game's existing
+quality fallback. Physical-phone frame rates remain unmeasured. The local two-member API flow also
+completed all three separately funded projects and preserved scheduled dates on repeat reads.

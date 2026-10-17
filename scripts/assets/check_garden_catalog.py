@@ -6,6 +6,7 @@ The Quaternius GLB binary validator remains scripts/assets/check_library.py.
 import json
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / "assets/garden/catalog.json"
@@ -74,10 +75,15 @@ def validate():
                     raise ValueError(f"Unverified license for approved asset {name}/{asset_id}")
                 if not item.get("source"):
                     raise ValueError(f"Missing source for approved asset {name}/{asset_id}")
-                if not item.get("preview"):
+                if not item.get("preview") and not item.get("preview_url"):
                     raise ValueError(f"Missing preview for approved asset {name}/{asset_id}")
             if item.get("preview"):
                 safe_file(item["preview"])
+            # Review screenshots stay out of Git; approved assets may reference hosted evidence.
+            if item.get("preview_url"):
+                preview = urlparse(item["preview_url"])
+                if preview.scheme != "https" or not preview.netloc or preview.username or preview.password:
+                    raise ValueError(f"Invalid hosted preview URL: {name}/{asset_id}")
         if lib.get("readme"):
             safe_file(lib["readme"])
         if lib.get("source_records"):

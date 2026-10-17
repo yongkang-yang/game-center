@@ -1,3 +1,4 @@
+import { setupAirport } from './airport-ui';
 import { setupWarehouse } from './warehouse-ui';
 import { setupIndustry } from './industry-ui';
 import { setupLighthouse } from './lighthouse-ui';
@@ -129,6 +130,10 @@ const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act:
   openInfo, hideInfo, toast, openShop, flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); }, sfx,
   followTrain: () => { world.followTrain(); $('btnReset').hidden = false; },
   collected: (id, material) => world.industry.collectFx(id, material),
+});
+const airportUI = setupAirport({ garden: () => garden, openInfo,
+  visit: () => { hideInfo(); setView('island:runway-2'); },
+  replay: () => world.airport.replay(), construction: () => { hideInfo(); noticeCenter.open('construction'); },
 });
 const lighthouseUI = setupLighthouse({ garden: () => garden, now, act, openInfo,
   visit: () => { hideInfo(); world.flyTo('lighthouse'); },
@@ -940,7 +945,7 @@ function tap(x: number, y: number, pointer: string) {
       if (tool === 'look' || tool === 'dig') showLandscape(hit.id!);
       return;
     case 'gift': openGift(); return;
-    case 'industry': void industryUI.onPick(hit.id!); return;
+    case 'industry': if (hit.id === 'airport') { airportUI.show(); return; } void industryUI.onPick(hit.id!); return;
     case 'lighthouse': lighthouseUI.show(); return;
     case 'farm': void manorUI.onPick(hit.id!); return;
     case 'petBed': startPetInteraction('bed'); return;
@@ -1969,7 +1974,8 @@ function renderIslandButtons(list: Island[]) {
   if (key === islandButtonsKey) return;
   islandButtonsKey = key;
   const seg = $('islandSeg');
-  seg.innerHTML = list.map((i) => `<button data-view="island:${i.id}">${ISLAND_NAMES[i.theme] ?? i.id}</button>`).join('');
+  const shown = list.filter((i, n) => i.theme !== 'runway' || list.findIndex(x => x.theme === 'runway') === n);
+  seg.innerHTML = shown.map((i) => `<button data-view="island:${i.theme === 'runway' ? 'runway-2' : i.id}">${i.theme === 'runway' ? '云间跑道' : ISLAND_NAMES[i.theme] ?? i.id}</button>`).join('');
   seg.hidden = list.length < 2;
 }
 $('btnSpin').addEventListener('click', () => { setSpin(!world.spin); sfx.tap(); });

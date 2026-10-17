@@ -5,6 +5,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-17-distant-views', date: '2026-10-17', title: '把远处留给风景', items: [
+    '已建成地点可以单独靠近查看，回家后仍保留熟悉的花园视角',
+    '建设纪念保留完成日期，错过当天也能回来看看',
+  ] },
   { id: '2026-10-17-transport-controls', date: '2026-10-17', title: '运输操作更方便了', items: [
     '已开放地点的运输面板可以查看在途货物、分配数量和到站状态',
     '运输时会先留好接收位置；放满了就等一等，材料不会丢失',
