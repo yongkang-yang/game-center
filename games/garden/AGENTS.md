@@ -21,6 +21,7 @@
 | `assets/garden/reference/` | 参考图（风格板、概念图）|
 | `assets/garden/catalog.json` | 素材库索引入口，引用 Quaternius 等逐资产登记表 |
 | `scripts/assets/check_garden_catalog.py` | 检查素材库路径和结构 |
+| `scripts/assets/find_garden_asset.py` | 按素材编号、来源、状态检索已有素材；先搜索再建模 |
 | `scripts/blender/` | 无界面 Blender 脚本 |
 | `tests/` | 规则和交互测试 |
 
