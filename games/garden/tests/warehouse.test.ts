@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { apply, applyAll, newGarden, join, normalize, type Garden, type Action, HOUR } from '../src/sim';
 import { capacity, usedSP, freeSP, reservedSP, SP, have, store, take, stockSP, materialOf } from '../src/materials';
 import { normalizeWarehouse, UPGRADE_COSTS, FACTORY_TRANSIT_MS, loseCarriedMaterials, materialDetails } from '../src/warehouse';
-import { memberView } from '../src/mysteries';
+import { memberView } from '../../../lib/garden-mysteries';
 import { applyStoryRequest } from '../../../lib/garden-stories';
 import { update, type Sql } from '../../../lib/garden-store';
 const now = Date.UTC(2026, 9, 16, 12);
