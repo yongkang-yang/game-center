@@ -1,5 +1,6 @@
 // Island scenery in the "artisan" style, laid out on the game's own coordinates (plots, pond, islet, paths).
 // Everything here is static and returns geometry into a Geo; World turns it into a few merged meshes.
+import { Color, IcosahedronGeometry, Vector3 } from 'three';
 import { Geo, Rand, P, V3, foliage, barrel, pottery, wheelbarrow, wateringCan, mushroom, lantern, linspace } from './artisan';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
@@ -304,30 +305,93 @@ export function bed(g: Geo, r: Rand, x: number, z: number, size: number, y0 = 0)
 export { lantern };
 
 // ---------- trees, ground cover ----------
-export function tree(g: Geo, r: Rand, x: number, z: number, s: number, leaves: string[], snow = false, y = 0) {
-  g.cyl([x, y, z], [x + 0.04 * s, y + 3.0 * s, z], 0.18 * s, P.wood, 9, 0.1 * s);
-  for (let k = 0; k < 9; k++) {
-    const a = k * 2.3999;
-    const bx = x + Math.cos(a) * r.uniform(0.55, 1.0) * s, bz = z + Math.sin(a) * r.uniform(0.45, 0.85) * s, by = y + r.uniform(2.4, 3.6) * s;
-    g.cyl([x, y + 1.6 * s, z], [bx, by, bz], 0.082 * s, P.wood, 6, 0.035 * s);
-    for (let j = 0; j < 3; j++) {
-      const ex = bx + r.uniform(-0.34, 0.34) * s, ey = by + r.uniform(-0.18, 0.25) * s, ez = bz + r.uniform(-0.3, 0.3) * s;
-      const sx = r.uniform(0.4, 0.66) * s, sy = r.uniform(0.32, 0.52) * s, sz = r.uniform(0.4, 0.62) * s;
-      g.ell(ex, ey, ez, sx, sy, sz, r.choice(leaves), 8, 4);
-      if (snow && j === 0) g.ell(ex, ey + sy * 0.6, ez, sx * 0.8, sy * 0.35, sz * 0.8, '#f4f7fb', 7, 3);
-    }
-  }
-  // roots
-  for (let k = 0; k < 7; k++) {
-    const a = (k * Math.PI * 2) / 7;
-    g.cyl([x, y + 0.45 * s, z], [x + 0.44 * s * Math.cos(a), y + 0.02, z + 0.37 * s * Math.sin(a)], 0.052 * s, P.wooddark, 5, 0.024 * s);
+// Storybook trees after the user's reference art (BD-294): a short flared trunk forking into visible limbs,
+// under a wide dome of soft low-poly lobes. Each lobe takes one colour family; its faces are painted
+// darker underneath and lighter on top (five steps), so the crown reads as one rounded volume.
+type Ramp = [string, string, string, string, string];
+const LOBE = new IcosahedronGeometry(1, 2);
+const SNOW = '#eef2f6';
+const rampCache = new Map<string, Ramp>();
+/** Five shades around a base leaf colour: underside .. sunlit top, slightly richer than the base. */
+export function leafRamp(base: string): Ramp {
+  let ramp = rampCache.get(base);
+  if (ramp) return ramp;
+  const hsl = { h: 0, s: 0, l: 0 };
+  new Color(base).getHSL(hsl);
+  const c = new Color();
+  ramp = [-0.17, -0.09, 0, 0.07, 0.13].map((dl, i) =>
+    '#' + c.setHSL(hsl.h + (i - 2) * 0.008, Math.min(1, hsl.s + 0.06), Math.min(0.92, Math.max(0.08, hsl.l + dl))).getHexString()) as Ramp;
+  rampCache.set(base, ramp);
+  return ramp;
+}
+const _a = new Vector3(), _b = new Vector3(), _c = new Vector3();
+/** One soft lobe: an icosphere with gentle per-vertex jitter, faces coloured by how much they look up. */
+export function lobe(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, snow = false, jitter = 0.045) {
+  const pos = LOBE.getAttribute('position');
+  const scale = new Map<string, number>();
+  const v = (i: number): V3 => {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), k = `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`;
+    let m = scale.get(k);
+    if (m === undefined) { m = 1 + r.uniform(-jitter, jitter); scale.set(k, m); }
+    return [c[0] + x * rad[0] * m, c[1] + (y < 0 ? y * 0.82 : y) * rad[1] * m, c[2] + z * rad[2] * m];
+  };
+  for (let i = 0; i < pos.count; i += 3) {
+    const a = v(i), b = v(i + 1), d = v(i + 2);
+    const ny = _b.fromArray(b).sub(_a.fromArray(a)).cross(_c.fromArray(d).sub(_a)).normalize().y;
+    const step = Math.max(0, Math.min(4, Math.round((ny * 0.5 + 0.5) * 4 + r.uniform(-0.22, 0.22))));
+    g.tri(a, b, d, snow && ny > 0.5 ? SNOW : ramp[step]);
   }
 }
+/**
+ * A broadleaf tree. `leaves` is the season's palette: each tree takes one colour from it (so autumn mixes
+ * orange, gold and green trees, spring brings blossom), and its lobes are shaded from that colour.
+ * Footprint and height stay close to the previous tree (crown radius about 2·s, top about 4.4·s).
+ */
+export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leaves: string[], snow = false, y = 0) {
+  const r = new Rand(Math.floor(outer.random() * 4294967296)); // one draw from the caller, so its later layout is stable
+  const ramp = leafRamp(r.choice(leaves));
+  const bark = P.wood, barkDark = P.wooddark;
+  g.cyl([x, y, z], [x + 0.03 * s, y + 1.35 * s, z], 0.3 * s, bark, 9, 0.2 * s);
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.047 + 0.35;
+    g.cyl([x, y + 0.36 * s, z], [x + 0.52 * s * Math.cos(a), y + 0.02, z + 0.46 * s * Math.sin(a)], 0.1 * s, barkDark, 5, 0.035 * s);
+  }
+  // four curved limbs reaching most of the way to the crown's edge
+  const turn = r.uniform(0, Math.PI * 2);
+  for (let k = 0; k < 4; k++) {
+    const a = turn + k * (Math.PI / 2) + r.uniform(-0.3, 0.3), ca = Math.cos(a), sa = Math.sin(a) * 0.9;
+    const mid: V3 = [x + ca * 0.5 * s, y + 1.75 * s, z + sa * 0.5 * s];
+    g.cyl([x, y + 1.15 * s, z], mid, 0.15 * s, bark, 6, 0.1 * s);
+    g.cyl(mid, [x + ca * 1.05 * s, y + 2.3 * s, z + sa * 1.05 * s], 0.1 * s, bark, 6, 0.05 * s);
+  }
+  const cy = y + 2.75 * s, ph = r.uniform(0, 1);
+  for (let k = 0; k < 6; k++) {
+    const a = ((k + ph) / 6) * Math.PI * 2 + r.uniform(-0.2, 0.2), d = r.uniform(1.1, 1.25) * s, sz = r.uniform(0.72, 0.82) * s;
+    lobe(g, r, [x + Math.cos(a) * d, cy + r.uniform(-0.05, 0.12) * s, z + Math.sin(a) * d * 0.9], [sz, sz * 0.88, sz], ramp, snow);
+  }
+  for (let k = 0; k < 4; k++) {
+    const a = ((k + ph + 0.5) / 4) * Math.PI * 2, sz = r.uniform(0.78, 0.88) * s;
+    lobe(g, r, [x + Math.cos(a) * 0.65 * s, cy + 0.6 * s, z + Math.sin(a) * 0.65 * s * 0.9], [sz, sz * 0.78, sz], ramp, snow);
+  }
+  lobe(g, r, [x, cy + 1.05 * s, z], [0.8 * s, 0.55 * s, 0.76 * s], ramp, snow);
+}
 
-/** A round leafy shrub (a few overlapping blobs). */
-export function shrub(g: Geo, r: Rand, x: number, z: number, s = 1, y = 0) {
-  for (let k = 0; k < 3; k++) {
-    g.ell(x + r.uniform(-0.2, 0.2) * s, y + (0.18 + r.random() * 0.1) * s, z + r.uniform(-0.2, 0.2) * s, (0.28 + r.random() * 0.12) * s, (0.24 + r.random() * 0.1) * s, (0.26 + r.random() * 0.1) * s, r.choice([P.grass3, P.leaf2, P.leaf3]), 7, 4);
+/** A columnar cypress: a tall soft spindle in deep greens with a smaller tip lobe (about 3.6·s tall). */
+export function cypress(g: Geo, r: Rand, x: number, z: number, s: number, snow = false, y = 0) {
+  const ramp: Ramp = ['#2c4a2e', '#365a37', '#436b40', '#527d49', '#628f53'];
+  g.cyl([x, y, z], [x, y + 0.3 * s, z], 0.1 * s, P.wood, 6, 0.08 * s);
+  lobe(g, r, [x, y + 1.55 * s, z], [0.55 * s, 1.45 * s, 0.55 * s], ramp, snow, 0.035);
+  lobe(g, r, [x + 0.06 * s, y + 2.75 * s, z], [0.32 * s, 0.75 * s, 0.32 * s], ramp, snow, 0.035);
+}
+
+/** A round leafy shrub: two or three soft lobes in one green family. */
+export function shrub(g: Geo, outer: Rand, x: number, z: number, s = 1, y = 0) {
+  const r = new Rand(Math.floor(outer.random() * 4294967296));
+  const ramp = leafRamp(r.choice([P.grass3, P.leaf2, P.leaf3]));
+  const n = 2 + Math.floor(r.random() * 2);
+  for (let k = 0; k < n; k++) {
+    const sz = (0.26 + r.random() * 0.1) * s;
+    lobe(g, r, [x + r.uniform(-0.18, 0.18) * s, y + (0.16 + r.random() * 0.08) * s, z + r.uniform(-0.18, 0.18) * s], [sz, sz * 0.85, sz * 0.95], ramp);
   }
 }
 
