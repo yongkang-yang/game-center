@@ -3,12 +3,19 @@
 // garden_operator_access table (an audit trail the operator cannot edit from here).
 //   GET /api/garden/operator?list=1                      -> { gardens: [{ code, name, members, updatedAt }] }
 //   GET /api/garden/operator?code=XXXXXX&reason=...      -> { garden, now, viewAs }
+//   POST /api/garden/operator { op: 'createTest', name, nick } (+ player headers) -> { code }
+//        a test garden owned by the calling player, flagged `test`
+//   POST /api/garden/operator { op: 'cheat', code, cheat }  -> { message } (test gardens only)
 // Auth: header x-operator-token must equal GARDEN_OPERATOR_TOKEN (at least 24 characters). Without the
 // variable the endpoint does not exist (404). Nothing the operator does in the page is ever written back.
-import { gameDb, json, fail, sha256, HttpError } from '../../lib/game-db.js';
+import { gameDb, json, fail, sha256, HttpError, readPlayer, checkPlayer } from '../../lib/game-db.js';
 import { update, normCode } from '../../lib/garden-store.js';
 import { memberView } from '../../lib/garden-mysteries.js';
-import { applyAll, normalize, recordOperatorView } from '../../games/garden/src/sim.js';
+import { applyAll, normalize, recordOperatorView, newGarden, GardenError } from '../../games/garden/src/sim.js';
+import { applyTestCheat, type TestCheat } from '../../games/garden/src/test-garden.js';
+
+const ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ALPHA[b & 31]).join('');
 
 async function authorize(req: Request) {
   const expected = process.env.GARDEN_OPERATOR_TOKEN ?? '';
@@ -25,9 +32,9 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     if (url.searchParams.has('list')) {
       // Listing shows only what is needed to pick a garden: no nicknames, notes or messages.
-      const rows = await sql`SELECT code, state->>'name' AS name, jsonb_array_length(state->'members') AS members, updated_at
+      const rows = await sql`SELECT code, state->>'name' AS name, jsonb_array_length(state->'members') AS members, (state->>'test') = 'true' AS test, updated_at
         FROM gardens ORDER BY updated_at DESC LIMIT 200`;
-      return json({ gardens: rows.map((r) => ({ code: r.code, name: r.name, members: r.members, updatedAt: new Date(r.updated_at).getTime() })) });
+      return json({ gardens: rows.map((r) => ({ code: r.code, name: r.name, members: r.members, test: !!r.test, updatedAt: new Date(r.updated_at).getTime() })) });
     }
     const code = normCode(url.searchParams.get('code'));
     const reason = String(url.searchParams.get('reason') ?? '').trim();
@@ -43,4 +50,37 @@ export async function GET(req: Request) {
     applyAll(g, [], viewAs, at); // settle to now in memory only
     return json({ garden: memberView(g, viewAs), now: at, viewAs });
   } catch (e) { return fail(e); }
+}
+
+export async function POST(req: Request) {
+  try {
+    await authorize(req);
+    const sql = gameDb('garden');
+    const text = await req.text();
+    if (text.length > 4000) throw new HttpError(413, '请求太大');
+    let body: { op?: string; code?: string; name?: string; nick?: string; cheat?: TestCheat };
+    try { body = JSON.parse(text); } catch { throw new HttpError(400, '请求格式不对'); }
+    if (body.op === 'createTest') {
+      // The operator's own player identity owns the test garden, so it is played like any other garden.
+      const { id, secret } = readPlayer(req);
+      await checkPlayer(sql, id, secret, true);
+      const now = Date.now();
+      const g = newGarden(String(body.name ?? '').trim() || '测试花园', { id, nick: String(body.nick ?? '').trim() || '测试' }, now);
+      g.test = true;
+      for (let k = 0; k < 5; k++) {
+        const code = newCode();
+        const rows = await sql`INSERT INTO gardens (code, state, version) VALUES (${code}, ${JSON.stringify(g)}::jsonb, 1) ON CONFLICT (code) DO NOTHING RETURNING code`;
+        if (rows.length) return json({ code });
+      }
+      throw new HttpError(500, '生成配对码失败，请再试一次');
+    }
+    if (body.op === 'cheat') {
+      const code = normCode(body.code);
+      let message = '';
+      // applyTestCheat refuses anything but a test garden, so a player's garden can never be changed here.
+      await update(sql, code, (g, now) => { normalize(g, now); message = applyTestCheat(g, body.cheat as TestCheat, now) ?? ''; });
+      return json({ message });
+    }
+    throw new HttpError(400, '未知操作');
+  } catch (e) { return fail(e instanceof GardenError ? new HttpError(403, e.message) : e); }
 }
