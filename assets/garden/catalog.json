@@ -16,7 +16,7 @@
       "name": "Existing Garden runtime model inventory",
       "status": "inventory",
       "catalog": "assets/garden/runtime/catalog.json",
-      "note": "25 GLBs found in public/models. Inventory status only: source/license and final art approval require audit; no claim of active game use."
+      "note": "25 GLBs found in public/models. Inventory status only: art approval pending. Decor/trees/farm are the user's own AI-generated models; dog/interior/industry provenance still requires audit."
     },
     {
       "id": "stylized-nature-megakit",
