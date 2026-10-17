@@ -1,5 +1,5 @@
 {
-  "description": "Raw user-supplied source models that are NOT stored in Git (too large). The canonical copies live in the user's Google Drive folder below; place a copy at `path` locally before running the Blender scripts and verify with: sha256sum <path>",
+  "description": "Raw user-supplied source models that are NOT stored in Git (too large). The canonical copies live in the Google Drive folder below (one flat folder; each Drive file's description repeats its SHA-256 and repo path). Place a copy at `path` locally before running the Blender scripts and verify with: sha256sum <path>",
   "files": [
     {
       "path": "assets/garden/blender/lighthouse-ai.glb",
@@ -7,13 +7,14 @@
       "bytes": 25107872,
       "used_by": "games/garden/scripts/blender/lighthouse_from_ai.py",
       "linear": "BD-291",
-      "drive_file_id": null
+      "drive_file_id": "private-id"
     }
   ],
   "storage": {
     "provider": "Google Drive",
-    "folder": "05-Tools-Generated",
-    "folder_id": "private-id"
+    "folder": "05-Tools-Generated/duet-garden-source-models",
+    "folder_id": "private-id",
+    "parent_folder_id": "private-id"
   },
-  "note": "drive_file_id null = not uploaded to the folder yet; fill it in after uploading."
+  "note": "drive_file_id null = not uploaded yet; upload to the folder, then fill it in."
 }
