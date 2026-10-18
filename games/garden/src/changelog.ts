@@ -6,8 +6,8 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   { id: '2026-10-18-workshop-models', date: '2026-10-18', title: '工坊和小火车焕然一新', items: [
-    '锯木坊、砖窑、玻璃坊、仓库、车站和小火车换成了更完整的模型，凑近看也不再碎成一片片',
-    '锯木坊转过来朝向正面，和其他工坊站成一排',
+    '工坊、仓库、车站和小火车换成了更完整的模型，凑近看也不再碎成一片片',
+    '所有工坊都转过来朝向正面，站成一排',
     '小火车装好货就会稳稳开到对面站台，再在站台等着卸货，不再一路慢慢挪',
   ] },
   { id: '2026-10-17-transport-controls', date: '2026-10-17', title: '运输操作更方便了', items: [
