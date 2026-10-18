@@ -55,7 +55,7 @@ function make() {
   settleRailway(g, t + 21 * HOUR);
   assert.equal(have(g.warehouse, 'plank'), 50); assert.equal(ordersFor(g, 'sawmill').length, 0);
 }
-// Coarse offline settlement and small ticks produce identical accounts, trip IDs and ledger IDs.
+// Coarse offline settlement and small ticks produce identical accounts, trip IDs and complete ledger events.
 {
   const base = make(); base.railway.level = 3; base.warehouse.level = 3; store(base.warehouse, 'wood', 64);
   enableRailway(base, t); sendRailway(base, 'wood', 64, t);
@@ -66,11 +66,28 @@ function make() {
   withLedger((e) => eb.push(e), () => { for (let k = 1; k <= 1440; k++) settleRailway(b, t + k * 60000); });
   assert.deepEqual(a.railway, b.railway); assert.deepEqual(a.warehouse, b.warehouse); assert.deepEqual(a.industry, b.industry);
   assert.deepEqual(ea.map((e) => e.id).sort(), eb.map((e) => e.id).sort());
+  assert.deepEqual([...ea].sort((a, b) => a.id.localeCompare(b.id)), [...eb].sort((a, b) => a.id.localeCompare(b.id)),
+    'offline settlement preserves every event timestamp and business day');
   assert.equal(new Set(ea.map((e) => e.id)).size, ea.length);
   // Four planks were produced once each; every other step is a transfer.
   assert.equal(ea.filter((e) => e.kind === 'convert-out').length, 4);
   assert.equal(ea.filter((e) => e.kind === 'create').length, 0);
   assert.equal(TRAIN_SP.length, 3);
+}
+// BD-297: an overnight replay credits the same home-arrival business time as an online tick.
+{
+  const base = make(), arrivesAt = t + LEG_MS;
+  base.railway.enabled = true; base.railway.at = 'factory'; base.railway.nextTrip = 2;
+  base.railway.trip = { id: 1, from: 'factory', to: 'home', departedAt: t, arrivesAt, cargo: { plank: 1 } };
+  const online = structuredClone(base), offline = structuredClone(base);
+  const a: LedgerEvent[] = [], b: LedgerEvent[] = [];
+  withLedger((e) => a.push(e), () => settleRailway(online, arrivesAt));
+  withLedger((e) => b.push(e), () => settleRailway(offline, t + 24 * HOUR));
+  assert.equal(a.length, 1); assert.equal(a[0].at, arrivesAt);
+  assert.deepEqual(b, a, 'same event ID, timestamp and business day after an overnight settlement');
+  assert.deepEqual(offline.warehouse, online.warehouse);
+  withLedger((e) => b.push(e), () => settleRailway(offline, t + 48 * HOUR));
+  assert.equal(b.length, 1, 'a later retry cannot credit the arrival again');
 }
 // Construction needs are protected from allocation.
 {

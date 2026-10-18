@@ -3,7 +3,7 @@
 // User requested repository-ready files within the issue's byte budgets.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { meshopt } from '@gltf-transform/functions';
+import { meshopt, weld } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
@@ -22,7 +22,8 @@ for (const file of await readdir(src)) {
     const shape = doc.createNode('rolling-shape-' + node.getName().slice(6)).setMesh(node.getMesh());
     node.setMesh(null).addChild(shape);
   }
-  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  // the train split writes one vertex per face corner: weld shared corners back before compressing
+  await doc.transform(weld(), meshopt({ encoder: MeshoptEncoder, level: 'high' }));
   await writeFile(join(out, file), await io.writeBinary(doc));
 }
 await copyFile(join(src, 'source-manifest.json'), join(out, 'source-manifest.json'));

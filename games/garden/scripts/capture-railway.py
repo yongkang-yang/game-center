@@ -4,7 +4,7 @@ from playwright.async_api import async_playwright
 ROOT=pathlib.Path(__file__).resolve().parents[3];OUT=ROOT/'work/bd217-screenshots-final';OUT.mkdir(parents=True,exist_ok=True)
 BASE='http://127.0.0.1:4321'
 parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--only',nargs='+');options=parser.parse_args()
-FIXTURE="g.expansion.site=null;g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln'].map(project=>({project,at:now-86400000,by:[g.members[0].id],names:['阿杨']}));g.islands=g.islands.filter(i=>!['farm','factory'].includes(i.id));g.islands.push({id:'farm',theme:'farm',region:'manor',at:{x:16.5,y:-.6,z:-5.5},rot:0,level:3},{id:'factory',theme:'factory',region:'industry',at:{x:49,y:.4,z:-20},rot:0,level:1});g.loc=null;g.petals=999;g.warehouse.stock={wood:64,stone:40};g.industry.queues={};"
+FIXTURE="g.expansion.site=null;g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln'].map(project=>({project,at:now-86400000,by:[g.members[0].id],names:['阿杨']}));g.islands=g.islands.filter(i=>!['farm','factory'].includes(i.id));g.islands.push({id:'farm',theme:'farm',region:'manor',at:{x:16.5,y:-.6,z:-5.5},rot:0,level:3},{id:'factory',theme:'factory',region:'industry',at:{x:-27,y:.4,z:-9},rot:0,level:1});g.loc=null;g.petals=999;g.warehouse.stock={wood:64,stone:40};g.industry.queues={};"
 async def main():
  async with async_playwright() as p:
   browser=await p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox','--enable-unsafe-swiftshader'])
@@ -50,20 +50,20 @@ async def main():
    await page.evaluate('(low)=>{garden.world.setQuality(low);garden.world.renderer.shadowMap.enabled=false}',device=='mobile')
    for view,s,position,target in [
     ('overview',8,None,None),
-    ('main-station',10,[11,5,-19],[7,.7,-10.4]),
-    ('straight',11,[10,4.6,-21.4],[8,.7,-9.5]),
-    ('couplers',11,[10,2.2,-14.4],[9.6,.5,-9.5]),
-    ('curve',27,[30,5,-3],[24,.8,-13]),
-    ('slope',34,[34,4,-7],[30,.9,-15]),
-    ('factory-station',53,[54,6,-5],[49.3,1,-13.4]),
-    ('unloaded',53,[45,5,-21],[49,.8,-14.5]),
+    # layout D: the line runs from 南天门 off the main island's left rim along the industrial port's front
+    ('gate',7.2,[-6,3.5,2],[-11.6,.9,-3.9]),
+    ('straight',11,[-14,4,3],[-15,.7,-3.8]),
+    ('couplers',11,[-15,2.2,-.5],[-15,.5,-3.8]),
+    ('slope',14,[-16,4,4],[-18.5,.8,-3.6]),
+    ('factory-station',20,[-24,6,6],[-26.7,1,-2.4]),
+    ('unloaded',20,[-30,5,-12],[-27,.8,-3.5]),
    ]:
     if options.only and view not in options.only:continue
     await page.evaluate('''([s,pos,target,view,mobile])=>{const w=garden.world;w.flyTo('overview',true);w.railway.previewDistance=s;w.railway.previewCargo=view==='unloaded'?'':view==='curve'?'brick':view==='factory-station'?'glass':'plank';if(pos){w.camera.position.fromArray(pos);w.controls.target.fromArray(target);if(mobile){const d=w.camera.position.clone().sub(w.controls.target);w.camera.position.copy(w.controls.target).addScaledVector(d,view==='couplers'?1.5:2.3)}w.controls.update();}document.querySelectorAll('.modal').forEach(e=>e.hidden=true)}''',[s,position,target,view,device=='mobile'])
     await page.wait_for_timeout(1200)
     # Fit fixed rail viewpoints independently for the narrow viewport; coupling views intentionally remain macro.
     if view not in ['overview','couplers']:
-     await page.evaluate('''(view)=>{const w=garden.world;w.update(0);w.scene.updateMatrixWorld(true);const points=[];const v=w.controls.target.clone();for(const car of w.railway.cars.children)for(const x of [-.7,.7])for(const y of [-.15,1.7])for(const z of [-1.65,1.65])points.push(v.clone().set(x,y,z).applyMatrix4(car.matrixWorld));if(view.includes('station')){const home=view==='main-station';for(const x of [-3.8,3.8])for(const y of [-1.5,2.8])for(const z of [-1.2,1.2])points.push(v.clone().set((home?7:49.3)+x,y,(home?-11.3:-12.35)+z));}for(let i=0;i<30;i++){w.camera.updateMatrixWorld();if(points.every(p=>{const q=p.clone().project(w.camera);return Math.abs(q.x)<.88&&Math.abs(q.y)<.82}))break;const offset=w.camera.position.clone().sub(w.controls.target);w.camera.position.copy(w.controls.target).addScaledVector(offset,1.08);w.controls.update();}}''',view)
+     await page.evaluate('''(view)=>{const w=garden.world;w.update(0);w.scene.updateMatrixWorld(true);const points=[];const v=w.controls.target.clone();for(const car of w.railway.cars.children)for(const x of [-.7,.7])for(const y of [-.15,1.7])for(const z of [-1.65,1.65])points.push(v.clone().set(x,y,z).applyMatrix4(car.matrixWorld));if(view==='gate'||view==='factory-station'){const home=view==='gate';for(const x of [-3.8,3.8])for(const y of [-1.5,2.8])for(const z of [-1.2,1.2])points.push(v.clone().set((home?-11.6:-26.7)+x,y,(home?-3.9:-1.3)+z));}for(let i=0;i<30;i++){w.camera.updateMatrixWorld();if(points.every(p=>{const q=p.clone().project(w.camera);return Math.abs(q.x)<.88&&Math.abs(q.y)<.82}))break;const offset=w.camera.position.clone().sub(w.controls.target);w.camera.position.copy(w.controls.target).addScaledVector(offset,1.08);w.controls.update();}}''',view)
 
     if view=='unloaded':
      await page.request.post(BASE+'/api/dev/skip?h=1');await page.evaluate('garden.refresh()');await page.wait_for_timeout(1000)
