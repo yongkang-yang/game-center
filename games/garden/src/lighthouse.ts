@@ -24,6 +24,7 @@ export interface Lighthouse {
   burned?: number;
   weather: { from: number; to: number; kind: WeatherKind; station: string; measured: string } | null;
   navigation: NavigationPeriod[];
+  /** Permanent business-operation receipts; request-cache eviction must never allow a second debit. */
   receipts: FuelReceipt[];
   upgrades: { id: string; by: string; at: number; part: 'tank' | 'power'; level: LighthouseLevel }[];
 }
@@ -81,8 +82,6 @@ function ledgerBurn(l: Lighthouse, from: number, rate: number, used: number) {
     ledger({ id: `lighthouse:burn:${unit}`, at: Math.round(from + (unit - before) / rate), kind: 'consume', resource: 'fuel', amount: 1,
       from: 'shared:lighthouse', to: 'sink:lighthouse-burn', actor: null, reason: 'lighthouse-burn' });
 }
-/** Fuel-operation receipts are kept only to make retries idempotent; the ledger keeps history. */
-export const RECEIPTS_KEPT = 50;
 /** An observation establishes only the next short interval; never paints an offline gap with today's storm. */
 export function recordNavigationWeather(g: Garden, w: Weather, now: number) {
   settleLighthouse(g, now);
@@ -121,7 +120,6 @@ export function refuelLighthouse(g: Garden, source: 'warehouse' | 'emergency' | 
   if (source === 'warehouse') take(g.warehouse, 'fuel', n);
   if (source === 'purchase') store(g.warehouse, 'fuel', n); else l.fuel += n;
   l.receipts.push({ id, by: who, at: now, amount: n, source, cost });
-  if (l.receipts.length > RECEIPTS_KEPT) l.receipts.splice(0, l.receipts.length - RECEIPTS_KEPT);
   const ref = { delivery: id };
   if (cost) ledger({ id: `fuel:${id}:petals`, at: now, kind: 'purchase', resource: 'petals', amount: cost, from: 'shared:petals', to: 'sink:fuel-purchase', actor: who, reason: `fuel-${source}`, ref });
   ledger({ id: `fuel:${id}:fuel`, at: now, kind: source === 'warehouse' ? 'transfer' : 'purchase', resource: 'fuel', amount: n,

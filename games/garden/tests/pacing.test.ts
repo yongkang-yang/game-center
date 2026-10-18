@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { FramePacer } from '../src/pacing';
+import { FramePacer, pixelRatioFor, PIXEL_BUDGET } from '../src/pacing';
 
 // issue #39: an idle 60 Hz screen draws every other frame (~33–40 ms apart). That must never
 // trip the slow-device switch, or the camera jumps and the post-processing (warm grade, AO) disappears.
@@ -35,6 +35,27 @@ import { FramePacer } from '../src/pacing';
   let switched = false;
   for (let i = 0; i < 1000; i++) if (p.sample(i % 100 === 0 ? 3 : 0.017, false)) switched = true;
   assert.equal(switched, false);
+}
+
+// issue #71: frames right after a hold (loading screen, a resolution change) are not judged
+{
+  const p = new FramePacer();
+  p.hold(90);
+  let switched = false;
+  for (let i = 0; i < 90; i++) if (p.sample(0.2, false)) switched = true;
+  assert.equal(switched, false, 'held frames never count');
+  for (let i = 0; i < 240; i++) if (p.sample(0.05, false)) switched = true;
+  assert.equal(switched, true, 'judging resumes after the hold');
+}
+
+// hi-DPI pixel budget: a 2x laptop renders fewer pixels; small screens keep their full ratio; never below 1
+{
+  const laptop = pixelRatioFor(2, 1470, 836);
+  assert.ok(laptop < 2 && laptop > 1.2, `laptop ratio ${laptop}`);
+  assert.ok(1470 * 836 * laptop * laptop <= PIXEL_BUDGET + 1);
+  assert.equal(pixelRatioFor(3, 390, 844), 2, 'phones keep 2x');
+  assert.equal(pixelRatioFor(1, 1920, 1080), 1);
+  assert.equal(pixelRatioFor(2, 2560, 1440, 0.5), 1, 'never below 1');
 }
 
 console.log('pacing ok');
