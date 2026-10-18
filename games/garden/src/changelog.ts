@@ -5,6 +5,11 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-18-free-hens', date: '2026-10-18', title: '满场跑的母鸡', items: [
+    '母鸡白天到处溜达，不再挤在猪圈后面；天黑以后会自己走回鸡舍',
+    '新建好的小岛上也会长出野花、小草丛、碎石和蘑菇，可以整理，过一阵还会长回来',
+    '树可以移走了，过些日子原地会长出一棵新树，有时会换成别的品种',
+  ] },
   { id: '2026-10-18-sky-gate', date: '2026-10-18', title: '工坊搬近了', items: [
     '工坊所在的小岛搬到小屋左边、灯塔前面，往左一拖就能看到，不用再往右拖很远',
     '小火车改从一座青瓦石柱的「南天门」进出，停站时最后一节车厢就停在门下',
