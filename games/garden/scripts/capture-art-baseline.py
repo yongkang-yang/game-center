@@ -31,6 +31,18 @@ if(!g.islands.some(i=>i.id==='factory'))g.islands.push({id:'factory',theme:'fact
 g.loc=null;
 """
 
+# Frame the union of objects tagged userData.industry in `ids`, from an offset (dx, dy, dz) in metres.
+# Frame the union of meshes tagged userData.industry in `ids` (or named in it), from an offset (dx, dy, dz)
+# in metres. Industry models load lazily once the camera is there, so wait until they are in the scene.
+FOCUS = ("(async()=>{const w=garden.world;w.flyTo('island:factory',true);const ids=%s;const T=w.camera.position.constructor;"
+         "const box=()=>{const lo=new T(1e9,1e9,1e9),hi=new T(-1e9,-1e9,-1e9);"
+         "let named=0;w.scene.traverse(o=>{const byName=ids.includes(o.name);if(byName&&named++)return;if(o.isMesh&&o.visible&&(ids.includes(o.userData.industry)||byName)){o.updateWorldMatrix(true,false);o.geometry.computeBoundingBox();"
+         "const b=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);lo.min(b.min);hi.max(b.max);}});return lo.x>1e8?null:[lo,hi]};"
+         "const real=()=>{let n=0;w.scene.traverse(o=>{if(o.isMesh&&o.visible&&/-body$/.test(o.name)&&(ids.includes(o.userData.industry)||ids.includes(o.name)))n++;});return n};"
+         "for(let i=0;i<60;i++){if(real())break;await new Promise(r=>setTimeout(r,500));}"
+         "const b=box();if(!b)return;const c=b[0].clone().add(b[1]).multiplyScalar(.5);w.controls.target.copy(c);"
+         "w.camera.position.set(c.x+%s,c.y+%s,c.z+%s);w.controls.update();})()")
+
 VIEWS = {
     'overview': "garden.world.flyTo('overview',true)",
     'beds': "garden.world.flyTo('garden',true)",
@@ -43,6 +55,12 @@ VIEWS = {
     'lighthouse': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(-22,4,-16);"
                   "w.controls.target.set(-33.5,-1.5,-30);w.controls.update()})()",
     'factory': "(()=>{const w=garden.world;w.flyTo('island:factory',true)})()",
+    # Close views of the supplied industry models, aimed at each model's actual bounding box in the scene.
+    'factories': FOCUS % ("['factory:sawmill','factory:glass_workshop','factory:brick_kiln']", 4.5, 3.2, 5.5),
+    'sawmill': FOCUS % ("['factory:sawmill']", 3.2, 2.2, 4.4),
+    'glass': FOCUS % ("['factory:glass_workshop']", 3.2, 2.2, 4.4),
+    'station': FOCUS % ("['train-station-body']", 3.0, 1.6, 3.6),
+    'train': FOCUS % ("['locomotive-body']", 2.2, 1.0, 2.6),
     'closeup': "(()=>{const w=garden.world;w.flyTo('garden',true);const t=w.controls.target;"
                "w.camera.position.set(t.x+5.5,t.y+4.2,t.z+8.5);w.controls.update()})()",
 }
