@@ -59,6 +59,7 @@ VIEWS = {
     'gate': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(-6.5,3.0,1.5);"
             "w.controls.target.set(-11.5,0.9,-4.0);w.controls.update()})()",
     'factory': "(()=>{const w=garden.world;w.flyTo('island:factory',true)})()",
+    'farm': "(()=>{const w=garden.world;w.flyTo('island:farm',true)})()",
     # Close views of the supplied industry models, aimed at each model's actual bounding box in the scene.
     'factories': FOCUS % ("['factory:sawmill','factory:glass_workshop','factory:brick_kiln']", 4.5, 3.2, 5.5),
     'sawmill': FOCUS % ("['factory:sawmill']", 3.2, 2.2, 4.4),

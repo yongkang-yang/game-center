@@ -8,18 +8,19 @@ import { badge } from './props';
 import { loadModel } from '../loading';
 import { FARM, FARM_R, farmOutline } from '../islands';
 import {
-  FARM_BUILDINGS, CREEK, CREEK_HALF, FOOTBRIDGE, animalState, farmNight, canMilk, hensOut, farmHas, hasFarm, projectOf, buildProgress, deliveredShare,
+  FARM_BUILDINGS, CREEK, CREEK_HALF, FOOTBRIDGE, henNextSpot, coopDoor, animalState, farmNight, canMilk, hensOut, farmHas, hasFarm, projectOf, buildProgress, deliveredShare,
   type Garden, type Animal, type AnimalKind, type Site,
 } from '../sim';
 import type { Season } from './scenery';
 
 type Building = typeof FARM_BUILDINGS[number];
 const B = (id: Building['id']) => FARM_BUILDINGS.find((b) => b.id === id)!;
+const built = (g: Garden) => FARM_BUILDINGS.filter((b) => farmHas(g, b.id)).map((b) => b.id);
 const MODEL: Record<AnimalKind, string> = { hen: 'hen', pig: 'pig', cow: 'cow' };
 /** Yongkang's building models; until one has loaded (or if it can't), the code-built stand-in shows. */
 const BUILDING_MODEL: Record<Building['id'], string> = { coop: 'coop', pen: 'pigsty', barn: 'barn' };
 
-/** Where each kind roams (island-local): hens around the coop, pigs inside their pen, the cow in front of the barn. */
+/** Where each kind roams (island-local): pigs inside their pen, the cow in front of the barn (hens: henNextSpot). */
 function roam(kind: AnimalKind, r: () => number, index = 0) {
   // the pigs are ~1.1 long: each keeps to its own half of the pen so they don't walk through each other
   if (kind === 'pig') { const p = B('pen'), side = index % 2 ? 1 : -1; return { x: p.x + side * p.hx * 0.45 + (r() - 0.5) * 0.4, z: p.z + (r() - 0.5) * (p.hz * 2 - 1.6) }; }
@@ -99,7 +100,7 @@ export class FarmScene {
         if (model) { const o = model.clone(true); o.position.set(b.x, 0.004, b.z); this.structures.add(o); continue; }
         if (b.id === 'coop') coop(geo, b); else if (b.id === 'pen') pen(geo, b, r); else barn(geo, b, r);
       }
-      for (const [x, z] of [[0.3, -3.9], [-2.6, 3.1]]) art.tree(geo, r, x, z, 0.7, this.leaves, this.season === 'winter');
+      // the farm's two trees are tidy-able landscape items now (island-scenery.ts: farm-tree:0/1)
       lanterns(geo, level);
     }
     if (site) siteProps(geo, site, g.members.map((m) => m.id), level, now);
@@ -141,7 +142,8 @@ export class FarmScene {
     this.walkers = want.map((a) => {
       const o = this.models[a.kind]!.clone(true);
       o.traverse((x) => { x.userData.farm = `animal:${a.id}`; if ((x as Mesh).isMesh) { x.castShadow = true; x.receiveShadow = true; } });
-      const p = roam(a.kind, rr, Number(a.id.slice(-1)) || 0);
+      // hens start somewhere on the open grass (a few steps from the yard in front of the coop)
+      const p = a.kind === 'hen' ? henNextSpot(coopDoor().x, coopDoor().z, built(g), false, rr) : roam(a.kind, rr, Number(a.id.slice(-1)) || 0);
       o.position.set(p.x, 0, p.z);
       o.rotation.y = rr() * Math.PI * 2;
       this.root.add(o);
@@ -194,7 +196,11 @@ export class FarmScene {
       if (w.t >= 1) {
         w.wait -= dt;
         if (w.wait <= 0) {
-          w.from.copy(w.o.position); const p = roam(w.a.kind, () => this.r.random(), Number(w.a.id.slice(-1)) || 0); w.to.set(p.x, 0, p.z);
+          w.from.copy(w.o.position);
+          // hens roam the whole island by day; after dark the un-herded ones wait at the coop door
+          const p = w.a.kind === 'hen' ? henNextSpot(w.o.position.x, w.o.position.z, built(g), hensOut(g, now), () => this.r.random())
+            : roam(w.a.kind, () => this.r.random(), Number(w.a.id.slice(-1)) || 0);
+          w.to.set(p.x, 0, p.z);
           w.t = 0; w.dur = Math.max(1.2, w.from.distanceTo(w.to) / ((w.a.kind === 'hen' ? 0.45 : 0.3) * slow)); w.wait = 2 + this.r.random() * (s.sleepy ? 9 : 5);
         }
       } else {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { apply, newGarden, join, normalize, Garden, HOUR, regrown, REGROW_MAX, REGROW_MAX_GRASS, landscapeCleanup } from '../src/sim';
+import { apply, newGarden, join, normalize, Garden, HOUR, regrown, REGROW_MAX, REGROW_MAX_GRASS, landscapeCleanup, treeVariants } from '../src/sim';
 import { LANDSCAPE, landscapeItem } from '../src/landscape';
 import { have } from '../src/materials';
 
@@ -49,3 +49,20 @@ old.landscapeEvents.push({ id: `clearLandscape:${rock.id}`, itemId: rock.id, cat
 assert.ok(!regrown(old, Date.UTC(2026, 9, 16, 12)).has(rock.id));
 
 console.log('regrow: same pieces come back smaller, grow to at most their size, capped, blocked by decor, rewards');
+
+// ---- a removed tree grows back as a kind picked afresh each time: sometimes the original, often another ----
+{
+  const tree = LANDSCAPE.find((o) => o.kind === 'tree' && o.island === 'home')!;
+  const kinds = new Set<number>();
+  for (let k = 0; k < 40; k++) {
+    const t = make(), cut = t0 + k * 7919 * 60_000;
+    apply(t, { op: 'clearLandscape', id: tree.id }, 'a', cut);
+    const at = cut + 120 * DAY;
+    if (!regrown(t, at).has(tree.id)) continue;
+    const kind = treeVariants(t, at).get(tree.id)!;
+    assert.ok(Number.isInteger(kind) && kind >= 0 && kind <= 3, `tree kind ${kind}`);
+    assert.equal(treeVariants(normalize(JSON.parse(JSON.stringify(t)) as Garden, at), at).get(tree.id), kind, 'same on server and client');
+    kinds.add(kind);
+  }
+  assert.ok(kinds.has(0) && kinds.size >= 3, `the original and other kinds come back: ${[...kinds].join(',')}`);
+}
