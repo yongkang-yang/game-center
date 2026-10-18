@@ -15,8 +15,8 @@ import { cachedModel } from './model-cache';
 export const factoryIslandOutline = (a: number) => FACTORY_R + .22 * Math.sin(a * 3 + .8) + .14 * Math.sin(a * 5);
 const outline = factoryIslandOutline;
 const HEIGHTS = new Map<string, number>();
-// Turn the sawmill's waterwheel toward the island camera; preserve the source's scale and base.
-const SAWMILL_TURN = Math.PI / 3;
+// The sawmill faces front like the other workshops (waterwheel at its side); scale and base as supplied.
+const SAWMILL_TURN = 0;
 type Point = readonly [number, number];
 // Branches meet on open ground, reaching each entrance without crossing another workshop.
 export const WALKS: readonly (readonly Point[])[] = [
@@ -266,7 +266,7 @@ export class IndustryScene {
     const camera = view.position;
     if (!this.root.visible || !this.garden) return;
     const at = ISLAND_DESIGN[FACTORY].at;
-    const nearRegion = Math.hypot(target.x - at.x, target.z - at.z) < 22;
+    const nearRegion = Math.hypot(target.x - at.x, target.z - at.z) < FACTORY_R + 5; // the gate and the main island stay outside
     this.visited ||= nearRegion;
     this.marks.visible = nearRegion; // distant islands keep their silhouettes instead of full-size UI labels
     for (const light of this.lights) { light.visible = nearRegion && night; light.intensity = night ? (light.userData.nightIntensity ?? 3.2) : 0; }
