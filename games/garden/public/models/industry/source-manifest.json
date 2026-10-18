@@ -6,54 +6,54 @@
       "sourceSha256": "acbd61e8a50ecd089a0ac9d2c9a647e0cca251ce15d21a5fcf34ce25c2200d54",
       "sourceBytes": 30646576,
       "triangles": {
-        "main": 18000,
-        "lod": 3500
+        "main": 24000,
+        "lod": 4000
       },
       "fit": [
         3.5,
         3.1
       ],
-      "dimensionsGltf": [
-        3.2767906188964844,
-        1.8405665159225464,
-        3.1031923294067383
-      ]
+      "texture": [
+        1024,
+        256
+      ],
+      "pipeline": "clean_industry_textured.py"
     },
     {
       "name": "brick_kiln",
       "sourceSha256": "c1091fe77575707eb9e0ee2955434a46e26a1f449807adc5d18c81cb64fc4bc7",
       "sourceBytes": 34743528,
       "triangles": {
-        "main": 18000,
-        "lod": 3500
+        "main": 24000,
+        "lod": 4000
       },
       "fit": [
-        3.0,
+        3,
         2.9
       ],
-      "dimensionsGltf": [
-        3.0011661052703857,
-        1.793668508529663,
-        2.3526716232299805
-      ]
+      "texture": [
+        1024,
+        256
+      ],
+      "pipeline": "clean_industry_textured.py"
     },
     {
       "name": "glass_workshop",
       "sourceSha256": "0e75fc886a4bd7ef4a475dd6dabe7ca732575052e0484adbd59372a8a99bf4c9",
       "sourceBytes": 34265804,
       "triangles": {
-        "main": 18000,
-        "lod": 3500
+        "main": 24000,
+        "lod": 4000
       },
       "fit": [
         3.2,
         2.9
       ],
-      "dimensionsGltf": [
-        3.0835089683532715,
-        2.1534535884857178,
-        2.898848056793213
-      ]
+      "texture": [
+        1024,
+        256
+      ],
+      "pipeline": "clean_industry_textured.py"
     },
     {
       "name": "train_station",
@@ -61,89 +61,89 @@
       "sourceBytes": 38089840,
       "triangles": {
         "main": 18000,
-        "lod": 3500
+        "lod": 4000
       },
       "fit": [
         3.4,
         2.6
       ],
-      "dimensionsGltf": [
-        3.399986743927002,
-        2.1810247898101807,
-        1.5348591804504395
-      ]
+      "texture": [
+        1024,
+        256
+      ],
+      "pipeline": "clean_industry_textured.py + align_train.py --textured"
     },
     {
       "name": "locomotive",
       "sourceSha256": "c6dde0f4067838e3d536c2a795e44202e28bfd76826c16c749367bc07db96f85",
       "sourceBytes": 42027456,
       "triangles": {
-        "main": 7000,
-        "lod": 3500
+        "main": 14000,
+        "lod": 3000
       },
       "fit": [
         1.2,
         2.8
       ],
-      "dimensionsGltf": [
-        1.1109321117401123,
-        1.5852642059326172,
-        2.792905807495117
-      ]
+      "texture": [
+        512,
+        128
+      ],
+      "pipeline": "clean_industry_textured.py + align_train.py --textured"
     },
     {
       "name": "cargo_wagon",
       "sourceSha256": "0445cc4600f993f9894fff5f47626b0930ed29f40682c26d99e4334b5d3738d2",
       "sourceBytes": 31711740,
       "triangles": {
-        "main": 4500,
-        "lod": 3500
+        "main": 8000,
+        "lod": 2000
       },
       "fit": [
         1.2,
         2.1
       ],
-      "dimensionsGltf": [
-        0.7564036846160889,
-        0.8580203056335449,
-        2.1022987365722656
-      ]
+      "texture": [
+        512,
+        128
+      ],
+      "pipeline": "clean_industry_textured.py + align_train.py --textured"
     },
     {
       "name": "flower_wagon",
       "sourceSha256": "d5ba823a10d201f0f474d869624965c62968e99310135e2ef0d1f20c25131145",
       "sourceBytes": 34453468,
       "triangles": {
-        "main": 4500,
-        "lod": 3500
+        "main": 8000,
+        "lod": 2968
       },
       "fit": [
         1.2,
         2.1
       ],
-      "dimensionsGltf": [
-        1.205670952796936,
-        1.2719935178756714,
-        1.8383806943893433
-      ]
+      "texture": [
+        512,
+        128
+      ],
+      "pipeline": "clean_industry_textured.py + align_train.py --textured"
     },
     {
       "name": "warehouse",
       "sourceSha256": "05f21a01c82c5be6c40dbf075cf319750b7d8c3df97ffbac44b2c945e1179f45",
       "sourceBytes": 36872076,
       "triangles": {
-        "main": 18000,
-        "lod": 3500
+        "main": 24000,
+        "lod": 4000
       },
       "fit": [
         2.2,
         2.7
       ],
-      "dimensionsGltf": [
-        2.159684658050537,
-        1.3141844272613525,
-        2.69979190826416
-      ]
+      "texture": [
+        1024,
+        256
+      ],
+      "pipeline": "clean_industry_textured.py"
     }
   ]
 }

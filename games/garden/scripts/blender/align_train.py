@@ -2,6 +2,8 @@
 Run after clean_industry.py for the four train assets. Splits wheels/cargo, applies the
 rail gauge and contact plane, adds metre-scale pivots/anchors and exports both LODs.
 Blender uses -Y forward; glTF exports Y-up / +Z forward. See train-spec.json.
+--textured: start from clean_industry_textured.py output and keep the painted base-colour texture (UVs
+carried through the split; the added underframe/axles get a plain iron material); no vertex colours exported.
 """
 import bpy,sys,pathlib,json,subprocess,math,numpy as np
 from mathutils import Vector
@@ -9,21 +11,31 @@ ROOT=pathlib.Path(__file__).resolve().parents[4]
 OUT=ROOT/'work/train-aligned';OUT.mkdir(parents=True,exist_ok=True)
 spec={'units':'metres','up':'+Y','forward':'+Z','origin':'longitudinal midpoint, track centre, rail contact Y=0','gauge':.72,'wheelRadius':.19,'wheelCentreX':.405,'couplerY':.32,'axleZ':.64,'assets':[]}
 # Always start from the hash-verified original, so repeating this script cannot apply alignment twice.
-for asset in ([] if '--reuse-cleaned' in sys.argv else ['locomotive','cargo_wagon','flower_wagon','train_station']):
+TEX='--textured' in sys.argv
+for asset in ([] if '--reuse-cleaned' in sys.argv or TEX else ['locomotive','cargo_wagon','flower_wagon','train_station']):
  subprocess.run([sys.executable,str(ROOT/'games/garden/scripts/blender/clean_industry.py'),str(ROOT/'assets/garden/blender/industry/source'),'--only',asset],check=True)
 # Work on the already UV-baked, texture-free supplied main mesh; never synthesize a vehicle.
 for name in ['locomotive','cargo_wagon','flower_wagon','train_station']:
  bpy.ops.wm.read_factory_settings(use_empty=True)
  bpy.ops.import_scene.gltf(filepath=str(ROOT/f'work/industry-cleaned-{name}'/f'{name}.glb'))
+ if TEX:
+  for mt in bpy.data.materials:
+   b=next((n for n in mt.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None) if mt.node_tree else None
+   # the importer wires COLOR_0 into the shader: base colour must come from the texture only
+   if b and b.inputs['Base Color'].links and b.inputs['Base Color'].links[0].from_node.type!='TEX_IMAGE':
+    tex=next((n for n in mt.node_tree.nodes if n.type=='TEX_IMAGE'),None)
+    if tex:mt.node_tree.links.new(tex.outputs['Color'],b.inputs['Base Color'])
  o=next(o for o in bpy.data.objects if o.type=='MESH');bpy.context.view_layer.objects.active=o
  bpy.ops.object.select_all(action='DESELECT');o.select_set(True)
  # Convert Blender XYZ to train interface coordinates X, -Y forward, Z up.
  if name=='train_station':
   row={'name':name,'path':'industry/'+name+'.glb','origin':'base centre','bounds':{}}
   for lod in [False,True]:
-   mod=o.modifiers.new('station-budget','DECIMATE');mod.ratio=.72 if not lod else .22;bpy.ops.object.modifier_apply(modifier=mod.name)
+   if TEX and lod and bpy.data.images: bpy.data.images[0].scale(256,256)
+   if not (TEX and not lod):mod=o.modifiers.new('station-budget','DECIMATE');mod.ratio=(.72 if not lod else .22) if not TEX else .2;bpy.ops.object.modifier_apply(modifier=mod.name)
    vs=np.array([v.co[:] for v in o.data.vertices]);a=vs.min(0);b=vs.max(0);row['bounds']['lod' if lod else 'main']={'min':[float(a[0]),float(a[2]),float(-b[1])],'max':[float(b[0]),float(b[2]),float(-a[1])]}
-   bpy.ops.export_scene.gltf(filepath=str(OUT/(name+('.lod' if lod else '')+'.glb')),export_format='GLB',export_animations=False,export_texcoords=False,export_vertex_color='ACTIVE')
+   bpy.ops.export_scene.gltf(filepath=str(OUT/(name+('.lod' if lod else '')+'.glb')),export_format='GLB',export_animations=False,export_texcoords=TEX,export_vertex_color='NONE' if TEX else 'ACTIVE',export_image_format='JPEG',export_image_quality=80)
+  if TEX: bpy.context.preferences.filepaths.save_version=0;bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'assets/garden/blender/industry'/f'{name}.blend'),compress=True)
   spec['assets'].append(row)
   continue
  length=2.8 if name=='locomotive' else 2.1
@@ -59,12 +71,20 @@ for name in ['locomotive','cargo_wagon','flower_wagon','train_station']:
   buckets.setdefault(key,[]).append(p)
  material=o.data.materials[0];source_col=m.color_attributes.active_color
  for key,polys in buckets.items():
-  verts=[];faces=[];colors=[]
+  verts=[];faces=[];colors=[];uvs=[]
   for p in polys:
    start=len(verts);verts.extend([m.vertices[i].co[:] for i in p.vertices]);faces.append(tuple(range(start,start+len(p.vertices))))
    colors.extend([source_col.data[i].color[:] for i in p.loop_indices])
+   if TEX:uvs.extend([m.uv_layers.active.data[i].uv[:] for i in p.loop_indices])
   mesh=bpy.data.meshes.new(key);mesh.from_pydata(verts,[],faces);mesh.materials.append(material)
+  if TEX:
+   # the split mesh's loops follow the face order above, so the UVs line up loop for loop
+   layer=mesh.uv_layers.new(name='UVMap');layer.data.foreach_set('uv',np.array(uvs,dtype=np.float32).ravel())
   attr=mesh.color_attributes.new('Col','BYTE_COLOR','CORNER');attr.data.foreach_set('color',np.array(colors,dtype=np.float32).ravel());mesh.color_attributes.active_color=attr
+  if TEX:
+   # from_pydata gave every face its own corners: weld them so shared edges shade smoothly and compress
+   import bmesh;bm=bmesh.new();bm.from_mesh(mesh);bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=1e-5);bm.to_mesh(mesh);bm.free()
+   if hasattr(mesh,'set_sharp_from_angle'):mesh.set_sharp_from_angle(angle=.6)
   obj=bpy.data.objects.new(name.replace('_','-')+'-body' if key=='body' else key,mesh);bpy.context.collection.objects.link(obj)
   if key.startswith('wheel'):
    _,side,i=key.split('-');pivot=Vector(((-1 if side=='left' else 1)*.405,-zs[int(i)],.19))
@@ -83,8 +103,11 @@ for name in ['locomotive','cargo_wagon','flower_wagon','train_station']:
   if obj.type=='MESH' and '-body' in obj.name:obj.name=name.replace('_','-')+'-body'
  # Small route-A mechanical interfaces: a continuous underframe and transverse axles.
  # Vehicle bodies and wheel faces still come from the supplied meshes.
+ iron=bpy.data.materials.new('rail-iron');iron.use_nodes=True;ib=iron.node_tree.nodes['Principled BSDF'];ib.inputs['Base Color'].default_value=(.055,.075,.065,1);ib.inputs['Roughness'].default_value=.8
+ vine=bpy.data.materials.new('trellis-vine');vine.use_nodes=True;vb=vine.node_tree.nodes['Principled BSDF'];vb.inputs['Base Color'].default_value=(.19,.23,.085,1);vb.inputs['Roughness'].default_value=.9
  def paint_interface(obj,key):
-  obj.name=key;obj.data.materials.clear();obj.data.materials.append(material)
+  obj.name=key;obj.data.materials.clear();obj.data.materials.append(iron if TEX else material)
+  if TEX and key.startswith('trellis'):obj.data.materials[0]=vine
   attr=obj.data.color_attributes.new('Col','BYTE_COLOR','CORNER');attr.data.foreach_set('color',np.tile([.055,.075,.065,1],len(obj.data.loops)).astype(np.float32));obj.data.color_attributes.active_color=attr
  bpy.ops.mesh.primitive_cube_add(size=1,location=(0,0,.325));frame=bpy.context.object;frame.dimensions=(.64,2.22 if name=='locomotive' else 1.65,.15);bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);paint_interface(frame,'underframe')
  if name=='flower_wagon':
@@ -105,17 +128,18 @@ for name in ['locomotive','cargo_wagon','flower_wagon','train_station']:
  for obj in bpy.data.objects:
   obj.name=obj.name.replace('.', '-')
   if obj.type=='MESH':
-   for p in obj.data.polygons:p.use_smooth=False
+   for p in obj.data.polygons:p.use_smooth=TEX
  meshes=[obj for obj in bpy.data.objects if obj.type=='MESH'];original={obj:obj.data.copy() for obj in meshes}
  row={'name':name,'path':'industry/'+name+'.glb','length':length,'couplerFront':[0,.32,{'locomotive':1.22,'cargo_wagon':.95,'flower_wagon':1.04}[name]],'couplerRear':[0,.32,-{'locomotive':1.22,'cargo_wagon':.95,'flower_wagon':1.04}[name]],'wheelPivots':[[x,.19,z] for x in [-.405,.405] for z in zs],'cargoNode':'cargo' if name!='locomotive' else None,'bounds':{}}
  for lod in [False,True]:
+  if TEX and lod and bpy.data.images: bpy.data.images[0].scale(128,128)
   for obj in meshes:
    obj.data=original[obj].copy()
    if lod:
     bpy.context.view_layer.objects.active=obj;mod=obj.modifiers.new('rail-lod','DECIMATE');mod.ratio=.35;mod.use_collapse_triangulate=True;bpy.ops.object.modifier_apply(modifier=mod.name)
   bpy.context.view_layer.update()
   vs=np.array([(obj.matrix_world@v.co)[:] for obj in meshes for v in obj.data.vertices]);a=vs.min(0);b=vs.max(0);row['bounds']['lod' if lod else 'main']={'min':[float(a[0]),float(a[2]),float(-b[1])],'max':[float(b[0]),float(b[2]),float(-a[1])]}
-  bpy.ops.export_scene.gltf(filepath=str(OUT/(name+('.lod' if lod else '')+'.glb')),export_format='GLB',export_animations=False,export_texcoords=False,export_vertex_color='ACTIVE',export_extras=True)
+  bpy.ops.export_scene.gltf(filepath=str(OUT/(name+('.lod' if lod else '')+'.glb')),export_format='GLB',export_animations=False,export_texcoords=TEX,export_vertex_color='NONE' if TEX else 'ACTIVE',export_extras=True,export_image_format='JPEG',export_image_quality=80)
  for obj in meshes:obj.data=original[obj]
  bpy.context.preferences.filepaths.save_version=0;bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'assets/garden/blender/industry'/f'{name}.blend'),compress=True)
  spec['assets'].append(row)
