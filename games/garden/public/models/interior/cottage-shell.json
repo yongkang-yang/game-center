@@ -1,0 +1,40 @@
+{
+  "source": "assets/garden/blender/cottage-shell-ai.glb",
+  "sourceSha256": "5981a10a33a04eb6aedfcacd2524cbc4582a037d8c0290ef4073acfcf706b2f5",
+  "sourceTriangles": 903176,
+  "triangles": 150000,
+  "sourceTexture": [
+    4096,
+    4096
+  ],
+  "texture": [
+    2048,
+    2048
+  ],
+  "blossomsTinted": 916,
+  "porch": {
+    "door": {
+      "x": -0.15,
+      "z": 1.7312004566192627,
+      "width": 0.7,
+      "height": 1.5
+    },
+    "floorY": 0.18898367881774902,
+    "chimneyTop": [
+      -1.3805962800979614,
+      3.6650450229644775,
+      -0.09800024330615997
+    ]
+  },
+  "scale": 5.259056110655126,
+  "dimensionsGame": [
+    3.8597683906555176,
+    3.6651275157928467,
+    4.194908142089844
+  ],
+  "outline": {
+    "width": 3.86,
+    "xMid": -0.18,
+    "frontZ": 3.14
+  }
+}

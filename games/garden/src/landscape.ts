@@ -1,5 +1,6 @@
 import { cottagePoint, inCottage, islandRadius } from './layout.js';
-import { HOME, FLOWER_ISLET, toLocal, type IslandId } from './islands.js';
+import { HOME, FLOWER_ISLET, ISLAND_DESIGN, toLocal, toWorld, type IslandId } from './islands.js';
+import { ISLAND_SCENERY } from './island-scenery.js';
 
 export type LandscapeKind = 'flower' | 'shrub' | 'grass' | 'stone' | 'tree' | 'mushroom';
 export const LANDSCAPE_VERSION = 1;
@@ -99,6 +100,16 @@ function buildLandscape(): readonly LandscapeItem[] {
     const [, ix, iz] = id.split(':');
     const x = (Number(ix) + 0.5) * GRASS_PATCH_SIZE, z = (Number(iz) + 0.5) * GRASS_PATCH_SIZE;
     add({ id, kind: 'grass', name: '一片草坪', x, z, size: GRASS_PATCH_SIZE, radius: GRASS_PATCH_SIZE / 2, reward: 4 });
+  }
+  // ---- appended after v1 (its seeded order above is untouched) ----
+  // Satellite islands: wild flowers, tufts, stones, mushrooms and their trees, tidy-able once the island exists.
+  // Island-local positions come from island-scenery.ts; world x/z follow the island's designed pose.
+  let seed2 = 20261018;
+  const random2 = () => { seed2 = (Math.imul(seed2, 1664525) + 1013904223) >>> 0; return seed2 / 4294967296; };
+  for (const row of ISLAND_SCENERY) {
+    const w = toWorld(row.island, row.lx, row.lz), y = ISLAND_DESIGN[row.island]?.at.y ?? 0;
+    items.push({ id: row.id, kind: row.kind, name: row.name, island: row.island, lx: row.lx, lz: row.lz, x: w.x, z: w.z,
+      y: y + (row.kind === 'stone' ? 0.04 : 0), size: row.size, radius: row.radius, reward: row.reward, seed: Math.floor(random2() * 0x7fffffff) });
   }
   return Object.freeze(items.map((item) => Object.freeze(item)));
 }
