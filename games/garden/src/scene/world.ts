@@ -86,7 +86,7 @@ export const SPOT_POS: Record<string, { p: Vector3; r: number }> = {
   rock: { p: new Vector3(2.4, 0.3, -5.4), r: 1.0 },
   tree: { p: new Vector3(5.2, 2.7, -3.5), r: 1.7 },
   pot: { p: new Vector3(cottagePoint(-1.22, 2.53)[0], 0.5, cottagePoint(-1.22, 2.53)[1]), r: 0.7 },
-  chimney: { p: new Vector3(cottagePoint(-1.06, -0.69)[0], 3.95, cottagePoint(-1.06, -0.69)[1]), r: 0.8 },
+  chimney: { p: new Vector3(cottagePoint(-1.38, -0.1)[0], 3.72, cottagePoint(-1.38, -0.1)[1]), r: 0.8 }, // the detailed cottage's chimney top
   lantern: { p: new Vector3(-3.31, 1.6, -2.61), r: 0.7 },
   bush: { p: new Vector3(-7.6, 0.35, 3.5), r: 0.9 },
   bridge: { p: new Vector3(8.65, -0.85, 4.85), r: 1.0 },
@@ -98,7 +98,7 @@ export const SPOT_POS: Record<string, { p: Vector3; r: number }> = {
 
 /** Season from the viewer's month: tree colours, grass tint, snow. */
 /** Top of the cottage's stone porch deck (where the coffee table stands). */
-const PORCH_Y = 0.37 * 0.8;
+const PORCH_Y = 0.19; // the detailed cottage's porch floor (cottage-shell.json porch.floorY)
 /** Decorations drawn from Yongkang's models (models/decor/<kind>.glb); the rest stay code-built. */
 const MODEL_DECOR = new Set<DecorKind>(['arch', 'swing', 'windmill', 'scarecrow']);
 export const SEASON: 'spring' | 'summer' | 'autumn' | 'winter' = seasonAt().season;
@@ -391,7 +391,7 @@ export class World {
 
     { const [gx, gz] = cottagePoint(1.25, 3.4); this.giftObj.position.set(gx, 0, gz); }
     // the chalkboard by the door, angled toward the garden path
-    { const [bx, bz] = BOARD_AT; this.board.group.position.set(bx, PORCH_Y, bz); this.board.group.rotation.y = COTTAGE_AT.rot + 0.15; this.board.group.scale.setScalar(0.72); } // on the porch, lower than the door
+    { const [bx, bz] = cottagePoint(-0.92, 1.98); /* BOARD_AT, nudged clear of the new door jamb */ this.board.group.position.set(bx, PORCH_Y, bz); this.board.group.rotation.y = COTTAGE_AT.rot + 0.15; this.board.group.scale.setScalar(0.72); } // on the porch, lower than the door
     this.scene.add(this.board.group, this.fireworks.group);
     this.buildIsland();
     this.scene.add(this.pond.group, this.problems, this.plotMarks, this.visitors, this.decor, this.spots, this.trees);
@@ -490,8 +490,22 @@ export class World {
     const m = new Mesh(geo, sm);
     m.position.y = -17;
     m.userData.noAO = true;
+    // Not drawn: its glossy facets made a bright geometric patch under the island at night (user feedback).
+    // The sky dome's haze fills the view below; the mesh stays for the dog camera's ground check.
+    m.visible = false;
     this.scene.add(m);
     return m;
+  }
+
+  /**
+   * The detailed cottage brings its own lanterns, flowers and wall touches: the code-built facade steps back,
+   * only the garden's name sign stays, re-hung from the pergola's front beam over the porch steps.
+   */
+  private fitPorch() {
+    const porch = this.home.porch;
+    if (!porch) return;
+    this.facade.decorations.visible = false;
+    this.facade.sign.position.set(porch.door.x, 1.56, porch.door.z + .95);
   }
 
   private add(geo: BufferGeometry, mat = flat(), cast = true, receive = true) {
@@ -545,8 +559,8 @@ export class World {
     // the front wall's little touches: name sign, lanterns, wreath, herb shelf, ivy, doormat
     this.facade = porchFacade(this.windowMat);
     hg.add(this.facade.group);
-    void this.home.ensureLoaded()
-      // the furniture follows a moment after the first screen (it's only seen through the windows / inside)
+    void this.home.ensureShell().then(() => { this.fitPorch(); return this.home.ensureLoaded(); })
+      // the furniture follows a moment after the first screen (it's only seen inside)
       .then(() => new Promise((r) => setTimeout(r, 2500))).then(() => this.home.ensureFurnished())
       .catch(()=>{ /* The visible cottage remains usable; entering retries. */ });
     const [px, pz] = cottagePoint(0, 2.3);
@@ -1173,6 +1187,7 @@ export class World {
     return true;
   }
 
+  private leavingHome = false;
   get currentHomeRoom(): string { return this.home.navigation?.roomAt(this.camera.position) ?? 'entry'; }
 
   exitHome(): void {
@@ -1182,6 +1197,8 @@ export class World {
     this.indoorWalk?.clear();
     this.indoorWalk = null;
     this.controls.enabled = true;
+    this.home.shellHeld = true; // the camera flies out through the walls: show the shell once it is outside
+    this.leavingHome = true;
     this.home.setIndoor(false);
     this.home.interactions!.setOpen(this.home.manifest!.entry,false);
     this.camera.layers.set(0);
@@ -1426,7 +1443,7 @@ export class World {
   private buildMilkCup() {
     this.scene.add(this.cup);
     // the glass of milk left for the other one, on the porch step by the door
-    const cg = new Geo(), [gx, gz] = cottagePoint(0.75, 2.62);
+    const cg = new Geo(), [gx, gz] = cottagePoint(0.42, 2.02); // on the porch floor, right of the door
     cg.cyl([gx, PORCH_Y, gz], [gx, PORCH_Y + 0.16, gz], 0.055, '#fbf7ee', 8, 0.06);
     cg.ell(gx, PORCH_Y + 0.155, gz, 0.05, 0.012, 0.05, P.white, 8, 2);
     const cup = cg.toGroup({ glow: this.lanternMat, cast: true, receive: true });
@@ -1581,6 +1598,7 @@ export class World {
     this.t += dt;
     const t = this.t;
     this.home.update(dt,this.night);
+    if (this.leavingHome && !this.tween) { this.leavingHome = false; this.home.shellHeld = false; }
     if (this.tween) {
       const tw = this.tween;
       tw.t += dt;

@@ -215,7 +215,7 @@ function hexDarken(col: string) {
 
 /** The cottage's front wall: a hanging name sign over the door, two wall lanterns, a leafy wreath, a little
  *  herb shelf, ivy round the door and a doormat. Coordinates are the cottage's own (door at x≈0, wall z≈1.13). */
-export function porchFacade(glow?: Material): { group: Group; setName: (name: string) => void } {
+export function porchFacade(glow?: Material): { group: Group; decorations: Group; sign: Group; setName: (name: string) => void } {
   const g = new Geo(), r = new Rand(77);
   const WALL = 1.135, WALL_R = 1.265, FLOOR = 0.296;
   // wall lanterns either side of the door: iron bracket, little glass box that glows at night
@@ -258,14 +258,19 @@ export function porchFacade(glow?: Material): { group: Group; setName: (name: st
   g.box(0.02, FLOOR, WALL + 0.2, 0.36, 0.012, 0.2, '#b98a5a');
   g.box(0.02, FLOOR + 0.012, WALL + 0.2, 0.3, 0.004, 0.14, '#9c6f45');
   // the name sign: a plank hanging from two little chains under the eave, over the door
+  // (its own group, so it can be re-hung over another front door; built around its own origin)
   const sx = 0.02, sy = 1.42, sz = 1.32;
-  for (const dx of [-0.24, 0.24]) g.cyl([sx + dx, sy + 0.09, sz], [sx + dx, sy + 0.2, sz - 0.02], 0.005, '#6b6b6b', 3);
-  g.box(sx, sy - 0.09, sz - 0.012, 0.6, 0.18, 0.024, P.wood);
+  const sg = new Geo();
+  for (const dx of [-0.24, 0.24]) sg.cyl([dx, 0.09, 0], [dx, 0.2, -0.02], 0.005, '#6b6b6b', 3);
+  sg.box(0, -0.09, -0.012, 0.6, 0.18, 0.024, P.wood);
   const group = g.toGroup({ glow, cast: true, receive: true });
+  const sign = sg.toGroup({ cast: true, receive: true });
+  sign.name = 'name-sign'; sign.position.set(sx, sy, sz);
   const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
   const face = new Mesh(new PlaneGeometry(0.56, 0.15), new MeshStandardMaterial({ roughness: 0.9, transparent: true }));
-  face.position.set(sx, sy, sz + 0.002);
-  group.add(face);
+  face.position.set(0, 0, 0.002);
+  sign.add(face);
+  const root = new Group(); root.add(group, sign);
   let last = '';
   const setName = (name: string) => {
     if (!canvas || name === last) return;
@@ -288,5 +293,5 @@ export function porchFacade(glow?: Material): { group: Group; setName: (name: st
     m.map = new CanvasTexture(canvas); m.map.colorSpace = SRGBColorSpace; m.map.anisotropy = 4;
     m.needsUpdate = true;
   };
-  return { group, setName };
+  return { group: root, decorations: group, sign, setName };
 }
