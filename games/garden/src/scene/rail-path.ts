@@ -46,6 +46,17 @@ export function trainPoses(head:number,models:RailModel[]) {
   }
   return result;
 }
+/** Visible train speed in metres per second; the run eases in and out at the platforms. */
+export const RAIL_SPEED=2.2;
+/**
+ * How far along its leg (0..1) the train is drawn, `elapsed` ms after departure on a leg of `leg` ms:
+ * it covers the line at RAIL_SPEED and then waits at the destination until the sim unloads it.
+ */
+export function railRunProgress(elapsed:number,leg:number):number {
+  const run=Math.min(leg,RAIL_LENGTH/RAIL_SPEED*1000);
+  const t=Math.max(0,Math.min(1,elapsed/Math.max(1,run)));
+  return t*t*(3-2*t);
+}
 /** Each axle follows the rail independently; suspension absorbs the body's chord sag on curves. */
 export function railWheel(s:number,x:number) {
   const position=railPoint(s),forward=RAIL_CURVE.getTangentAt(Math.max(0,Math.min(1,s/RAIL_LENGTH))).normalize();

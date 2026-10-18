@@ -3,118 +3,118 @@
     {
       "name": "sawmill",
       "lod": false,
-      "triangles": 18000,
-      "bytes": 532968,
-      "textures": 0
+      "triangles": 24000,
+      "bytes": 610812,
+      "textures": 1
     },
     {
       "name": "sawmill",
       "lod": true,
-      "triangles": 3500,
-      "bytes": 113592,
-      "textures": 0
+      "triangles": 4000,
+      "bytes": 156976,
+      "textures": 1
     },
     {
       "name": "brick_kiln",
       "lod": false,
-      "triangles": 18000,
-      "bytes": 528820,
-      "textures": 0
+      "triangles": 24000,
+      "bytes": 519008,
+      "textures": 1
     },
     {
       "name": "brick_kiln",
       "lod": true,
-      "triangles": 3500,
-      "bytes": 111976,
-      "textures": 0
+      "triangles": 4000,
+      "bytes": 125476,
+      "textures": 1
     },
     {
       "name": "glass_workshop",
       "lod": false,
-      "triangles": 18000,
-      "bytes": 542360,
-      "textures": 0
+      "triangles": 24000,
+      "bytes": 575248,
+      "textures": 1
     },
     {
       "name": "glass_workshop",
       "lod": true,
-      "triangles": 3500,
-      "bytes": 115500,
-      "textures": 0
+      "triangles": 4000,
+      "bytes": 143980,
+      "textures": 1
     },
     {
       "name": "warehouse",
+      "lod": false,
+      "triangles": 24000,
+      "bytes": 539588,
+      "textures": 1
+    },
+    {
+      "name": "warehouse",
+      "lod": true,
+      "triangles": 4000,
+      "bytes": 132116,
+      "textures": 1
+    },
+    {
+      "name": "train_station",
       "lod": false,
       "triangles": 18000,
-      "bytes": 534168,
-      "textures": 0
-    },
-    {
-      "name": "warehouse",
-      "lod": true,
-      "triangles": 3500,
-      "bytes": 113176,
-      "textures": 0
-    },
-    {
-      "name": "train_station",
-      "lod": false,
-      "triangles": 12960,
-      "bytes": 388848,
-      "textures": 0
+      "bytes": 585088,
+      "textures": 1
     },
     {
       "name": "train_station",
       "lod": true,
-      "triangles": 2851,
-      "bytes": 90256,
-      "textures": 0
+      "triangles": 3600,
+      "bytes": 132668,
+      "textures": 1
     },
     {
       "name": "locomotive",
       "lod": false,
-      "triangles": 6713,
-      "bytes": 225764,
-      "textures": 0
+      "triangles": 13335,
+      "bytes": 368680,
+      "textures": 1
     },
     {
       "name": "locomotive",
       "lod": true,
-      "triangles": 2341,
-      "bytes": 90164,
-      "textures": 0
+      "triangles": 4655,
+      "bytes": 144696,
+      "textures": 1
     },
     {
       "name": "cargo_wagon",
       "lod": false,
-      "triangles": 4294,
-      "bytes": 145300,
-      "textures": 0
+      "triangles": 7541,
+      "bytes": 266400,
+      "textures": 1
     },
     {
       "name": "cargo_wagon",
       "lod": true,
-      "triangles": 1496,
-      "bytes": 60276,
-      "textures": 0
+      "triangles": 2630,
+      "bytes": 100572,
+      "textures": 1
     },
     {
       "name": "flower_wagon",
       "lod": false,
-      "triangles": 4006,
-      "bytes": 144096,
-      "textures": 0
+      "triangles": 6949,
+      "bytes": 309452,
+      "textures": 1
     },
     {
       "name": "flower_wagon",
       "lod": true,
-      "triangles": 1394,
-      "bytes": 64960,
-      "textures": 0
+      "triangles": 2720,
+      "bytes": 127332,
+      "textures": 1
     }
   ],
   "trainTotal": {
-    "triangles": 15013,
-    "bytes": 515160
+    "triangles": 27825,
+    "bytes": 944532
   }
 }
