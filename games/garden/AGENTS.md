@@ -217,7 +217,15 @@ Every visual or scene change must pass these steps:
 - **Backwards-compatible rules:** When changing sim.ts, keep old saves readable through normalize(). Use system version migration when resetting mechanics rather than editing live data in place.
 - **Older deployed clients:** Server APIs must handle older clients; the UI prompts for refresh after deployment.
 
-## 5. Safety and review rules
+## 5. Test access for new game systems
+
+- For every new game system or major feature, assess whether developers need a test entry point before implementation is complete. Record the decision in the related Linear issue.
+- If a test entry point is needed, deliver it with the feature. Prefer the existing operator-created test garden and its test-tools panel; make test actions discoverable and safe to repeat.
+- Cover states that would otherwise require long waits, rare weather or seasons, resource collection, special triggers, or progression. Provide clear ways to set up and verify the relevant states without altering normal player progression.
+- Keep test-only actions restricted to authorized operators and flagged test gardens. Never expose shortcuts in ordinary player gardens or apply them to production player data.
+- Add automated checks for the test action and its access restrictions. If no test entry point is needed, state why in the Linear issue.
+
+## 6. Safety and review rules
 
 - Do not read, print, or commit secrets (database URLs, LINEAR_API_KEY, GITHUB_TOKEN, LINEAR_WEBHOOK_SECRET, and similar values).
 - Never edit the production garden database unless the user explicitly requests it and the intended changes are explained first.
