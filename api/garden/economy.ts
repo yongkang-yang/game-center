@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { gameDb, json, fail, HttpError } from '../../lib/game-db.js';
 import type { Sql } from '../../lib/garden-store.js';
 import { LEDGER_REF_KEYS } from '../../games/garden/src/economy.js';
+import { archiveHealth } from '../../lib/garden-archive.js';
 
 export function authorizeLedger(req: Request) {
   const expected = process.env.GARDEN_LEDGER_ADMIN_TOKEN;
@@ -92,7 +93,22 @@ export async function readLedger(sql: Sql, q: ReturnType<typeof ledgerQuery>) {
     nextOffset:more && q.mode!=='events' ? q.offset+q.limit : null };
 }
 
+/** `?view=archive-health`: the archive's administrator health view (folded in here to stay within the
+ *  Hobby plan's function limit). Accepts only the ledger administrator token, never the cron secret. */
+export async function archiveHealthGET(req: Request) {
+  try {
+    authorizeLedger(req);
+    return json({ enabled: process.env.GARDEN_ARCHIVE_ENABLED === 'true' && process.env.VERCEL_ENV === 'production',
+      health: await archiveHealth(gameDb('garden')), budgetAlertsAreHardCap: false,
+      requestAccounting: 'completed-invocations-only', objectInventory: 'verified-only' });
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    return json({ error: 'Archive health is unavailable' }, 503);
+  }
+}
+
 export async function GET(req: Request) {
+  if (new URL(req.url).searchParams.get('view') === 'archive-health') return archiveHealthGET(req);
   try {
     const q = ledgerQuery(req);
     return json(await readLedger(gameDb('garden'),q));
