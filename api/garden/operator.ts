@@ -12,7 +12,9 @@ import { gameDb, json, fail, sha256, HttpError, readPlayer, checkPlayer } from '
 import { update, normCode } from '../../lib/garden-store.js';
 import { memberView } from '../../lib/garden-mysteries.js';
 import { applyAll, normalize, recordOperatorView, newGarden, GardenError } from '../../games/garden/src/sim.js';
-import { applyTestCheat, type TestCheat } from '../../games/garden/src/test-garden.js';
+import { validateTestCheat } from '../../games/garden/src/test-garden.js';
+import { inspectTestLedger, runTestCheat } from '../../lib/garden-test-tools.js';
+import type { Sql } from '../../lib/garden-store.js';
 
 const ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ALPHA[b & 31]).join('');
@@ -52,14 +54,17 @@ export async function GET(req: Request) {
   } catch (e) { return fail(e); }
 }
 
-export async function POST(req: Request) {
+export async function operatorPOST(req: Request, database: () => Sql) {
   try {
     await authorize(req);
-    const sql = gameDb('garden');
     const text = await req.text();
     if (text.length > 4000) throw new HttpError(413, '请求太大');
-    let body: { op?: string; code?: string; name?: string; nick?: string; cheat?: TestCheat };
+    let body: { op?: string; code?: string; name?: string; nick?: string; cheat?: unknown };
     try { body = JSON.parse(text); } catch { throw new HttpError(400, '请求格式不对'); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, '请求格式不对');
+    if (body.op === 'cheat') validateTestCheat(body.cheat);
+    if (!['createTest', 'cheat', 'inspectTest'].includes(body.op ?? '')) throw new HttpError(400, '未知操作');
+    const sql = database();
     if (body.op === 'createTest') {
       // The operator's own player identity owns the test garden, so it is played like any other garden.
       const { id, secret } = readPlayer(req);
@@ -77,10 +82,12 @@ export async function POST(req: Request) {
     if (body.op === 'cheat') {
       const code = normCode(body.code);
       let message = '';
-      // applyTestCheat refuses anything but a test garden, so a player's garden can never be changed here.
-      await update(sql, code, (g, now) => { normalize(g, now); message = applyTestCheat(g, body.cheat as TestCheat, now) ?? ''; });
+      await update(sql, code, (g, now) => { message = runTestCheat(g, body.cheat, now); });
       return json({ message });
     }
+    if (body.op === 'inspectTest') return json(await inspectTestLedger(sql, normCode(body.code)));
     throw new HttpError(400, '未知操作');
-  } catch (e) { return fail(e instanceof GardenError ? new HttpError(403, e.message) : e); }
+  } catch (e) { return fail(e instanceof GardenError ? new HttpError(400, e.message) : e); }
 }
+
+export const POST = (req: Request) => operatorPOST(req, () => gameDb('garden'));
