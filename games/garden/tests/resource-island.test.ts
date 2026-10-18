@@ -71,6 +71,72 @@ for (const level of [1, 2, 3]) {
   const before = structuredClone(offline.freight); advanceFreight(offline, t0 + 48 * HOUR);
   assert.deepEqual(offline.freight, before, 'reload/replay does not duplicate arrivals');
 }
+// BD-298: exercise the real server/client entrypoint, including the competing railway.
+function railCompetition() {
+  const g = fixture();
+  g.warehouse.stock = { wood: 199 }; // 398 / 400 SP: one plank or two sand fit.
+  g.railway.enabled = true;
+  g.railway.at = 'factory';
+  g.industry.queues.sawmill = [{ id: 'competition-plank', recipe: 'plank', output: 'plank', amount: 1,
+    by: 'a', orderedAt: t0, startedAt: t0, readyAt: t0 + 5 * MIN }];
+  return g;
+}
+{
+  const online = railCompetition(), offline = structuredClone(online);
+  const a: LedgerEvent[] = [], b: LedgerEvent[] = [];
+  withLedger((e) => a.push(e), () => {
+    for (let t = t0; t <= t0 + HOUR; t += MIN) applyAll(online, [], 'a', t);
+  });
+  withLedger((e) => b.push(e), () => applyAll(offline, [], 'a', t0 + HOUR));
+  assert.equal(online.warehouse.stock.plank, 1, 'the minute-5 train reserves the last 2 SP');
+  assert.equal(offline.warehouse.stock.plank, 1, 'offline must not let the minute-19 boat jump the train');
+  assert.deepEqual(offline.railway, online.railway);
+  assert.deepEqual(offline.industry, online.industry);
+  assert.deepEqual(offline.freight, online.freight);
+  assert.deepEqual(offline.resourceIsland, online.resourceIsland);
+  assert.deepEqual(offline.warehouse, online.warehouse);
+  assert.deepEqual(b, a, 'business IDs and timestamps match, not only material totals');
+  assert.equal(new Set(b.map((e) => e.id)).size, b.length);
+  assert.equal(freeSP(offline.warehouse), 0);
+  assert.equal(reservedSP(offline.warehouse), 0);
+  assert.equal(offline.freight.lines![RESOURCE_LINE].waiting, 'storage');
+  assert.deepEqual(totals(offline), totals(online));
+  assert.equal((offline.warehouse.stock.plank ?? 0) + (offline.railway.trip?.cargo.plank ?? 0)
+    + (offline.industry.queues.sawmill ?? []).reduce((n, o) => n + o.amount, 0), 1,
+    'the single finished plank is neither lost nor duplicated');
+  const before = structuredClone(offline), events = b.length;
+  withLedger((e) => b.push(e), () => applyAll(offline, [], 'a', t0 + HOUR));
+  assert.deepEqual(offline, before, 'same-time replay changes neither balances nor trips');
+  assert.equal(b.length, events);
+}
+// Earlier boat, simultaneous readiness, repositioning and repeated multi-day trips must
+// make the same decisions with minute polls, irregular requests and one offline catch-up.
+for (const [level, ready, dock] of [[1, 25, 'factory'], [1, 19, 'factory'], [2, 5, 'home'], [3, 5, 'factory']] as const) {
+  const base = fixture(level);
+  base.warehouse.stock = { wood: level === 3 ? 100 : 199 };
+  base.railway.enabled = true; base.railway.at = dock;
+  if (dock === 'home') base.railway.outgoing = { wood: 8 };
+  base.industry.queues.sawmill = Array.from({ length: 4 }, (_, i) => ({
+    id: `competing-${i}`, recipe: 'plank', output: 'plank', amount: 1, by: 'a',
+    orderedAt: t0, startedAt: t0, readyAt: t0 + (ready + i * 5) * MIN,
+  }));
+  const runs = [structuredClone(base), structuredClone(base), structuredClone(base)];
+  const events: LedgerEvent[][] = [[], [], []];
+  const until = t0 + 48 * HOUR;
+  for (const [i, g] of runs.entries()) withLedger((e) => events[i].push(e), () => {
+    if (i === 0) for (let t = t0; t < until; t += MIN) applyAll(g, [], 'a', t);
+    if (i === 1) for (let t = t0 + 37_123; t < until; t += 1_234_567) applyAll(g, [], 'a', t);
+    applyAll(g, [], 'a', until);
+  });
+  for (const g of runs.slice(1)) {
+    assert.deepEqual(g.railway, runs[0].railway);
+    assert.deepEqual(g.industry, runs[0].industry);
+    assert.deepEqual(g.freight, runs[0].freight);
+    assert.deepEqual(g.resourceIsland, runs[0].resourceIsland);
+    assert.deepEqual(g.warehouse, runs[0].warehouse);
+  }
+  assert.deepEqual(events[1], events[0]); assert.deepEqual(events[2], events[0]);
+}
 // Seven-day discrete baseline with a consuming/roomy destination: actual production must sustain
 // each quoted rate, and recurring traffic must not keep an unbounded safe-voyage journal.
 for (const level of [1, 2, 3]) {

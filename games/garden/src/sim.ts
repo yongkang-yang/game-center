@@ -7,7 +7,7 @@ import { normalizeFreight, type Freight } from './lighthouse-freight.js';
 import { advanceFreight } from './freight-scheduler.js';
 import { normalizeResourceIsland, buildResourceFacility, type ResourceIsland } from './resource-island.js';
 import { emergencyPurchase } from './emergency-purchase.js';
-import { normalizeRailway, settleRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
+import { normalizeRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
@@ -806,6 +806,7 @@ const localMonth = (g: Garden, t: number) => new Date(t + g.tz * 60_000).getUTCM
 
 /** Rolls the events for every 6-hour window that has passed. Deterministic per garden and window. */
 export function tick(g: Garden, now: number) {
+  advanceFreight(g, now);
   let n = 0;
   // Long absence: only the last few days of windows are rolled (no avalanche of problems).
   if (now - g.lastTick > 12 * WINDOW) g.lastTick = now - 12 * WINDOW - ((now - g.lastTick) % WINDOW);
@@ -822,7 +823,7 @@ export function tick(g: Garden, now: number) {
   const built = settleExpansion(g, now);
   if (built) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
   settleFarm(g, now);
-  settleRailway(g, now);
+  advanceFreight(g, now);
 }
 
 function roll(g: Garden, t: number) {
@@ -1756,7 +1757,6 @@ export function applyWeather(g: Garden, w: Weather, now: number) {
 /** Brings the garden up to `now` (events, blooms), then applies the actions. Used by server and client alike. */
 export function applyAll(g: Garden, actions: Action[], who: string, now: number, fact?: (f: GardenFact, index: number) => void, mysteries?: MysteryPolicy) {
   normalize(g, now);
-  advanceFreight(g, now);
   tick(g, now);
   actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined, mysteries));
   // Refuelling, consuming warehouse stock or collecting production can unblock an installed line.
@@ -1775,7 +1775,7 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
       if (!memory.by.includes(who)) { memory.by.push(who); memory.names.push(member.nick); }
     }
   }
-  settleRailway(g, now);
+  advanceFreight(g, now);
 }
 
 /** A sign stays on the map until everyone it was written for has read it. */
