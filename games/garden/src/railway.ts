@@ -107,7 +107,6 @@ function arrive(g: Garden, now: number) {
         // External capacity change mid-trip: keep the rest on the train, reserved, and retry. Not a loss.
         trip.cargo[id] = n - fit;
         reserveInbound(g.warehouse, tripKey(trip), { [id]: n - fit });
-        trip.arrivesAt = now + 1;
         return false;
       }
       delete trip.cargo[id];
@@ -121,27 +120,46 @@ function arrive(g: Garden, now: number) {
   return true;
 }
 
+/** Next train arrival or fitting order completion on the shared business clock. */
+export function nextRailwayEvent(g: Garden, at: number, until: number): number {
+  const r = g.railway;
+  if (!r?.enabled || !hasIndustry(g)) return until;
+  if (r.cursor > at) return Math.min(until, r.cursor);
+  if (r.trip) return r.trip.arrivesAt > at ? Math.min(until, r.trip.arrivesAt) : until;
+  const next = outputOrders(g).find(({ o }) => o.readyAt > at
+    && o.amount * SP[o.output] <= Math.min(capacity(g), freeSP(g.warehouse)));
+  return next ? Math.min(until, next.o.readyAt) : until;
+}
+
+/** Settle only this instant. Never backdate a departure after another line frees capacity.
+ * Returns whether balances or transport changed, so the scheduler can reach a fixed point. */
+export function settleRailwayAt(g: Garden, at: number): boolean {
+  const r = g.railway;
+  if (!r?.enabled || !hasIndustry(g) || at < r.cursor) return false;
+  let changed = false;
+  if (r.trip) {
+    if (r.trip.arrivesAt > at) return false;
+    if (!arrive(g, at)) return false;
+    changed = true;
+  }
+  r.cursor = at;
+  const here = r.at === 'home' ? homeLoad(g) : factoryLoad(g, at).stock;
+  const there = r.at === 'home' ? factoryLoad(g, at).stock : homeLoad(g);
+  if (!empty(here) || !empty(there)) { depart(g, at); changed = true; }
+  return changed;
+}
+
 /** Event jumps, never per-frame settlement. Idle docks don't invent round trips during an absence. */
 export function settleRailway(g: Garden, now: number) {
   const r = g.railway;
   if (!r?.enabled || !hasIndustry(g) || now < r.cursor) return;
-  // Finite allocations and orders bound the number of trips; nothing here produces on its own.
+  // Standalone callers retain chronological catch-up; the freight scheduler uses the
+  // single-boundary operation above so neither transport can jump ahead of the other.
+  let at = r.cursor;
   for (;;) {
-    if (r.trip) {
-      if (r.trip.arrivesAt > now || !arrive(g, now)) return;
-    }
-    let at = r.cursor;
-    const here = () => r.at === 'home' ? homeLoad(g) : factoryLoad(g, at).stock;
-    const there = () => r.at === 'home' ? factoryLoad(g, at).stock : homeLoad(g);
-    if (empty(here()) && empty(there())) {
-      // Wait at the dock for the next fitting finished order, rather than backdating production.
-      const next = outputOrders(g).find(({ o }) => o.readyAt > at && o.amount * SP[o.output] <= Math.min(capacity(g), freeSP(g.warehouse)));
-      if (!next || next.o.readyAt > now) { r.cursor = now; return; }
-      at = next.o.readyAt;
-      if (empty(here()) && empty(there())) { r.cursor = now; return; }
-    }
-    // An empty leg repositions the train toward cargo waiting at the other dock.
-    depart(g, at);
+    settleRailwayAt(g, at);
+    if (at === now) return;
+    at = nextRailwayEvent(g, at, now);
   }
 }
 
