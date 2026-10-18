@@ -1,11 +1,16 @@
 /**
  * Generates src/island-scenery.ts: the tidy-able wild flowers, tufts, stones, mushrooms and trees on the farm
  * and factory islands (island-local). Kept as literal data so landscape.ts needs no runtime import of the farm
- * or factory modules (those import sim, which imports landscape). Re-run after moving buildings or paths:
- *     npx tsx games/garden/scripts/gen-island-scenery.ts
- * tests/island-scenery.test.ts checks the checked-in file still clears every building, path and the creek.
+ * or factory modules (those import sim, which imports landscape).
+ *
+ * The checked-in output is FROZEN once released: saves store cleared/regrow state by these ids, and ids follow
+ * generation order, so a re-run would move saved state onto different objects. tests/island-scenery.test.ts
+ * pins the rows by hash. To change scenery later, append new rows with new ids by hand (or move a single row
+ * that a new building covers) instead of regenerating. Re-running needs --force:
+ *     npx tsx games/garden/scripts/gen-island-scenery.ts --force
  */
 import { writeFileSync } from 'node:fs';
+if (!process.argv.includes('--force')) { console.error('island-scenery.ts is frozen; see the header before using --force'); process.exit(1); }
 import { FARM_BUILDINGS, inCreek, FOOTBRIDGE } from '../src/farm';
 import { FACTORIES, WAREHOUSE_AT } from '../src/industry';
 import { farmOutline, FARM_R } from '../src/islands';
@@ -62,9 +67,9 @@ for (const [i, [x, z, size]] of [[0, -4.2, 0.43], [4.9, -0.2, 0.36], [-5.0, -2.4
   rows.push({ island: 'factory', id: `factory-tree:${i}`, kind: 'tree', name: '工厂岛的树', lx: x, lz: z, size, radius: 0.6, reward: 12 });
 }
 n = 0;
-for (let tries = 0; n < 26 && tries < 3000; tries++) {
+for (let tries = 0; n < 22 && tries < 3000; tries++) {
   const a = random() * Math.PI * 2, r = factoryIslandOutline(a) * (0.3 + random() * 0.6), x = Math.cos(a) * r, z = Math.sin(a) * r;
-  const shrub = random() < 0.35, size = shrub ? 0.65 + random() * 0.35 : 0.8 + random() * 0.3, rad = shrub ? 0.3 * size : 0.15;
+  const shrub = random() < 0.18, size = shrub ? 0.65 + random() * 0.35 : 0.8 + random() * 0.3, rad = shrub ? 0.3 * size : 0.15;
   if (factoryBlocked(x, z, rad) || near(x, z, rad, 'factory')) continue;
   rows.push({ island: 'factory', id: `factory-wild:${n++}`, kind: shrub ? 'shrub' : 'flower', name: shrub ? '小草丛' : '野花', lx: round(x), lz: round(z), size: round(size), radius: round(rad), reward: shrub ? 3 : 1 });
 }
