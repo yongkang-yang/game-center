@@ -381,12 +381,12 @@ export function bed(g: Geo, r: Rand, x: number, z: number, size: number, y0 = 0)
   }
 }
 
-/** A continuous raised patch of light sandy soil (half sizes hx, hz) with a soft rounded rim and a few pebbles. */
+/** A continuous raised patch of garden soil (half sizes hx, hz) with a soft rounded rim and a few pebbles. */
 export function sandField(g: Geo, r: Rand, hx: number, hz: number, x = 0, z = 0) {
   // Tilled earth, not a slab: a fine mesh of small facets with gently lifted vertices and close sand tones,
   // so light catches the surface unevenly. Facets are far smaller than a plot and coloured at random per
   // triangle, so no tiles or plot grid can be read in it.
-  const top = 0.1, step = 0.17, sand = ['#dcb488', '#d8ae82', '#e0ba8f', '#d3a97c', '#dfb78b'];
+  const top = 0.1, step = 0.17, sand = ['#7a5236', '#734d33', '#80573a', '#6c482f', '#7d5538']; // rich garden soil
   const nx = Math.ceil((hx * 2) / step), nz = Math.ceil((hz * 2) / step);
   const lift: number[][] = [];
   for (let i = 0; i <= nx; i++) { lift.push([]); for (let j = 0; j <= nz; j++) {
@@ -404,16 +404,40 @@ export function sandField(g: Geo, r: Rand, hx: number, hz: number, x = 0, z = 0)
     else { g.tri(a, b, d, r.choice(sand)); g.tri(b, c, d, r.choice(sand)); }
   }
   // crumbs of darker soil, small clods and a few pebbles
-  for (let k = 0; k < 90; k++) g.ell(x + r.uniform(-hx, hx) * 0.97, top + 0.012, z + r.uniform(-hz, hz) * 0.97, r.uniform(0.015, 0.03), 0.01, r.uniform(0.012, 0.025), r.choice(['#b98d62', '#c49a6e', '#a97f57']), 5, 2);
-  for (let k = 0; k < 26; k++) { const sz = r.uniform(0.035, 0.06); g.ell(x + r.uniform(-hx, hx) * 0.95, top + sz * 0.3, z + r.uniform(-hz, hz) * 0.95, sz, sz * 0.6, sz * 0.8, r.choice(['#c9a073', '#bf956a']), 6, 3); }
+  for (let k = 0; k < 90; k++) g.ell(x + r.uniform(-hx, hx) * 0.97, top + 0.012, z + r.uniform(-hz, hz) * 0.97, r.uniform(0.015, 0.03), 0.01, r.uniform(0.012, 0.025), r.choice(['#5e3e28', '#8a6243', '#664430']), 5, 2);
+  for (let k = 0; k < 26; k++) { const sz = r.uniform(0.035, 0.06); g.ell(x + r.uniform(-hx, hx) * 0.95, top + sz * 0.3, z + r.uniform(-hz, hz) * 0.95, sz, sz * 0.6, sz * 0.8, r.choice(['#86603f', '#6a462f']), 6, 3); }
   // rounded rim where the sand meets the lawn
-  const edge = (a: V3, b: V3) => g.cyl(a, b, 0.06, '#c79e72', 6);
+  const edge = (a: V3, b: V3) => g.cyl(a, b, 0.06, '#5a3c28', 6);
   edge([x - hx, top - 0.02, z - hz], [x + hx, top - 0.02, z - hz]); edge([x + hx, top - 0.02, z - hz], [x + hx, top - 0.02, z + hz]);
   edge([x + hx, top - 0.02, z + hz], [x - hx, top - 0.02, z + hz]); edge([x - hx, top - 0.02, z + hz], [x - hx, top - 0.02, z - hz]);
   for (let k = 0; k < 14; k++) g.ell(x + r.uniform(-hx, hx), top + 0.02, z + r.uniform(-hz, hz), r.uniform(0.02, 0.04), 0.016, 0.025, r.choice([P.stone, P.stone2]), 5, 3);
   // tufts of grass creeping in along the edge
   for (let k = 0; k < 22; k++) { const side = r.random() < 0.5, t = r.uniform(-1, 1), o = r.random() < 0.5 ? -1 : 1;
     foliage(g, r, side ? x + o * (hx - 0.06) : x + t * hx * 0.95, top + 0.03, side ? z + t * hz * 0.95 : z + o * (hz - 0.06), 0.06); }
+}
+
+/**
+ * The lighthouse keeper's hut: a small, plain whitewashed cottage (one room) with a pitched slate roof, a
+ * plank door, one lit window and a stubby chimney. Deliberately simpler than the manor cottage.
+ * Ground-contact centre at (x, y, z), turned by rot about Y.
+ */
+export function keeperHut(g: Geo, x: number, y: number, z: number, rot = 0) {
+  const m = g.mark(), w = 1.3, d = 1.0, h = 0.85, ridge = 0.6;
+  g.box(0, 0, 0, w + 0.12, 0.12, d + 0.12, P.stone);                 // stone footing
+  g.box(0, 0.12, 0, w, h, d, P.walls2);                               // whitewashed walls
+  // gable ends
+  for (const s of [-1, 1]) g.tri([-w / 2, 0.12 + h, s * d / 2], [w / 2, 0.12 + h, s * d / 2], [0, 0.12 + h + ridge, s * d / 2], P.walls);
+  // slate roof: two slopes with a small overhang, and a ridge cap
+  const eave = 0.12 + h - 0.04, o = 0.14;
+  for (const s of [-1, 1]) g.quad([s * (w / 2 + o), eave, -(d / 2 + o)], [0, 0.12 + h + ridge + 0.02, -(d / 2 + o)], [0, 0.12 + h + ridge + 0.02, d / 2 + o], [s * (w / 2 + o), eave, d / 2 + o], '#5f6a78');
+  g.box(0, 0.12 + h + ridge - 0.01, 0, 0.08, 0.06, d + 2 * o, '#4b5462');
+  // door and one window on the front (+z), chimney at the back
+  g.box(-0.3, 0.12, d / 2 + 0.01, 0.32, 0.56, 0.04, P.wood);
+  g.box(0.3, 0.42, d / 2 + 0.01, 0.3, 0.26, 0.04, P.window);
+  g.box(0.3, 0.4, d / 2 + 0.03, 0.36, 0.04, 0.06, P.woodlight);       // sill
+  g.box(0.38, 0.12 + h + 0.15, -0.2, 0.18, 0.55, 0.18, P.stone2);
+  const c = Math.cos(rot), s = Math.sin(rot);
+  g.transformSince(m, ([px, py, pz]) => [x + px * c + pz * s, y + py, z - px * s + pz * c]);
 }
 
 /** Lawn detail: low dark grass clumps and small clusters of white clover flowers scattered over the grass. */
@@ -430,10 +454,14 @@ export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: 
         g.leaf([x, y, z], [x + Math.cos(t) * h * 0.45, y + h, z + Math.sin(t) * h * 0.45], 0.035, r.choice(clump), clump[0], clump[1]);
       }
     } else {
-      // clover: a few round leaves and two or three tiny white flowers
-      for (let i = 0; i < 3; i++) lobe(g, r, [x + r.uniform(-0.06, 0.06), y + 0.02, z + r.uniform(-0.06, 0.06)], [0.05, 0.02, 0.05], clump, false, 0.05, 0.6);
+      // little white flowers straight out of the grass on thin stems, a couple of leaves at their feet
+      for (let i = 0; i < 2; i++) { const a = r.uniform(0, 6.28); g.leaf([x, y, z], [x + Math.cos(a) * 0.07, y + 0.05, z + Math.sin(a) * 0.07], 0.025, r.choice(clump)); }
       const f = 2 + Math.floor(r.random() * 2);
-      for (let i = 0; i < f; i++) blossom(g, r, [x + r.uniform(-0.08, 0.08), y + r.uniform(0.06, 0.1), z + r.uniform(-0.08, 0.08)], 0.035, '#fffaf0');
+      for (let i = 0; i < f; i++) {
+        const p: V3 = [x + r.uniform(-0.08, 0.08), y + r.uniform(0.07, 0.11), z + r.uniform(-0.08, 0.08)];
+        g.cyl([p[0], y, p[2]], p, 0.006, P.leaf, 4);
+        blossom(g, r, p, 0.035, '#fffaf0');
+      }
     }
   }
 }

@@ -40,9 +40,10 @@ export class Landscape {
     batch(LANDSCAPE.filter((x) => x.kind === 'mushroom'), (g) => art.mushroom(g, 0, 0, 0, 1));
     for (let color = 0; color < 4; color++) {
       batch(LANDSCAPE.filter((x) => x.kind === 'flower' && x.seed % 4 === color), (g) => {
-        // a little leafy clump with three flowers on short stems
+        // three flowers growing straight out of the grass, with a few slim leaves at their feet
+        // (no moss ball under them: green cushions are separate scenery)
         const r = new Rand(11 + color), petal = [P.white, P.pink, P.purple, P.yellow][color];
-        art.lobe(g, r, [0, 0.05, 0], [0.13, 0.09, 0.12], art.leafRamp(P.leaf2), false, 0.08, 0.6);
+        for (let k = 0; k < 4; k++) { const a = k * 1.57 + r.uniform(-0.3, 0.3); g.leaf([0, 0, 0], [Math.cos(a) * 0.09, 0.07, Math.sin(a) * 0.09], 0.03, r.choice([P.leaf, P.leaf2, P.leaf3])); }
         for (const [dx, dz, h] of [[0, 0, 0.27], [0.08, 0.05, 0.21], [-0.07, 0.06, 0.18]] as const) {
           g.cyl([dx * 0.4, 0.05, dz * 0.4], [dx, h, dz], 0.012, P.leaf, 4);
           for (let p = 0; p < 5; p++) { const a = p * 1.2566; g.ell(dx + Math.cos(a) * 0.035, h + 0.01, dz + Math.sin(a) * 0.035, 0.03, 0.012, 0.03, petal, 5, 2); }
