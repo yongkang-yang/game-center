@@ -72,6 +72,14 @@
       "used_by": "games/garden/scripts/blender/clean_industry_textured.py",
       "linear": "BD-216",
       "drive_file_id": null
+    },
+    {
+      "path": "assets/garden/blender/cottage-shell-ai.glb",
+      "sha256": "5981a10a33a04eb6aedfcacd2524cbc4582a037d8c0290ef4073acfcf706b2f5",
+      "bytes": 73645156,
+      "used_by": "games/garden/scripts/blender/cottage_shell_from_ai.py",
+      "linear": "BD-178",
+      "drive_file_id": null
     }
   ],
   "storage": {
