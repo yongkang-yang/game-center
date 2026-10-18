@@ -57,6 +57,33 @@ function shipping(at = t0) {
     { op: 'refuelLighthouse', source: 'emergency', n: 1000, id: 'atomic-refill-002' }], 'a', 'atomic-request-0001', t0));
   assert.deepEqual(g, before, 'a rejected batch does not leave a debit or receipt');
 }
+// BD-297: fuel operations outlive both the old 50-receipt window and request-cache eviction.
+for (const source of ['purchase', 'emergency', 'warehouse'] as const) {
+  let g = make(); g.petals = 100000; g.lighthouse.fuel = 0;
+  if (source === 'warehouse') store(g.warehouse, 'fuel', 60);
+  const action = { op: 'refuelLighthouse' as const, source, n: 1, id: 'long-lived-fuel-0001' };
+  applyStoryRequest(g, [action], 'a', 'long-lived-request-0001', t0);
+  for (let i = 0; i < 50; i++) applyStoryRequest(g,
+    [{ ...action, id: `later-fuel-operation-${i}` }], 'a', `later-fuel-request-${i}`, t0);
+  for (let i = 0; i < 513; i++) applyStoryRequest(g, [], 'a', `cache-churn-request-${i}`, t0);
+  assert(!g.mysteries!.receipts.a.includes('long-lived-request-0001'), 'the transport cache has expired');
+  // Persistence must preserve business deduplication, including receipts from legacy saves.
+  g = JSON.parse(JSON.stringify(g)); normalize(g, t0);
+  const before = structuredClone(g), events: LedgerEvent[] = [];
+  withLedger((e) => events.push(e), () => {
+    applyStoryRequest(g, [action], 'a', 'long-lived-request-0001', t0);
+    applyStoryRequest(g, [action], 'a', 'fresh-retry-request-0001', t0);
+    refuelLighthouse(g, source, 1, action.id, 'a', t0);
+  });
+  assert.equal(g.petals, before.petals, `${source}: no second debit`);
+  assert.deepEqual(g.warehouse, before.warehouse, `${source}: no second warehouse transfer`);
+  assert.deepEqual(g.lighthouse, before.lighthouse, `${source}: no second tank credit or receipt`);
+  assert.deepEqual(events, [], 'replays emit no duplicate ledger events');
+  assert.throws(() => refuelLighthouse(g, source, 2, action.id, 'a', t0));
+  assert.throws(() => refuelLighthouse(g, source, 1, action.id, 'b', t0));
+  assert.throws(() => refuelLighthouse(g, source === 'purchase' ? 'emergency' : 'purchase', 1, action.id, 'a', t0));
+}
+
 {
   const g = shipping(); g.lighthouse.fuel = 0;
   assert.equal(departFreight(g, route, { wood: 20 }, t0), null);
