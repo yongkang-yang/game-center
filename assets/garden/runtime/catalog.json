@@ -264,6 +264,18 @@
     "preview": null
   },
   {
+    "id": "interior/cottage-shell",
+    "name": "cottage-shell",
+    "category": "interior",
+    "file": "games/garden/public/models/interior/cottage-shell.glb",
+    "game_path": "games/garden/public/models/interior/cottage-shell.glb",
+    "status": "in-game",
+    "license": "own-work",
+    "bytes": 2569936,
+    "source": "Yongkang's own refined cottage exterior (AI-generated, 0.9M triangles; raw file outside Git, see assets/garden/source-manifest.json), processed by games/garden/scripts/blender/cottage_shell_from_ai.py: 150k triangles, one 2048 base-colour texture with re-tinted porch blossoms. Budget exception: ~2.6 MB vs the 1.5 MB cottage budget, approved by the user for the core building.",
+    "preview": "assets/garden/runtime/previews/cottage-shell.png"
+  },
+  {
     "id": "trees/maple",
     "name": "maple",
     "category": "trees",

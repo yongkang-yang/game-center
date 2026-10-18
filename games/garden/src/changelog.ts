@@ -5,6 +5,11 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-18-new-cottage', date: '2026-10-18', title: '小屋换了新模样', items: [
+    '小屋换成更精细的新外观：红瓦屋顶、花架门廊和窗下的花箱，门口的花开得更热闹了',
+    '夜里窗户会亮起暖光；点门口还是能走进屋里',
+    '浮岛下方那片发亮的几何海面去掉了，夜空更干净',
+  ] },
   { id: '2026-10-18-free-hens', date: '2026-10-18', title: '满场跑的母鸡', items: [
     '母鸡白天到处溜达，不再挤在猪圈后面；天黑以后会自己走回鸡舍',
     '新建好的小岛上也会长出野花、小草丛、碎石和蘑菇，可以整理，过一阵还会长回来',
