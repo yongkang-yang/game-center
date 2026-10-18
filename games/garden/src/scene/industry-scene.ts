@@ -309,8 +309,9 @@ function collectionBadge(material: string, amount: number) {
   if (!paint) {
     // A dedicated collection capsule: its own canvas, material, aspect and three icons.
     // Only the warm palette / soft border language is inspired by the plant hint.
-    const canvas = document.createElement('canvas'); canvas.width = 216; canvas.height = 128;
-    const g = canvas.getContext('2d')!;
+    // drawn at 3x so the sprite stays sharp when the camera zooms in
+    const canvas = document.createElement('canvas'); canvas.width = 216 * 3; canvas.height = 128 * 3;
+    const g = canvas.getContext('2d')!; g.scale(3, 3);
     g.fillStyle = 'rgba(40,30,20,.22)'; g.beginPath(); g.roundRect(14, 20, 188, 100, 50); g.fill();
     g.fillStyle = '#fff8ec'; g.beginPath(); g.roundRect(14, 14, 188, 100, 50); g.fill();
     g.lineWidth = 7; g.strokeStyle = '#9bb681'; g.stroke();
@@ -348,13 +349,15 @@ function factoryLabel(name: string, count: string, ready: boolean) {
   const text = `${name} · ${ready ? '可收' : count}`;
   let material = labelMaterials.get(text);
   if (!material) {
-    const c = document.createElement('canvas'); c.width = 384; c.height = 112;
-    const g = c.getContext('2d')!;
+    // drawn at 3x so the label stays sharp when the camera zooms in
+    const c = document.createElement('canvas'); c.width = 384 * 3; c.height = 112 * 3;
+    const g = c.getContext('2d')!; g.scale(3, 3);
     g.fillStyle = '#fff6e7'; g.strokeStyle = ready ? '#bd8b3b' : '#8a9d8b'; g.lineWidth = 6;
     g.beginPath(); g.roundRect(4, 4, 376, 104, 35); g.fill(); g.stroke();
     g.font = '700 48px "PingFang SC", "Microsoft YaHei", sans-serif'; g.fillStyle = '#624d36'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 192, 58);
     const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace;
-    material = new SpriteMaterial({ map, depthTest: false, transparent: true }); labelMaterials.set(text, material);
+    map.anisotropy = 4;
+    material = new SpriteMaterial({ map, depthTest: false, transparent: true, toneMapped: false }); labelMaterials.set(text, material);
   }
   const s = new Sprite(material); s.scale.set(2.05, .62, 1); s.renderOrder = 10; s.userData.label = true; return s;
 }

@@ -12,6 +12,7 @@ import {
   ShaderMaterial, BackSide, Points, PointsMaterial, Float32BufferAttribute, Raycaster, Vector2, DoubleSide,
   MOUSE, TOUCH, ACESFilmicToneMapping, VSMShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
 } from 'three';
+import { pixelRatioFor, RES_STEP } from '../pacing';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { paint, jitter, place, merge, rng } from './lowpoly';
 import { ROWS, COLS, PLOTS, MAIN_PLOTS, DecorKind, ProblemKind, HappeningKind, FishKind, POND, ALL, COTTAGE_AT, cottagePoint } from '../sim';
@@ -338,7 +339,7 @@ export class World {
 
   constructor(private canvasParent: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.pixelRatio(innerWidth, innerHeight));
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
@@ -1363,7 +1364,7 @@ export class World {
   setQuality(low: boolean) {
     if (this.low === low) return;
     this.low = low;
-    this.renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.pixelRatio(this.canvasParent.clientWidth, this.canvasParent.clientHeight));
     this.renderer.shadowMap.type = low ? PCFShadowMap : VSMShadowMap;
     this.sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);
     this.sun.shadow.map?.dispose();
@@ -1376,6 +1377,34 @@ export class World {
     this.post?.setSize(w, h, this.renderer.getPixelRatio());
   }
   get lowQuality() { return this.low; }
+  /** High quality keeps a pixel budget on hi-DPI screens; `resScale` lowers it further on slow devices. */
+  private resScale = 1;
+  private pixelRatio(w: number, h: number) {
+    return this.low ? 1 : pixelRatioFor(window.devicePixelRatio || 1, w, h, this.resScale);
+  }
+  /**
+   * The device is too slow at the current settings: render fewer pixels, keeping shadows and the warm
+   * grade (no visible jump). Returns false once already at 1 pixel per CSS pixel; then low quality is next.
+   */
+  stepDown(): boolean {
+    const w = this.canvasParent.clientWidth, h = this.canvasParent.clientHeight;
+    const now = this.renderer.getPixelRatio();
+    if (this.low || now <= 1.001) return false;
+    this.resScale *= RES_STEP;
+    const next = this.pixelRatio(w, h);
+    this.renderer.setPixelRatio(next);
+    this.renderer.setSize(w, h);
+    this.post?.setSize(w, h, next);
+    return true;
+  }
+  /** Compile every material's shaders before the loading screen goes away, so the first turns don't hitch. */
+  async warmUp() {
+    try {
+      const r = this.renderer as WebGLRenderer & { compileAsync?: (s: Scene, c: PerspectiveCamera) => Promise<unknown> };
+      if (r.compileAsync) await r.compileAsync(this.scene, this.camera);
+      else this.renderer.compile(this.scene, this.camera);
+    } catch { /* warming is an optimisation only */ }
+  }
 
   // ---------- the manor's building plan and the farm (BD-211 / BD-201) ----------
   farm!: FarmScene;
@@ -1469,6 +1498,7 @@ export class World {
   // ---------- frame ----------
   resize() {
     const w = this.canvasParent.clientWidth, h = this.canvasParent.clientHeight;
+    this.renderer.setPixelRatio(this.pixelRatio(w, h));
     this.renderer.setSize(w, h);
     this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
