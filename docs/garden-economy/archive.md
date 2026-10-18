@@ -193,7 +193,7 @@ These checks are **operator prerequisites, not changes performed by this PR**:
   A once-daily schedule may take several days to drain a large backlog; an operator can request
   additional authenticated invocations respecting the 60-second gate. This PR adds no schedule.
 
-`GET /api/garden/archive-health` accepts only `GARDEN_LEDGER_ADMIN_TOKEN`, checks authorization
+`GET /api/garden/economy?view=archive-health` accepts only `GARDEN_LEDGER_ADMIN_TOKEN`, checks authorization
 before DB access, and uses `no-store`. It returns last success, pending eligible garden/days and
 rows, oldest pending timestamp, verified object count/bytes, detail relation/index bytes, recent
 sanitized error/time, paused jobs, lease and cooldown, and persisted R2 attempt counters. It
