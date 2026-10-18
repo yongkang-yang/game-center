@@ -267,7 +267,7 @@ export class IndustryScene {
     const camera = view.position;
     if (!this.root.visible || !this.garden) return;
     const at = ISLAND_DESIGN[FACTORY].at;
-    const nearRegion = Math.hypot(target.x - at.x, target.z - at.z) < 22;
+    const nearRegion = Math.hypot(target.x - at.x, target.z - at.z) < FACTORY_R + 5; // the gate and the main island stay outside
     this.visited ||= nearRegion;
     this.marks.visible = nearRegion; // distant islands keep their silhouettes instead of full-size UI labels
     for (const light of this.lights) { light.visible = nearRegion && night; light.intensity = night ? (light.userData.nightIntensity ?? 3.2) : 0; }
