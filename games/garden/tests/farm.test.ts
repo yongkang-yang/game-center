@@ -3,7 +3,7 @@ import { apply, newGarden, join, normalize, tick, Garden, HOUR, dayOf } from '..
 import { projectOf, type ProjectId } from '../src/expansion';
 import { store, have } from '../src/materials';
 import { FARM } from '../src/islands';
-import { fullness, mood, animalState, hensOut, canMilk, hasFarm, farmHas, MAX_MANURE } from '../src/farm';
+import { fullness, mood, animalState, hensOut, canMilk, hasFarm, farmHas, MAX_MANURE, henNextSpot, henCanStand, henPathClear, coopDoor, FARM_BUILDINGS } from '../src/farm';
 
 const tz = 0, t0 = Date.UTC(2026, 9, 16, 9); // 09:00 garden time
 const make = () => { const g = newGarden('农场', { id: 'a', nick: '甲' }, t0, tz); join(g, { id: 'b', nick: '乙' }, t0); return g; };
@@ -103,4 +103,39 @@ assert.equal(g.petals - petals, eggs * 2);
 assert.throws(() => apply(g, { op: 'sell', what: 'wood', n: 1 }, 'a', night), /不收/);
 assert.ok(g.islands.find((i) => i.id === FARM)!.level === 3);
 
-console.log('farm: hens and eggs, night herding, pigs and fertilizer, the cow, milk for the other one and selling passed');
+// free-range hens: by day they wander the whole island (on grass, off the creek, clear of every building) and
+// spread out instead of staying in the yard behind the pig pen; after dark the un-herded ones gather at the coop door
+{
+  const built = ['coop', 'pen', 'barn'] as const;
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let x = coopDoor().x, z = coopDoor().z;
+  const seen = new Set<string>();
+  let crossedAt = -1;
+  for (let i = 0; i < 400; i++) {
+    const p = henNextSpot(x, z, built, false, rnd);
+    assert.ok(henCanStand(p.x, p.z, built) || (p.x === x && p.z === z), `hen stands on open grass (${p.x.toFixed(2)}, ${p.z.toFixed(2)})`);
+    x = p.x; z = p.z; seen.add(`${Math.sign(Math.round(x))},${Math.sign(Math.round(z))}`);
+    if (crossedAt < 0 && x < -1.2) crossedAt = i;
+  }
+  // the coop side is boxed in by the pen and the creek: they still find the lane and the plank bridge soon
+  assert.ok(crossedAt >= 0 && crossedAt < 60, `hens cross the creek over the bridge (step ${crossedAt})`);
+  assert.ok(seen.size >= 4, `hens reach several parts of the island: ${[...seen].join(' ')}`);
+  for (const b of FARM_BUILDINGS) assert.equal(henCanStand(b.x, b.z, built), false, `not inside the ${b.id}`);
+  const d = coopDoor();
+  // at night every leg is a clear walk (never through the creek or a building) and a few legs reach the coop step
+  for (const [sx, sz] of [[-2, 2], [-3, -0.3], [-0.8, -1], [3.7, 0.8]]) {
+    let p = { x: sx, z: sz };
+    for (let leg = 0; leg < 6 && Math.hypot(p.x - d.x, p.z - d.z) >= 0.8; leg++) {
+      const n = henNextSpot(p.x, p.z, built, true, rnd);
+      assert.ok(henCanStand(n.x, n.z, built) && henPathClear(p.x, p.z, n.x, n.z, built), `night walk from (${p.x}, ${p.z}) is clear`);
+      p = n;
+    }
+    assert.ok(Math.hypot(p.x - d.x, p.z - d.z) < 0.8, `waits at the coop door at night (from ${sx}, ${sz})`);
+  }
+  // a hen standing where a building has just been finished steps out instead of freezing
+  const out = henNextSpot(-1.2, -2.2, built, false, rnd);
+  assert.ok(henCanStand(out.x, out.z, built), 'a hen inside the new barn steps out');
+  assert.equal(henCanStand(-2, -0.2, built), false, 'hens keep off the cow');
+}
+
+console.log('farm: hens and eggs, night herding, free-range hens, pigs and fertilizer, the cow, milk for the other one and selling passed');
