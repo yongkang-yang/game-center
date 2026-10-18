@@ -27,7 +27,7 @@ export interface StorageState {
   special: Record<string, number>; items: Record<string, SpecialItem>;
   bags: Record<string, PersonalBag>; knowledge: Record<string, number>;
 }
-export const capacity = (w: Warehouse) => STORAGE_CAPS[Math.min(2, Math.max(0, Math.floor(w.level || 1) - 1))];
+export const capacity = (w: Warehouse) => w.capacitySP ?? STORAGE_CAPS[Math.min(2, Math.max(0, Math.floor(w.level || 1) - 1))];
 export const stockSP = (stock: Stock) => Object.entries(stock).reduce((n, [id, count]) => n + Math.max(0, count ?? 0) * (SP[id as MaterialId] ?? 1), 0);
 export const cargoSP = (w: Warehouse, stock: Cargo) => Object.entries(stock).reduce((n, [id, count]) => n + Math.max(0, count ?? 0) * (SP[id as MaterialId] ?? specialSP(w.central?.items[id])), 0);
 export const usedSP = (w: Warehouse) => stockSP(w.stock) + Object.entries(w.central?.special ?? {}).reduce((n, [id, count]) => n + count * specialSP(w.central?.items[id]), 0);

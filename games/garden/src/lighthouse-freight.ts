@@ -1,10 +1,10 @@
 // Trusted transport adapter for BD-231/BD-291. No dispatch/cargo/weather action is accepted from a browser.
-// Main does not yet have the four resource-island route schedulers. Those schedulers call departFreight
-// inside the same garden-row transaction; every read/action already settles registered in-flight cargo.
+// Resource-island schedulers call departFreight inside the same garden-row transaction;
+// every read/action settles registered in-flight cargo before accepting player actions.
 import { GardenError, type Garden } from './sim.js';
 import { have, isMaterial, store, take, freeSP, stockSP, reserveInbound, releaseInbound, type MaterialId, type Stock, type Warehouse } from './materials.js';
 import { ledger, type Account } from './economy.js';
-import { ledgerTransfer } from './warehouse.js';
+import { ledgerTransfer, recordStorage } from './warehouse.js';
 import { POWER_RANGE, settleLighthouse, type NavigationPeriod } from './lighthouse.js';
 
 export type FreightVehicle = 'flying-sailboat' | 'lava-airship' | 'cargo-plane' | 'train' | 'cable-car';
@@ -28,7 +28,7 @@ export interface Freight {
   /** Installed by trusted island unlocks, never by a browser-supplied route/manifest. */
   lines?: Record<string, FreightLine>;
 }
-export interface FreightLeg { route: FreightRoute; limits: Stock }
+export interface FreightLeg { route: FreightRoute; limits: Stock; capacitySP?: number }
 export interface FreightLine {
   legs: [FreightLeg, FreightLeg]; leg: 0 | 1; readyAt: number; voyage?: string;
   waiting?: 'fuel' | 'storage' | 'cargo';
@@ -126,6 +126,8 @@ export function settleFreight(g: Garden, now: number) {
       // Key by the cumulative unloaded amount: a later partial unload of the same voyage is a new event.
       if (fit) ledger({ id: `voyage:${v.id}:arrive:${id}:${v.unloaded[id]}`, at: now, kind: 'transfer', resource: id, amount: fit,
         from: transitAccount(v), to: freightAccount(v.route.to), actor: null, reason: 'freight-arrive', ref: { route: v.route.id, trip: v.id } });
+      if (fit && v.route.to === 'home') recordStorage(g.warehouse, { at: now, by: '', item: id, amount: fit,
+        reason: v.route.vehicle === 'flying-sailboat' ? '资源岛船运 · 南天门接驳入库' : '货运抵达入库', route: v.route.id });
     }
   }
   // Completed voyage evidence is copied into the durable accident receipt. Retain live history for any

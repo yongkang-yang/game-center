@@ -7,7 +7,7 @@
 import { islandRadius } from './layout.js';
 
 export type IslandId = string;
-export type IslandTheme = 'home' | 'flower-islet' | 'farm' | 'factory' | 'mine' | 'runway';
+export type IslandTheme = 'home' | 'flower-islet' | 'farm' | 'factory' | 'mine' | 'runway' | 'resource-beach';
 /** The manor (home and its satellites, close together) and the far-away industry district. */
 export type Region = 'manor' | 'industry';
 export interface Vec3 { x: number; y: number; z: number }
@@ -31,10 +31,12 @@ export const FLOWER_ISLET: IslandId = 'flower-islet';
 export const FACTORY: IslandId = 'factory';
 export const FARM: IslandId = 'farm';
 /** The farm grows by projects: 1 the chicken coop, 2 the pig pen, 3 the cow barn. */
-export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 3, factory: 1, mine: 1, runway: 1 };
+export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 3, factory: 1, mine: 1, runway: 1, 'resource-beach': 1 };
 
 /** The design: where each island sits. A save lists the ones that exist (see `normalizeIslands`). */
 export const ISLAND_DESIGN: Record<IslandId, Omit<Island, 'level'>> = {
+  /** The first resource island (BD-226), at its layout D anchor (WORLD_PLAN.beach). */
+  'resource-beach': { id: 'resource-beach', theme: 'resource-beach', region: 'industry', at: { x: -58, y: -.5, z: 2 }, rot: 0 },
   /** The industrial port (layout D, BD-224 / BD-330): off the main island's left, in front of the lighthouse (clear of the cottage in the default view); the resource
    *  islands dock here and one railway runs to the main island's 南天门. */
   [FACTORY]: { id: FACTORY, theme: 'factory', region: 'industry', at: { x: -27, y: 0.4, z: -9 }, rot: 0 },
