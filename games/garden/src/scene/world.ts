@@ -1243,7 +1243,7 @@ export class World {
     const aspect = this.camera.aspect;
     this.trainRide=null;
     let target: Vector3, offset: Vector3;
-    if (view === 'lighthouse') { target = new Vector3(-34, -.8, -30); offset = new Vector3(8, 5, 11); }
+    if (view === 'lighthouse') { target = new Vector3(-34, -.8, -30); offset = new Vector3(-3, 5, 12.5); } // from the open side, clear of the port
     else if (view === 'garden') { target = new Vector3(0.1, 0.5, 1.0); offset = new Vector3(5.2, 7.2, 10.2); }
     else if (view === 'cottage') {
       const [x, z] = cottagePoint(0, 1.2);

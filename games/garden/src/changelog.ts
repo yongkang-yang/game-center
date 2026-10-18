@@ -5,6 +5,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-18-sky-gate', date: '2026-10-18', title: '工坊搬近了', items: [
+    '工坊所在的小岛搬到小屋左边、灯塔前面，往左一拖就能看到，不用再往右拖很远',
+    '小火车改从一座青瓦石柱的「南天门」进出，停站时最后一节车厢就停在门下',
+  ] },
   { id: '2026-10-18-workshop-models', date: '2026-10-18', title: '工坊和小火车焕然一新', items: [
     '工坊、仓库、车站和小火车换成了更完整的模型，凑近看也不再碎成一片片',
     '所有工坊都转过来朝向正面，站成一排',
