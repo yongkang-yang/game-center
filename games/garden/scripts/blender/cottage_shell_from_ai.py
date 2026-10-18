@@ -44,6 +44,10 @@ img = bsdf.inputs['Base Color'].links[0].from_node.image
 for inp in ('Metallic', 'Roughness', 'Normal'):
   for l in list(bsdf.inputs[inp].links): nt.links.remove(l)
 bsdf.inputs['Metallic'].default_value = 0; bsdf.inputs['Roughness'].default_value = .85
+# neutral specular, so the exporter writes no KHR_materials_specular (which turned the walls glossy in three.js)
+for name, value in (('Specular IOR Level', .5), ('IOR', 1.5)):
+  if name in bsdf.inputs: bsdf.inputs[name].default_value = value
+if 'Specular Tint' in bsdf.inputs: bsdf.inputs['Specular Tint'].default_value = (1, 1, 1, 1)
 for im in list(bpy.data.images):
   if im != img: bpy.data.images.remove(im)
 source_tex = list(img.size)
@@ -118,6 +122,23 @@ print('BLOSSOMS', blossoms, flush=True)
 for p in o.data.polygons: p.use_smooth = True
 if hasattr(o.data, 'set_sharp_from_angle'): o.data.set_sharp_from_angle(angle=.6)
 o.name = o.data.name = 'cottage-shell'; m.name = 'cottage-shell-paint'
+
+# Measure the porch for the game (cottage-local, Three.js axes): the front door plane, the porch floor and
+# the chimney top. The door's span along x was measured on the model (x -0.5..0.2, sill to lintel ~1.5).
+from mathutils.bvhtree import BVHTree
+from mathutils import Vector
+import bmesh as _bm
+_b = _bm.new(); _b.from_mesh(o.data); tree = BVHTree.FromBMesh(_b)
+door = tree.ray_cast(Vector((-0.15, -(FRONT_Z + 1), .62)), Vector((0, 1, 0)))
+door_z = -door[0].y if door[0] is not None else FRONT_Z - 1.4
+floor = tree.ray_cast(Vector((-0.15, -(door_z + .45), 2.0)), Vector((0, 0, -1)))
+porch_y = floor[0].z if floor[0] is not None else .17
+vs = np.array([v.co[:] for v in o.data.vertices]); ch = vs[(vs[:, 0] < -0.9) & (vs[:, 2] > 3.0)]
+chimney = [float((ch[:, 0].min() + ch[:, 0].max()) / 2), float(ch[:, 2].max()), float(-(ch[:, 1].min() + ch[:, 1].max()) / 2)] if len(ch) else None
+_b.free()
+porch = {'door': {'x': -0.15, 'z': float(door_z), 'width': .7, 'height': 1.5}, 'floorY': float(porch_y), 'chimneyTop': chimney}
+print('PORCH', porch, flush=True)
+img.pack()  # the .blend carries the processed (tinted, 2048) texture, so it reproduces the runtime GLB
 bpy.ops.export_scene.gltf(filepath=str(OUT / 'cottage-shell.glb'), export_format='GLB', use_selection=True,
   export_animations=False, export_cameras=False, export_lights=False, export_image_format='JPEG', export_image_quality=82)
 dims = [float(x) for x in o.dimensions]
@@ -125,6 +146,6 @@ bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / 'assets/garden/blender/cottage-shell.blend'), compress=True)
 report = {'source': str(src.relative_to(ROOT)) if src.is_relative_to(ROOT) else src.name, 'sourceSha256': digest,
           'sourceTriangles': source_tris, 'triangles': tris(), 'sourceTexture': source_tex, 'texture': [img.size[0], img.size[1]],
-          'blossomsTinted': blossoms, 'scale': s, 'dimensionsGame': [dims[0], dims[2], dims[1]], 'outline': {'width': WIDTH, 'xMid': X_MID, 'frontZ': FRONT_Z}}
+          'blossomsTinted': blossoms, 'porch': porch, 'scale': s, 'dimensionsGame': [dims[0], dims[2], dims[1]], 'outline': {'width': WIDTH, 'xMid': X_MID, 'frontZ': FRONT_Z}}
 (OUT / 'cottage-shell.json').write_text(json.dumps(report, indent=2) + '\n')
 print('SHELL', json.dumps(report), flush=True)

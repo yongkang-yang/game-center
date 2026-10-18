@@ -50,6 +50,8 @@ function glassMask(image: CanvasImageSource & { width: number; height: number })
   return texture;
 }
 
+interface ShellInfo { porch?: { door: { x: number; z: number; width: number; height: number }; floorY: number } }
+
 function visible(object: Object3D): boolean {
   for (let node: Object3D | null = object; node; node = node.parent) if (!node.visible) return false;
   return true;
@@ -107,15 +109,23 @@ export class CottageHome {
         const mask = material.map && glassMask(material.map.image as CanvasImageSource & { width: number; height: number });
         if (mask) { material.emissiveMap = mask; material.emissive.set('#ffc56e'); material.emissiveIntensity = 0; this.shellGlow.push(material); }
       });
-      // Find the front door: the first surface straight ahead at door height, on the house's centre line.
+      // The porch as measured by cottage_shell_from_ai.py (door plane, porch floor). Taps never test the
+      // 150k-triangle mesh: a cheap invisible collider stands for the house and a box for the door.
+      const info = await fetch('./models/interior/cottage-shell.json').then(r => r.ok ? r.json() : null).catch(() => null) as ShellInfo | null;
       shell.updateMatrixWorld(true);
-      const box = new Box3().setFromObject(shell), mid = (box.min.x + box.max.x) / 2;
-      const ray = new Raycaster(new Vector3(mid, .62, box.max.z + 1), new Vector3(0, 0, -1));
-      const hit = ray.intersectObject(shell, true)[0];
-      const door = new Mesh(new BoxGeometry(.62, 1.15, .14), new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-      door.position.set(mid, .6, (hit?.point.z ?? box.max.z - 1.2) + .06);
+      const box = new Box3().setFromObject(shell);
+      const d = info?.porch?.door ?? { x: (box.min.x + box.max.x) / 2, z: box.max.z - 1.4, width: .7, height: 1.5 };
+      const floor = info?.porch?.floorY ?? .19;
+      shell.traverse(object => { if (object instanceof Mesh) object.raycast = () => {}; });
+      const ghost = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+      const body = new Mesh(new BoxGeometry(box.max.x - box.min.x - .2, box.max.y - .2, d.z - box.min.z), ghost);
+      body.position.set((box.min.x + box.max.x) / 2, (box.max.y - .2) / 2, (box.min.z + d.z) / 2);
+      body.visible = true; body.userData.homeShell = true;
+      const door = new Mesh(new BoxGeometry(d.width, d.height, .16), ghost);
+      door.position.set(d.x, floor + d.height / 2, d.z + .09);
       door.userData.homeEntry = true;
-      shell.add(door);
+      shell.add(body, door);
+      this.porch = { door: new Vector3(d.x, floor, d.z), floorY: floor };
       this.shell = shell;
       this.group.add(shell);
       if (this.fallback.parent) { this.group.remove(this.fallback); }
@@ -125,16 +135,21 @@ export class CottageHome {
     return this.shellPending;
   }
 
-  /** Front door of the detailed exterior in the home's local space, once loaded (porch props line up with it). */
-  get shellDoor(): Vector3 | null {
-    const door = this.shell?.children.find(c => c.userData.homeEntry);
-    return door ? door.position.clone() : null;
-  }
+  /** The detailed exterior's porch in the home's local space, once loaded (porch props line up with it). */
+  porch: { door: Vector3; floorY: number } | null = null;
+  /** Keeps the shell hidden while the camera flies out through it after leaving the house. */
+  private leaving = false;
+  set shellHeld(on: boolean) { this.leaving = on; this.applyVisibility(); }
 
   private applyVisibility() {
-    if (this.shell) this.shell.visible = !this.inside;
-    // Outside, the shell is the house: the walk-in model is only needed once the door opens.
-    if (this.asset) this.asset.visible = this.inside || !this.shell;
+    if (this.shell) this.shell.visible = !this.inside && !this.leaving;
+    // Outside, the shell is the house: the walk-in model is only needed once the door opens. It is
+    // detached rather than hidden, because raycasts (taps, the ball, note spots) ignore `visible`.
+    if (this.asset) {
+      const show = this.inside || this.leaving || !this.shell;
+      if (show && this.asset.parent !== this.group) { this.group.add(this.asset); this.group.updateMatrixWorld(true); }
+      if (!show && this.asset.parent) this.asset.removeFromParent();
+    }
   }
 
   ensureLoaded(): Promise<void> {
@@ -167,7 +182,6 @@ export class CottageHome {
       }
       this.group.remove(this.fallback);
       this.fallback.traverse(object=>{ if (object instanceof Mesh) object.geometry.dispose(); });
-      this.group.add(this.asset);
       this.applyVisibility();
       this.litNight = null;
     })().catch(error => { this.pending=null; throw error; });
