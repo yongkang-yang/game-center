@@ -12,3 +12,4 @@ games/woodslide/scripts/out
 /assets/garden/blender/lighthouse-ai.glb
 /assets/garden/blender/industry/source/*.glb
 /assets/garden/blender/cottage-shell-ai.glb
+__pycache__/

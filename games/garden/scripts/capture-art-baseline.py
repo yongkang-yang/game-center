@@ -27,9 +27,21 @@ g.expansion.site=null;
 g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln','glass_workshop']
   .map(project=>({project,at:now-86400000,by:[g.members[0].id],names:['A']}));
 if(!g.islands.some(i=>i.id==='farm'))g.islands.push({id:'farm',theme:'farm',region:'manor',at:{x:16.5,y:-.6,z:-5.5},rot:0,level:3});
-if(!g.islands.some(i=>i.id==='factory'))g.islands.push({id:'factory',theme:'factory',region:'industry',at:{x:49,y:.4,z:-20},rot:0,level:1});
+if(!g.islands.some(i=>i.id==='factory'))g.islands.push({id:'factory',theme:'factory',region:'industry',at:{x:-27,y:.4,z:-9},rot:0,level:1});
 g.loc=null;
 """
+
+# Frame the union of objects tagged userData.industry in `ids`, from an offset (dx, dy, dz) in metres.
+# Frame the union of meshes tagged userData.industry in `ids` (or named in it), from an offset (dx, dy, dz)
+# in metres. Industry models load lazily once the camera is there, so wait until they are in the scene.
+FOCUS = ("(async()=>{const w=garden.world;w.flyTo('island:factory',true);const ids=%s;const T=w.camera.position.constructor;"
+         "const box=()=>{const lo=new T(1e9,1e9,1e9),hi=new T(-1e9,-1e9,-1e9);"
+         "let named=0;w.scene.traverse(o=>{const byName=ids.includes(o.name);if(byName&&named++)return;if(o.isMesh&&o.visible&&(ids.includes(o.userData.industry)||byName)){o.updateWorldMatrix(true,false);o.geometry.computeBoundingBox();"
+         "const b=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);lo.min(b.min);hi.max(b.max);}});return lo.x>1e8?null:[lo,hi]};"
+         "const real=()=>{let n=0;w.scene.traverse(o=>{if(o.isMesh&&o.visible&&/-body$/.test(o.name)&&(ids.includes(o.userData.industry)||ids.includes(o.name)))n++;});return n};"
+         "for(let i=0;i<60;i++){if(real())break;await new Promise(r=>setTimeout(r,500));}"
+         "const b=box();if(!b)return;const c=b[0].clone().add(b[1]).multiplyScalar(.5);w.controls.target.copy(c);"
+         "w.camera.position.set(c.x+%s,c.y+%s,c.z+%s);w.controls.update();})()")
 
 VIEWS = {
     'overview': "garden.world.flyTo('overview',true)",
@@ -40,9 +52,19 @@ VIEWS = {
     'rim': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(14,2.2,12.5);"
            "w.controls.target.set(6.2,-0.7,5.2);w.controls.update()})()",
     # Distant lighthouse islet and the factory island, for checking that later additions share the style.
-    'lighthouse': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(-22,4,-16);"
-                  "w.controls.target.set(-33.5,-1.5,-30);w.controls.update()})()",
+    'lighthouse': "garden.world.flyTo('lighthouse',true)",
+    # Layout D: the industrial port and the lighthouse behind the main island's left, the rail to 南天门.
+    'port': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(2,13,18);"
+            "w.controls.target.set(-18,-1,-10);w.controls.update()})()",
+    'gate': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(-6.5,3.0,1.5);"
+            "w.controls.target.set(-11.5,0.9,-4.0);w.controls.update()})()",
     'factory': "(()=>{const w=garden.world;w.flyTo('island:factory',true)})()",
+    # Close views of the supplied industry models, aimed at each model's actual bounding box in the scene.
+    'factories': FOCUS % ("['factory:sawmill','factory:glass_workshop','factory:brick_kiln']", 4.5, 3.2, 5.5),
+    'sawmill': FOCUS % ("['factory:sawmill']", 3.2, 2.2, 4.4),
+    'glass': FOCUS % ("['factory:glass_workshop']", 3.2, 2.2, 4.4),
+    'station': FOCUS % ("['train-station-body']", 3.0, 1.6, 3.6),
+    'train': FOCUS % ("['locomotive-body']", 2.2, 1.0, 2.6),
     'closeup': "(()=>{const w=garden.world;w.flyTo('garden',true);const t=w.controls.target;"
                "w.camera.position.set(t.x+5.5,t.y+4.2,t.z+8.5);w.controls.update()})()",
 }
