@@ -15,8 +15,13 @@ for(const name of ['locomotive','cargo_wagon','flower_wagon','train_station']) {
  assert.ok(hashes.get(`${name}.glb`));
  if(existsSync(source))assert.equal(createHash('sha256').update(readFileSync(source)).digest('hex'),hashes.get(`${name}.glb`));
  for(const lod of ['', '.lod']) {
-  const doc=await io.read(`${dir}/${name}${lod}.glb`),root=doc.getRoot();assert.equal(root.listTextures().length,0);
-  for(const mesh of root.listMeshes())for(const p of mesh.listPrimitives())assert.ok(p.getAttribute('COLOR_0'));
+  // One painted base-colour texture (clean_industry_textured.py); supplied parts carry UVs, the added
+  // underframe/axles/trellis use plain materials. No vertex colours: they would tint the texture.
+  const doc=await io.read(`${dir}/${name}${lod}.glb`),root=doc.getRoot();assert.equal(root.listTextures().length,1);
+  for(const mesh of root.listMeshes())for(const p of mesh.listPrimitives()) {
+   assert.equal(p.getAttribute('COLOR_0'),null);
+   if(p.getMaterial()?.getBaseColorTexture())assert.ok(p.getAttribute('TEXCOORD_0'));
+  }
   if(name==='train_station')continue;
   const nodes=root.listNodes(),row=spec.assets.find((r:{name:string})=>r.name===name);
   for(const [anchor,expected] of [['coupler-front',row.couplerFront],['coupler-rear',row.couplerRear]] as const) {
@@ -31,4 +36,4 @@ for(const name of ['locomotive','cargo_wagon','flower_wagon','train_station']) {
   if(name!=='locomotive')assert.ok(nodes.find(n=>n.getName()==='cargo')?.getMesh());
  }
 }
-console.log('train models: recorded original hashes (verified when present), texture-free vertex colours, main/LOD wheels, detachable loads and common anchors');
+console.log('train models: recorded original hashes (verified when present), one base-colour texture, main/LOD wheels, detachable loads and common anchors');

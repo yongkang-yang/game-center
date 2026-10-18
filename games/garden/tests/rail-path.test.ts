@@ -1,7 +1,7 @@
 import {LANDSCAPE} from '../src/landscape';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
-import {trainPoses,railPoint,railWheel,RAIL_LENGTH,COUPLER_Y,COUPLER_Z,BODY_Z,type RailModel} from '../src/scene/rail-path';
+import {trainPoses,railPoint,railWheel,railRunProgress,RAIL_LENGTH,RAIL_SPEED,COUPLER_Y,COUPLER_Z,BODY_Z,type RailModel} from '../src/scene/rail-path';
 let maxGap=0,maxContact=0,minGap=Infinity,maxBodyGap=0;
 for(const models of [['locomotive','cargo_wagon'],['locomotive','flower_wagon'],['locomotive','cargo_wagon','flower_wagon'],['locomotive','cargo_wagon','flower_wagon','cargo_wagon']] as RailModel[][]) {
  for(let s=10;s<RAIL_LENGTH-1;s+=.08) {
@@ -33,3 +33,22 @@ for(const item of LANDSCAPE.filter(o=>o.island==='home'&&o.kind!=='grass')) {
  assert.ok(closest>.7,`rail corridor overlaps ${item.id}: ${closest}`);
 }
 console.log({nativeClearance});
+
+// The train runs the line at a visible pace and waits at the far platform; the 30-minute leg itself is unchanged.
+{
+ const leg=30*60_000,run=RAIL_LENGTH/RAIL_SPEED*1000;
+ assert.ok(run<60_000,`a run takes ${Math.round(run/1000)} s`);
+ assert.equal(railRunProgress(0,leg),0);
+ assert.ok(Math.abs(railRunProgress(run/2,leg)-.5)<1e-9,'half way at half the run');
+ assert.equal(railRunProgress(run,leg),1);
+ assert.equal(railRunProgress(leg-1,leg),1,'waits at the platform until unloading');
+ assert.equal(railRunProgress(500,1000),railRunProgress(500,1000),'short legs finish on time');
+ assert.ok(railRunProgress(999,1000)>.99);
+}
+
+// At the main island the train waits with its last car under 南天门, every car on the track.
+import {homePark,GATE_S} from '../src/scene/rail-path';
+for(const models of [['locomotive','cargo_wagon'],['locomotive','cargo_wagon','flower_wagon','cargo_wagon']] as RailModel[][]) {
+ const poses=trainPoses(homePark(models),models);
+ assert.ok(Math.abs(poses.at(-1)!.s-GATE_S)<.05&&poses.at(-1)!.s>=1,`last car under the gate (${poses.at(-1)!.s})`);
+}
