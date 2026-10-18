@@ -429,12 +429,12 @@ export class World {
   private landscapeKey = '';
 
   /** `back`: cleared pieces that grew back, with their size relative to the original. */
-  setLandscape(ids: readonly string[], back: ReadonlyMap<string, number> = new Map()) {
+  setLandscape(ids: readonly string[], back: ReadonlyMap<string, number> = new Map(), treeKinds: ReadonlyMap<string, number> = new Map()) {
     const key = ids.join('|') + '#' + [...back].join('|');
     if (this.landscapeKey === key) return;
     this.landscapeKey = key;
     this.clearedLandscape = [...ids]; this.regrownLandscape = new Map(back);
-    this.landscape.setCleared(ids, back);
+    this.landscape.setCleared(ids, back, treeKinds);
     setGrassCleared(this.grass, ids, this.low, back);
     this.seasonFx?.setGone(ids.filter((id) => !back.has(id))); // a cleared original tree stops dropping leaves
   }
@@ -1280,6 +1280,7 @@ export class World {
   private islands: Island[] = defaultIslands();
   private islandsKey = '';
   setIslands(list: Island[]) {
+    this.landscape.setIslands(list.map((i) => i.id));
     const key = list.map((i) => `${i.id}:${i.level}`).join(',');
     if (key === this.islandsKey) return;
     this.islandsKey = key;

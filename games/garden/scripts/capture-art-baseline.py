@@ -43,6 +43,7 @@ VIEWS = {
     'lighthouse': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(-22,4,-16);"
                   "w.controls.target.set(-33.5,-1.5,-30);w.controls.update()})()",
     'factory': "(()=>{const w=garden.world;w.flyTo('island:factory',true)})()",
+    'farm': "(()=>{const w=garden.world;w.flyTo('island:farm',true)})()",
     'closeup': "(()=>{const w=garden.world;w.flyTo('garden',true);const t=w.controls.target;"
                "w.camera.position.set(t.x+5.5,t.y+4.2,t.z+8.5);w.controls.update()})()",
 }
