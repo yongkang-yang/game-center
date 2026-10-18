@@ -13,11 +13,11 @@ export const STATIONS=[
   {name:'工厂站',x:-26.7,y:.53,z:-1.3,toward:-1}, // the track lies on its -z side
 ] as const;
 import { railPoint, railWheel, trainPoses, railRunProgress, RAIL_LENGTH, RAIL_CURVE, GATE_S, homePark, GAUGE, COUPLER_Y, COUPLER_Z, type RailModel } from './rail-path';
-import { buildNanTianMen } from './nantianmen';
+import { buildNanTianMen, nanTianMenPlaque } from './nantianmen';
 export class RailwayScene {
   readonly root=new Group(); readonly pickables:Object3D[]=[];
   readonly cars=new Group(); private staticRoot=new Group(); private stations=new Group();
-  private g:Garden|null=null;private clock=0;private built=false;private key='';private visited=false;
+  private g:Garden|null=null;private models:RailModel[]=[];private park=GATE_S;private clock=0;private built=false;private key='';private visited=false;
   private previousHead:number|null=null;
   private stationLights:PointLight[]=[];private cargoLights:PointLight[]=[];
   private light=new PointLight('#ffdc9e',0,5,1.5);private smoke=new Group();private travel=0;
@@ -70,6 +70,7 @@ export class RailwayScene {
       geo.box(0,.14,-back+.07,.36,.07,.03,'#c4523f');
       geo.transformSince(m,([x,y,z])=>[at.x+x*c+z*s,at.y+y,at.z-x*s+z*c]);
       const lamp=new PointLight('#ffca86',0,5,1.5);lamp.position.set(at.x,at.y+1.8,at.z);this.root.add(lamp);this.stationLights.push(lamp);
+      const plaque=nanTianMenPlaque();plaque.position.copy(at);plaque.rotation.y=yaw;this.staticRoot.add(plaque);
     }
     this.staticRoot.add(this.mesh(geo));
     const smokeGeo=new Geo();smokeGeo.ell(0,0,0,.13,.13,.13,'#e7dfd3',6,3);
@@ -127,6 +128,7 @@ export class RailwayScene {
       else {const geo=new Geo();geo.box(x,y,z-st.toward*.2,2.5,.8,.8,P.walls);geo.box(x,y+.8,z-st.toward*.2,2.8,.15,1.1,P.roof2);this.stations.add(this.mesh(geo));}
     }
     this.pickables.splice(0,this.pickables.length,this.staticRoot,this.cars,this.stations);
+    this.models=this.cars.children.map(c=>c.userData.model as RailModel);this.park=homePark(this.models);
   }
   update(dt:number,time:number,camera:PerspectiveCamera,target:Vector3,low:boolean,night:boolean) {
     if(!this.root.visible||!this.g)return;
@@ -140,7 +142,7 @@ export class RailwayScene {
     const progress=trip?railRunProgress(now-trip.departedAt,trip.arrivesAt-trip.departedAt):this.g.railway.at==='factory'?1:0;
     // Push-pull operation on a single track: on return the same consist reverses without teleporting cars.
     const along=trip?.from==='factory'?1-progress:progress;
-    const models=this.cars.children.map(c=>c.userData.model as RailModel),park=homePark(models);
+    const models=this.models,park=this.park;
     const head=this.previewDistance??(park+(RAIL_LENGTH-2-park)*along);
     const poses=trainPoses(head,models);
     const moving=(!!trip&&progress<1)||this.previewDistance!==null;

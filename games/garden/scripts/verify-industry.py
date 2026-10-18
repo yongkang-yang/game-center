@@ -22,7 +22,7 @@ async def run():
   await page.evaluate('document.querySelectorAll(".modal").forEach(x=>x.hidden=true)')
   code=await page.evaluate('localStorage.getItem("garden:code")')
   # Set up unlocked features through the isolated local debug server. No production DB calls.
-  setup="""g.expansion.site=null;g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln','glass_workshop'].map(project=>({project,at:now-86400000,by:g.members.map(m=>m.id),names:g.members.map(m=>m.nick)}));g.islands.push({id:'factory',theme:'factory',region:'industry',at:{x:49,y:.4,z:-20},rot:0,level:1});g.warehouse.stock={wood:40,stone:40,sand:40,plank:0,brick:0,glass:0};g.loc=null;"""
+  setup="""g.expansion.site=null;g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln','glass_workshop'].map(project=>({project,at:now-86400000,by:g.members.map(m=>m.id),names:g.members.map(m=>m.nick)}));g.islands.push({id:'factory',theme:'factory',region:'industry',at:{x:-27,y:.4,z:-9},rot:0,level:1});g.warehouse.stock={wood:40,stone:40,sand:40,plank:0,brick:0,glass:0};g.loc=null;"""
   await page.request.post(BASE+'/api/dev/js',data=setup)
   await page.evaluate('garden.refresh()');await page.wait_for_timeout(1000)
   assert not models,'Industry models must not enter initial manor view'
@@ -83,7 +83,7 @@ async def run():
   await mobile.evaluate('garden.world.draw=()=>{}'); await page.evaluate('garden.world.draw=window.originalDraw')
   for factory in ['sawmill','brick_kiln','glass_workshop']:
    x,z={'sawmill':(-2.6,-1.8),'brick_kiln':(2,-2.5),'glass_workshop':(2.6,1.5)}[factory]
-   await page.evaluate('''([x,z])=>{const w=garden.world;w.camera.position.set(49+x+5,6.8,-20+z+8);w.controls.target.set(49+x,1.0,-20+z);w.controls.update()}''',[x,z]);await page.wait_for_timeout(1000)
+   await page.evaluate('''([x,z])=>{const w=garden.world;w.camera.position.set(-27+x+5,6.8,-9+z+8);w.controls.target.set(-27+x,1.0,-9+z);w.controls.update()}''',[x,z]);await page.wait_for_timeout(1000)
    await page.screenshot(path=str(OUT/('desktop-'+factory+'-close.png')))
   # Emulated narrow viewport frame times: a diagnostic, not physical-phone FPS.
   await page.evaluate('garden.world.draw=()=>{}'); await mobile.evaluate('garden.world.draw=window.originalDraw')
