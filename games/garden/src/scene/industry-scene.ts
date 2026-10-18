@@ -12,13 +12,14 @@ import type { Season } from './scenery';
 import { badge } from './props';
 import { cachedModel } from './model-cache';
 
-const outline = (a: number) => FACTORY_R + .22 * Math.sin(a * 3 + .8) + .14 * Math.sin(a * 5);
+export const factoryIslandOutline = (a: number) => FACTORY_R + .22 * Math.sin(a * 3 + .8) + .14 * Math.sin(a * 5);
+const outline = factoryIslandOutline;
 const HEIGHTS = new Map<string, number>();
-// Turn the sawmill's waterwheel toward the island camera; preserve the source's scale and base.
-const SAWMILL_TURN = Math.PI / 3;
+// The sawmill faces front like the other workshops (waterwheel at its side); scale and base as supplied.
+const SAWMILL_TURN = 0;
 type Point = readonly [number, number];
 // Branches meet on open ground, reaching each entrance without crossing another workshop.
-const WALKS: readonly (readonly Point[])[] = [
+export const WALKS: readonly (readonly Point[])[] = [
   [[-.8, 1.8], [-2.6, 2.6], [-4.5, 2.6]],
   [[-.8, 1.8], [-.8, .1], [-1.55, -1.15]],
   [[-.8, .1], [-.55, -.7], [2, -.8]],
@@ -87,9 +88,7 @@ export class IndustryScene {
     }
     this.root.add(this.geometry(path));
     const planting = new Geo();
-    for (const [x, z, scale] of [[0, -4.2, .43], [4.9, -.2, .36], [-5.3, -2.6, .4]]) {
-      art.tree(planting, r, x, z, scale, art.TREE_BY_SEASON[this.season], this.season === 'winter');
-    }
+    // the island's three trees are tidy-able landscape items now (island-scenery.ts: factory-tree:0..2)
     // Low borders separate workshops without screening their entrances or waterwheel.
     for (const [x, z] of [[-.2, -2.3], [.1, -3.1], [4.5, -.6], [4.5, .2], [-4.4, -3.9], [-1, 4.7], [.1, 4.7], [3.8, 4.2]]) {
       art.shrub(planting, r, x, z, .85);
@@ -267,7 +266,7 @@ export class IndustryScene {
     const camera = view.position;
     if (!this.root.visible || !this.garden) return;
     const at = ISLAND_DESIGN[FACTORY].at;
-    const nearRegion = Math.hypot(target.x - at.x, target.z - at.z) < 22;
+    const nearRegion = Math.hypot(target.x - at.x, target.z - at.z) < FACTORY_R + 5; // the gate and the main island stay outside
     this.visited ||= nearRegion;
     this.marks.visible = nearRegion; // distant islands keep their silhouettes instead of full-size UI labels
     for (const light of this.lights) { light.visible = nearRegion && night; light.intensity = night ? (light.userData.nightIntensity ?? 3.2) : 0; }

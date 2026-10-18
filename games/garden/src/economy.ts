@@ -1,9 +1,9 @@
-// Ledger-ready economy contract (BD-230 now, BD-295 later).
+// Economy event contract (BD-230 / BD-295).
 //
 // The garden state stays the only authority for balances. Every business-level change of a
 // conserved resource (petals, materials, special items, fuel) is also described as a LedgerEvent
-// and handed to a request-scoped sink. Nothing here is stored in the garden JSONB: BD-295 will
-// install a sink inside the same PostgreSQL transaction / outbox that saves the garden row, and a
+// and handed to a request-scoped sink. Nothing here is stored in the garden JSONB: garden-store
+// installs a sink inside the same PostgreSQL statement that saves the garden row, and a
 // failed optimistic retry simply discards its buffered events.
 //
 // Rules every feature must follow:
@@ -35,6 +35,9 @@ export type LedgerKind =
   /** Informational: offered to a full warehouse and not created. Changes no balance. */
   | 'overflow';
 
+/** Identifier-only drill-down dimensions. Descriptions and arbitrary metadata are excluded. */
+export const LEDGER_REF_KEYS = ['order', 'delivery', 'route', 'trip', 'project', 'factory', 'island', 'recipe', 'equipment'] as const;
+
 export interface LedgerEvent {
   id: string;
   /** Business time (UTC ms). Clock settlements use the moment they actually happened. */
@@ -50,7 +53,7 @@ export interface LedgerEvent {
   actor: string | null;
   /** Operation or settlement name, e.g. 'daily', 'supplyFactory', 'delivery-arrive'. */
   reason: string;
-  ref?: { order?: string; delivery?: string; route?: string; trip?: string; project?: string; factory?: string };
+  ref?: Partial<Record<typeof LEDGER_REF_KEYS[number], string>>;
 }
 
 export type LedgerSink = (event: LedgerEvent) => void;
