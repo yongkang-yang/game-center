@@ -27,7 +27,7 @@ g.expansion.site=null;
 g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln','glass_workshop']
   .map(project=>({project,at:now-86400000,by:[g.members[0].id],names:['A']}));
 if(!g.islands.some(i=>i.id==='farm'))g.islands.push({id:'farm',theme:'farm',region:'manor',at:{x:16.5,y:-.6,z:-5.5},rot:0,level:3});
-if(!g.islands.some(i=>i.id==='factory'))g.islands.push({id:'factory',theme:'factory',region:'industry',at:{x:49,y:.4,z:-20},rot:0,level:1});
+if(!g.islands.some(i=>i.id==='factory'))g.islands.push({id:'factory',theme:'factory',region:'industry',at:{x:-27,y:.4,z:-9},rot:0,level:1});
 g.loc=null;
 """
 
@@ -52,8 +52,12 @@ VIEWS = {
     'rim': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(14,2.2,12.5);"
            "w.controls.target.set(6.2,-0.7,5.2);w.controls.update()})()",
     # Distant lighthouse islet and the factory island, for checking that later additions share the style.
-    'lighthouse': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(-22,4,-16);"
-                  "w.controls.target.set(-33.5,-1.5,-30);w.controls.update()})()",
+    'lighthouse': "garden.world.flyTo('lighthouse',true)",
+    # Layout D: the industrial port and the lighthouse behind the main island's left, the rail to 南天门.
+    'port': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(2,13,18);"
+            "w.controls.target.set(-18,-1,-10);w.controls.update()})()",
+    'gate': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(-6.5,3.0,1.5);"
+            "w.controls.target.set(-11.5,0.9,-4.0);w.controls.update()})()",
     'factory': "(()=>{const w=garden.world;w.flyTo('island:factory',true)})()",
     # Close views of the supplied industry models, aimed at each model's actual bounding box in the scene.
     'factories': FOCUS % ("['factory:sawmill','factory:glass_workshop','factory:brick_kiln']", 4.5, 3.2, 5.5),
