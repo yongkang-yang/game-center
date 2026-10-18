@@ -7,7 +7,7 @@
       "sourceBytes": 30646576,
       "triangles": {
         "main": 24000,
-        "lod": 4000
+        "lod": 9000
       },
       "fit": [
         3.5,
@@ -15,7 +15,7 @@
       ],
       "texture": [
         1024,
-        256
+        512
       ],
       "pipeline": "clean_industry_textured.py"
     },
@@ -25,7 +25,7 @@
       "sourceBytes": 34743528,
       "triangles": {
         "main": 24000,
-        "lod": 4000
+        "lod": 9000
       },
       "fit": [
         3,
@@ -33,7 +33,7 @@
       ],
       "texture": [
         1024,
-        256
+        512
       ],
       "pipeline": "clean_industry_textured.py"
     },
@@ -43,7 +43,7 @@
       "sourceBytes": 34265804,
       "triangles": {
         "main": 24000,
-        "lod": 4000
+        "lod": 9000
       },
       "fit": [
         3.2,
@@ -51,7 +51,25 @@
       ],
       "texture": [
         1024,
-        256
+        512
+      ],
+      "pipeline": "clean_industry_textured.py"
+    },
+    {
+      "name": "warehouse",
+      "sourceSha256": "05f21a01c82c5be6c40dbf075cf319750b7d8c3df97ffbac44b2c945e1179f45",
+      "sourceBytes": 36872076,
+      "triangles": {
+        "main": 24000,
+        "lod": 9000
+      },
+      "fit": [
+        2.2,
+        2.7
+      ],
+      "texture": [
+        1024,
+        512
       ],
       "pipeline": "clean_industry_textured.py"
     },
@@ -61,7 +79,7 @@
       "sourceBytes": 38089840,
       "triangles": {
         "main": 18000,
-        "lod": 4000
+        "lod": 8100
       },
       "fit": [
         3.4,
@@ -69,7 +87,7 @@
       ],
       "texture": [
         1024,
-        256
+        512
       ],
       "pipeline": "clean_industry_textured.py + align_train.py --textured"
     },
@@ -78,8 +96,8 @@
       "sourceSha256": "c6dde0f4067838e3d536c2a795e44202e28bfd76826c16c749367bc07db96f85",
       "sourceBytes": 42027456,
       "triangles": {
-        "main": 14000,
-        "lod": 3000
+        "main": 13335,
+        "lod": 7992
       },
       "fit": [
         1.2,
@@ -87,7 +105,7 @@
       ],
       "texture": [
         512,
-        128
+        256
       ],
       "pipeline": "clean_industry_textured.py + align_train.py --textured"
     },
@@ -96,8 +114,8 @@
       "sourceSha256": "0445cc4600f993f9894fff5f47626b0930ed29f40682c26d99e4334b5d3738d2",
       "sourceBytes": 31711740,
       "triangles": {
-        "main": 8000,
-        "lod": 2000
+        "main": 7541,
+        "lod": 4518
       },
       "fit": [
         1.2,
@@ -105,7 +123,7 @@
       ],
       "texture": [
         512,
-        128
+        256
       ],
       "pipeline": "clean_industry_textured.py + align_train.py --textured"
     },
@@ -114,8 +132,8 @@
       "sourceSha256": "d5ba823a10d201f0f474d869624965c62968e99310135e2ef0d1f20c25131145",
       "sourceBytes": 34453468,
       "triangles": {
-        "main": 8000,
-        "lod": 2968
+        "main": 6949,
+        "lod": 4153
       },
       "fit": [
         1.2,
@@ -123,27 +141,9 @@
       ],
       "texture": [
         512,
-        128
-      ],
-      "pipeline": "clean_industry_textured.py + align_train.py --textured"
-    },
-    {
-      "name": "warehouse",
-      "sourceSha256": "05f21a01c82c5be6c40dbf075cf319750b7d8c3df97ffbac44b2c945e1179f45",
-      "sourceBytes": 36872076,
-      "triangles": {
-        "main": 24000,
-        "lod": 4000
-      },
-      "fit": [
-        2.2,
-        2.7
-      ],
-      "texture": [
-        1024,
         256
       ],
-      "pipeline": "clean_industry_textured.py"
+      "pipeline": "clean_industry_textured.py + align_train.py --textured"
     }
   ]
 }

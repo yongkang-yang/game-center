@@ -38,7 +38,8 @@ FOCUS = ("(async()=>{const w=garden.world;w.flyTo('island:factory',true);const i
          "const box=()=>{const lo=new T(1e9,1e9,1e9),hi=new T(-1e9,-1e9,-1e9);"
          "let named=0;w.scene.traverse(o=>{const byName=ids.includes(o.name);if(byName&&named++)return;if(o.isMesh&&o.visible&&(ids.includes(o.userData.industry)||byName)){o.updateWorldMatrix(true,false);o.geometry.computeBoundingBox();"
          "const b=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);lo.min(b.min);hi.max(b.max);}});return lo.x>1e8?null:[lo,hi]};"
-         "for(let i=0;i<40;i++){const b=box();if(b&&b[1].y-b[0].y>.8)break;await new Promise(r=>setTimeout(r,500));}"
+         "const real=()=>{let n=0;w.scene.traverse(o=>{if(o.isMesh&&o.visible&&/-body$/.test(o.name)&&(ids.includes(o.userData.industry)||ids.includes(o.name)))n++;});return n};"
+         "for(let i=0;i<60;i++){if(real())break;await new Promise(r=>setTimeout(r,500));}"
          "const b=box();if(!b)return;const c=b[0].clone().add(b[1]).multiplyScalar(.5);w.controls.target.copy(c);"
          "w.camera.position.set(c.x+%s,c.y+%s,c.z+%s);w.controls.update();})()")
 
