@@ -19,7 +19,7 @@ export async function update(sql: Sql, code: string, fn: (g: Garden, now: number
   const started = performance.now();
   for (let attempt = 0; attempt < 4; attempt++) {
     const { g, version } = await load(sql, code);
-    const now = Date.now();
+    const now = Date.now() + (g.testSkew ?? 0); // only operator test gardens carry a skew
     const before = accountBalances(g);
     const events: LedgerEvent[] = [];
     try { withLedger((event) => events.push(event), () => fn(g, now)); }

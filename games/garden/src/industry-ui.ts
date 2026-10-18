@@ -77,7 +77,7 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
       else await ctx.act([{ op: 'supplyFactory', factory: a, recipe: b }], '原料已装车，抵达工厂后按队列制作', ctx.sfx.tap);
     }
     else if (kind === 'warehouse') ctx.openWarehouse();
-    else if (kind === 'plan') ctx.openShop('land');
+    else if (kind === 'plan') ctx.openConstruction();
   }
   document.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-industry]');
