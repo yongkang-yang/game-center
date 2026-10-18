@@ -65,6 +65,71 @@ const segDist = (x: number, z: number, [ax, az]: readonly number[], [bx, bz]: re
 export const creekDistance = (x: number, z: number) => CREEK.slice(1).reduce((m, b, i) => Math.min(m, segDist(x, z, CREEK[i], b)), Infinity);
 /** In the water (with a little bank), except on the plank bridge. */
 export const inCreek = (x: number, z: number, margin = 0.1) => creekDistance(x, z) < CREEK_HALF + margin && Math.hypot(x - FOOTBRIDGE.x, z - FOOTBRIDGE.z) > 0.45;
+/**
+ * Hens are free-range by day (BD-201 + player feedback: they used to stay in a small yard behind the pig pen).
+ * A spot is fine to stand on when it is on the grass, off the water and clear of the buildings that exist.
+ */
+export function henCanStand(x: number, z: number, built: readonly ('coop' | 'pen' | 'barn')[]) {
+  if (Math.hypot(x, z) > farmOutline(Math.atan2(z, x)) - 0.75) return false;
+  if (inCreek(x, z, 0.12)) return false;
+  if (built.includes('barn') && Math.abs(x + 2.0) < 0.75 && Math.abs(z + 0.2) < 0.45) return false; // the cow's patch
+  return !FARM_BUILDINGS.some((b) => built.includes(b.id) && Math.abs(x - b.x) < b.hx + 0.15 && Math.abs(z - b.z) < b.hz + 0.15);
+}
+/** A straight walk stays on standable ground (so hens only cross the creek on the plank bridge). */
+export function henPathClear(ax: number, az: number, bx: number, bz: number, built: readonly ('coop' | 'pen' | 'barn')[]) {
+  const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.15));
+  for (let i = 1; i <= n; i++) if (!henCanStand(ax + (bx - ax) * i / n, az + (bz - az) * i / n, built)) return false;
+  return true;
+}
+/** The coop's front step (island-local), where hens gather at dusk until someone herds them in. */
+export const coopDoor = () => { const c = FARM_BUILDINGS[0]; return { x: c.x, z: c.z + c.hz + 0.45 }; };
+/**
+ * Where a hen walks next from (x, z): anywhere reachable on the island by day; by night, if not yet herded, a
+ * little cluster at the coop door. `random` is 0..1. Falls back to staying put when nothing fits.
+ */
+export function henNextSpot(x: number, z: number, built: readonly ('coop' | 'pen' | 'barn')[], night: boolean, random: () => number) {
+  // a hen caught where a building has just gone up steps out to the nearest open grass first
+  if (!henCanStand(x, z, built)) return henNearestOpen(x, z, built);
+  if (night) {
+    // after dark: a little cluster on the coop's front step, walked to the same way as by day
+    const d = coopDoor(), tx = d.x + (random() - 0.5) * 1.0, tz = d.z + (random() - 0.5) * 0.24;
+    if (!henCanStand(tx, tz, built) || henPathClear(x, z, tx, tz, built)) return { x: tx, z: tz };
+    return henWaypoint(x, z, tx, tz, built) ?? { x: tx, z: tz };
+  }
+  for (let k = 0; k < 24; k++) {
+    // mostly short strolls, now and then a longer walk across the island
+    const far = random() < 0.3, a = random() * Math.PI * 2, r = far ? 1.5 + random() * 3 : 0.4 + random() * 1.2;
+    const tx = (far ? 0 : x) + Math.cos(a) * r, tz = (far ? 0 : z) + Math.sin(a) * r;
+    if (!henCanStand(tx, tz, built)) continue;
+    if (henPathClear(x, z, tx, tz, built)) return { x: tx, z: tz };
+    // a far spot round a corner (between the coop and the pen, over the plank bridge): take the first waypoint
+    if (far) { const via = henWaypoint(x, z, tx, tz, built); if (via) return via; }
+  }
+  return { x, z };
+}
+/** The closest standable spot on a widening ring around (x, z). */
+function henNearestOpen(x: number, z: number, built: readonly ('coop' | 'pen' | 'barn')[]) {
+  for (let r = 0.2; r < 4; r += 0.2) for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2, tx = x + Math.cos(a) * r, tz = z + Math.sin(a) * r;
+    if (henCanStand(tx, tz, built)) return { x: tx, z: tz };
+  }
+  return coopDoor();
+}
+/** Gaps a hen can squeeze through: the lane between the coop and the pig pen, both ends of the plank bridge and round the cow. */
+const HEN_WAYPOINTS = [{ x: 3.6, z: -0.35 }, { x: 2.0, z: -0.38 }, { x: 0.6, z: -0.38 }, { x: -0.05, z: -0.25 }, FOOTBRIDGE, { x: -1.4, z: 0.4 },
+  { x: -1.1, z: -0.85 }, { x: -3.0, z: -0.9 }, { x: -3.0, z: 0.55 }];
+/** First waypoint on a short chain of straight walks from (x, z) to the target, or null. */
+function henWaypoint(x: number, z: number, tx: number, tz: number, built: readonly ('coop' | 'pen' | 'barn')[]) {
+  const nodes = HEN_WAYPOINTS.filter((w) => henCanStand(w.x, w.z, built));
+  const first = new Map<number, number>(), queue: number[] = [];
+  nodes.forEach((w, i) => { if (henPathClear(x, z, w.x, w.z, built)) { first.set(i, i); queue.push(i); } });
+  while (queue.length) {
+    const i = queue.shift()!, w = nodes[i];
+    if (henPathClear(w.x, w.z, tx, tz, built)) return nodes[first.get(i)!];
+    nodes.forEach((v, j) => { if (!first.has(j) && henPathClear(w.x, w.z, v.x, v.z, built)) { first.set(j, first.get(i)!); queue.push(j); } });
+  }
+  return null;
+}
 export const MAX_MANURE = 6;
 const MOOD_DAYS = 3;          // a happy animal slowly settles back to content over three days
 const MILK_SELL = 3, EGG_SELL = 2, FERT_SELL = 1;
