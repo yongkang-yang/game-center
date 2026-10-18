@@ -1,6 +1,7 @@
 // The generated satellite-island scenery must stay clear of buildings, paths, the creek and each other,
 // and every row must reach the world landscape with a stable, unique id.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { ISLAND_SCENERY } from '../src/island-scenery';
 import { LANDSCAPE } from '../src/landscape';
 import { FARM_BUILDINGS, inCreek, FOOTBRIDGE } from '../src/farm';
@@ -45,4 +46,7 @@ for (const isl of ['farm', 'factory'] as const) {
 // Reaches the landscape catalogue after the v1 items, once each.
 for (const r of ISLAND_SCENERY) assert.equal(LANDSCAPE.filter((o) => o.id === r.id).length, 1, `${r.id} in LANDSCAPE`);
 assert.equal(new Set(LANDSCAPE.map((o) => o.id)).size, LANDSCAPE.length, 'landscape ids unique');
+// Frozen: saves keep cleared/regrow state by these ids. Append new rows instead of regenerating (see the script).
+assert.equal(createHash('sha256').update(JSON.stringify(ISLAND_SCENERY)).digest('hex'),
+  '572e13f05d8a6ca25fb3339fbf41eecaddf11c3c328e4d1e11c19b5e26bdd1e5', 'released island scenery rows changed');
 console.log(`island scenery: ${ISLAND_SCENERY.length} rows clear of buildings, walks, creek and each other`);

@@ -76,8 +76,8 @@ export function regrowReward(item: Pick<LandscapeItem, 'kind' | 'size' | 'reward
 }
 
 /**
- * Which tree grows back where an original tree was removed: a different kind each time it returns, so tidying a
- * tree changes the scenery (0 = the original kind; 1 cypress, 2 blossom, 3 golden). Derived from the same
+ * Which tree grows back where an original tree was removed: picked afresh each time it returns, so tidying a
+ * tree often changes the scenery (0 = the original kind; 1 cypress, 2 blossom, 3 golden). Derived from the same
  * "last cleared" moment as `regrown`, so every client agrees.
  */
 export function treeVariants(g: RegrowState, now: number): Map<string, number> {
@@ -86,7 +86,7 @@ export function treeVariants(g: RegrowState, now: number): Map<string, number> {
   for (const item of LANDSCAPE) {
     if (item.kind !== 'tree' || !back.has(item.id)) continue;
     const since = g.regrow?.[item.id] ?? Math.max(firstAt.get(item.id) ?? g.createdAt, REGROW_EPOCH);
-    out.set(item.id, 1 + Math.floor(hash(item.seed + 7, since / 60000) * 3));
+    out.set(item.id, Math.floor(hash(item.seed + 7, since / 60000) * 4)); // sometimes the same kind again
   }
   return out;
 }
