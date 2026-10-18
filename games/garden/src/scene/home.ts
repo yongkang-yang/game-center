@@ -1,8 +1,8 @@
 import {
   AmbientLight, Box3, BoxGeometry, PropertyBinding, Group, Mesh, MeshBasicMaterial, Object3D, PointLight,
-  Raycaster, Vector3, type MeshStandardMaterial,
+  Raycaster, Vector3, CanvasTexture, SRGBColorSpace, type MeshStandardMaterial,
 } from 'three';
-import { loadModel } from '../loading';
+import { loadModel, loadProgress } from '../loading';
 import { Geo } from './artisan';
 import { cottage } from './scenery';
 import { InteriorInteractions, type InteriorInteraction } from './interior-interactions';
@@ -25,6 +25,31 @@ export interface HomeManifest {
   furniture_model?: string;
 }
 
+/**
+ * A night-glow mask for the shell's painted texture: the pale, slightly blue window glass lights up,
+ * the cream walls, white blossoms and everything else stay dark. Returns null without a DOM (tests).
+ */
+function glassMask(image: CanvasImageSource & { width: number; height: number }): CanvasTexture | null {
+  if (typeof document === 'undefined' || !image?.width) return null;
+  const size = Math.min(1024, image.width), canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  if (!g) return null;
+  g.drawImage(image, 0, 0, size, size);
+  const data = g.getImageData(0, 0, size, size), px = data.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i], gr = px[i + 1], b = px[i + 2];
+    const glass = b > 150 && b > r + 12 && gr > r + 2 && b - r < 90;
+    const v = glass ? 255 : 0;
+    px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
+  }
+  g.putImageData(data, 0, 0);
+  const texture = new CanvasTexture(canvas);
+  texture.flipY = false; // glTF textures are not flipped
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
+}
+
 function visible(object: Object3D): boolean {
   for (let node: Object3D | null = object; node; node = node.parent) if (!node.visible) return false;
   return true;
@@ -37,6 +62,15 @@ export class CottageHome {
   interactions: InteriorInteractions | null = null;
   navigation: HomeNavigation | null = null;
   private asset: Group | null = null;
+  /**
+   * The detailed exterior (the user's refined cottage, cottage-shell.glb). Outside it replaces the walk-in
+   * model's own walls and roof; going in swaps back to the interior. A transparent box on its front door
+   * keeps the door tappable.
+   */
+  private shell: Group | null = null;
+  private shellPending: Promise<void> | null = null;
+  private shellGlow: MeshStandardMaterial[] = [];
+  private inside = false;
   private fallback: Group;
   private pending: Promise<void> | null = null;
   private furnishing: Promise<void> | null = null;
@@ -59,6 +93,50 @@ export class CottageHome {
     this.group.add(this.fallback);
   }
 
+  /** Loads the detailed exterior. Failing is fine: the walk-in model's own exterior stays. */
+  ensureShell(): Promise<void> {
+    if (this.shellPending) return this.shellPending;
+    this.shellPending = (async () => {
+      const gltf = await loadModel('./models/interior/cottage-shell.glb', 'cottage');
+      const shell = gltf.scene;
+      shell.name = 'cottage_shell';
+      shell.traverse(object => {
+        if (!(object instanceof Mesh)) return;
+        object.castShadow = true; object.receiveShadow = true;
+        const material = object.material as MeshStandardMaterial;
+        const mask = material.map && glassMask(material.map.image as CanvasImageSource & { width: number; height: number });
+        if (mask) { material.emissiveMap = mask; material.emissive.set('#ffc56e'); material.emissiveIntensity = 0; this.shellGlow.push(material); }
+      });
+      // Find the front door: the first surface straight ahead at door height, on the house's centre line.
+      shell.updateMatrixWorld(true);
+      const box = new Box3().setFromObject(shell), mid = (box.min.x + box.max.x) / 2;
+      const ray = new Raycaster(new Vector3(mid, .62, box.max.z + 1), new Vector3(0, 0, -1));
+      const hit = ray.intersectObject(shell, true)[0];
+      const door = new Mesh(new BoxGeometry(.62, 1.15, .14), new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      door.position.set(mid, .6, (hit?.point.z ?? box.max.z - 1.2) + .06);
+      door.userData.homeEntry = true;
+      shell.add(door);
+      this.shell = shell;
+      this.group.add(shell);
+      if (this.fallback.parent) { this.group.remove(this.fallback); }
+      this.applyVisibility();
+      this.litNight = null; // apply day/night to the new glass
+    })().catch(error => { console.warn('cottage shell could not load', error); loadProgress.set('cottage', 1); });
+    return this.shellPending;
+  }
+
+  /** Front door of the detailed exterior in the home's local space, once loaded (porch props line up with it). */
+  get shellDoor(): Vector3 | null {
+    const door = this.shell?.children.find(c => c.userData.homeEntry);
+    return door ? door.position.clone() : null;
+  }
+
+  private applyVisibility() {
+    if (this.shell) this.shell.visible = !this.inside;
+    // Outside, the shell is the house: the walk-in model is only needed once the door opens.
+    if (this.asset) this.asset.visible = this.inside || !this.shell;
+  }
+
   ensureLoaded(): Promise<void> {
     if (this.asset) return Promise.resolve();
     if (this.pending) return this.pending;
@@ -67,7 +145,8 @@ export class CottageHome {
       const response = await fetch(prefix+'home-manifest.json');
       if (!response.ok) throw new Error('小屋模型载入失败');
       const manifest = await response.json() as HomeManifest;
-      const gltf = await loadModel(prefix+manifest.model, 'cottage');
+      // The first screen waits on the detailed exterior (ensureShell); the walk-in model follows quietly.
+      const gltf = await loadModel(prefix+manifest.model);
       this.asset = gltf.scene;
       this.manifest = manifest;
       this.asset.traverse(object => {
@@ -89,6 +168,7 @@ export class CottageHome {
       this.group.remove(this.fallback);
       this.fallback.traverse(object=>{ if (object instanceof Mesh) object.geometry.dispose(); });
       this.group.add(this.asset);
+      this.applyVisibility();
       this.litNight = null;
     })().catch(error => { this.pending=null; throw error; });
     return this.pending;
@@ -124,6 +204,8 @@ export class CottageHome {
   }
 
   setIndoor(inside: boolean): void {
+    this.inside = inside;
+    this.applyVisibility();
     if (!this.asset || !this.manifest) return;
     this.indoorLight.visible = inside;
     // Gameplay is a closed house. Cutaway visibility belongs to the review page.
@@ -170,6 +252,8 @@ export class CottageHome {
     this.interactions?.update(seconds);
     if (this.litNight===night) return;
     this.litNight = night;
+    // the detailed exterior's window glass glows warm at night, like the walk-in model's windows did
+    for (const material of this.shellGlow) material.emissiveIntensity = night ? 1.6 : 0;
     for (const light of this.lights) light.intensity = night ? 1.3 : .22;
     if (this.asset) this.asset.traverse(object=>{
       if (!(object instanceof Mesh)) return;

@@ -487,6 +487,9 @@ export class World {
     const m = new Mesh(geo, sm);
     m.position.y = -17;
     m.userData.noAO = true;
+    // Not drawn: its glossy facets made a bright geometric patch under the island at night (user feedback).
+    // The sky dome's haze fills the view below; the mesh stays for the dog camera's ground check.
+    m.visible = false;
     this.scene.add(m);
     return m;
   }
@@ -542,8 +545,8 @@ export class World {
     // the front wall's little touches: name sign, lanterns, wreath, herb shelf, ivy, doormat
     this.facade = porchFacade(this.windowMat);
     hg.add(this.facade.group);
-    void this.home.ensureLoaded()
-      // the furniture follows a moment after the first screen (it's only seen through the windows / inside)
+    void this.home.ensureShell().then(() => this.home.ensureLoaded())
+      // the furniture follows a moment after the first screen (it's only seen inside)
       .then(() => new Promise((r) => setTimeout(r, 2500))).then(() => this.home.ensureFurnished())
       .catch(()=>{ /* The visible cottage remains usable; entering retries. */ });
     const [px, pz] = cottagePoint(0, 2.3);

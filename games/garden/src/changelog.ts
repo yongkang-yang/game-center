@@ -5,6 +5,11 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-18-new-cottage', date: '2026-10-18', title: '小屋换了新模样', items: [
+    '小屋换成更精细的新外观：红瓦屋顶、花架门廊和窗下的花箱，门口的花开得更热闹了',
+    '夜里窗户会亮起暖光；点门口还是能走进屋里',
+    '浮岛下方那片发亮的几何海面去掉了，夜空更干净',
+  ] },
   { id: '2026-10-17-transport-controls', date: '2026-10-17', title: '运输操作更方便了', items: [
     '已开放地点的运输面板可以查看在途货物、分配数量和到站状态',
     '运输时会先留好接收位置；放满了就等一等，材料不会丢失',
