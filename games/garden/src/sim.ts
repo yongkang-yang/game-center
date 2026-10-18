@@ -22,7 +22,7 @@ import {
 } from './islands.js';
 export * from './islands.js';
 import { regrown, regrowReward } from './regrow.js';
-export { regrown, regrowReward, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
+export { regrown, regrowReward, treeVariants, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
 import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
 import { emptyExpansion, settleExpansion, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
@@ -986,7 +986,8 @@ export function landscapeCleanup(g: Garden, item: LandscapeItem, now: number) {
 }
 export function landscapeClearReason(g: Garden, item: LandscapeItem): string | null {
   if (!originalPresent(g, item.id)) return '这里已经整理过了';
-  if (item.kind === 'tree' && !g.trees.length) return '先在草地种下你们自己的树，再移除原来的树';
+  // scenery on a satellite island can be tidied once that island exists
+  if (item.island !== HOME && item.island !== FLOWER_ISLET && !(g.islands ?? []).some((i) => i.id === item.island)) return '这座岛还没有建好';
   if (item.spot && g.notes.some((n) => n.spot === item.spot && !n.foundAt)) return '这里还有没找到的纸条，找到以后再来整理吧';
   return null;
 }
