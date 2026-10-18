@@ -7,7 +7,8 @@ import { ARCHIVE_PREFIX, archiveKey, assertArchiveKey, decryptArchive, digest, e
 import { readStorageConfig, R2ArchiveStorage } from '../../../lib/garden-archive-storage.js';
 import { putAndVerify } from '../../../lib/garden-archive.js';
 import { authorizeArchive, GET } from '../../../api/garden/archive.js';
-import { GET as healthGET } from '../../../api/garden/archive-health.js';
+import { GET as economyGET } from '../../../api/garden/economy.js';
+const healthGET = (req: Request) => economyGET(new Request(req.url + (req.url.includes('?') ? '&' : '?') + 'view=archive-health', { headers: req.headers }));
 import { MemoryArchiveStorage } from './archive-fixture.js';
 
 const garden = '12345678-1234-1234-1234-123456789abc', id = 'abcdefab-abcd-abcd-abcd-abcdefabcdef';
