@@ -5,6 +5,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-18-fuel-retry', date: '2026-10-18', title: '补油重试更安心', items: [
+    '较早的补油或燃油采购再次重试时，不会重复花费花瓣或转移燃油',
+  ] },
   { id: '2026-10-18-tidy-panels', date: '2026-10-18', title: '更清爽的小黑板和仓库', items: [
     '小黑板和仓库改成靠边的小面板，打开时还能看见花园；手机上从底部升起',
     '纪念册搬进了小黑板，按花、鱼、收藏和扩建分页，收藏按稀有度折叠',
