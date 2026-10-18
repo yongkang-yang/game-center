@@ -14,8 +14,8 @@ import { cachedModel } from './model-cache';
 
 const outline = (a: number) => FACTORY_R + .22 * Math.sin(a * 3 + .8) + .14 * Math.sin(a * 5);
 const HEIGHTS = new Map<string, number>();
-// Turn the sawmill's waterwheel toward the island camera; preserve the source's scale and base.
-const SAWMILL_TURN = Math.PI / 3;
+// The sawmill faces front like the other workshops (waterwheel at its side); scale and base as supplied.
+const SAWMILL_TURN = 0;
 type Point = readonly [number, number];
 // Branches meet on open ground, reaching each entrance without crossing another workshop.
 const WALKS: readonly (readonly Point[])[] = [

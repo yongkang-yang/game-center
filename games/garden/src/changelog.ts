@@ -5,6 +5,11 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-18-workshop-models', date: '2026-10-18', title: '工坊和小火车焕然一新', items: [
+    '工坊、仓库、车站和小火车换成了更完整的模型，凑近看也不再碎成一片片',
+    '所有工坊都转过来朝向正面，站成一排',
+    '小火车装好货就会稳稳开到对面站台，再在站台等着卸货，不再一路慢慢挪',
+  ] },
   { id: '2026-10-18-fuel-retry', date: '2026-10-18', title: '补油重试更安心', items: [
     '较早的补油或燃油采购再次重试时，不会重复花费花瓣或转移燃油',
   ] },

@@ -12,7 +12,7 @@ export const STATIONS=[
   {name:'主岛站',x:7,y:.13,z:-11.3,toward:1},   // the track lies on its +z side
   {name:'工厂站',x:49.3,y:.53,z:-12.35,toward:-1}, // the track lies on its -z side
 ] as const;
-import { railPoint, railWheel, trainPoses, RAIL_LENGTH, GAUGE, COUPLER_Y, COUPLER_Z, type RailModel } from './rail-path';
+import { railPoint, railWheel, trainPoses, railRunProgress, RAIL_LENGTH, GAUGE, COUPLER_Y, COUPLER_Z, type RailModel } from './rail-path';
 export class RailwayScene {
   readonly root=new Group(); readonly pickables:Object3D[]=[];
   readonly cars=new Group(); private staticRoot=new Group(); private stations=new Group();
@@ -118,12 +118,14 @@ export class RailwayScene {
     const key=`${this.visited}:${lod}:${this.g.railway.level}`;
     if(key!==this.key){this.key=key;this.rebuild(lod,this.visited);}
     const trip=this.g.railway.trip,now=Date.now()+this.clock;
-    const progress=trip?Math.max(0,Math.min(1,(now-trip.departedAt)/(trip.arrivesAt-trip.departedAt))):this.g.railway.at==='factory'?1:0;
+    // The leg's timing stays the sim's (cargo counts on arrivesAt), but the train itself runs the line at a
+    // steady visible pace and then waits at the far platform until it unloads, instead of crawling for 30 minutes.
+    const progress=trip?railRunProgress(now-trip.departedAt,trip.arrivesAt-trip.departedAt):this.g.railway.at==='factory'?1:0;
     // Push-pull operation on a single track: on return the same consist reverses without teleporting cars.
     const along=trip?.from==='factory'?1-progress:progress;
     const head=this.previewDistance??(10+(RAIL_LENGTH-12)*along);
     const poses=trainPoses(head,this.cars.children.map(c=>c.userData.model as RailModel));
-    const moving=!!trip||this.previewDistance!==null;
+    const moving=(!!trip&&progress<1)||this.previewDistance!==null;
     if(this.previousHead!==null)this.travel+=head-this.previousHead;this.previousHead=head;
     for(let i=0;i<poses.length;i++) {
       const car=this.cars.children[i],pose=poses[i];car.position.copy(pose.position);car.quaternion.copy(pose.rotation);
