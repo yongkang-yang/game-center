@@ -45,3 +45,10 @@ console.log({nativeClearance});
  assert.equal(railRunProgress(500,1000),railRunProgress(500,1000),'short legs finish on time');
  assert.ok(railRunProgress(999,1000)>.99);
 }
+
+// At the main island the train waits with its last car under 南天门, every car on the track.
+import {homePark,GATE_S} from '../src/scene/rail-path';
+for(const models of [['locomotive','cargo_wagon'],['locomotive','cargo_wagon','flower_wagon','cargo_wagon']] as RailModel[][]) {
+ const poses=trainPoses(homePark(models),models);
+ assert.ok(Math.abs(poses.at(-1)!.s-GATE_S)<.05&&poses.at(-1)!.s>=1,`last car under the gate (${poses.at(-1)!.s})`);
+}

@@ -129,3 +129,28 @@ console.log('islands: list, local coordinates, save migration (world positions u
   same(positions(oldBridge), positions(newBridge), 'rope bridge');
   console.log('islands: islet terrain, beds and bridge geometry identical to before');
 }
+
+// ---- layout D: the industrial port and the planned islands keep clear lanes (BD-224 / BD-330) ----
+{
+  const { WORLD_PLAN, ISLAND_DESIGN, FACTORY } = await import('../src/islands');
+  const { POWER_RANGE } = await import('../src/lighthouse');
+  const light = { x: -34, z: -30, r: 4.4 }, home = { x: 0, z: 0, r: 9.6 }, port = { ...ISLAND_DESIGN[FACTORY].at, r: 6.7 };
+  const segDist = (p: { x: number; z: number }, a: { x: number; z: number }, b: { x: number; z: number }) => {
+    const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
+  };
+  const islands = [WORLD_PLAN.beach, WORLD_PLAN.volcano, WORLD_PLAN.ice, WORLD_PLAN.tropical].map((p) => ({ ...p, r: 7 }));
+  const runway = [-1, 0, 1].map((k) => ({ x: WORLD_PLAN.airport.x + k * WORLD_PLAN.airport.segment, z: WORLD_PLAN.airport.z, r: 6 }));
+  const all = [light, home, port, ...islands, ...runway];
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++)
+    if (!(i >= 7 && j >= 7)) assert.ok(Math.hypot(all[i].x - all[j].x, all[i].z - all[j].z) > all[i].r + all[j].r + 2, `islands ${i} and ${j} keep apart`);
+  for (const r of islands) assert.ok(Math.hypot(r.x - light.x, r.z - light.z) <= POWER_RANGE[1], 'every resource island is in the lighthouse’s first range');
+  const lanes = [[WORLD_PLAN.beach, WORLD_PLAN.beach.dock], [WORLD_PLAN.volcano, WORLD_PLAN.volcano.dock], [WORLD_PLAN.ice, WORLD_PLAN.ice.dock],
+    [WORLD_PLAN.airport.cargoEnd, WORLD_PLAN.airport.dock]] as const;
+  for (const [a, b] of lanes) {
+    assert.ok(segDist(light, a, b) > light.r + 3, 'routes pass clear of the lighthouse');
+    assert.ok(segDist(home, a, b) > home.r + 10, 'routes stay away from the main island');
+    assert.ok(Math.abs(Math.hypot(b.x - port.x, b.z - port.z) - port.r) < 0.3, 'each dock sits on the port’s rim');
+  }
+  console.log('islands: layout D lanes, spacing and lighthouse range');
+}
