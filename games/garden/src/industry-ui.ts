@@ -35,7 +35,7 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
   }
   function railwayHtml(g: Garden) {
     const r=g.railway,t=r.trip,enabled=r.enabled;
-    const status=t?`${t.from==='home'?'前往工厂':'返回主岛'} · ${Object.keys(t.cargo).length?stockText(t.cargo):'空车调位'} · ${duration(t.arrivesAt-ctx.now())} 后到站`:r.at==='home'?'主岛站候车':'工厂站候车';
+    const status=t?`${t.from==='home'?'前往工厂':'返回主岛'} · ${Object.keys(t.cargo).length?stockText(t.cargo):'空车调位'} · ${duration(t.arrivesAt-ctx.now())} 后到站`:r.at==='home'?'南天门候车':'工厂站候车';
     return `<h3>云间小火车 <small>Lv${r.level} · ${TRAIN_SP[r.level-1]} SP / 趟</small></h3>
       <p>${enabled?status:'车站准备好了。开启后，原料先送往工厂，成品自动坐车回来。'}</p>
       <div class="btns"><button class="pill" data-industry="ride">跟着火车</button><button class="pill" data-industry="visit">去工厂岛</button></div>
@@ -77,7 +77,7 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
       else await ctx.act([{ op: 'supplyFactory', factory: a, recipe: b }], '原料已装车，抵达工厂后按队列制作', ctx.sfx.tap);
     }
     else if (kind === 'warehouse') ctx.openWarehouse();
-    else if (kind === 'plan') ctx.openShop('land');
+    else if (kind === 'plan') ctx.openConstruction();
   }
   document.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-industry]');

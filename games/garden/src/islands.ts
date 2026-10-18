@@ -35,13 +35,29 @@ export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet':
 
 /** The design: where each island sits. A save lists the ones that exist (see `normalizeIslands`). */
 export const ISLAND_DESIGN: Record<IslandId, Omit<Island, 'level'>> = {
-  'resource-beach': { id: 'resource-beach', theme: 'resource-beach', region: 'industry', at: { x: -54, y: -.5, z: 38 }, rot: 0 },
-  [FACTORY]: { id: FACTORY, theme: 'factory', region: 'industry', at: { x: 49, y: 0.4, z: -20 }, rot: 0 },
+  /** The first resource island (BD-226), at its layout D anchor (WORLD_PLAN.beach). */
+  'resource-beach': { id: 'resource-beach', theme: 'resource-beach', region: 'industry', at: { x: -58, y: -.5, z: 2 }, rot: 0 },
+  /** The industrial port (layout D, BD-224 / BD-330): off the main island's left, in front of the lighthouse (clear of the cottage in the default view); the resource
+   *  islands dock here and one railway runs to the main island's 南天门. */
+  [FACTORY]: { id: FACTORY, theme: 'factory', region: 'industry', at: { x: -27, y: 0.4, z: -9 }, rot: 0 },
   [HOME]: { id: HOME, theme: 'home', region: 'manor', at: { x: 0, y: 0, z: 0 }, rot: 0 },
   [FLOWER_ISLET]: { id: FLOWER_ISLET, theme: 'flower-islet', region: 'manor', at: { x: 11.7, y: -0.75, z: 7.2 }, rot: 0 },
   /** Built through the expansion plan (BD-201 / BD-211); off the main island's back-right edge. */
   [FARM]: { id: FARM, theme: 'farm', region: 'manor', at: { x: 16.5, y: -0.6, z: -5.5 }, rot: 0 },
 };
+/**
+ * Planned anchors for islands that later work will add (layout D, BD-224 / BD-330 / BD-219), world metres.
+ * The resource islands fan out from the industrial port so their routes never cross the main island or the
+ * lighthouse; each docks at a platform on the port's rim. The airport's three runway segments lie east-west far
+ * out on the left (planes take off away from the manor); a long sky bridge joins its cargo end to the port.
+ */
+export const WORLD_PLAN = {
+  beach: { x: -58, z: 2, dock: { x: -33.3, z: -6.8 } },       // flying sailboat → sailboat pier
+  volcano: { x: -58, z: -40, dock: { x: -31.7, z: -13.7 } },  // lava airship → airship mooring
+  ice: { x: -20, z: -52, dock: { x: -25.9, z: -15.6 } },      // cable car → cable-car station
+  tropical: { x: -76, z: -44 },                                // cargo plane → the airport
+  airport: { x: -70, z: -19, segment: 12, cargoEnd: { x: -52, z: -19 }, dock: { x: -33.2, z: -11.5 } },
+} as const;
 /** The rope bridge off the main island's front-right edge, landing on the islet's north-west rim. */
 export const LINKS: Link[] = [
   { id: 'home-islet', kind: 'bridge', a: { island: HOME, x: 6.85, y: -0.05, z: 3.55 }, b: { island: FLOWER_ISLET, x: -1.35, y: 0.03, z: -1.15 }, sag: 0.45 },

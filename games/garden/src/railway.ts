@@ -102,7 +102,7 @@ function arrive(g: Garden, now: number) {
     for (const [id, n] of Object.entries(trip.cargo) as [MaterialId, number][]) {
       const fit = store(g.warehouse, id, n);
       r.delivered[id] = (r.delivered[id] ?? 0) + fit;
-      if (fit) ledgerTransfer({ [id]: fit }, tripAccount(trip), 'shared:warehouse', `${tripKey(trip)}:arrive:${id}:${r.delivered[id]}`, Math.max(trip.arrivesAt, now), null, 'rail-arrive', { trip: tripKey(trip) });
+      if (fit) ledgerTransfer({ [id]: fit }, tripAccount(trip), 'shared:warehouse', `${tripKey(trip)}:arrive:${id}:${r.delivered[id]}`, trip.arrivesAt, null, 'rail-arrive', { trip: tripKey(trip) });
       if (fit < n) {
         // External capacity change mid-trip: keep the rest on the train, reserved, and retry. Not a loss.
         trip.cargo[id] = n - fit;

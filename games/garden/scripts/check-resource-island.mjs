@@ -17,7 +17,7 @@ try {
   const { code } = await created.json();
   assert((await api.request.post(`${base}/api/garden`, { headers: headers(players[1]), data: { op: 'join', code, nick: '乙' } })).ok());
   const configure = async (script) => { const res = await api.request.post(`${base}/api/dev/js`, { data: script }); assert(res.ok()); };
-  await configure(`g.loc=null;g.weather=null;g.petals=20000;g.warehouse.level=3;g.warehouse.stock={};g.expansion.built=['factory','resource-beach'].map(project=>({project,at:now,by:g.members.map(m=>m.id),names:g.members.map(m=>m.nick)}));g.islands.push({id:'resource-beach',theme:'resource-beach',region:'industry',at:{x:-54,y:-.5,z:38},rot:0,level:1});`);
+  await configure(`g.loc=null;g.weather=null;g.petals=20000;g.warehouse.level=3;g.warehouse.stock={};g.expansion.built=['factory','resource-beach'].map(project=>({project,at:now,by:g.members.map(m=>m.id),names:g.members.map(m=>m.nick)}));g.islands.push({id:'resource-beach',theme:'resource-beach',region:'industry',at:{x:-58,y:-.5,z:2},rot:0,level:1});`);
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'Europe/Amsterdam' });
   await context.addInitScript(({ player, code }) => { localStorage.setItem('gamecenter:player', JSON.stringify(player)); localStorage.setItem('garden:code', code); }, { player: players[0], code });
   const page = await context.newPage(); page.setDefaultTimeout(90000); page.on('pageerror', (e) => { errors.push(e.message); console.error('pageerror', e.message); });
