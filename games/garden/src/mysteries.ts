@@ -79,7 +79,7 @@ export function applyRequest(g: Garden, actions: Action[], who: string, requestI
   if (receipts.includes(requestId)) return;
   apply(g, actions, who, now);
   receipts.push(requestId);
-  // Quest progress/grants remain permanently unique even after old transport receipts expire.
+  // This is only a retry cache; fuel receipts and quest grants retain permanent business identities.
   if (receipts.length > 512) receipts.splice(0, receipts.length - 512);
 }
 
