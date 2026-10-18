@@ -23,7 +23,7 @@ for (const file of await readdir(src)) {
     node.setMesh(null).addChild(shape);
   }
   // the train split writes one vertex per face corner: weld shared corners back before compressing
-  await doc.transform(weld(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  await doc.transform(weld(), meshopt({ encoder: MeshoptEncoder, level: 'high' }));
   await writeFile(join(out, file), await io.writeBinary(doc));
 }
 await copyFile(join(src, 'source-manifest.json'), join(out, 'source-manifest.json'));

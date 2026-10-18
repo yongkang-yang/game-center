@@ -21,10 +21,10 @@ args = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv els
 SRC = args.source.resolve(); OUT = args.out.resolve(); OUT.mkdir(parents=True, exist_ok=True)
 # footprint width, depth (metres), main / LOD triangle budgets, main / LOD texture sizes
 CONFIG = {
-  'sawmill': (3.5, 3.1, 24000, 4000, 1024, 256), 'brick_kiln': (3.0, 2.9, 24000, 4000, 1024, 256),
-  'glass_workshop': (3.2, 2.9, 24000, 4000, 1024, 256), 'warehouse': (2.2, 2.7, 24000, 4000, 1024, 256),
-  'train_station': (3.4, 2.6, 18000, 4000, 1024, 256),
-  'locomotive': (1.2, 2.8, 14000, 3000, 512, 128), 'cargo_wagon': (1.2, 2.1, 8000, 2000, 512, 128), 'flower_wagon': (1.2, 2.1, 8000, 2000, 512, 128),
+  'sawmill': (3.5, 3.1, 24000, 9000, 1024, 512), 'brick_kiln': (3.0, 2.9, 24000, 9000, 1024, 512),
+  'glass_workshop': (3.2, 2.9, 24000, 9000, 1024, 512), 'warehouse': (2.2, 2.7, 24000, 9000, 1024, 512),
+  'train_station': (3.4, 2.6, 18000, 8000, 1024, 512),
+  'locomotive': (1.2, 2.8, 14000, 8000, 512, 256), 'cargo_wagon': (1.2, 2.1, 8000, 4800, 512, 256), 'flower_wagon': (1.2, 2.1, 8000, 4800, 512, 256),
 }
 # The train parts and the station go on to align_train.py, which reads loop colours to split cargo:
 # those intermediate files keep a sampled colour attribute; align_train.py drops it on export.
@@ -73,13 +73,14 @@ for name, (width, depth, target, lod_target, tex, lod_tex) in CONFIG.items():
   m.name = name.replace('_', '-') + '-paint'; o.name = name.replace('_', '-') + '-body'
   base = o.data.copy(); counts = {}
   for lod, limit in ((False, target), (True, lod_target)):
-    o.data = base.copy()
+    # the LOD is a second, gentler step down from the finished main mesh, never a ~1% collapse of the source
+    o.data = (main_mesh if lod else base).copy()
     img.scale(lod_tex if lod else tex, lod_tex if lod else tex)
     if tris(o.data) > limit:
       mod = o.modifiers.new('budget', 'DECIMATE'); mod.ratio = limit / tris(o.data); mod.use_collapse_triangulate = True
       bpy.ops.object.modifier_apply(modifier=mod.name)
     for p in o.data.polygons: p.use_smooth = True
-    o.data.set_sharp_from_angle(angle=0.6) if hasattr(o.data, 'set_sharp_from_angle') else None
+    o.data.set_sharp_from_angle(angle=0.35) if hasattr(o.data, 'set_sharp_from_angle') else None
     counts['lod' if lod else 'main'] = tris(o.data)
     if not lod: main_mesh = o.data
     bpy.ops.export_scene.gltf(filepath=str(out / (name + ('.lod' if lod else '') + '.glb')), export_format='GLB', use_selection=True,
