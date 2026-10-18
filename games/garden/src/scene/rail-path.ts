@@ -18,7 +18,7 @@ export const GATE_S=1.3;
 const parked=new Map<string,number>();
 export function homePark(models:RailModel[]) {
   const key=models.join(',');const known=parked.get(key);if(known!==undefined)return known;
-  let head=GATE_S+30-(trainPoses(30,models).at(-1)?.s??30);
+  let head=GATE_S+8-(trainPoses(GATE_S+8,models).at(-1)?.s??GATE_S+8)+GATE_S;
   for(let i=0;i<4;i++)head+=GATE_S-(trainPoses(head,models).at(-1)?.s??head); // the curve near the rim is tighter
   parked.set(key,head);return head;
 }

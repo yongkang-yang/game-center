@@ -52,8 +52,7 @@ VIEWS = {
     'rim': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(14,2.2,12.5);"
            "w.controls.target.set(6.2,-0.7,5.2);w.controls.update()})()",
     # Distant lighthouse islet and the factory island, for checking that later additions share the style.
-    'lighthouse': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(-42,5,-17);"
-                  "w.controls.target.set(-33.5,-1.5,-30);w.controls.update()})()",
+    'lighthouse': "garden.world.flyTo('lighthouse',true)",
     # Layout D: the industrial port and the lighthouse behind the main island's left, the rail to 南天门.
     'port': "(()=>{const w=garden.world;w.flyTo('overview',true);w.camera.position.set(2,13,18);"
             "w.controls.target.set(-18,-1,-10);w.controls.update()})()",

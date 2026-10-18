@@ -19,7 +19,7 @@ import { Pond, POND_C } from './pond';
 import { Geo, Rand, P } from './artisan';
 import * as art from './scenery';
 import { TREE_BY_SEASON } from './scenery';
-import { HOME, FLOWER_ISLET, FARM, ISLAND_DESIGN, LINKS, homeOutline, isletOutline, toWorld, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
+import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, homeOutline, isletOutline, toWorld, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
 import { Landscape } from './landscape';
 import { landscapeBlocked, LANDSCAPE_GRASS_COUNT } from '../landscape';
 import { Dog } from './dog';
@@ -638,6 +638,8 @@ export class World {
 
 
   private distantScenery = new Group();
+  /** The purely decorative far islets (not the lighthouse): hidden while the port fills the view. */
+  private backgroundIslets: Group | null = null;
   private buildDistant() {
     const g = new Geo(), r = new Rand(77), lg = new Geo();
     const leaves = TREE_BY_SEASON[SEASON];
@@ -661,6 +663,7 @@ export class World {
     isl(-38, -8, 16, 0.8, 47);
     for (let k = 0; k < 3; k++) art.shrub(g, r, -38 + r.uniform(-1, 1), 16 + r.uniform(-1, 1), 2, -8);
     const grp = g.toGroup({ glow: this.windowMat, cast: false, receive: false });
+    this.backgroundIslets = grp;
     this.distantScenery.add(grp);
     this.scene.add(this.distantScenery);
     this.distantScenery.add(this.lighthouse.group);
@@ -1569,11 +1572,12 @@ export class World {
       this.controls.update();
     }
     this.industry.update(dt, t, this.camera, this.controls.target, this.low, this.night, this.camera.aspect < 1);
-    // The manor's decorative background islets can sit between this camera and the far district.
-    // They are scenery, not playable islands; hide them while focusing on industry.
+    // The manor's decorative background islets can sit between this camera and the port; hide them while the
+    // view is centred on the port itself. The port sits next to the manor now (layout D), so only a tight radius
+    // counts: panning across the main island's left or toward the lighthouse keeps everything.
     const factoryAt = ISLAND_DESIGN.factory.at;
-    const industryFocus = Math.hypot(this.controls.target.x - factoryAt.x, this.controls.target.z - factoryAt.z) < 22;
-    this.distantScenery.visible = !industryFocus;
+    const industryFocus = Math.hypot(this.controls.target.x - factoryAt.x, this.controls.target.z - factoryAt.z) < FACTORY_R + 5;
+    if (this.backgroundIslets) this.backgroundIslets.visible = !industryFocus;
     // The sunlight shadow map covers the manor only; avoid redrawing it for the far district.
     this.renderer.shadowMap.autoUpdate = !industryFocus;
     this.animateExtras(t, dt);

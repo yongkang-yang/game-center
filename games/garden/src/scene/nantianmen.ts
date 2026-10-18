@@ -2,6 +2,7 @@
 // placeholder pailou until the authored GLB arrives: pale stone pillars, a jade-green roof with lifted eaves, a
 // little gold, two warm lanterns and cloud steps at its feet. The track passes straight through the opening.
 // Built in the gate's own frame (opening along +z, origin at the ground centre) and then placed on the rail.
+import { CanvasTexture, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import { Geo, P, type V3 } from './artisan';
 
 const STONE = '#e9e1d2', STONE2 = '#d6cbb8', JADE = '#4f8f80', JADE2 = '#3d7468', JADE3 = '#6aa797', GOLD = '#d8b25a';
@@ -33,10 +34,12 @@ function roof(g: Geo, y: number, hw: number, hd: number, rise: number, lift: num
 export function buildNanTianMen(g: Geo, level = 1) {
   const W = GATE_HALF_OPENING + 0.18, H = 2.55;
   // cloud steps: a few soft lobes around the feet and trailing off the outer side
-  // (flat, wide puffs so they read as cloud rather than boulders)
-  for (const [x, y, z, s] of [[-2.1, 0.02, 0.4, 0.5], [2.0, 0.0, -0.3, 0.55], [-2.6, -0.06, -0.6, 0.38], [2.5, -0.05, 0.7, 0.4]] as const) {
-    g.ell(x, y, z, s * 1.6, s * 0.28, s * 1.1, CLOUD, 10, 3);
-    g.ell(x + s * 0.55, y + s * 0.16, z - s * 0.25, s * 0.9, s * 0.22, s * 0.75, CLOUD2, 9, 3);
+  // (clusters of round, layered puffs so they read as cloud rather than boulders)
+  for (const [x, y, z, s] of [[-2.1, 0.05, 0.4, 0.42], [2.0, 0.04, -0.3, 0.46], [-2.6, -0.02, -0.7, 0.32], [2.55, 0.0, 0.75, 0.34]] as const) {
+    g.ell(x, y, z, s * 1.25, s * 0.55, s * 0.95, CLOUD, 10, 5);
+    g.ell(x + s * 0.8, y - s * 0.05, z + s * 0.3, s * 0.8, s * 0.42, s * 0.7, CLOUD, 9, 4);
+    g.ell(x - s * 0.75, y - s * 0.1, z - s * 0.2, s * 0.72, s * 0.38, s * 0.65, CLOUD2, 9, 4);
+    g.ell(x + s * 0.15, y + s * 0.38, z - s * 0.1, s * 0.62, s * 0.4, s * 0.55, CLOUD, 9, 4);
   }
   // pillars on drum plinths
   for (const sx of [-1, 1]) {
@@ -54,7 +57,7 @@ export function buildNanTianMen(g: Geo, level = 1) {
   g.box(0, H - 0.34, 0.045, 0.8, 0.27, 0.01, GOLD);
   // brackets and the roof
   for (const x of [-W, -W / 3, W / 3, W]) g.box(x, H + 0.15, 0, 0.18, 0.14, 0.4, JADE3);
-  roof(g, H + 0.22, W + 0.75, 0.62, 0.52, 0.2, JADE, JADE2);
+  roof(g, H + 0.22, W + 0.95, 0.8, 0.55, 0.38, JADE, JADE2);
   // two hanging lanterns inside the opening, clear of the train
   for (const sx of [-1, 1]) {
     const x = sx * (W - 0.32);
@@ -83,4 +86,26 @@ export function buildNanTianMen(g: Geo, level = 1) {
     const ring: V3[] = Array.from({ length: 17 }, (_, i) => { const a = (i / 16) * Math.PI * 2; return [Math.cos(a) * 0.5, H + 2.05 + Math.sin(a) * 0.5, -0.05]; });
     g.tube(ring, 0.025, P.window2, 5);
   }
+}
+
+let plaqueMaterial: MeshStandardMaterial | null = null;
+/** The gold name on the plaque (both faces), in the gate's frame; level is unused for now. */
+export function nanTianMenPlaque(): Group {
+  if (!plaqueMaterial) {
+    const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 88;
+    const c = canvas.getContext('2d')!;
+    c.fillStyle = PLAQUE; c.fillRect(0, 0, 256, 88);
+    c.strokeStyle = GOLD; c.lineWidth = 6; c.strokeRect(6, 6, 244, 76);
+    c.fillStyle = '#f1d27a'; c.font = '700 54px "Noto Serif SC", "Songti SC", serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('南天门', 128, 47);
+    const texture = new CanvasTexture(canvas); texture.colorSpace = SRGBColorSpace; texture.anisotropy = 4;
+    plaqueMaterial = new MeshStandardMaterial({ map: texture, roughness: 0.6, emissive: '#5a4a20', emissiveIntensity: 0.25, side: DoubleSide });
+  }
+  const H = 2.55, group = new Group();
+  for (const side of [1, -1]) {
+    const m = new Mesh(new PlaneGeometry(0.84, 0.29), plaqueMaterial);
+    m.position.set(0, H - 0.34, side * 0.047); if (side < 0) m.rotation.y = Math.PI;
+    group.add(m);
+  }
+  return group;
 }
