@@ -28,7 +28,7 @@ function factory(g: Garden) { g.expansion.built = ['factory', 'sawmill'].map((pr
   g.inventory.pot = 999; w.central!.items.badge = { name: '纪念章', icon: '✦', kind: 'collection', sp: 0, sources: [], uses: [] }; w.central!.special.badge = 50;
   assert.equal(usedSP(w), 100);
   assert.equal(SP.ore, 2); assert.equal(SP.seed, 1); assert.equal(SP.ice, 1);
-  assert.ok(materialDetails('wood').sources.includes('海滩山林岛·伐木区（待开放）'));
+  assert.ok(materialDetails('wood').sources.includes('海滩山林岛·伐木区'));
   assert.ok(materialDetails('wood').uses.includes('锯木坊'));
 }
 // Lv2 must be reachable with today's chain (no sand/glass yet); Lv3 waits for glass (BD-223).

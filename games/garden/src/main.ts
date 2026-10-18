@@ -1,5 +1,6 @@
 import { setupWarehouse } from './warehouse-ui';
 import { setupIndustry } from './industry-ui';
+import { setupResourceIsland } from './resource-island-ui';
 import { setupLighthouse } from './lighthouse-ui';
 import { setupDogFinds } from './dog-finds-ui';
 import { setupGardenObservations } from './garden-observations-ui';
@@ -133,6 +134,10 @@ const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act:
 const lighthouseUI = setupLighthouse({ garden: () => garden, now, act, openInfo,
   visit: () => { hideInfo(); setView('lighthouse'); },
 });
+const resourceUI = setupResourceIsland({ garden: () => garden, me: () => me, now, act, openInfo, hideInfo, toast, openShop,
+  openConstruction: () => noticeCenter.open('construction'),
+  flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); },
+  openWarehouse: () => warehouseUI.open(), openLighthouse: () => lighthouseUI.show(), sfx });
 
 function render() {
   if (!garden) return;
@@ -141,6 +146,7 @@ function render() {
   normalize(garden, t);
   tick(garden, t);
   warehouseUI.render();
+  resourceUI.sync();
   const night = world.night;
   setNight(night);
 
@@ -1012,6 +1018,7 @@ function tap(x: number, y: number, pointer: string) {
       return;
     case 'gift': openGift(); return;
     case 'industry': void industryUI.onPick(hit.id!); return;
+    case 'resource': void resourceUI.onPick(hit.id!); return;
     // the first tap flies over to the lighthouse island; a tap there opens its panel
     case 'lighthouse': if (world.view !== 'lighthouse') setView('lighthouse'); else lighthouseUI.show(); return;
     case 'farm': void manorUI.onPick(hit.id!); return;
@@ -2054,7 +2061,7 @@ for (const id of ['camSeg', 'islandSeg']) $(id).addEventListener('click', (e) =>
  * One button per place in the camera panel, added as each one opens: the islands the garden has (built or
  * under construction) and the lighthouse islet once the garden has a lighthouse.
  */
-const ISLAND_NAMES: Record<string, string> = { home: '主岛', 'flower-islet': '花圃小岛', farm: '农场岛', factory: '工厂岛', mine: '矿洞岛', runway: '跑道岛' };
+const ISLAND_NAMES: Record<string, string> = { home: '主岛', 'flower-islet': '花圃小岛', farm: '农场岛', factory: '工厂岛', mine: '矿洞岛', runway: '跑道岛', 'resource-beach': '海滩山林岛' };
 let islandButtonsKey = '';
 function renderIslandButtons(list: Island[]) {
   const places = list.map((i) => ({ view: `island:${i.id}`, name: ISLAND_NAMES[i.theme] ?? i.id }));
