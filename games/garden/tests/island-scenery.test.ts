@@ -1,0 +1,48 @@
+// The generated satellite-island scenery must stay clear of buildings, paths, the creek and each other,
+// and every row must reach the world landscape with a stable, unique id.
+import assert from 'node:assert/strict';
+import { ISLAND_SCENERY } from '../src/island-scenery';
+import { LANDSCAPE } from '../src/landscape';
+import { FARM_BUILDINGS, inCreek, FOOTBRIDGE } from '../src/farm';
+import { FACTORIES, WAREHOUSE_AT } from '../src/industry';
+import { farmOutline } from '../src/islands';
+import { WALKS, factoryIslandOutline } from '../src/scene/industry-scene';
+
+const segs = WALKS.flatMap((p) => p.slice(1).map((b, i) => [p[i], b] as const));
+const pathDistance = (x: number, z: number) => Math.min(...segs.map(([a, b]) => {
+  const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
+}));
+
+const ids = new Set<string>();
+for (const r of ISLAND_SCENERY) {
+  assert.ok(!ids.has(r.id), `duplicate ${r.id}`); ids.add(r.id);
+  const a = Math.atan2(r.lz, r.lx), d = Math.hypot(r.lx, r.lz);
+  if (r.island === 'farm') {
+    assert.ok(d <= farmOutline(a) * 0.98, `${r.id} off the farm island`);
+    if (r.kind !== 'tree') {
+      assert.ok(!FARM_BUILDINGS.some((b) => Math.abs(r.lx - b.x) < b.hx + 0.3 && Math.abs(r.lz - b.z) < b.hz + 0.3), `${r.id} inside a farm building`);
+      assert.ok(!inCreek(r.lx, r.lz, 0.1), `${r.id} in the creek`);
+      assert.ok(Math.hypot(r.lx - FOOTBRIDGE.x, r.lz - FOOTBRIDGE.z) > 0.6, `${r.id} on the footbridge`);
+    }
+  } else {
+    assert.ok(d <= factoryIslandOutline(a) * 0.98, `${r.id} off the factory island`);
+    if (r.kind !== 'tree') {
+      assert.ok(pathDistance(r.lx, r.lz) > 0.55, `${r.id} on a walk`);
+      assert.ok(!(Math.abs(r.lx - WAREHOUSE_AT.x) < 1.4 && Math.abs(r.lz - WAREHOUSE_AT.z) < 1.35), `${r.id} in the warehouse`);
+      assert.ok(!FACTORIES.some((f) => Math.abs(r.lx - f.x) < 1.9 && Math.abs(r.lz - f.z) < 1.95), `${r.id} inside a factory`);
+    }
+  }
+}
+for (const isl of ['farm', 'factory'] as const) {
+  const rows = ISLAND_SCENERY.filter((r) => r.island === isl);
+  for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
+    const p = rows[i], q = rows[j];
+    assert.ok(Math.hypot(p.lx - q.lx, p.lz - q.lz) >= p.radius + q.radius, `${p.id} overlaps ${q.id}`);
+  }
+  assert.ok(rows.some((r) => r.kind === 'tree') && rows.some((r) => r.kind === 'stone') && rows.some((r) => r.kind === 'flower'), `${isl} has every kind`);
+}
+// Reaches the landscape catalogue after the v1 items, once each.
+for (const r of ISLAND_SCENERY) assert.equal(LANDSCAPE.filter((o) => o.id === r.id).length, 1, `${r.id} in LANDSCAPE`);
+assert.equal(new Set(LANDSCAPE.map((o) => o.id)).size, LANDSCAPE.length, 'landscape ids unique');
+console.log(`island scenery: ${ISLAND_SCENERY.length} rows clear of buildings, walks, creek and each other`);
