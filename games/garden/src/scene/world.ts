@@ -785,19 +785,31 @@ export class World {
     }
   }
 
-  setSigns(list: { id: string; plot: number; text: string; unread: boolean }[]) {
+  setSigns(list: { id: string; plot: number; text: string; unread: boolean; fill?: string; trim?: string; ink?: string; accent?: string; mark?: 'none' | 'dot' | 'leaf' }[]) {
     for (const c of [...this.signs.children]) { this.signs.remove(c); c.traverse((o) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); }
     for (const s of list) {
       const g = new Group();
-      const wood = new MeshStandardMaterial({ color: '#a8743f', flatShading: true, roughness: 0.9 });
+      const trim = s.trim || '#a8743f';
+      const accent = s.accent || trim;
+      const wood = new MeshStandardMaterial({ color: trim, flatShading: true, roughness: 0.9 });
       const post = new Mesh(new BoxGeometry(0.06, 0.5, 0.06), wood);
       post.position.y = 0.25;
-      const tex = signTexture(s.text);
+      const tex = signTexture(s.text, s.fill || '#f3e3c3', trim, s.ink || '#5a3b22');
       const board = new Mesh(new BoxGeometry(0.62, 0.42, 0.05), [wood, wood, wood, wood, new MeshStandardMaterial({ map: tex, roughness: 0.9 }), wood]);
       board.position.y = 0.6;
       board.rotation.x = -0.12;
       post.castShadow = board.castShadow = true;
       g.add(post, board);
+      if (s.mark === 'leaf') {
+        const leaf = new Mesh(new ConeGeometry(0.045, 0.08, 5), new MeshStandardMaterial({ color: accent, flatShading: true }));
+        leaf.position.set(-0.24, 0.84, 0.02);
+        leaf.rotation.z = 0.7;
+        g.add(leaf);
+      } else if (s.mark === 'dot') {
+        const drop = new Mesh(new SphereGeometry(0.035, 8, 6), new MeshStandardMaterial({ color: accent, flatShading: true }));
+        drop.position.set(0.22, 0.8, 0.04);
+        g.add(drop);
+      }
       if (s.unread) {
         const heart = new Mesh(new OctahedronGeometry(0.09, 0), new MeshStandardMaterial({ color: '#ff6b8a', emissive: '#ff3d6a', emissiveIntensity: 0.6, flatShading: true }));
         heart.position.y = 0.98;
@@ -1726,13 +1738,13 @@ function glowTexture() {
   return t;
 }
 
-function signTexture(text: string) {
+function signTexture(text: string, fill = '#f3e3c3', trim = '#c9a877', ink = '#5a3b22') {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 172;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#f3e3c3'; g.fillRect(0, 0, 256, 172);
-  g.strokeStyle = '#c9a877'; g.lineWidth = 8; g.strokeRect(4, 4, 248, 164);
-  g.fillStyle = '#5a3b22';
+  g.fillStyle = fill; g.fillRect(0, 0, 256, 172);
+  g.strokeStyle = trim; g.lineWidth = 8; g.strokeRect(4, 4, 248, 164);
+  g.fillStyle = ink;
   g.font = '600 30px "PingFang SC", "Microsoft YaHei", sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const chars = [...text];
