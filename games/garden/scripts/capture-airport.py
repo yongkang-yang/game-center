@@ -13,12 +13,12 @@ FIXTURE = """
 g.loc=null; g.weather=null; g.expansion.site=null; g.islands=g.islands.filter(i=>i.theme!=='runway');
 g.islands.find(i=>i.id==='home').level=3;
 g.expansion.built=['farm','pigsty','barn','factory'].map(project=>({project,at:now-86400000,by:g.members.map(m=>m.id),names:g.members.map(m=>m.nick)}));
-for(const [id,theme,region,x,y,z,level] of [['farm','farm','manor',16.5,-.6,-5.5,3],['factory','factory','industry',49,.4,-20,1]]) {
+for(const [id,theme,region,x,y,z,level] of [['farm','farm','manor',16.5,-.6,-5.5,3],['factory','factory','industry',-27,.4,-9,1]]) {
  if(!g.islands.some(i=>i.id===id))g.islands.push({id,theme,region,at:{x,y,z},rot:0,level});
 }
 for(let n=1;n<=COUNT;n++) {
  g.expansion.built.push({project:'runway_'+n,at:now-60000,by:g.members.map(m=>m.id),names:g.members.map(m=>m.nick)});
- g.islands.push({id:'runway-'+n,theme:'runway',region:'airport',at:{x:-75+(n-2)*12,y:0,z:-85},rot:0,level:1});
+ g.islands.push({id:'runway-'+n,theme:'runway',region:'airport',at:{x:-70+(n-2)*12,y:0,z:-19},rot:0,level:1});
 }
 """
 selected = sys.argv[1] if len(sys.argv) > 1 else None
@@ -77,11 +77,11 @@ with sync_playwright() as p:
         capture('three-default-day',3,12,False)
         assert not requests, 'unvisited completed runway still must not download models'
         capture('three-default-night',3,0,False)
-        capture('three-close-day',3,12,True,90)
-        capture('three-close-night',3,0,True,90)
+        capture('three-close-day',3,12,True,112)
+        capture('three-close-night',3,0,True,112)
         capture('landing-day',3,12,True,11.9 if device=='mobile' else 11)
         capture('landing-night',3,0,True,11.9 if device=='mobile' else 11)
-        page.evaluate("""()=>{const w=window.garden.world;w.setQuality(false);w.hourOverride=12;w.applyTime(true);w.airport.previewSeconds=90;
+        page.evaluate("""()=>{const w=window.garden.world;w.setQuality(false);w.hourOverride=12;w.applyTime(true);w.airport.previewSeconds=112;
           const p=w.airport.root.position.clone();p.y+=1;p.z+=4.7;
           const direction=p.clone().set(4,2.5,6).normalize().multiplyScalar(w.camera.aspect<1?28:15);
           w.camera.position.copy(p).add(direction);w.controls.target.copy(p);w.view='overview';w.controls.update();window.originalAirportUpdate(0);
@@ -89,9 +89,9 @@ with sync_playwright() as p:
         page.wait_for_function("""()=>{window.garden.world.setQuality(false);window.originalAirportUpdate(0);return !!window.garden.world.airport.aircraft.getObjectByName('passenger-plane');}""",timeout=60000)
         page.screenshot(path=str(OUT/f'{device}-aircraft-close-day.png'),animations='disabled')
 
-        page.evaluate('''()=>{const w=window.garden.world;w.airport.previewSeconds=70;w.flyTo('overview',true);window.originalAirportUpdate(0);}''')
+        page.evaluate('''()=>{const w=window.garden.world;w.airport.previewSeconds=80;w.flyTo('overview',true);window.originalAirportUpdate(0);}''')
         page.screenshot(path=str(OUT/f'{device}-circuit.png'),animations='disabled')
-        capture('home-after-visit',3,12,False,90)
+        capture('home-after-visit',3,12,False,112)
         baseline=next(f for f in frames if f['device']==device and f['name']=='baseline-day')
         for f in frames:
             if f['device']==device and 'default' in f['name']:
@@ -115,7 +115,7 @@ with sync_playwright() as p:
     page.locator('#loading.gone').wait_for(state='attached',timeout=90000)
     page.evaluate("""()=>{const w=window.garden.world;w.flyTo('island:runway-2',true);w.update(0);}""")
     page.wait_for_timeout(1000)
-    assert page.evaluate('window.garden.world.airport.seconds===90'), 'reduced motion never starts an automatic flight'
+    assert page.evaluate('window.garden.world.airport.seconds===112'), 'reduced motion never starts an automatic flight'
     assert page.locator('[data-need="airport"]').is_visible(), 'failed aircraft must not block the garden or memory controls'
     fallback.close()
     browser.close()

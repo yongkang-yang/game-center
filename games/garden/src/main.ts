@@ -133,7 +133,7 @@ const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act:
   collected: (id, material) => world.industry.collectFx(id, material),
 });
 const airportUI = setupAirport({ garden: () => garden, openInfo,
-  visit: () => { hideInfo(); setView('island:runway-2'); },
+  visit: () => { hideInfo(); setView(`island:${(garden && shownIslands(garden).find((i) => i.theme === 'runway')?.id) ?? 'runway-1'}`); },
   replay: () => world.airport.replay(), construction: () => { hideInfo(); noticeCenter.open('construction'); },
 });
 const lighthouseUI = setupLighthouse({ garden: () => garden, now, act, openInfo,

@@ -1,12 +1,17 @@
 import { Group, Mesh, MeshStandardMaterial, Vector3, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import type { Garden } from '../sim';
-import { RUNWAYS, RUNWAY_LENGTH, ISLAND_DESIGN } from '../islands';
+import { RUNWAYS, RUNWAY_LENGTH, ISLAND_DESIGN, WORLD_PLAN } from '../islands';
 import { airportOpened, isBuilt, projectOf } from '../expansion';
 import { inauguralFlight, FLIGHT_SECONDS } from '../airport-flight';
 import { Geo, P, BASE_MAT, METAL_MAT, GLOW_MAT } from './artisan';
 import { cachedModel } from './model-cache';
 
 const CENTRE = ISLAND_DESIGN['runway-2'].at;
+/** The cargo end of the third segment and the port-rim berth it bridges to (WORLD_PLAN.airport), airport-local. */
+const CARGO_END = { x: WORLD_PLAN.airport.cargoEnd.x - CENTRE.x, y: .02, z: WORLD_PLAN.airport.cargoEnd.z - CENTRE.z };
+const PORT_BERTH = { x: WORLD_PLAN.airport.dock.x - CENTRE.x, y: ISLAND_DESIGN.factory.at.y - .05, z: WORLD_PLAN.airport.dock.z - CENTRE.z };
+/** Target distance from the middle segment that counts as visiting; stays short of the port and the beach island. */
+const VISIT_RADIUS = 22;
 /** A readable satellite LOD; detailed accessories and aircraft requests wait for a visit. */
 export class AirportScene {
   readonly root = new Group();
@@ -88,6 +93,7 @@ export class AirportScene {
         }
       }
     });
+    if (this.built(2)) this.bridge(geo, bulbs, false);
     const object = geo.toGroup();
     object.traverse(o => { if ((o as Mesh).isMesh) { const mesh = o as Mesh; const mat = (mesh.material as MeshStandardMaterial).clone(); mat.fog = false; mesh.material = mat; mesh.castShadow = false; mesh.receiveShadow = false; mesh.userData.noAO = true; } });
     this.distant.add(object);
@@ -130,15 +136,41 @@ export class AirportScene {
     if (this.built(2)) for (const dz of [-.55, -.25, .25, .55]) geo.box(17, .17, dz, .8, .02, .12, '#f2e9d3');
     // Keep a clear apron for BD-220 terminal/tower/hangar and the future cargo handoff.
     if (this.built(1)) { geo.box(0, -.1, 5.4, 10, .22, 4.4, '#b6baa5'); geo.box(0, .12, 4.6, 8, .03, 2.6, '#85928a'); }
+    if (this.built(2)) this.bridge(geo, bulbs, true);
     this.detailed.add(this.mesh(geo));
     const geometry = bulbs.geometry();
     if (geometry) this.detailed.add(new Mesh(geometry, this.lights));
+  }
+  /** The cargo sky bridge from the runway's east end to the industrial port's rim berth (layout D). */
+  private bridge(geo: Geo, bulbs: Geo, detailed: boolean) {
+    const a = CARGO_END, b = PORT_BERTH, dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+    const ux = dx / len, uz = dz / len, nx = -uz, nz = ux, ang = Math.atan2(-uz, ux);
+    const at = (t: number) => ({ x: a.x + dx * t, y: a.y + (b.y - a.y) * t, z: a.z + dz * t });
+    const rows = detailed ? Math.round(len / 1.1) : 4;
+    for (let i = 0; i < rows; i++) {
+      const p = at((i + .5) / rows);
+      geo.box(p.x, p.y - .12, p.z, len / rows * (detailed ? .94 : 1.01), .14, 1.7, detailed ? [P.woodmid, P.woodlight, P.wood][i % 3] : P.woodmid, ang);
+      if (detailed) geo.box(p.x, p.y - .3, p.z, .16, .18, 1.9, P.wood, ang);
+    }
+    for (const side of [-1, 1]) {
+      const r0 = { x: a.x + nx * side * .8, z: a.z + nz * side * .8 }, r1 = { x: b.x + nx * side * .8, z: b.z + nz * side * .8 };
+      geo.cyl([r0.x, a.y + .55, r0.z], [r1.x, b.y + .55, r1.z], detailed ? .035 : .05, P.woodlight, 5);
+      if (!detailed) continue;
+      for (let k = 0; k <= 5; k++) {
+        const p = at(k / 5), x = p.x + nx * side * .8, z = p.z + nz * side * .8;
+        geo.cyl([x, p.y - .08, z], [x, p.y + .62, z], .06, P.wooddark, 6);
+        if (k % 2 === 0) bulbs.ell(x, p.y + .7, z, .08, .06, .08, '#ffe3af', 6, 3);
+      }
+    }
+    // The berth on the port's rim: a short landing where cargo hands over to the port.
+    geo.box(b.x + ux * .5, b.y - .14, b.z + uz * .5, 2, .18, 2.2, '#9a9f92', ang);
+    if (detailed) for (const side of [-1, 1]) bulbs.ell(b.x + nx * side * 1.05, b.y + .2, b.z + nz * side * 1.05, .1, .07, .1, '#ffe3af', 6, 3);
   }
   /** Replay is always available after completion, including for the member who was absent. */
   replay() { if (this.g && airportOpened(this.g)) this.seconds = 0; }
   update(dt: number, time: number, camera: PerspectiveCamera, target: Vector3, low: boolean, night: boolean) {
     if (!this.g || !this.root.visible) return;
-    const close = target.distanceTo(this.root.position) < 45 && camera.position.distanceTo(this.root.position) < 250;
+    const close = target.distanceTo(this.root.position) < VISIT_RADIUS && camera.position.distanceTo(this.root.position) < 200;
     this.near = close;
     if (close && !this.ready) this.buildDetailed();
     if (!close && this.ready) { this.clear(this.detailed); this.socks = []; this.ready = false; }
