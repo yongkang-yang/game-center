@@ -374,6 +374,8 @@ export interface Weather { kind: WeatherKind; desc: string; temp: number | null;
 export interface Loc { lat: number; lon: number; name: string }
 export const DEFAULT_LOC: Loc = { lat: 51.92, lon: 4.48, name: 'Rotterdam' };
 export const WET_WEATHER: WeatherKind[] = ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail', 'snow'];
+/** Only these weather types provide an equivalent watering, regardless of precipitation amount. */
+export const isWateringRain = (kind: WeatherKind) => kind === 'rain' || kind === 'heavy' || kind === 'thunder';
 
 // ---------- the blackboard: anniversaries, birthdays, days together ----------
 export type MemoKind = 'together' | 'birthday' | 'day';
@@ -760,9 +762,9 @@ export function progress(p: Plant, now: number) {
 }
 export const isWet = (p: Plant, now: number) => p.wateredUntil > now;
 export const isThirsty = (p: Plant, now: number) => now - p.wateredUntil > 2 * HOUR;
-/** Is real rain (not snow) falling on the garden now? Weather older than an hour no longer counts. */
+/** Is watering rain falling on the garden now? Weather older than an hour no longer counts. */
 export const raining = (g: Pick<Garden, 'weather'>, now: number) =>
-  !!g.weather && WET_WEATHER.includes(g.weather.kind) && g.weather.kind !== 'snow' && now - g.weather.at < HOUR;
+  !!g.weather && isWateringRain(g.weather.kind) && now - g.weather.at < HOUR;
 /** Should `who` be nudged to water this plant? Still growing and dry, and not out in the rain (#68);
  *  a starlight only asks its own gardener (rain and the partner can't water it). */
 export const needsWaterFrom = (p: Plant, who: string, now: number, rain = false) =>
@@ -919,12 +921,12 @@ function pickWeighted(r: () => number, opts: [number, () => void][]) {
   return null;
 }
 
-/** Rain: counts as one watering for every plant that is ready for water. */
+/** Rain resets every eligible plant to one watering from now, even while its soil is wet. */
 function waterAll(g: Garden, now: number) {
   for (const p of g.plots) {
-    if (!p || p.species === 'starlight' || !canWater(p, now)) continue; // starlight only drinks from its gardener's can
+    if (!p || p.species === 'starlight') continue; // starlight only drinks from its gardener's can
     advance(p, now);
-    p.wateredUntil = Math.max(p.wateredUntil, now) + waterHours(p) * HOUR;
+    p.wateredUntil = now + waterHours(p) * HOUR;
   }
 }
 
@@ -1743,12 +1745,11 @@ function needPet(g: Garden) {
   return g.pet;
 }
 
-/** Server only: records the latest real weather. Every rain report waters whatever has dried out (so a long
- *  shower keeps the beds wet, #68); the 「下雨了」 happening comes at most every 3 hours. */
+/** Server only: every watering-rain report resets watering timers; rain happenings retain their 3-hour throttle. */
 export function applyWeather(g: Garden, w: Weather, now: number) {
   recordNavigationWeather(g, w, now);
   g.weather = w;
-  if (WET_WEATHER.includes(w.kind) && w.kind !== 'snow') {
+  if (isWateringRain(w.kind)) {
     waterAll(g, now);
     if (now - g.rainAt > 3 * HOUR) {
       g.rainAt = now;
