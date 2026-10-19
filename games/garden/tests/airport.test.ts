@@ -93,7 +93,10 @@ for (let s = 12; s < 22; s += .5) assert(at(s + .5).x > at(s).x, 'landing rolls 
 for (let s = 33; s < 45.5; s += .5) assert(at(s + .5).x < at(s).x, 'takeoff heads west, away from the manor');
 for (const s of [66, 73.5, 81, 88.5, 95.9]) {
   const p = at(s);
-  assert(Math.abs(Math.hypot(p.x, p.z) - CIRCUIT.radius) < .01 && p.y > 12, 'the circuit rounds the main island at altitude');
+  assert(Math.abs(Math.hypot(p.x - CIRCUIT.x, p.z - CIRCUIT.z) - CIRCUIT.radius) < .01, 'the circuit rounds the main island');
 }
-for (let s = 46; s < FLIGHT_SECONDS; s += .5) assert(at(s).y > 10, 'away from the runway the plane stays well above the islands');
+for (let s = 46; s < FLIGHT_SECONDS; s += .5) {
+  const p = at(s), overManor = Math.hypot(p.x, p.z) < 26;
+  assert(p.y > (overManor ? 6.5 : 9), 'away from the runway the plane stays clear of the islands (manor scenery is under 5 m)');
+}
 console.log('airport: gates, three paid milestones, offline completion, two-member memories, ledger, layout D position and flight path passed');

@@ -44,7 +44,9 @@ can explicitly choose a replay. The 112-second code path (`src/airport-flight.ts
 the far west and touches down only at the airport, rolls east toward the cargo end, turns and taxis
 back onto the runway, then takes off heading west, away from the manor. Only at altitude does it turn
 south of the airport, cruise east north of the beach island and past the port, circle the main island once and
-climb out into the distance. This is presentation, never a freight voyage, actual passenger transport
+climb out into the distance. The circuit (`CIRCUIT`: radius 16 m round (0, -4), about 8.5 m up, above manor
+scenery that tops out under 5 m) is low enough that the default home framing shows the whole loop on desktop
+and most of it at 390 px, so a member who went home after the takeoff still sees it. This is presentation, never a freight voyage, actual passenger transport
 or persistent player discovery. It does not seize the camera.
 
 ## Asset reuse
