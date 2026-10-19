@@ -1289,6 +1289,8 @@ export class World {
         target = new Vector3((min + max) / 2, centre.y, centre.z);
         const vfov = MathUtils.degToRad(this.camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
         offset = new Vector3(4, 3.5, 6).normalize().multiplyScalar(Math.max(30, ((max - min) / 2 + 9) / Math.sin(Math.min(vfov, hfov) / 2)));
+        // Portrait: sit the runway in the lower half, clear of the left-hand care buttons.
+        if (aspect < 1) target.y += offset.length() * .1;
       }
       if (i.region === 'industry') {
         const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * aspect);

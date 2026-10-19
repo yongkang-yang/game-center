@@ -22,7 +22,7 @@ export class AirportScene {
   private g: Garden | null = null;
   private key = '';
   private resolution = '';
-  private lights = new MeshStandardMaterial({ color: '#ffe3af', emissive: '#ffd18a', roughness: .7, fog: false });
+  private lights = new MeshStandardMaterial({ color: '#ffd9a0', emissive: '#ffad4d', roughness: .7, fog: false });
   private socks: Group[] = [];
   private seconds = FLIGHT_SECONDS;
   private played = '';
@@ -175,7 +175,7 @@ export class AirportScene {
     if (close && !this.ready) this.buildDetailed();
     if (!close && this.ready) { this.clear(this.detailed); this.socks = []; this.ready = false; }
     this.detailed.visible = close; this.distant.visible = !close;
-    this.lights.emissiveIntensity = night ? 1.6 : .1;
+    this.lights.emissiveIntensity = night ? 1.1 : .1;
     for (const [i, sock] of this.socks.entries()) { sock.rotation.y = -.3 + Math.sin(time * .9 + i) * .16; sock.rotation.z = Math.sin(time * 2 + i) * .06; }
     const opening = airportOpened(this.g);
     if (close && opening && this.played !== `${this.g.createdAt}:${opening.at}`) {
