@@ -24,10 +24,17 @@ port and outside the manor's default framing. The third segment's east end is th
 industrial port's rim berth (-33.2, -11.5). BD-330 may later tie that bridge to a factory island
 level; the factory island has only one level today. Saved runway poses always follow the design,
 so older saves that stored the earlier coordinates move with no change to construction records or dates.
+Each segment stands on a shared-style floating island body (`island()` in `scenery.ts`: grass lip, moss
+cushions, layered rock tiers, hanging pillars and vines, in the current season). The rounded-rectangle footprint
+sits under its 12 m deck; the middle one widens south under the apron. Rim stones are off so none poke through
+the deck, and the rim cushions are spaced 1.8x wider than usual, keeping all three bodies at about 63k triangles.
 The airport camera frames every present segment; camera buttons collapse them to one destination.
+The airport adds no "needs" chip of its own, so the left-hand chip column keeps main's rows: construction
+already has the shared stone/delivery/building chips, and the memory panel (date and replay) opens by tapping
+the airport or through the camera menu's 云间跑道 destination.
 The first segment's construction site is already visitable. Detailed geometry is built when the
 view's target comes within 22 m of the middle segment (short of the port and the beach island)
-and is released on leaving; a lightweight faceted island LOD, including the bridge, retains
+and is released on leaving; the island bodies stay, and a lightweight LOD deck, including the bridge, retains
 runway markings and warm edge lights elsewhere without requesting either aircraft model.
 
 ## Completion and absence
