@@ -100,3 +100,17 @@ for (let s = 46; s < FLIGHT_SECONDS; s += .5) {
   assert(p.y > (overManor ? 6.5 : 9), 'away from the runway the plane stays clear of the islands (manor scenery is under 5 m)');
 }
 console.log('airport: gates, three paid milestones, offline completion, two-member memories, ledger, layout D position and flight path passed');
+{
+  // Rim dressing stays below the deck: runway shoulders, taxiway and the middle segment's apron.
+  const { runwayGround } = await import('../src/scene/airport-scene');
+  const ground = runwayGround([true, true, true], 'summer');
+  const covered = (x: number, z: number) => Math.abs(x) < 18 && (Math.abs(z) < 2.2 || z > 2.45 && z < 3.55) || Math.abs(x) < 4.3 && z > 3.2 && z < 7.2;
+  let checked = 0;
+  for (const tris of ground.g.values()) for (let k = 0; k < tris.length; k += 3) {
+    if (!covered(tris[k], tris[k + 2])) continue;
+    checked++;
+    assert(tris[k + 1] < .04, 'no island dressing pokes through the runway deck or apron');
+  }
+  assert(checked > 1000, 'the deck footprint sits on island ground');
+}
+console.log('airport: runway island bodies stay under the deck');
