@@ -760,9 +760,13 @@ export function progress(p: Plant, now: number) {
 }
 export const isWet = (p: Plant, now: number) => p.wateredUntil > now;
 export const isThirsty = (p: Plant, now: number) => now - p.wateredUntil > 2 * HOUR;
-/** Should `who` be nudged to water this plant? Still growing and dry; a starlight only asks its own gardener (rain and the partner can't water it). */
-export const needsWaterFrom = (p: Plant, who: string, now: number) =>
-  progress(p, now).stage < 4 && !isWet(p, now) && (p.species !== 'starlight' || p.plantedBy === who);
+/** Is real rain (not snow) falling on the garden now? Weather older than an hour no longer counts. */
+export const raining = (g: Pick<Garden, 'weather'>, now: number) =>
+  !!g.weather && WET_WEATHER.includes(g.weather.kind) && g.weather.kind !== 'snow' && now - g.weather.at < HOUR;
+/** Should `who` be nudged to water this plant? Still growing and dry, and not out in the rain (#68);
+ *  a starlight only asks its own gardener (rain and the partner can't water it). */
+export const needsWaterFrom = (p: Plant, who: string, now: number, rain = false) =>
+  progress(p, now).stage < 4 && !isWet(p, now) && (p.species === 'starlight' ? p.plantedBy === who : !rain);
 export const fishHungry = (g: Garden, now: number) => now > g.fedUntil;
 export const plotOpen = (g: Garden, i: number) => i < MAIN_PLOTS || g.isletOpen;
 export const problemsAt = (g: Garden, plot: number) => g.problems.filter((p) => p.target === plot || (p.target === ALL && plot >= 0));
@@ -1739,14 +1743,17 @@ function needPet(g: Garden) {
   return g.pet;
 }
 
-/** Server only: records the latest real weather; rain and snow water the garden (at most every 3 hours). */
+/** Server only: records the latest real weather. Every rain report waters whatever has dried out (so a long
+ *  shower keeps the beds wet, #68); the 「下雨了」 happening comes at most every 3 hours. */
 export function applyWeather(g: Garden, w: Weather, now: number) {
   recordNavigationWeather(g, w, now);
   g.weather = w;
-  if (WET_WEATHER.includes(w.kind) && w.kind !== 'snow' && now - g.rainAt > 3 * HOUR) {
-    g.rainAt = now;
+  if (WET_WEATHER.includes(w.kind) && w.kind !== 'snow') {
     waterAll(g, now);
-    g.happenings.push({ id: `realrain-${now.toString(36)}`, kind: 'realrain', at: now, until: now + 2 * HOUR, claimedBy: [] });
+    if (now - g.rainAt > 3 * HOUR) {
+      g.rainAt = now;
+      g.happenings.push({ id: `realrain-${now.toString(36)}`, kind: 'realrain', at: now, until: now + 2 * HOUR, claimedBy: [] });
+    }
   }
   if (w.kind === 'thunder' && (w.gust ?? 0) >= 17 && !g.problems.some((p) => p.kind === 'fallen') && g.problems.length < 4) {
     const tall = g.plots.map((p, i) => ({ p, i })).filter((x) => x.p && progress(x.p, now).stage >= 2 && !g.problems.some((pr) => pr.target === x.i));
