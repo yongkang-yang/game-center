@@ -332,6 +332,7 @@ function rose(cx: number, cy: number, r: number, turn = 0): string {
       return `<ellipse cx="${f(dist)}" cy="0" rx="${f(rx)}" ry="${f(ry)}" transform="rotate(${f(a)})" fill="${fill}" fill-opacity="${o(op)}" stroke="#5c7aa3" stroke-opacity="${o(op * 0.55)}" stroke-width=".7"/>`;
     }).join('');
   return `<g data-mark="rose" transform="translate(${cx} ${cy})">
+    ${ring(7, r * 0.7, r * 0.42, r * 0.34, '#a8bfdd', 0.5, 14)}
     ${ring(6, r * 0.52, r * 0.5, r * 0.4, '#86a3cc', 0.7, 0)}
     ${ring(5, r * 0.3, r * 0.38, r * 0.3, '#7090c0', 0.78, 24)}
     <circle r="${f(r * 0.34)}" fill="#6d8dbb" fill-opacity=".72"/>
@@ -409,6 +410,7 @@ function defs(u: string, body: string): string {
   const out: string[] = [];
   if (body.includes(`#${u}w)`)) out.push(`<filter id="${u}w" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.07" numOctaves="2" seed="7" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="2.4" xChannelSelector="R" yChannelSelector="G"/></filter>`);
   if (body.includes(`#${u}s)`)) out.push(`<filter id="${u}s" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="3" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="12" xChannelSelector="R" yChannelSelector="G"/><feGaussianBlur stdDeviation="1.4"/></filter>`);
+  if (body.includes(`#${u}k)`)) out.push(`<filter id="${u}k" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="0.6" stdDeviation="0.6" flood-color="#a08460" flood-opacity=".25"/></filter>`);
   if (body.includes(`#${u}g)`)) out.push(`<linearGradient id="${u}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a7429"/><stop offset=".32" stop-color="#d6b25a"/><stop offset=".52" stop-color="#f3e2a2"/><stop offset=".72" stop-color="#c99b40"/><stop offset="1" stop-color="#a57c31"/></linearGradient>`);
   if (body.includes(`#${u}f)`)) out.push(`<filter id="${u}f" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="1" seed="5" result="t"/><feColorMatrix in="t" type="matrix" values="0 0 0 0 1  0 0 0 0 .96  0 0 0 0 .82  0 0 0 2.4 -1.3" result="glint"/><feComposite in="glint" in2="SourceGraphic" operator="in" result="lit"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="lit"/></feMerge></filter>`);
   if (body.includes(`#${u}c)`)) out.push(`<linearGradient id="${u}c" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f6f2fc"/><stop offset=".5" stop-color="#e3daf3"/><stop offset="1" stop-color="#cfc3ea"/></linearGradient>`);
@@ -425,14 +427,14 @@ function artFor(frame: PaperFrame): PaperArt {
   switch (frame) {
     case 'petal':
       return {
-        safe: { top: 12, right: 6, bottom: 16.5, left: 6 },
+        safe: { top: 14, right: 6, bottom: 16.5, left: 6 },
         pieces: [
           piece({ at: 'tl', x: 0, y: 0, w: 100, box: [400, 40] }, () => `
             <path d="M-4 6C30 2 60 10 92 6M134 2C160 8 196 4 236 10M290 4C320 10 360 2 404 8" fill="none" stroke="#b9a69a" stroke-width="1" stroke-opacity=".45" stroke-linecap="round"/>
             <g filter="${W()}">
               ${sakura(16, 9, 16.6, '#f2adc1', 0.72, 8)}${sakura(45, 21, 12.8, '#f6c3d1', 0.6, -12)}${sakura(72, 7, 11.5, '#eba3b8', 0.55, 22)}
               ${sakura(30, 33, 8.3, '#f7cdd8', 0.5, 4)}${sakura(108, -1, 11.5, '#f4bccb', 0.5, 14)}
-              ${sakura(160, 10, 14.1, '#f2b2c4', 0.66, -4)}${sakura(189, 22, 12.8, '#f7c8d4', 0.56, 18)}${sakura(216, 8, 10.2, '#e9a6ba', 0.5, -20)}
+              ${sakura(168, 8, 12.2, '#f2b2c4', 0.62, -4)}${sakura(196, 16, 9, '#f7c8d4', 0.5, 18)}
               ${sakuraBud(236, 18, 30, '#ef9fb5')}${sakuraBud(132, 14, -26, '#f0a9bc')}
               ${sakura(326, 12, 15.4, '#f2adc1', 0.68, 10)}${sakura(358, 24, 16.0, '#f6c0cf', 0.62, -8)}${sakura(390, 8, 12.8, '#eda9bc', 0.56, 26)}
               ${sakura(300, 30, 8.3, '#f8d2db', 0.46, 0)}
@@ -456,48 +458,48 @@ function artFor(frame: PaperFrame): PaperArt {
       };
     case 'language':
       return {
-        safe: { top: 24, right: 9, bottom: 24, left: 9 },
+        safe: { top: 29, right: 9, bottom: 29, left: 9 },
         line: '#9aa88d',
         pieces: [
-          piece({ at: 'l', x: 0, y: 44, w: 7, box: [28, 120] }, () => `<g filter="${S()}">${blobs([[4, 20, 16, 22, 0.42], [10, 58, 14, 24, 0.52], [2, 96, 16, 20, 0.39]], '#9ab9d8')}</g>${splatter([[22, 30, 1.2], [18, 78, 0.9], [24, 104, 1]], '#8fb0d2', 0.5)}`),
-          piece({ at: 'r', x: 0, y: 16, w: 7, box: [28, 120] }, () => `<g filter="${S()}">${blobs([[24, 16, 14, 20, 0.44], [20, 56, 16, 24, 0.52], [26, 98, 14, 20, 0.39]], '#a3bfdb')}</g>${splatter([[6, 40, 1], [8, 86, 1.2]], '#8fb0d2', 0.5)}`),
-          piece({ at: 'tl', x: 0, y: 0, w: 22, box: [100, 100] }, () => `
-            <g filter="${S()}">${blobs([[30, 30, 34, 30, 0.29]], '#a9c3de')}</g>
+          piece({ at: 'l', x: 0, y: 40, w: 6, box: [24, 160] }, () => `<g filter="${S()}">${blobs([[4, 18, 14, 22, 0.46], [8, 52, 13, 24, 0.55], [2, 88, 15, 24, 0.5], [6, 126, 12, 22, 0.42], [2, 150, 10, 12, 0.3]], '#9ab9d8')}</g>${splatter([[19, 30, 1.2], [17, 78, 0.9], [20, 112, 1], [15, 140, 0.8]], '#8fb0d2', 0.55)}`),
+          piece({ at: 'r', x: 0, y: 14, w: 6, box: [24, 160] }, () => `<g filter="${S()}">${blobs([[20, 12, 10, 12, 0.3], [18, 38, 13, 24, 0.5], [22, 76, 15, 24, 0.55], [18, 112, 13, 22, 0.46], [22, 146, 12, 14, 0.36]], '#a3bfdb')}</g>${splatter([[5, 46, 1], [7, 92, 1.2], [4, 130, 0.9]], '#8fb0d2', 0.55)}`),
+          piece({ at: 'tl', x: 0, y: 0, w: 26, box: [100, 100] }, () => `
+            <g filter="${S()}">${blobs([[26, 24, 40, 34, 0.3], [60, 12, 18, 12, 0.22]], '#a9c3de')}</g>
             <g filter="${W()}">
-              ${leaf(52, 14, 30, -14, '#8d9a58')}${leaf(18, 54, 30, 96, '#7f8d4e')}${leaf(56, 46, 24, 36, '#94a160')}
-              ${rose(32, 30, 36, 10)}
-              <g transform="translate(14 82) rotate(-20)"><path d="M0 0C-5 -4 -5 -12 0 -16C5 -12 5 -4 0 0Z" fill="#7896c0" fill-opacity=".72"/><path d="M0 2L0 -4M-3 -1L0 -5L3 -1" stroke="#7f8d4e" stroke-width="1" fill="none"/></g>
-              ${forgetMeNot(80, 34, 6)}${forgetMeNot(44, 72, 5)}${forgetMeNot(88, 10, 4.5)}${forgetMeNot(70, 62, 4)}
+              ${leaf(50, 12, 34, -16, '#8d9a58')}${leaf(14, 50, 34, 98, '#7f8d4e')}${leaf(52, 44, 28, 38, '#94a160')}${leaf(70, 6, 22, 8, '#a2ad6c', 0.6)}
+              ${rose(28, 24, 40, 10)}
+              <g transform="translate(12 84) rotate(-20)"><path d="M0 0C-6 -5 -6 -15 0 -20C6 -15 6 -5 0 0Z" fill="#7896c0" fill-opacity=".78"/><path d="M0 2L0 -5M-4 -1L0 -6L4 -1" stroke="#7f8d4e" stroke-width="1.1" fill="none"/></g>
+              ${forgetMeNot(82, 30, 6.5)}${forgetMeNot(44, 70, 5.5)}${forgetMeNot(90, 8, 5)}${forgetMeNot(68, 58, 4.5)}${forgetMeNot(30, 92, 4)}
             </g>`),
-          piece({ at: 'br', x: 0, y: 0, w: 22, box: [100, 100] }, () => `
-            <g filter="${S()}">${blobs([[70, 70, 34, 30, 0.29]], '#a9c3de')}</g>
+          piece({ at: 'br', x: 0, y: 0, w: 26, box: [100, 100] }, () => `
+            <g filter="${S()}">${blobs([[74, 76, 40, 34, 0.3], [40, 88, 18, 12, 0.22]], '#a9c3de')}</g>
             <g filter="${W()}">
-              ${leaf(48, 86, 30, 166, '#8d9a58')}${leaf(82, 46, 30, -84, '#7f8d4e')}${leaf(44, 54, 24, -144, '#94a160')}
-              ${rose(68, 70, 36, -18)}
-              <g transform="translate(88 22) rotate(18)"><path d="M0 0C-5 -4 -5 -12 0 -16C5 -12 5 -4 0 0Z" fill="#7896c0" fill-opacity=".72"/><path d="M0 2L0 -4M-3 -1L0 -5L3 -1" stroke="#7f8d4e" stroke-width="1" fill="none"/></g>
-              ${forgetMeNot(20, 66, 6)}${forgetMeNot(56, 28, 5)}${forgetMeNot(12, 90, 4.5)}${forgetMeNot(32, 40, 4)}
+              ${leaf(50, 88, 34, 164, '#8d9a58')}${leaf(86, 50, 34, -82, '#7f8d4e')}${leaf(48, 56, 28, -142, '#94a160')}${leaf(30, 94, 22, 188, '#a2ad6c', 0.6)}
+              ${rose(72, 76, 40, -18)}
+              <g transform="translate(88 18) rotate(18)"><path d="M0 0C-6 -5 -6 -15 0 -20C6 -15 6 -5 0 0Z" fill="#7896c0" fill-opacity=".78"/><path d="M0 2L0 -5M-4 -1L0 -6L4 -1" stroke="#7f8d4e" stroke-width="1.1" fill="none"/></g>
+              ${forgetMeNot(18, 70, 6.5)}${forgetMeNot(56, 30, 5.5)}${forgetMeNot(10, 92, 5)}${forgetMeNot(32, 42, 4.5)}${forgetMeNot(70, 8, 4)}
             </g>`),
         ],
       };
     case 'paw':
       return {
-        safe: { ...plain, bottom: 21 },
+        safe: { ...plain, bottom: 26 },
         pieces: [
-          piece({ at: 'br', x: 4, y: 3, w: 34, box: [136, 64] }, () => `
+          piece({ at: 'br', x: 4, y: 3, w: 40, box: [136, 64] }, () => `
             <g filter="${S()}">${blobs([[106, 48, 26, 12, 0.18]], '#e2c9ae')}</g>
-            <g fill="#c99d76" fill-opacity=".42" filter="${W()}">${pawPrint(112, 44, -58, 0.9)}${pawPrint(72, 30, -64, 0.82)}${pawPrint(34, 22, -60, 0.72)}</g>`),
+            <g fill="#c49470" fill-opacity=".56" filter="${W()}">${pawPrint(112, 44, -58, 0.9)}${pawPrint(72, 30, -64, 0.82)}${pawPrint(34, 22, -60, 0.72)}</g>`),
         ],
       };
     case 'ripple':
       return {
-        safe: { top: 12, right: 9, bottom: 11, left: 9 },
+        safe: { top: 14, right: 9, bottom: 13, left: 9 },
         line: '#a6bccd',
         pieces: [
-          piece({ at: 'tr', x: 0, y: 0, w: 34, box: [136, 40] }, () => `<g filter="${S()}">${blobs([[120, 6, 30, 16, 0.5], [88, 2, 26, 12, 0.39], [134, 26, 14, 14, 0.42]], '#a7c3dc')}</g>${splatter([[70, 18, 1.2], [96, 26, 0.9], [62, 8, 0.8], [110, 32, 1]], '#8eb0cf', 0.5)}`),
-          piece({ at: 'l', x: 0, y: 30, w: 7, box: [28, 140] }, () => `<g data-mark="ripple" filter="${S()}">${blobs([[2, 20, 16, 24, 0.5], [8, 66, 14, 28, 0.59], [0, 112, 16, 22, 0.45]], '#9dbcd8')}</g>`),
-          piece({ at: 'r', x: 0, y: 48, w: 7, box: [28, 120] }, () => `<g data-mark="ripple" filter="${S()}">${blobs([[26, 18, 16, 22, 0.48], [20, 62, 14, 26, 0.56], [26, 100, 14, 18, 0.42]], '#a9c6de')}</g>`),
-          piece({ at: 'bl', x: 0, y: 0, w: 32, box: [128, 36] }, () => `<g filter="${S()}">${blobs([[14, 30, 30, 14, 0.5], [50, 34, 26, 10, 0.39], [4, 14, 12, 12, 0.36]], '#a3c0da')}</g>${splatter([[72, 16, 1.1], [88, 26, 0.8], [60, 8, 0.9]], '#8eb0cf', 0.5)}`),
-          piece({ at: 'br', x: 9, y: 2, w: 16, box: [64, 24] }, () => `<g data-mark="ripple" fill="none" stroke="#8eaecb" stroke-linecap="round"><ellipse cx="34" cy="13" rx="8" ry="3" stroke-opacity=".55" stroke-width=".9"/><ellipse cx="34" cy="13" rx="17" ry="6" stroke-opacity=".4" stroke-width=".8"/><ellipse cx="34" cy="13" rx="27" ry="9.5" stroke-opacity=".26" stroke-width=".7"/></g>`),
+          piece({ at: 'tr', x: 0, y: 0, w: 40, box: [160, 48] }, () => `<g filter="${S()}">${blobs([[142, 8, 34, 20, 0.56], [104, 2, 30, 14, 0.46], [156, 32, 16, 18, 0.48], [72, 0, 20, 8, 0.32]], '#a7c3dc')}</g>${splatter([[78, 20, 1.3], [104, 28, 1], [66, 10, 0.9], [124, 38, 1.1], [92, 36, 0.8]], '#8eb0cf', 0.6)}`),
+          piece({ at: 'l', x: 0, y: 24, w: 7, box: [28, 200] }, () => `<g data-mark="ripple" filter="${S()}">${blobs([[2, 18, 14, 22, 0.5], [6, 56, 15, 26, 0.6], [0, 98, 16, 26, 0.55], [6, 140, 14, 24, 0.5], [2, 178, 12, 18, 0.4]], '#9dbcd8')}</g>${splatter([[22, 44, 1], [20, 120, 1.2], [24, 160, 0.8]], '#8eb0cf', 0.55)}`),
+          piece({ at: 'r', x: 0, y: 40, w: 7, box: [28, 180] }, () => `<g data-mark="ripple" filter="${S()}">${blobs([[26, 16, 14, 20, 0.48], [22, 54, 15, 26, 0.58], [26, 96, 16, 26, 0.55], [22, 136, 14, 24, 0.48], [26, 168, 10, 12, 0.36]], '#a9c6de')}</g>${splatter([[6, 70, 1.1], [4, 118, 0.9]], '#8eb0cf', 0.55)}`),
+          piece({ at: 'bl', x: 0, y: 0, w: 36, box: [144, 40] }, () => `<g filter="${S()}">${blobs([[16, 32, 34, 16, 0.56], [58, 38, 30, 12, 0.44], [4, 14, 14, 14, 0.42], [92, 40, 20, 6, 0.3]], '#a3c0da')}</g>${splatter([[84, 18, 1.2], [100, 28, 0.9], [70, 10, 1], [112, 34, 0.8]], '#8eb0cf', 0.6)}`),
+          piece({ at: 'br', x: 10, y: 2, w: 18, box: [72, 26] }, () => `<g data-mark="ripple" fill="none" stroke="#7fa3c2" stroke-linecap="round"><ellipse cx="38" cy="14" rx="8" ry="3" stroke-opacity=".8" stroke-width="1.1"/><ellipse cx="38" cy="14" rx="18" ry="6.5" stroke-opacity=".6" stroke-width="1"/><ellipse cx="38" cy="14" rx="30" ry="10.5" stroke-opacity=".4" stroke-width=".9"/></g>`),
         ],
       };
     case 'cat':
@@ -506,11 +508,11 @@ function artFor(frame: PaperFrame): PaperArt {
         pieces: [
           piece({ at: 'bl', x: 3, y: 2, w: 36, box: [144, 72] }, () => `
             <g filter="${S()}">${blobs([[78, 64, 58, 8, 0.2]], '#e6cdb6')}</g>
-            <g data-mark="kitten" filter="${W()}">
-              <path d="M44 40C52 24 86 20 108 28C128 35 134 52 124 62C112 70 70 70 50 64C38 60 38 50 44 40Z" fill="#e6ab76" fill-opacity=".6" stroke="#d29563" stroke-opacity=".45" stroke-width="1"/>
-              <path d="M122 60C132 66 128 72 112 70C92 68 66 70 52 66" fill="none" stroke="#dd9f69" stroke-opacity=".7" stroke-width="7" stroke-linecap="round"/>
+            <g data-mark="kitten" filter="${W()}" opacity=".9">
+              <path d="M44 40C52 24 86 20 108 28C128 35 134 52 124 62C112 70 70 70 50 64C38 60 38 50 44 40Z" fill="#e9b88c" fill-opacity=".52" stroke="#d9a072" stroke-opacity=".32" stroke-width="1"/>
+              <path d="M122 60C132 66 128 72 112 70C92 68 66 70 52 66" fill="none" stroke="#e2ab7c" stroke-opacity=".55" stroke-width="7" stroke-linecap="round"/>
               <path d="M70 30C74 36 74 44 70 50M86 27C90 34 90 42 86 49M102 29C106 36 106 44 102 50" fill="none" stroke="#c8864f" stroke-opacity=".38" stroke-width="2.4" stroke-linecap="round"/>
-              <circle cx="40" cy="48" r="17" fill="#e9b07c" fill-opacity=".66" stroke="#d29563" stroke-opacity=".45" stroke-width="1"/>
+              <circle cx="40" cy="48" r="17" fill="#ebbb90" fill-opacity=".6" stroke="#d29563" stroke-opacity=".45" stroke-width="1"/>
               <path d="M27 38L26 24L37 33ZM43 32L52 22L53 37Z" fill="#e6ab76" fill-opacity=".75" stroke="#d29563" stroke-opacity=".5" stroke-width=".8"/>
               <path d="M29 35L28.5 28L34 33Z" fill="#f2c6c0" fill-opacity=".7"/>
               <path d="M30 48C32 50 35 50 37 48M43 48C45 50 48 50 50 48" fill="none" stroke="#8a5a3c" stroke-width="1.1" stroke-linecap="round"/>
@@ -521,20 +523,20 @@ function artFor(frame: PaperFrame): PaperArt {
       };
     case 'lace': {
       // Scallops run right to left; sweep 1 bulges them down from the top edge, sweep 0 up from the bottom.
-      const edge = (y: number, sweep: 0 | 1) => Array.from({ length: 25 }, (_, i) => `A8 8 0 0 ${sweep} ${384 - i * 16} ${y}`).join('');
-      const eyelets = (y: number) => Array.from({ length: 25 }, (_, i) => `<circle cx="${i * 16 + 8}" cy="${y}" r="1.5"/>`).join('');
-      const band = 'style="fill:var(--paper-fill,#fffdfb)" fill-opacity=".92" stroke="#d6c2a0" stroke-width=".7"';
+      const edge = (y: number, sweep: 0 | 1) => Array.from({ length: 20 }, (_, i) => `A10 10 0 0 ${sweep} ${380 - i * 20} ${y}`).join('');
+      const eyelets = (y: number) => Array.from({ length: 20 }, (_, i) => `<circle cx="${i * 20 + 10}" cy="${y}" r="2.1"/>`).join('');
+      const band = 'style="fill:var(--paper-fill,#fffdfb)" fill-opacity=".95" stroke="#cdb690" stroke-width=".8"';
       return {
-        safe: { top: 12, right: 6, bottom: 8, left: 6 },
+        safe: { top: 12, right: 6, bottom: 9, left: 6 },
         pieces: [
-          piece({ at: 'tl', x: 0, y: 0, w: 100, box: [400, 18] }, () => `<g data-mark="lace">
-              <path d="M0 0H400V8${edge(8, 1)}Z" ${band}/>
-              <path d="M0 4H400" stroke="#cdb894" stroke-width=".6" stroke-dasharray="1.6 2.6"/>
-              <g fill="#e2d2b6">${eyelets(11.2)}</g></g>`),
-          piece({ at: 'bl', x: 0, y: 0, w: 100, box: [400, 18] }, () => `<g data-mark="lace">
-              <path d="M0 18H400V10${edge(10, 0)}Z" ${band}/>
-              <path d="M0 14H400" stroke="#cdb894" stroke-width=".6" stroke-dasharray="1.6 2.6"/>
-              <g fill="#e2d2b6">${eyelets(6.8)}</g></g>`),
+          piece({ at: 'tl', x: 0, y: 0, w: 100, box: [400, 24] }, () => `<g data-mark="lace" filter="url(#${u}k)">
+              <path d="M0 0H400V10${edge(10, 1)}Z" ${band}/>
+              <path d="M0 5H400" stroke="#c9b28c" stroke-width=".8" stroke-dasharray="2 3"/>
+              <g fill="#dccaa8">${eyelets(14)}</g></g>`),
+          piece({ at: 'bl', x: 0, y: 0, w: 100, box: [400, 24] }, () => `<g data-mark="lace" filter="url(#${u}k)">
+              <path d="M0 24H400V14${edge(14, 0)}Z" ${band}/>
+              <path d="M0 19H400" stroke="#c9b28c" stroke-width=".8" stroke-dasharray="2 3"/>
+              <g fill="#dccaa8">${eyelets(10)}</g></g>`),
           piece({ at: 'tr', x: 0, y: 0, w: 10, box: [40, 40] }, () => `<g data-mark="crease">
               <path d="M0 0H40V40Z" fill="#e9dfcf"/>
               <path d="M0 0L40 40L4 36Z" fill="#f4ecdf" stroke="#cbb89a" stroke-width=".6"/>
@@ -545,9 +547,9 @@ function artFor(frame: PaperFrame): PaperArt {
     }
     case 'star':
       return {
-        safe: { ...plain, bottom: 25 },
+        safe: { ...plain, bottom: 27 },
         pieces: [
-          piece({ at: 'bl', x: 24, y: 2, w: 66, box: [400, 130] }, () => {
+          piece({ at: 'bl', x: 4, y: 2, w: 70, box: [400, 130] }, () => {
             const heads: [number, number, number, number, number, number][] = [
               [40, 28, 19, 398, 96, 3.8], [30, 78, 14, 392, 124, 3], [124, 46, 12, 400, 110, 2.4], [178, 80, 8, 398, 122, 1.6], [238, 30, 7, 400, 84, 1.3],
             ];
@@ -575,14 +577,13 @@ function artFor(frame: PaperFrame): PaperArt {
             ${raindrop(80, 38, 0.8, 0.5)}${raindrop(104, 30, 0.95, 0.56)}${raindrop(126, 40, 0.7, 0.44)}${raindrop(58, 34, 0.55, 0.36)}${raindrop(144, 30, 0.5, 0.34)}`),
           piece({ at: 'br', x: 5, y: 2, w: 26, box: [104, 24] }, () => `
             <g filter="${S()}">${blobs([[60, 14, 36, 7, 0.26]], '#c3d4e2')}</g>
-            <g data-mark="raindrop" fill="none" stroke="#93b1c8" stroke-linecap="round"><ellipse cx="60" cy="13" rx="9" ry="3" stroke-opacity=".5" stroke-width=".9"/><ellipse cx="60" cy="13" rx="20" ry="6" stroke-opacity=".32" stroke-width=".7"/><ellipse cx="28" cy="16" rx="6" ry="2" stroke-opacity=".36" stroke-width=".7"/></g>`),
+            <g data-mark="raindrop" fill="none" stroke="#93b1c8" stroke-linecap="round"><ellipse cx="60" cy="13" rx="9" ry="3" stroke-opacity=".78" stroke-width="1.1"/><ellipse cx="60" cy="13" rx="20" ry="6" stroke-opacity=".55" stroke-width=".9"/><ellipse cx="60" cy="13" rx="32" ry="9" stroke-opacity=".32" stroke-width=".8"/><ellipse cx="22" cy="16" rx="7" ry="2.4" stroke-opacity=".55" stroke-width=".8"/></g>`),
         ],
       };
     case 'crystal':
       return {
-        safe: { ...plain, top: 12, bottom: 25 },
+        safe: { ...plain, bottom: 25 },
         pieces: [
-          piece({ at: 'tl', x: 5, y: 4, w: 6, box: [24, 24] }, () => `${sparkle(12, 12, 10, '#c9bde6', 0.55)}${sparkle(20, 4, 3, '#b9dcd2', 0.6)}`),
           piece({ at: 'br', x: 3, y: 2, w: 30, box: [120, 84] }, () => `
             <g filter="${S()}">${blobs([[64, 72, 44, 10, 0.3], [40, 60, 18, 14, 0.18]], '#ddd3ef')}</g>
             <g filter="${W()}">${crystalPrism(44, 74, 40, 16, -22, '#bfe3d8', u)}${crystalPrism(86, 76, 34, 14, 20, '#d9cdf1', u)}${crystalPrism(64, 76, 62, 20, -2, '#cfe8e2', u)}</g>
@@ -594,7 +595,7 @@ function artFor(frame: PaperFrame): PaperArt {
       return {
         safe: { ...plain, bottom: 24 },
         pieces: [
-          piece({ at: 'bl', x: 3, y: 2, w: 40, box: [160, 80] }, () => `
+          piece({ at: 'bl', x: 3, y: 2, w: 44, box: [160, 80] }, () => `
             <g data-mark="vein" fill="none" stroke="#7d8a5a" stroke-width="1.1" stroke-linecap="round" stroke-opacity=".75"><path d="M14 76C40 66 74 52 108 34"/></g>
             <g transform="translate(46 64) rotate(-62)"><path d="M0 0C6 -8 6 -22 0 -32C-6 -22 -6 -8 0 0Z" fill="#a3ae78" fill-opacity=".72" stroke="#7d8a5a" stroke-opacity=".6" stroke-width=".6"/><g data-mark="vein" stroke="#6f7c4e" stroke-opacity=".6" stroke-width=".45" fill="none"><path d="M0 -2L0 -30M0 -10L4 -14M0 -10L-4 -14M0 -18L3.6 -22M0 -18L-3.6 -22"/></g></g>
             <g transform="translate(78 50) rotate(-120)"><path d="M0 0C5 -7 5 -18 0 -26C-5 -18 -5 -7 0 0Z" fill="#aab480" fill-opacity=".68" stroke="#7d8a5a" stroke-opacity=".6" stroke-width=".6"/><g data-mark="vein" stroke="#6f7c4e" stroke-opacity=".6" stroke-width=".45" fill="none"><path d="M0 -2L0 -24M0 -9L3.4 -12M0 -9L-3.4 -12M0 -16L3 -19M0 -16L-3 -19"/></g></g>
