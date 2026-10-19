@@ -955,25 +955,29 @@ function layoutStack() {
   stackFrame = 0;
   const stack = $('paperStack');
   const mid = stack.scrollTop + stack.clientHeight / 2;
+  const peek = parseFloat(getComputedStyle(stack).paddingTop) || 14;
   for (const slide of stackSlides()) {
     const h = slide.offsetHeight || 1;
     const centre = slide.offsetTop + h / 2;
     const d = (centre - mid) / h;
     const face = slide.firstElementChild as HTMLElement | null;
     if (!face) continue;
+    const a = Math.min(Math.abs(d), 2);
+    // Neighbours show a plain sliver; their decoration fades in as they reach the centre.
+    face.style.setProperty('--ornament', Math.min(1, Math.max(0, (0.92 - a) / 0.4)).toFixed(2));
     if (d <= 0) {
-      face.style.transform = '';
+      face.style.transform = a > 0.01 ? `scale(${(1 - Math.min(a, 1) * 0.03).toFixed(3)})` : '';
+      face.classList.toggle('lifted', a > 0.02 && a < 0.98);
       slide.style.zIndex = '200';
-      slide.style.opacity = '';
       continue;
     }
-    const a = Math.min(d, 2);
-    const scale = 1 - Math.min(a, 1.5) * 0.05;
-    const tuck = (h / 2) * (1 - scale) + 11;
-    const offset = Math.min(a, 1) * tuck + Math.max(0, a - 1) * 5;
+    face.classList.remove('lifted');
+    // Each sheet underneath sticks out a little further than the one above it: two visible slivers.
+    const scale = 1 - a * 0.045;
+    const reach = Math.min(a, 1) * peek * 0.5 + Math.max(0, a - 1) * peek * 0.42;
+    const offset = (h / 2) * (1 - scale) + reach;
     face.style.transform = `translateY(${(offset - (centre - mid)).toFixed(1)}px) scale(${scale.toFixed(3)})`;
     slide.style.zIndex = String(100 - Math.round(a * 20));
-    slide.style.opacity = a >= 1.9 ? '0' : '';
   }
 }
 
