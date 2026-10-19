@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join as pathJoin } from 'node:path';
 import { applyAll, HOUR, join, newGarden, signVisible, type Action, type Garden } from '../src/sim';
 import { CHANGELOG } from '../src/changelog';
-import { PLAIN_STYLE, ownedLooks, paintNote, paintSign, paperMarkSvg, plainLook } from '../src/message-styles';
+import { LETTER_RATIO, PLAIN_STYLE, ownedLooks, paintNote, paintSign, paperMarkSvg, paperPieces, paperSafeArea, plainLook } from '../src/message-styles';
 import { emptyMysteries } from '../src/mysteries';
 import { applyStoryRequest } from '../../../lib/garden-stories';
 import { memberView } from '../../../lib/garden-mysteries';
@@ -253,6 +253,35 @@ assert.ok(paperMarkSvg('pressed').includes('data-mark="vein"'));
 assert.equal(paperMarkSvg('pressed').includes('sakura'), false);
 assert.equal(paperMarkSvg('pressed').includes('data-mark="bird"'), false);
 for (const mark of marks) assert.equal(mark.includes('paper:'), false);
+assert.equal(marks.some((mark) => /https?:|<image|href=/.test(mark)), false);
+// Every render gets its own filter ids, so a hidden copy of the same sheet never owns the defs.
+const ids = (mark: string) => [...mark.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+assert.equal(ids(paperMarkSvg('petal')).some((id) => ids(paperMarkSvg('petal')).includes(id)), false);
+
+// Whole-sheet layout: pieces sit in edges and corners, never over the writing area, under 15% of the sheet.
+for (const frame of ['plain', ...frames]) {
+  const safe = paperSafeArea(frame);
+  for (const height of [LETTER_RATIO * 100, 180]) {
+    const write = { x0: safe.left, x1: 100 - safe.right, y0: safe.top, y1: height - safe.bottom };
+    assert.ok(write.x1 - write.x0 >= 80, `${frame} keeps a full writing line`);
+    assert.ok(write.y1 - write.y0 >= height * 0.5, `${frame} keeps most of the sheet for writing`);
+    let area = 0;
+    for (const piece of paperPieces(frame)) {
+      const h = (piece.w * piece.box[1]) / piece.box[0];
+      area += piece.w * h;
+      const left = piece.at === 'tl' || piece.at === 'bl' || piece.at === 'l';
+      const x0 = left ? piece.x : 100 - piece.x - piece.w;
+      const y0 = piece.at === 'l' || piece.at === 'r' ? (piece.y / 100) * height : piece.at[0] === 't' ? piece.y : height - piece.y - h;
+      const box = { x0, x1: x0 + piece.w, y0, y1: y0 + h };
+      assert.ok(box.x0 >= 0 && box.x1 <= 100 && box.y0 >= 0 && box.y1 <= height, `${frame} ${piece.at} stays on the sheet`);
+      const overlaps = box.x0 < write.x1 && box.x1 > write.x0 && box.y0 < write.y1 && box.y1 > write.y0;
+      assert.equal(overlaps, false, `${frame} ${piece.at} piece covers the writing area`);
+    }
+    assert.ok(area <= 0.15 * 100 * height, `${frame} decorations ${(area / height).toFixed(1)}% of the sheet`);
+  }
+}
+assert.deepEqual(paperPieces('missing'), []);
+assert.deepEqual(paperSafeArea('missing'), paperSafeArea('plain'));
 
 const stars = make();
 stars.mysteries = emptyMysteries();
