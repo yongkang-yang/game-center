@@ -405,7 +405,7 @@ export class World {
     this.sea = this.makeSea();
     this.buildDistant();
     this.railway = new RailwayScene(this.scene, this.lanternMat);
-    this.airport = new AirportScene(this.scene);
+    this.airport = new AirportScene(this.scene, SEASON);
     this.industry = new IndustryScene(() => this.islandGroup('factory'), this.groundMat, this.lanternMat, SEASON);
     this.resourceIsland = new ResourceIslandScene(this.scene, this.lanternMat);
     this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, SEASON, LEAVES_NOW);

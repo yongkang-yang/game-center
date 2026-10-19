@@ -5,6 +5,7 @@ import { airportOpened, isBuilt, projectOf } from '../expansion';
 import { inauguralFlight, FLIGHT_SECONDS } from '../airport-flight';
 import { Geo, P, BASE_MAT, METAL_MAT, GLOW_MAT } from './artisan';
 import { cachedModel } from './model-cache';
+import { island, type Season } from './scenery';
 
 const CENTRE = ISLAND_DESIGN['runway-2'].at;
 /** The cargo end of the third segment and the port-rim berth it bridges to (WORLD_PLAN.airport), airport-local. */
@@ -12,11 +13,18 @@ const CARGO_END = { x: WORLD_PLAN.airport.cargoEnd.x - CENTRE.x, y: .02, z: WORL
 const PORT_BERTH = { x: WORLD_PLAN.airport.dock.x - CENTRE.x, y: ISLAND_DESIGN.factory.at.y - .05, z: WORLD_PLAN.airport.dock.z - CENTRE.z };
 /** Target distance from the middle segment that counts as visiting; stays short of the port and the beach island. */
 const VISIT_RADIUS = 22;
+/** A runway segment's footprint: a rounded rectangle under its 12 m deck, wider to the south (+z) under the apron. */
+const segmentOutline = (south: number) => (a: number) => {
+  const c = Math.cos(a) / 5.7, s = Math.sin(a) / (Math.sin(a) > 0 ? south : 4.1);
+  return (c ** 4 + s ** 4) ** -.25;
+};
 /** A readable satellite LOD; detailed accessories and aircraft requests wait for a visit. */
 export class AirportScene {
   readonly root = new Group();
   readonly distant = new Group();
   readonly detailed = new Group();
+  /** Island bodies (grass lip, rock tiers, vines) shared by both detail levels. */
+  private ground = new Group();
   readonly aircraft = new Group();
   readonly pickables: Object3D[] = [this.root];
   private g: Garden | null = null;
@@ -31,10 +39,10 @@ export class AirportScene {
   private near = false;
   /** Local frozen-frame evidence, never persisted. */
   previewSeconds: number | null = null;
-  constructor(scene: Scene) {
+  constructor(scene: Scene, private season: Season) {
     scene.add(this.root, this.aircraft);
     this.root.position.set(CENTRE.x, CENTRE.y, CENTRE.z);
-    this.root.add(this.distant, this.detailed);
+    this.root.add(this.ground, this.distant, this.detailed);
     this.root.userData.industry = 'airport';
     this.aircraft.userData.industry = 'airport';
     this.root.visible = false;
@@ -48,7 +56,7 @@ export class AirportScene {
     const key = JSON.stringify([built, site]);
     this.root.visible = built.some(Boolean) || RUNWAYS.some(id => id === site);
     if (!this.root.visible) { this.aircraft.visible = false; this.near = false; this.seconds = FLIGHT_SECONDS; this.played = ''; }
-    if (key !== this.key) { this.key = key; this.clear(this.distant); this.clear(this.detailed); this.ready = false; this.socks = []; this.buildDistant(); }
+    if (key !== this.key) { this.key = key; this.clear(this.ground); this.clear(this.distant); this.clear(this.detailed); this.ready = false; this.socks = []; this.buildGround(); this.buildDistant(); }
   }
   private clear(group: Group) {
     for (const child of [...group.children]) {
@@ -76,14 +84,20 @@ export class AirportScene {
     });
     return group;
   }
+  private buildGround() {
+    const geo = new Geo();
+    RUNWAYS.forEach((_, i) => {
+      if (!this.present(i)) return;
+      // No rim stones: they would poke through the deck, which reaches each segment's ends.
+      island(geo, segmentOutline(i === 1 ? 8 : 4.1), (i - 1) * RUNWAY_LENGTH, 0, 0, 4.2, 2190 + i * 17, this.season, { vines: 6, pillars: 6, stones: 0, rim: 1.8 });
+    });
+    this.ground.add(this.mesh(geo));
+  }
   private buildDistant() {
     const geo = new Geo(), bulbs = new Geo();
     RUNWAYS.forEach((_, i) => {
       if (!this.present(i)) return;
       const x = (i - 1) * RUNWAY_LENGTH;
-      geo.ell(x, -2.8, 0, 6.2, 2.3, 4, P.rock2, 10, 4);
-      geo.ell(x - .8, -3.3, .5, 4.4, 1.8, 2.8, P.stone, 8, 4);
-      geo.box(x, -.45, 0, 11.8, .45, 7.6, '#aebd96');
       geo.box(x, .01, 0, 12, .05, 3.2, this.built(i) ? '#7b8b88' : '#b6b4a3');
       if (this.built(i)) {
         for (let dx = -5; dx <= 5; dx += 2) geo.box(x + dx, .065, 0, 1, .015, .11, '#eee6d2');
@@ -106,9 +120,6 @@ export class AirportScene {
     RUNWAYS.forEach((_, i) => {
       if (!this.present(i)) return;
       const x = (i - 1) * RUNWAY_LENGTH, built = this.built(i);
-      geo.ell(x, -2.8, 0, 6.2, 2.3, 4, P.rock2, 10, 4);
-      geo.ell(x - .8, -3.3, .5, 4.4, 1.8, 2.8, P.stone, 8, 3);
-      geo.box(x, -.45, 0, 11.8, .45, 7.6, '#a9bd90');
       geo.box(x, -.12, 0, 12, .16, 4.4, '#bcb8a6');
       geo.box(x, .04, 0, 12, .12, 3.8, built ? '#74817c' : '#aa9e87');
       if (!built) {
