@@ -12,13 +12,14 @@ import type { Season } from './scenery';
 import { badge } from './props';
 import { cachedModel } from './model-cache';
 
-const outline = (a: number) => FACTORY_R + .22 * Math.sin(a * 3 + .8) + .14 * Math.sin(a * 5);
+export const factoryIslandOutline = (a: number) => FACTORY_R + .22 * Math.sin(a * 3 + .8) + .14 * Math.sin(a * 5);
+const outline = factoryIslandOutline;
 const HEIGHTS = new Map<string, number>();
-// Turn the sawmill's waterwheel toward the island camera; preserve the source's scale and base.
-const SAWMILL_TURN = Math.PI / 3;
+// The sawmill faces front like the other workshops (waterwheel at its side); scale and base as supplied.
+const SAWMILL_TURN = 0;
 type Point = readonly [number, number];
 // Branches meet on open ground, reaching each entrance without crossing another workshop.
-const WALKS: readonly (readonly Point[])[] = [
+export const WALKS: readonly (readonly Point[])[] = [
   [[-.8, 1.8], [-2.6, 2.6], [-4.5, 2.6]],
   [[-.8, 1.8], [-.8, .1], [-1.55, -1.15]],
   [[-.8, .1], [-.55, -.7], [2, -.8]],
@@ -87,9 +88,7 @@ export class IndustryScene {
     }
     this.root.add(this.geometry(path));
     const planting = new Geo();
-    for (const [x, z, scale] of [[0, -4.2, .43], [4.9, -.2, .36], [-5.3, -2.6, .4]]) {
-      art.tree(planting, r, x, z, scale, art.TREE_BY_SEASON[this.season], this.season === 'winter');
-    }
+    // the island's three trees are tidy-able landscape items now (island-scenery.ts: factory-tree:0..2)
     // Low borders separate workshops without screening their entrances or waterwheel.
     for (const [x, z] of [[-.2, -2.3], [.1, -3.1], [4.5, -.6], [4.5, .2], [-4.4, -3.9], [-1, 4.7], [.1, 4.7], [3.8, 4.2]]) {
       art.shrub(planting, r, x, z, .85);
@@ -267,7 +266,7 @@ export class IndustryScene {
     const camera = view.position;
     if (!this.root.visible || !this.garden) return;
     const at = ISLAND_DESIGN[FACTORY].at;
-    const nearRegion = Math.hypot(target.x - at.x, target.z - at.z) < 22;
+    const nearRegion = Math.hypot(target.x - at.x, target.z - at.z) < FACTORY_R + 5; // the gate and the main island stay outside
     this.visited ||= nearRegion;
     this.marks.visible = nearRegion; // distant islands keep their silhouettes instead of full-size UI labels
     for (const light of this.lights) { light.visible = nearRegion && night; light.intensity = night ? (light.userData.nightIntensity ?? 3.2) : 0; }
@@ -309,8 +308,9 @@ function collectionBadge(material: string, amount: number) {
   if (!paint) {
     // A dedicated collection capsule: its own canvas, material, aspect and three icons.
     // Only the warm palette / soft border language is inspired by the plant hint.
-    const canvas = document.createElement('canvas'); canvas.width = 216; canvas.height = 128;
-    const g = canvas.getContext('2d')!;
+    // drawn at 3x so the sprite stays sharp when the camera zooms in
+    const canvas = document.createElement('canvas'); canvas.width = 216 * 3; canvas.height = 128 * 3;
+    const g = canvas.getContext('2d')!; g.scale(3, 3);
     g.fillStyle = 'rgba(40,30,20,.22)'; g.beginPath(); g.roundRect(14, 20, 188, 100, 50); g.fill();
     g.fillStyle = '#fff8ec'; g.beginPath(); g.roundRect(14, 14, 188, 100, 50); g.fill();
     g.lineWidth = 7; g.strokeStyle = '#9bb681'; g.stroke();
@@ -348,13 +348,15 @@ function factoryLabel(name: string, count: string, ready: boolean) {
   const text = `${name} · ${ready ? '可收' : count}`;
   let material = labelMaterials.get(text);
   if (!material) {
-    const c = document.createElement('canvas'); c.width = 384; c.height = 112;
-    const g = c.getContext('2d')!;
+    // drawn at 3x so the label stays sharp when the camera zooms in
+    const c = document.createElement('canvas'); c.width = 384 * 3; c.height = 112 * 3;
+    const g = c.getContext('2d')!; g.scale(3, 3);
     g.fillStyle = '#fff6e7'; g.strokeStyle = ready ? '#bd8b3b' : '#8a9d8b'; g.lineWidth = 6;
     g.beginPath(); g.roundRect(4, 4, 376, 104, 35); g.fill(); g.stroke();
     g.font = '700 48px "PingFang SC", "Microsoft YaHei", sans-serif'; g.fillStyle = '#624d36'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 192, 58);
     const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace;
-    material = new SpriteMaterial({ map, depthTest: false, transparent: true }); labelMaterials.set(text, material);
+    map.anisotropy = 4;
+    material = new SpriteMaterial({ map, depthTest: false, transparent: true, toneMapped: false }); labelMaterials.set(text, material);
   }
   const s = new Sprite(material); s.scale.set(2.05, .62, 1); s.renderOrder = 10; s.userData.label = true; return s;
 }

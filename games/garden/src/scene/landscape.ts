@@ -10,11 +10,16 @@ interface Batch { mesh: InstancedMesh; items: readonly LandscapeItem[]; active: 
 export class Landscape {
   readonly group = new Group();
   private batches: Batch[] = [];
-  private trees = new Map<string, Group>();
+  /** Each original tree and the kinds that can grow back in its place (index = treeVariants value). */
+  private trees = new Map<string, Group[]>();
+  private variants = new Map<string, number>();
+  /** Satellite islands that exist in this garden; scenery on the others stays hidden (main island + islet always). */
+  private islands = new Set<string>(['home', 'flower-islet']);
   private cleared = new Set<string>();
   /** Cleared pieces that grew back → their size relative to the original (regrow.ts). */
   private back = new Map<string, number>();
-  private shown = (id: string) => !this.cleared.has(id) || this.back.has(id);
+  private onIsland = (id: string) => this.islands.has(landscapeItem(id)?.island ?? 'home');
+  private shown = (id: string) => this.onIsland(id) && (!this.cleared.has(id) || this.back.has(id));
   private scaleOf = (id: string) => this.cleared.has(id) ? this.back.get(id) ?? 0 : 1;
   private key = '';
   private selection = new LineLoop(new BufferGeometry(), new LineBasicMaterial({ color: '#ffde87', depthTest: false }));
@@ -28,22 +33,44 @@ export class Landscape {
       this.batches.push({ mesh, items, active: [] });
       this.group.add(mesh);
     };
-    batch(LANDSCAPE.filter((x) => x.kind === 'stone'), (g) => g.ell(0, 0, 0, 1, 0.55, 0.8, P.stone2, 7, 4));
+    // rounded boulders after the reference art: a main lobe and a smaller one leaning on it, warm grey,
+    // within the same footprint as the old single stone (tap radius unchanged)
+    const STONE: art.Ramp = ['#8f857b', '#a39889', '#b5aa9a', '#c6bcac', '#d6cdbd'];
+    batch(LANDSCAPE.filter((x) => x.kind === 'stone'), (g) => {
+      const r = new Rand(31);
+      art.lobe(g, r, [0, 0.02, 0], [0.92, 0.58, 0.76], STONE, false, 0.07, 0.5);
+      art.lobe(g, r, [0.5, -0.04, 0.32], [0.46, 0.36, 0.42], STONE, false, 0.07, 0.5);
+    });
     batch(LANDSCAPE.filter((x) => x.kind === 'shrub'), (g) => art.shrub(g, new Rand(77), 0, 0));
     batch(LANDSCAPE.filter((x) => x.kind === 'mushroom'), (g) => art.mushroom(g, 0, 0, 0, 1));
     for (let color = 0; color < 4; color++) {
       batch(LANDSCAPE.filter((x) => x.kind === 'flower' && x.seed % 4 === color), (g) => {
-        g.cyl([0, 0, 0], [0, 0.24, 0], 0.014, P.leaf, 4);
-        g.ell(0, 0.27, 0, 0.075, 0.056, 0.075, [P.white, P.pink, P.purple, P.yellow][color], 6, 3);
+        // three flowers growing straight out of the grass, with a few slim leaves at their feet
+        // (no moss ball under them: green cushions are separate scenery)
+        const r = new Rand(11 + color), petal = [P.white, P.pink, P.purple, P.yellow][color];
+        for (let k = 0; k < 4; k++) { const a = k * 1.57 + r.uniform(-0.3, 0.3); g.leaf([0, 0, 0], [Math.cos(a) * 0.09, 0.07, Math.sin(a) * 0.09], 0.03, r.choice([P.leaf, P.leaf2, P.leaf3])); }
+        for (const [dx, dz, h] of [[0, 0, 0.27], [0.08, 0.05, 0.21], [-0.07, 0.06, 0.18]] as const) {
+          g.cyl([dx * 0.4, 0.05, dz * 0.4], [dx, h, dz], 0.012, P.leaf, 4);
+          for (let p = 0; p < 5; p++) { const a = p * 1.2566; g.ell(dx + Math.cos(a) * 0.035, h + 0.01, dz + Math.sin(a) * 0.035, 0.03, 0.012, 0.03, petal, 5, 2); }
+          g.ell(dx, h + 0.02, dz, 0.016, 0.012, 0.016, P.gold, 5, 2);
+        }
       });
     }
+    const winter = season === 'winter';
+    const BLOSSOM = ['#f2b8c6', '#f6c9d3', '#eaa3b6', '#f9dbe1'], GOLDEN = ['#e7b545', '#f0c862', '#d99d34', '#f4d88a'];
     for (const item of LANDSCAPE.filter((x) => x.kind === 'tree')) {
-      const geo = new Geo();
-      art.tree(geo, new Rand(item.seed), 0, 0, item.size, leaves, season === 'winter');
-      const tree = geo.toGroup();
-      tree.position.set(item.x, item.y ?? 0, item.z);
-      tree.userData.landscape = item.id;
-      this.group.add(tree); this.trees.set(item.id, tree);
+      const kinds: Group[] = [];
+      for (let v = 0; v < 4; v++) {
+        const geo = new Geo(), r = new Rand(item.seed + v);
+        if (v === 1) art.cypress(geo, r, 0, 0, item.size * 1.1, winter);
+        else art.tree(geo, r, 0, 0, item.size * (v ? 0.9 : 1), v === 2 ? BLOSSOM : v === 3 ? GOLDEN : leaves, winter);
+        const tree = geo.toGroup();
+        tree.position.set(item.x, item.y ?? 0, item.z);
+        tree.userData.landscape = item.id;
+        tree.visible = v === 0;
+        this.group.add(tree); kinds.push(tree);
+      }
+      this.trees.set(item.id, kinds);
     }
     this.selection.visible = false;
     this.selection.renderOrder = 20;
@@ -51,12 +78,13 @@ export class Landscape {
     this.refill();
   }
 
-  setCleared(ids: readonly string[], back: ReadonlyMap<string, number> = new Map()) {
-    const key = ids.join('|') + '#' + [...back].join('|');
+  setCleared(ids: readonly string[], back: ReadonlyMap<string, number> = new Map(), variants: ReadonlyMap<string, number> = new Map()) {
+    const key = ids.join('|') + '#' + [...back].join('|') + '#' + [...variants].join('|') + '#' + [...this.islands].join('|');
     if (key === this.key) return;
     this.key = key;
     this.cleared = new Set(ids);
     this.back = new Map(back);
+    this.variants = new Map(variants);
     this.refill();
     const sel = this.selection.userData.id as string | undefined;
     if (sel) this.highlight(this.shown(sel) ? sel : null);
@@ -77,11 +105,20 @@ export class Landscape {
       batch.mesh.instanceMatrix.needsUpdate = true;
       batch.mesh.computeBoundingSphere();
     }
-    for (const [id, tree] of this.trees) { tree.visible = this.shown(id); tree.scale.setScalar(this.scaleOf(id) || 1); }
+    for (const [id, kinds] of this.trees) {
+      const v = this.cleared.has(id) ? this.variants.get(id) ?? 0 : 0;
+      kinds.forEach((tree, i) => { tree.visible = i === v && this.shown(id); tree.scale.setScalar(this.scaleOf(id) || 1); });
+    }
+  }
+  /** Which islands exist: scenery appears on a satellite island once it is built. */
+  setIslands(ids: readonly string[]) {
+    const next = new Set(['home', 'flower-islet', ...ids]);
+    if ([...next].sort().join() === [...this.islands].sort().join()) return;
+    this.islands = next; this.key = ''; this.refill();
   }
 
   get pickables(): Object3D[] {
-    return [...this.batches.filter((b) => b.mesh.count > 0).map((b) => b.mesh), ...[...this.trees.values()].filter((g) => g.visible)];
+    return [...this.batches.filter((b) => b.mesh.count > 0).map((b) => b.mesh), ...[...this.trees.values()].flat().filter((g) => g.visible)];
   }
   idForHit(object: Object3D, instanceId?: number) {
     if (object.userData.landscape) return object.userData.landscape as string;
