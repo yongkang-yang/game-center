@@ -22,7 +22,7 @@ export interface Voyage {
 }
 export interface Freight {
   version: 1; nextVoyage: number;
-  /** Resource-island/factory buffers. `home` is always the existing warehouse. */
+  /** Resource-island/factory buffers. `home` and PORT_PIER are always the existing warehouse. */
   depots: Record<string, Warehouse>;
   voyages: Voyage[];
   /** Installed by trusted island unlocks, never by a browser-supplied route/manifest. */
@@ -37,14 +37,21 @@ export const emptyFreight = (): Freight => ({ version: 1, nextVoyage: 1, depots:
 export function normalizeFreight(g: Garden) { g.freight ??= emptyFreight(); g.freight.lines ??= {}; }
 export const airFreight = (v: FreightVehicle) => v === 'flying-sailboat' || v === 'lava-airship' || v === 'cargo-plane';
 const managed = (r: FreightRoute) => airFreight(r.vehicle) && r.lighthouseManaged;
-/** Storage seam: `home` is the central warehouse (BD-230); depots are island/factory buffers. */
+/**
+ * The industrial port's outer piers (layout D): resource vessels end their leg here and unload straight into
+ * the central warehouse. A stop, not a second balance, and never a direct factory credit.
+ */
+export const PORT_PIER = 'industrial-port';
+/** Locations whose storage is the central warehouse (BD-230). */
+export const intoWarehouse = (location: string) => location === 'home' || location === PORT_PIER;
+/** Storage seam: `home` and the port piers are the central warehouse; depots are island/factory buffers. */
 export function freightStorage(g: Garden, location: string): Warehouse {
-  const w = location === 'home' ? g.warehouse : g.freight.depots[location];
+  const w = intoWarehouse(location) ? g.warehouse : g.freight.depots[location];
   if (!w) throw new GardenError('航线仓储尚未启用');
   return w;
 }
 /** Ledger account for a freight location. */
-export const freightAccount = (location: string): Account => location === 'home' ? 'shared:warehouse' : `shared:depot:${location}`;
+export const freightAccount = (location: string): Account => intoWarehouse(location) ? 'shared:warehouse' : `shared:depot:${location}`;
 const transitAccount = (v: Voyage): Account => `shared:transit:${v.id}`;
 /** Guard ALL new managed departures, even empty repositioning; in-flight voyages are never turned back. */
 export function mayDepartFreight(g: Garden, route: FreightRoute, now: number) {
@@ -126,8 +133,8 @@ export function settleFreight(g: Garden, now: number) {
       // Key by the cumulative unloaded amount: a later partial unload of the same voyage is a new event.
       if (fit) ledger({ id: `voyage:${v.id}:arrive:${id}:${v.unloaded[id]}`, at: now, kind: 'transfer', resource: id, amount: fit,
         from: transitAccount(v), to: freightAccount(v.route.to), actor: null, reason: 'freight-arrive', ref: { route: v.route.id, trip: v.id } });
-      if (fit && v.route.to === 'home') recordStorage(g.warehouse, { at: now, by: '', item: id, amount: fit,
-        reason: v.route.vehicle === 'flying-sailboat' ? '资源岛船运 · 南天门接驳入库' : '货运抵达入库', route: v.route.id });
+      if (fit && intoWarehouse(v.route.to)) recordStorage(g.warehouse, { at: now, by: '', item: id, amount: fit,
+        reason: v.route.to === PORT_PIER ? '资源岛船运 · 工业港码头卸货入库' : '货运抵达入库', route: v.route.id });
     }
   }
   // Completed voyage evidence is copied into the durable accident receipt. Retain live history for any

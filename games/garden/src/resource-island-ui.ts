@@ -1,5 +1,6 @@
 import type { ManorContext } from './manor-ui';
 import { addNeeds } from './needs';
+import { intoWarehouse } from './lighthouse-freight';
 import { stockText, have, usedSP } from './materials';
 import { FACILITIES, POINT_INFO, POINTS, LOCAL_SP, PORT_SP, PORT_RATE, BOAT_SP, RESOURCE_ISLAND, RESOURCE_LINE,
   PORT_DEPOT, pointDepot, hasResourceIsland, facilityName, facilityPrice, BUILD_MS, type PointId } from './resource-island';
@@ -11,7 +12,7 @@ export function setupResourceIsland(ctx: ManorContext & { openLighthouse: () => 
     const g = ctx.garden(); if (!g || !hasResourceIsland(g)) return '';
     const r = g.resourceIsland, t = ctx.now(), line = g.freight.lines?.[RESOURCE_LINE];
     const voyage = line?.voyage && g.freight.voyages.find((v) => v.id === line.voyage);
-    const status = voyage ? `${voyage.route.to === 'home' ? '前往南天门' : '返回海滩'} · ${stockText(voyage.cargo) || '空载调位'} · ${duration(voyage.arrivesAt - t)} 后到港`
+    const status = voyage ? `${intoWarehouse(voyage.route.to) ? '前往工业港码头' : '返回海滩'} · ${stockText(voyage.cargo) || '空载调位'} · ${duration(voyage.arrivesAt - t)} 后到港`
       : !line ? '建好港口与帆船后自动往返' : line.waiting === 'fuel' ? '灯塔缺油，停止新航次' : line.waiting === 'storage' ? '主岛仓库空间不足，货物安全等候' : '在泊位等货';
     const cards = FACILITIES.map((id) => {
       const f = r.facilities[id], c = f.construction, point = POINTS.includes(id as PointId) ? POINT_INFO[id as PointId] : null;
