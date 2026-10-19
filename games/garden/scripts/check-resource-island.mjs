@@ -51,7 +51,8 @@ try {
     await page.waitForTimeout(300); // allow viewport ResizeObserver camera framing to settle
     await page.evaluate(({ hour, view, close }) => {
       const w = window.garden.world; w.hourOverride = hour; w.flyTo(view, true); w.applyTime(true);
-      if (close) { w.camera.position.set(-43, 6, 50); w.controls.target.set(-51, 1, 41); w.controls.update(); }
+      // The sailboat pier on the industrial port's rim (WORLD_PLAN.beach.dock), seen from the beach side.
+      if (close) { const far = w.camera.aspect < 1 ? 1.8 : 1; w.camera.position.set(-33.3 - 11 * far, 7 * far, -6.8 + 12 * far); w.controls.target.set(-33.3, .4, -6.8); w.controls.update(); }
       if (close === 'ship') {
         w.update(0);
         const ship = w.resourceIsland.boat.position.clone();

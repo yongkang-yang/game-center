@@ -95,7 +95,8 @@ with sync_playwright() as p:
         baseline=next(f for f in frames if f['device']==device and f['name']=='baseline-day')
         for f in frames:
             if f['device']==device and 'default' in f['name']:
-                if f['name'].startswith('three-'): assert 0 < f['remote']['x'] < width and 0 < f['remote']['y'] < height, 'distant silhouette remains on screen'
+                # Layout D places the airport west of the port, outside the manor's default framing.
+                assert not f['detailed'], 'the home view never builds airport detail geometry'
                 assert f['camera']==baseline['camera'] and f['target']==baseline['target'], 'airport must not shrink or move the full Lv3 manor framing'
         assert page.evaluate('window.garden.world.airport.detailed.children.length')==0, 'leaving region releases procedural detail geometry'
         page.locator('[data-need="airport"]').click()
