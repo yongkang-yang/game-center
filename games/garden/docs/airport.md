@@ -26,8 +26,10 @@ level; the factory island has only one level today. Saved runway poses always fo
 so older saves that stored the earlier coordinates move with no change to construction records or dates.
 Each segment stands on a shared-style floating island body (`island()` in `scenery.ts`: grass lip, moss
 cushions, layered rock tiers, hanging pillars and vines, in the current season). The rounded-rectangle footprint
-sits under its 12 m deck; the middle one widens south under the apron. Rim stones are off so none poke through
-the deck, and the rim cushions are spaced 1.8x wider than usual, keeping all three bodies at about 63k triangles.
+sits under its 12 m deck; the middle one widens south under the 8.6 x 4 m apron, which stays inside its outline.
+Rim stones are off, and `underDeck` (the `keepOut` option) leaves bare turf and shortens pillar tops under the
+deck strip and apron, so nothing pokes through; `airport.test.ts` checks that footprint. The rim cushions are
+spaced 1.8x wider than usual, keeping all three bodies at about 63k triangles.
 The airport camera frames every present segment; camera buttons collapse them to one destination.
 The airport adds no "needs" chip of its own, so the left-hand chip column keeps main's rows: construction
 already has the shared stone/delivery/building chips, and the memory panel (date and replay) opens by tapping

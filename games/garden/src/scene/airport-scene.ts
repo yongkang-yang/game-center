@@ -13,11 +13,23 @@ const CARGO_END = { x: WORLD_PLAN.airport.cargoEnd.x - CENTRE.x, y: .02, z: WORL
 const PORT_BERTH = { x: WORLD_PLAN.airport.dock.x - CENTRE.x, y: ISLAND_DESIGN.factory.at.y - .05, z: WORLD_PLAN.airport.dock.z - CENTRE.z };
 /** Target distance from the middle segment that counts as visiting; stays short of the port and the beach island. */
 const VISIT_RADIUS = 22;
+/** Airport-local: the deck strip (runway, shoulders, taxiway) and the middle segment's apron, kept clear of rim cushions. */
+export const underDeck = (x: number, z: number) => z > -2.7 && z < 4 || Math.abs(x) < 5.2 && z > 0 && z < 8.4;
 /** A runway segment's footprint: a rounded rectangle under its 12 m deck, wider to the south (+z) under the apron. */
 const segmentOutline = (south: number) => (a: number) => {
   const c = Math.cos(a) / 5.7, s = Math.sin(a) / (Math.sin(a) > 0 ? south : 4.1);
   return (c ** 4 + s ** 4) ** -.25;
 };
+/** Island bodies for the present segments, airport-local. */
+export function runwayGround(present: boolean[], season: Season) {
+  const geo = new Geo();
+  present.forEach((here, i) => {
+    if (!here) return;
+    // No rim stones, and no rim cushions under the deck, which overhangs each segment's ends.
+    island(geo, segmentOutline(i === 1 ? 8 : 4.1), (i - 1) * RUNWAY_LENGTH, 0, 0, 4.2, 2190 + i * 17, season, { vines: 6, pillars: 6, stones: 0, rim: 1.8, keepOut: underDeck });
+  });
+  return geo;
+}
 /** A readable satellite LOD; detailed accessories and aircraft requests wait for a visit. */
 export class AirportScene {
   readonly root = new Group();
@@ -85,13 +97,7 @@ export class AirportScene {
     return group;
   }
   private buildGround() {
-    const geo = new Geo();
-    RUNWAYS.forEach((_, i) => {
-      if (!this.present(i)) return;
-      // No rim stones: they would poke through the deck, which reaches each segment's ends.
-      island(geo, segmentOutline(i === 1 ? 8 : 4.1), (i - 1) * RUNWAY_LENGTH, 0, 0, 4.2, 2190 + i * 17, this.season, { vines: 6, pillars: 6, stones: 0, rim: 1.8 });
-    });
-    this.ground.add(this.mesh(geo));
+    this.ground.add(this.mesh(runwayGround(RUNWAYS.map((_, i) => this.present(i)), this.season)));
   }
   private buildDistant() {
     const geo = new Geo(), bulbs = new Geo();
@@ -146,7 +152,7 @@ export class AirportScene {
     if (this.built(0)) for (const dx of [-.55, -.25, .25, .55]) geo.box(-17, .17, dx, .8, .02, .12, '#f2e9d3');
     if (this.built(2)) for (const dz of [-.55, -.25, .25, .55]) geo.box(17, .17, dz, .8, .02, .12, '#f2e9d3');
     // Keep a clear apron for BD-220 terminal/tower/hangar and the future cargo handoff.
-    if (this.built(1)) { geo.box(0, -.1, 5.4, 10, .22, 4.4, '#b6baa5'); geo.box(0, .12, 4.6, 8, .03, 2.6, '#85928a'); }
+    if (this.built(1)) { geo.box(0, -.1, 5.2, 8.6, .22, 4, '#b6baa5'); geo.box(0, .12, 4.6, 7.4, .03, 2.6, '#85928a'); }
     if (this.built(2)) this.bridge(geo, bulbs, true);
     this.detailed.add(this.mesh(geo));
     const geometry = bulbs.geometry();

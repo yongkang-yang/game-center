@@ -25,9 +25,10 @@ export type Outline = (a: number) => number;
 /**
  * A floating island: grass cap with a lip, layered rock walls narrowing to a point, rim stones,
  * rock pillars hanging under the rim and vines trailing down. Top surface at y = top.
- * `rim` stretches the spacing of the rim's moss cushions and rocks (1 = the usual density).
+ * `rim` stretches the spacing of the rim's moss cushions and rocks (1 = the usual density); `keepOut(x, z)`
+ * leaves bare turf wherever something sits on the rim (a deck), so no cushion or pillar top pokes through it.
  */
-export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, height: number, seed: number, season: Season, opts: { vines?: number; pillars?: number; stones?: number; rim?: number } = {}) {
+export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, height: number, seed: number, season: Season, opts: { vines?: number; pillars?: number; stones?: number; rim?: number; keepOut?: (x: number, z: number) => boolean } = {}) {
   const r = new Rand(seed);
   const [G1, G2, G3, LIP] = GRASS_BY_SEASON[season];
   const n = 40;
@@ -95,8 +96,9 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
   for (let k = 0; k < pillars; k++) {
     const a = (2 * Math.PI * k) / pillars + r.uniform(-0.06, 0.06), rad = R(a) * 0.89;
     const y = top - r.uniform(0.9, 1.55) * (height / 4.7);
-    const s = height / 4.7;
-    g.ell(cx + rad * Math.cos(a), y, cz + rad * Math.sin(a), r.uniform(0.42, 0.75) * s, r.uniform(0.65, 1.18) * s, r.uniform(0.42, 0.66) * s, r.choice([P.rock, P.rock1, P.rock2, P.rock3]), 7, 4);
+    const s = height / 4.7, px = cx + rad * Math.cos(a), pz = cz + rad * Math.sin(a);
+    const sx = r.uniform(0.42, 0.75) * s, sy = r.uniform(0.65, 1.18) * s;
+    g.ell(px, y, pz, sx, opts.keepOut?.(px, pz) ? Math.min(sy, top - 0.05 - y) : sy, r.uniform(0.42, 0.66) * s, r.choice([P.rock, P.rock1, P.rock2, P.rock3]), 7, 4);
     if (k % 3 === 0) g.ell(cx + rad * Math.cos(a), top - 0.45 * s, cz + rad * Math.sin(a), 0.48 * s, 0.11 * s, 0.45 * s, G3, 7, 3);
   }
   // vines trailing down the cliff
@@ -127,6 +129,7 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
   for (let a = r.uniform(0, 0.2); a < Math.PI * 2; ) {
     const rad = R(a), ca = Math.cos(a), sa = Math.sin(a);
     const at = (out: number, y: number, side = 0): V3 => [cx + (rad * out) * ca - side * sa, y, cz + (rad * out) * sa + side * ca];
+    if (opts.keepOut?.(cx + rad * ca, cz + rad * sa)) { a += r.uniform(0.04, 0.16) * spacing; continue; }
     const roll = r.random();
     if (roll < 0.64) {
       // moss cushion
