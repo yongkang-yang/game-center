@@ -431,9 +431,17 @@ input, textarea, .loc-select { background: #fffdf7; border-color: var(--paper-li
 .sheet.paper.taped { overflow: visible; }
 .sheet.paper textarea, .sheet.paper input { background: rgba(255,255,255,.7); }
 
-/* 留言板 / 许愿板: a cork board with wooden signs, paper notes and wish tags pinned on it */
-.board-sheet .board { background: var(--grain), radial-gradient(circle at 20% 30%, #d4ae7c 0 2px, transparent 3px) 0 0 / 23px 19px, radial-gradient(circle at 70% 60%, #b98f5c 0 1.5px, transparent 2.5px) 0 0 / 17px 21px, var(--cork);
-  border: 6px solid var(--wood); border-radius: 12px; padding: 12px 10px; box-shadow: inset 0 2px 6px rgba(60,30,10,.35); min-height: 80px; }
+/* 留言板 / 许愿板 / 反馈: a soft linen pinboard, so the paper notes and wish tags read as stationery on cloth */
+.board-sheet .board {
+  gap: 14px; padding: 16px 12px 14px; min-height: 80px;
+  background:
+    var(--grain),
+    repeating-linear-gradient(0deg, rgba(140, 112, 74, .045) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(140, 112, 74, .035) 0 1px, transparent 1px 4px),
+    radial-gradient(130% 90% at 50% 0%, #f6efe2, #ebe0cc);
+  border: 1px solid var(--paper-line); border-radius: 14px;
+  box-shadow: inset 0 1px 5px rgba(120, 90, 50, .12), inset 0 0 0 4px rgba(255, 251, 242, .55);
+}
 .board .note { position: relative; background: var(--woodgrain), linear-gradient(180deg, #e2b47c, #cf9c62); border: 2px solid var(--wood-d); border-radius: 8px; color: #6a4526; box-shadow: 0 3px 6px rgba(60,30,10,.25); padding: 10px 12px 9px; }
 .board .note div, .board .note .text { color: var(--wood-ink); font-weight: 700; }
 .board .note:nth-child(odd) { transform: rotate(-.6deg); }
@@ -458,10 +466,10 @@ input, textarea, .loc-select { background: #fffdf7; border-color: var(--paper-li
 .paper-ornament { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
 .paper-face > :not(.paper-ornament) { position: relative; z-index: 1; }
 .paper-ornament .pm { position: absolute; display: block; height: auto; pointer-events: none; }
-.paper-ornament .pm-line { position: absolute; inset: 3.5cqw; border: 1px solid; opacity: .75; border-radius: 1px; }
+.paper-ornament .pm-line { position: absolute; inset: calc(3.5 * var(--pm, 1cqw)); border: 1px solid; opacity: .75; border-radius: 1px; }
 .letter > .paper-body {
   box-sizing: border-box;
-  padding: calc(var(--safe-top, 7) * 1cqw) calc(var(--safe-right, 6) * 1cqw) calc(var(--safe-bottom, 7) * 1cqw) calc(var(--safe-left, 6) * 1cqw);
+  padding: calc(var(--safe-top, 7) * var(--pm, 1cqw)) calc(var(--safe-right, 6) * var(--pm, 1cqw)) calc(var(--safe-bottom, 7) * var(--pm, 1cqw)) calc(var(--safe-left, 6) * var(--pm, 1cqw));
 }
 .paper-face .text, .paper-face .paper-text, .paper-face .meta, .paper-face textarea, .paper-ghost {
   white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; line-height: 1.75;
@@ -522,7 +530,10 @@ input, textarea, .loc-select { background: #fffdf7; border-color: var(--paper-li
   border: 1px solid color-mix(in srgb, var(--paper-trim, #e6d3ae) 45%, transparent);
   color: var(--paper-ink, #3f342c);
 }
-.board .note.paperish.letter > .paper-body { min-height: 100cqw; }
+/* History cards are half a sheet: the frame keeps its pieces, scaled down so the writing area stays usable. */
+.board .note.paperish.letter { --pm: .72cqw; }
+.board .note.paperish.letter > .paper-body { min-height: calc(var(--letter-ratio, 1.36) * 50cqw); }
+.board .note.paperish.letter .meta { font-size: 12px; line-height: 1.5; margin-bottom: 2px; opacity: .8; }
 .board .note.paperish.letter::before { z-index: 3; }
 @media (max-width: 420px) {
   #noteModal, #foundModal { padding: 8px; }
