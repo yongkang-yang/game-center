@@ -5,6 +5,8 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-19-message-looks', date: '2026-10-19', title: '留言可以留下样子',
+    items: ['插木牌或藏纸条时，可以用你已经有的样子。写下去的那一条会保持当时的样子，后来换默认也不影响旧留言。'] },
   { id: '2026-10-19-rain-water', date: '2026-10-19', title: '下雨时不用再浇水了',
     items: ['下雨、大雨或雷雨时，花圃会重新喝足一轮水，停雨后再慢慢变干；毛毛雨、雨夹雪、冰雹和雪不算浇水；发光的小花还是要自己浇'] },
   { id: '2026-10-18-transport-timing', date: '2026-10-18', title: '运输衔接更可靠了', items: [

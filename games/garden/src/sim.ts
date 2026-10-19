@@ -11,6 +11,9 @@ import { normalizeRailway, enableRailway, sendRailway, upgradeRailway, type Rail
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { emitExploration, normalizeExploration, setCareIndex, type Exploration, type ExplorationKind } from './exploration.js';
+import {
+  isStyleKind, normalizeMessageStyles, resolveStyle, type MessageStyleKind, type MessageStyleState, type NoteStyleIds,
+} from './message-styles.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
 import { starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb, type MysteryPolicy } from './mysteries.js';
 import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
@@ -197,8 +200,8 @@ export interface Plant {
   lastWateredBy?: string;
   fertilized?: boolean;  // fed with fertilizer this bloom
 }
-export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[] }
-export interface Note { id: string; spot: string; text: string; hint: string; by: string; at: number; foundAt?: number; foundBy?: string }
+export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[]; styleId?: string }
+export interface Note { id: string; spot: string; text: string; hint: string; by: string; at: number; foundAt?: number; foundBy?: string; styleIds?: NoteStyleIds }
 export interface Member { id: string; nick: string; joinedAt: number; lastSeen: number; avatar?: string }
 export interface Fish { id: string; kind: FishKind; at: number; by: string }
 /** `x`/`z` are local to `island`; `rot` is relative to the island. */
@@ -557,6 +560,8 @@ export interface Garden {
   mysteries?: Mysteries;
   stories?: Stories; // personal witnessed facts; filtered at every API boundary
   exploration?: Exploration; // personal effective-action tallies; never returned to a client
+  /** Personal message looks. The API view keeps one member's book and the looks they may render. */
+  messageStyles?: MessageStyleState;
   newsRead?: Record<string, string[]>; // exact visible IDs, independent for each member
   homeMemories?: HomeMemory[]; // dates actually celebrated during a visit; never backfilled
   chalkRevision?: number;     // survives clearing; guards whole-work edits
@@ -598,9 +603,10 @@ export type Action =
   | { op: 'water'; plots: number[] }
   | { op: 'clear'; plot: number }
   | { op: 'harvest'; plots: number[] }
-  | { op: 'sign'; plot: number; text: string; id: string }
+  | { op: 'sign'; plot: number; text: string; id: string; styleId?: string }
+  | { op: 'setMessageStyle'; kind: MessageStyleKind; styleId: string }
   | { op: 'read'; ids: string[] }
-  | { op: 'hide'; id: string; spot: string; text: string; hint: string }
+  | { op: 'hide'; id: string; spot: string; text: string; hint: string; styleIds?: NoteStyleIds }
   | { op: 'find'; id: string }
   | { op: 'feed' }
   | { op: 'fix'; id: string }
@@ -715,6 +721,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   if (g.mysteries && g.mysteries.version !== MYSTERIES_VERSION) g.mysteries = emptyMysteries();
   g.stories = normalizeStories(g.stories);
   g.exploration = normalizeExploration(g.exploration);
+  g.messageStyles = normalizeMessageStyles(g.messageStyles);
   g.chalk ??= null;
   g.chalkRevision ??= 0;
   g.warehouse ??= emptyWarehouse();
@@ -1175,6 +1182,12 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState = {}) {
   return true;
 }
 
+function takenStyle(g: Garden, who: string, kind: MessageStyleKind, requested: unknown, omitted: boolean): string {
+  const id = resolveStyle(g.messageStyles, who, kind, requested, omitted);
+  if (!id) throw new GardenError('还没有这种样子');
+  return id;
+}
+
 /** Applies one action by `who` at `now`. Server mutations inject the exploration policy via applyStoryRequest.
  * Without that policy this is only an optimistic preview; it cannot discover clues or reveal hints. */
 export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void, mysteries?: MysteryPolicy): void {
@@ -1306,11 +1319,20 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       checkPlot(g, a.plot);
       const text = a.text.trim().slice(0, 80);
       if (!text) throw new GardenError('留言是空的');
+      const styleId = takenStyle(g, who, 'sign', a.styleId, a.styleId === undefined);
       const signId = String(a.id).slice(0, 24);
-      g.signs.push({ id: signId, plot: a.plot, text, by: who, at: now, readBy: [who] });
+      g.signs.push({ id: signId, plot: a.plot, text, by: who, at: now, readBy: [who], styleId });
       care('sign', `sign:${signId}`, 1, ['sign'], [signId]);
       if (g.signs.length > 120) g.signs.splice(0, g.signs.length - 120);
       pushLog(g, { by: who, kind: 'sign', at: now, plot: a.plot });
+      break;
+    }
+    case 'setMessageStyle': {
+      if (!isStyleKind(a.kind)) throw new GardenError('还没有这种样子');
+      const styleId = takenStyle(g, who, a.kind, a.styleId, false);
+      if (g.messageStyles?.version !== 1) break;
+      const row = g.messageStyles.members[who] ??= { owned: [], defaults: {} };
+      row.defaults[a.kind] = styleId;
       break;
     }
     case 'read':
@@ -1321,8 +1343,17 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       const text = a.text.trim().slice(0, 120);
       if (!text) throw new GardenError('纸条是空的');
       if (g.notes.some((n) => n.spot === a.spot && !n.foundAt)) throw new GardenError('这里已经藏了一张纸条');
+      const requested = a.styleIds;
+      if (requested !== undefined && (typeof requested !== 'object' || requested === null || Array.isArray(requested))) throw new GardenError('还没有这种样子');
+      const styleIds: NoteStyleIds = {
+        paper: takenStyle(g, who, 'paper', requested?.paper, requested?.paper === undefined),
+        border: takenStyle(g, who, 'border', requested?.border, requested?.border === undefined),
+        fold: takenStyle(g, who, 'fold', requested?.fold, requested?.fold === undefined),
+        stamp: takenStyle(g, who, 'stamp', requested?.stamp, requested?.stamp === undefined),
+        signature: takenStyle(g, who, 'signature', requested?.signature, requested?.signature === undefined),
+      };
       const noteId = String(a.id).slice(0, 24);
-      g.notes.push({ id: noteId, spot: a.spot, text, hint: a.hint.trim().slice(0, 40), by: who, at: now });
+      g.notes.push({ id: noteId, spot: a.spot, text, hint: a.hint.trim().slice(0, 40), by: who, at: now, styleIds });
       care('hideNote', `hide:${noteId}`, 1, ['note'], [noteId]);
       if (g.notes.length > 60) g.notes.splice(0, g.notes.length - 60);
       pushLog(g, { by: who, kind: 'note', at: now });
