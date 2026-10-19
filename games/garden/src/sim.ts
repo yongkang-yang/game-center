@@ -374,6 +374,8 @@ export interface Weather { kind: WeatherKind; desc: string; temp: number | null;
 export interface Loc { lat: number; lon: number; name: string }
 export const DEFAULT_LOC: Loc = { lat: 51.92, lon: 4.48, name: 'Rotterdam' };
 export const WET_WEATHER: WeatherKind[] = ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail', 'snow'];
+/** Only these weather types provide an equivalent watering, regardless of precipitation amount. */
+export const isWateringRain = (kind: WeatherKind) => kind === 'rain' || kind === 'heavy' || kind === 'thunder';
 
 // ---------- the blackboard: anniversaries, birthdays, days together ----------
 export type MemoKind = 'together' | 'birthday' | 'day';
@@ -760,9 +762,13 @@ export function progress(p: Plant, now: number) {
 }
 export const isWet = (p: Plant, now: number) => p.wateredUntil > now;
 export const isThirsty = (p: Plant, now: number) => now - p.wateredUntil > 2 * HOUR;
-/** Should `who` be nudged to water this plant? Still growing and dry; a starlight only asks its own gardener (rain and the partner can't water it). */
-export const needsWaterFrom = (p: Plant, who: string, now: number) =>
-  progress(p, now).stage < 4 && !isWet(p, now) && (p.species !== 'starlight' || p.plantedBy === who);
+/** Is watering rain falling on the garden now? Weather older than an hour no longer counts. */
+export const raining = (g: Pick<Garden, 'weather'>, now: number) =>
+  !!g.weather && isWateringRain(g.weather.kind) && now - g.weather.at < HOUR;
+/** Should `who` be nudged to water this plant? Still growing and dry, and not out in the rain (#68);
+ *  a starlight only asks its own gardener (rain and the partner can't water it). */
+export const needsWaterFrom = (p: Plant, who: string, now: number, rain = false) =>
+  progress(p, now).stage < 4 && !isWet(p, now) && (p.species === 'starlight' ? p.plantedBy === who : !rain);
 export const fishHungry = (g: Garden, now: number) => now > g.fedUntil;
 export const plotOpen = (g: Garden, i: number) => i < MAIN_PLOTS || g.isletOpen;
 export const problemsAt = (g: Garden, plot: number) => g.problems.filter((p) => p.target === plot || (p.target === ALL && plot >= 0));
@@ -915,12 +921,12 @@ function pickWeighted(r: () => number, opts: [number, () => void][]) {
   return null;
 }
 
-/** Rain: counts as one watering for every plant that is ready for water. */
+/** Rain resets every eligible plant to one watering from now, even while its soil is wet. */
 function waterAll(g: Garden, now: number) {
   for (const p of g.plots) {
-    if (!p || p.species === 'starlight' || !canWater(p, now)) continue; // starlight only drinks from its gardener's can
+    if (!p || p.species === 'starlight') continue; // starlight only drinks from its gardener's can
     advance(p, now);
-    p.wateredUntil = Math.max(p.wateredUntil, now) + waterHours(p) * HOUR;
+    p.wateredUntil = now + waterHours(p) * HOUR;
   }
 }
 
@@ -1739,14 +1745,16 @@ function needPet(g: Garden) {
   return g.pet;
 }
 
-/** Server only: records the latest real weather; rain and snow water the garden (at most every 3 hours). */
+/** Server only: every watering-rain report resets watering timers; rain happenings retain their 3-hour throttle. */
 export function applyWeather(g: Garden, w: Weather, now: number) {
   recordNavigationWeather(g, w, now);
   g.weather = w;
-  if (WET_WEATHER.includes(w.kind) && w.kind !== 'snow' && now - g.rainAt > 3 * HOUR) {
-    g.rainAt = now;
+  if (isWateringRain(w.kind)) {
     waterAll(g, now);
-    g.happenings.push({ id: `realrain-${now.toString(36)}`, kind: 'realrain', at: now, until: now + 2 * HOUR, claimedBy: [] });
+    if (now - g.rainAt > 3 * HOUR) {
+      g.rainAt = now;
+      g.happenings.push({ id: `realrain-${now.toString(36)}`, kind: 'realrain', at: now, until: now + 2 * HOUR, claimedBy: [] });
+    }
   }
   if (w.kind === 'thunder' && (w.gust ?? 0) >= 17 && !g.problems.some((p) => p.kind === 'fallen') && g.problems.length < 4) {
     const tall = g.plots.map((p, i) => ({ p, i })).filter((x) => x.p && progress(x.p, now).stage >= 2 && !g.problems.some((pr) => pr.target === x.i));
