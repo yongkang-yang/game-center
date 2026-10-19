@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { classify, weatherFrom, listStations, buienradarMeasurement } from '../src/weather';
-import { newGarden, join, apply, applyAll, applyWeather, HOUR, petAge, petHungry, petGuards, GardenError, Weather, CRITTERS } from '../src/sim';
+import { newGarden, join, apply, applyAll, applyWeather, needsWaterFrom, raining, isWet, HOUR, petAge, petHungry, petGuards, GardenError, Weather, CRITTERS } from '../src/sim';
 
 assert.equal(buienradarMeasurement('2026-10-17T15:00:00'), '2026-10-17T13:00:00.000Z');
 assert.equal(buienradarMeasurement('2026-01-17T15:00:00'), '2026-01-17T14:00:00.000Z');
@@ -112,5 +112,35 @@ console.log('dog fed:', fedRun, '| dog hungry:', hungryRun);
 assert.equal(fedRun.critters, 0, 'fed dog: no critters get in');
 assert(hungryRun.critters > 0, 'hungry dog: critters get in');
 assert(fedRun.chases > 0, 'fed dog: chases them off');
+
+// #68: while it keeps raining, beds stay wet and nobody is asked to water them.
+{
+  const t0 = Date.UTC(2026, 9, 17, 10);
+  const g = newGarden('雨', { id: 'a', nick: 'A' }, t0, 0);
+  join(g, { id: 'b', nick: 'B' }, t0);
+  g.loc = { lat: 52, lon: 4.5 } as any;
+  const rain = (at: number): Weather => ({ kind: 'rain', desc: '雨', temp: 12, wind: 3, gust: 5, rain: 2, station: '测试站', at, measured: new Date(at).toISOString() });
+  apply(g, { op: 'plant', plot: 0, species: 'daisy', seed: 1 }, 'a', t0);
+  applyWeather(g, rain(t0), t0);
+  assert(isWet(g.plots[0]!, t0), 'the first rain report waters the bed');
+  // still raining two hours later: the daisy's one watering (1h) has run out
+  const later = t0 + 2 * HOUR;
+  assert(!isWet(g.plots[0]!, later));
+  applyWeather(g, rain(later), later);
+  assert(isWet(g.plots[0]!, later), 'a later rain report waters it again (no 3-hour gap)');
+  assert.equal(g.happenings.filter((h) => h.kind === 'realrain').length, 1, 'the 下雨了 happening still comes at most every 3 hours');
+  applyWeather(g, rain(t0 + 3.5 * HOUR), t0 + 3.5 * HOUR);
+  assert.equal(g.happenings.filter((h) => h.kind === 'realrain').length, 2);
+  // planted mid-shower and dry between two reports: it is raining, so no nudge
+  apply(g, { op: 'plant', plot: 1, species: 'tulip', seed: 2 }, 'a', later + 0.6 * HOUR);
+  const p = g.plots[1]!, t = later + 0.6 * HOUR;
+  assert(raining(g, t) && !isWet(p, t));
+  assert(!needsWaterFrom(p, 'a', t, raining(g, t)), 'no 浇水 nudge while it rains');
+  assert(needsWaterFrom(p, 'a', t, false), 'dry and no rain: still nudged');
+  assert(!raining(g, t0 + 3.5 * HOUR + 2 * HOUR), 'an old rain report stops counting');
+  // the starlight can't drink rain, so its gardener is still asked
+  const star = { ...p, species: 'starlight' as const, plantedBy: 'a' };
+  assert(needsWaterFrom(star, 'a', t, true));
+}
 
 console.log('garden weather + pet tests passed');
