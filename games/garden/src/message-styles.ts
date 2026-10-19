@@ -246,16 +246,35 @@ export function noteCss(paint: NotePaint): string {
   return `--paper-fill:${paint.fill};--paper-trim:${paint.trim};--paper-ink:${paint.ink};background-color:var(--paper-fill);color:var(--paper-ink)`;
 }
 
-const svg = (cls: string, body: string, box: string) =>
-  `<svg class="${cls}" viewBox="${box}" aria-hidden="true">${body}</svg>`;
+const svg = (cls: string, body: string, box: string, align = 'xMidYMid meet') =>
+  `<svg class="${cls}" viewBox="${box}" preserveAspectRatio="${align}" aria-hidden="true">${body}</svg>`;
 
-/** Five soft petals. Only the cherry sheet uses this; the pressed flower is a dried specimen. */
-function sakura(cx: number, cy: number, r: number, color: string, opacity: number): string {
-  const p = (x: number, y: number, s: number) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s.toFixed(1)}"/>`;
-  return `<g data-mark="sakura" fill="${color}" opacity="${opacity}">
-    ${p(cx, cy - r * 0.62, r * 0.48)}${p(cx - r * 0.55, cy - r * 0.05, r * 0.46)}${p(cx + r * 0.55, cy - r * 0.05, r * 0.46)}
-    ${p(cx - r * 0.32, cy + r * 0.5, r * 0.4)}${p(cx + r * 0.32, cy + r * 0.5, r * 0.4)}
-    <circle cx="${cx}" cy="${(cy + r * 0.02).toFixed(1)}" r="${(r * 0.18).toFixed(1)}" fill="#f4e2c4"/></g>`;
+/** Soft watercolor cherry. Only the petal sheet uses this; the pressed flower stays a dried specimen. */
+function blossom(cx: number, cy: number, r: number, color: string, opacity: number, turn = 0): string {
+  const petals = [0, 72, 144, 216, 288].map((deg, i) => {
+    const fade = (opacity * (0.5 + (i % 2) * 0.22)).toFixed(2);
+    const rr = r * (i === 2 ? 0.9 : 1);
+    return `<path d="M0 ${(-rr).toFixed(1)} C ${(rr * 0.66).toFixed(1)} ${(-rr * 0.42).toFixed(1)} ${(rr * 0.36).toFixed(1)} ${(rr * 0.16).toFixed(1)} 0 ${(rr * 0.02).toFixed(1)} C ${(-rr * 0.36).toFixed(1)} ${(rr * 0.16).toFixed(1)} ${(-rr * 0.66).toFixed(1)} ${(-rr * 0.42).toFixed(1)} 0 ${(-rr).toFixed(1)} Z" transform="rotate(${deg + turn})" fill="${color}" opacity="${fade}"/>`;
+  }).join('');
+  return `<g data-mark="sakura" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})">
+    <circle r="${(r * 1.45).toFixed(1)}" fill="${color}" opacity="${(opacity * 0.14).toFixed(2)}"/>
+    ${petals}
+    <circle r="${(r * 0.2).toFixed(1)}" fill="#f4e2bc" opacity="0.88"/>
+  </g>`;
+}
+
+function loosePetal(cx: number, cy: number, rot: number, color: string, opacity: number): string {
+  return `<ellipse data-mark="sakura" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="3.4" ry="1.7" fill="${color}" opacity="${opacity}" transform="rotate(${rot} ${cx.toFixed(1)} ${cy.toFixed(1)})"/>`;
+}
+
+function foilStar(cx: number, cy: number, r: number, fill: string, opacity: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const angle = (i * 36 - 90) * Math.PI / 180;
+    const rad = i % 2 === 0 ? r : r * 0.4;
+    pts.push(`${(cx + Math.cos(angle) * rad).toFixed(1)},${(cy + Math.sin(angle) * rad).toFixed(1)}`);
+  }
+  return `<polygon data-mark="meteor" points="${pts.join(' ')}" fill="${fill}" opacity="${opacity}"/>`;
 }
 
 /**
@@ -266,33 +285,45 @@ export function paperMarkSvg(frame: unknown): string {
   switch (paperFrameOf(frame)) {
     case 'petal':
       return svg('wash wash-top', `
-        <path d="M4 22 C40 14 70 8 110 12 C150 16 190 8 230 14" fill="none" stroke="#b7c9a4" stroke-width="0.7" opacity="0.55"/>
-        ${sakura(28, 16, 9, '#f0b7c6', 0.72)}${sakura(78, 12, 11, '#f6c4d0', 0.62)}
-        ${sakura(132, 15, 8, '#e7a8ba', 0.5)}${sakura(196, 11, 7, '#f3c9d4', 0.45)}
-        <ellipse cx="168" cy="20" rx="4" ry="2.2" fill="#f6c9d4" opacity="0.45" transform="rotate(-28 168 20)"/>
-      `, '0 0 240 36') + svg('wash wash-br', `
-        ${sakura(22, 24, 8, '#f0b7c6', 0.6)}${sakura(48, 30, 6, '#f6c9d4', 0.45)}
-        <g data-mark="bird" opacity="0.78">
-          <ellipse cx="70" cy="24" rx="13" ry="7" fill="#d5e3b6"/>
-          <circle cx="81" cy="20" r="5.2" fill="#dce8c0"/>
-          <path d="M86 20 l7 1.6 -7 2.2 z" fill="#e7c9a2"/>
-          <circle cx="83" cy="19" r="0.7" fill="#5d6b46"/>
-          <path d="M64 22 q8 7 16 1" fill="none" stroke="#c5d6a6" stroke-width="1"/>
-          <path d="M58 26 q-8 2 -4 8" fill="none" stroke="#c5d6a6" stroke-width="1.2" stroke-linecap="round"/>
+        <path d="M8 18 C28 10 46 22 64 16" fill="none" stroke="#c5d4b0" stroke-width="0.6" opacity="0.55"/>
+        <path d="M108 14 C128 8 150 20 168 12" fill="none" stroke="#c5d4b0" stroke-width="0.6" opacity="0.5"/>
+        <path d="M236 16 C258 8 286 20 312 14" fill="none" stroke="#c5d4b0" stroke-width="0.6" opacity="0.5"/>
+        ${blossom(16, 8, 11, '#f4b4c6', 0.78, 12)}
+        ${blossom(42, 18, 8.5, '#f7c9d4', 0.62, -8)}
+        ${blossom(70, 6, 7, '#e8a8ba', 0.5, 20)}
+        ${blossom(124, 6, 12, '#f2b7c8', 0.74, 4)}
+        ${blossom(156, 18, 8, '#f8d0da', 0.55, 16)}
+        ${blossom(188, 8, 6.5, '#e7a9bb', 0.42, -6)}
+        ${blossom(248, 10, 10, '#f3b9ca', 0.7, 8)}
+        ${blossom(278, 20, 7.5, '#f6c6d2', 0.5, -14)}
+        ${blossom(308, 7, 8, '#eab0c2', 0.48, 18)}
+        ${loosePetal(96, 22, -32, '#f4c3d0', 0.45)}
+        ${loosePetal(210, 16, 24, '#f7d0da', 0.4)}
+        ${loosePetal(332, 20, -18, '#f0b8c8', 0.38)}
+      `, '0 0 360 44', 'xMidYMin slice') + svg('wash wash-br', `
+        ${blossom(18, 36, 11, '#f3b6c8', 0.76, 10)}
+        ${blossom(42, 48, 8, '#f8d0da', 0.58, -12)}
+        ${blossom(64, 32, 7, '#e9aabc', 0.48, 6)}
+        ${loosePetal(8, 22, -40, '#f6c9d4', 0.42)}
+        ${loosePetal(52, 18, 28, '#f3c0ce', 0.36)}
+        <g data-mark="bird" opacity="0.9">
+          <path d="M78 30 C70 28 66 34 76 36 C82 37 88 34 90 31 Z" fill="#c6d88e"/>
+          <ellipse cx="100" cy="30" rx="14" ry="7.4" fill="#d7e6a8"/>
+          <path d="M94 27 C102 34 110 31 107 25 C102 29 96 28 94 27 Z" fill="#c3d48c" opacity="0.9"/>
+          <ellipse cx="112" cy="23" rx="5.6" ry="4.8" fill="#e6f0be"/>
+          <path d="M117 22.6 L124 23.8 L117 25.2 Z" fill="#e7c79a"/>
+          <circle cx="113.4" cy="22" r="0.7" fill="#556244"/>
+          <path d="M96 36 L95 40 M102 37 L103 41" fill="none" stroke="#b7c688" stroke-width="0.8" stroke-linecap="round"/>
         </g>
-      `, '0 0 100 42');
+      `, '0 0 140 58', 'xMaxYMax meet');
     case 'language':
       return svg('wash wash-arc', `
-        <path data-mark="wreath" d="M8 26 C40 8 80 4 120 10 C160 16 200 6 248 18" fill="none" stroke="#c6b59a" stroke-width="0.6" opacity="0.7"/>
-        ${[24, 58, 96, 134, 172, 214].map((x, i) => {
-          const color = ['#e4b7c2', '#d9c7a4', '#b7c6aa', '#e7c3b0', '#c9b7d4', '#d5c4a8'][i];
-          return `<g data-mark="wreath" fill="${color}" opacity="0.82">
-            <circle cx="${x}" cy="${14 + (i % 2) * 3}" r="2.1"/>
-            <circle cx="${x - 2.4}" cy="${16 + (i % 2) * 3}" r="1.7"/>
-            <circle cx="${x + 2.2}" cy="${16 + (i % 2) * 3}" r="1.7"/>
-          </g>`;
+        <path data-mark="wreath" d="M6 24 C40 10 78 6 120 12 C162 18 200 6 250 14 C290 20 330 8 354 16" fill="none" stroke="#c6b59a" stroke-width="0.7" opacity="0.65"/>
+        ${[22, 58, 96, 134, 176, 214, 256, 300, 338].map((x, i) => {
+          const color = ['#e7b7c4', '#d9c7a4', '#b7c6aa', '#e7c3b0', '#c9b7d4', '#dcc4ae', '#c5d0b4', '#e4b9c6', '#d5c4a8'][i];
+          return blossom(x, 13 + (i % 2) * 3, 5.2, color, 0.84, i * 9).replaceAll('data-mark="sakura"', 'data-mark="wreath"');
         }).join('')}
-      `, '0 0 260 32');
+      `, '0 0 360 30', 'xMidYMin slice');
     case 'paw':
       return svg('wash wash-br wash-faint', `
         <g data-mark="paw-mark" fill="#c4a484" opacity="0.34">
@@ -303,18 +334,29 @@ export function paperMarkSvg(frame: unknown): string {
       `, '0 0 52 46');
     case 'ripple':
       return svg('wash wash-edge wash-left', `
-        <g data-mark="ripple" opacity="0.5" style="filter: blur(0.5px)">
-          <ellipse cx="-6" cy="28" rx="16" ry="24" fill="#c5d8e6"/>
-          <ellipse cx="-8" cy="78" rx="14" ry="20" fill="#d5e4ee"/>
+        <g data-mark="ripple">
+          <ellipse cx="2" cy="28" rx="20" ry="26" fill="#b7d0e4" opacity="0.72"/>
+          <ellipse cx="-2" cy="72" rx="18" ry="24" fill="#d5e6f2" opacity="0.85"/>
+          <ellipse cx="4" cy="112" rx="16" ry="20" fill="#a9c6dc" opacity="0.5"/>
+          <ellipse cx="0" cy="146" rx="14" ry="16" fill="#c9dced" opacity="0.6"/>
         </g>
-      `, '0 0 16 120') + svg('wash wash-edge wash-right', `
-        <g data-mark="ripple" opacity="0.48" style="filter: blur(0.5px)">
-          <ellipse cx="22" cy="24" rx="16" ry="22" fill="#c9dcea"/>
-          <ellipse cx="24" cy="70" rx="14" ry="18" fill="#d7e6f0"/>
+      `, '0 0 22 180', 'xMinYMid slice') + svg('wash wash-edge wash-right', `
+        <g data-mark="ripple">
+          <ellipse cx="20" cy="22" rx="20" ry="24" fill="#c5d8ea" opacity="0.7"/>
+          <ellipse cx="24" cy="68" rx="18" ry="22" fill="#d7e7f3" opacity="0.8"/>
+          <ellipse cx="18" cy="112" rx="16" ry="20" fill="#a8c4da" opacity="0.48"/>
         </g>
-      `, '0 0 16 100') + svg('wash wash-top wash-thin', `
-        <path data-mark="ripple" d="M0 8 Q18 2 36 8 T72 8 T108 8 T144 8 T180 8" fill="none" stroke="#9eb8c8" stroke-width="0.7" opacity="0.45"/>
-      `, '0 0 180 14');
+      `, '0 0 22 160', 'xMaxYMid slice') + svg('wash wash-tl', `
+        <g data-mark="ripple">
+          <ellipse cx="8" cy="6" rx="36" ry="16" fill="#c5d8ea" opacity="0.55"/>
+          <ellipse cx="28" cy="2" rx="22" ry="12" fill="#dceaf4" opacity="0.7"/>
+        </g>
+      `, '0 0 72 22', 'xMinYMin slice') + svg('wash wash-br', `
+        <g data-mark="ripple">
+          <ellipse cx="64" cy="20" rx="40" ry="16" fill="#b9d2e6" opacity="0.5"/>
+          <ellipse cx="40" cy="26" rx="24" ry="12" fill="#d7e6f2" opacity="0.65"/>
+        </g>
+      `, '0 0 88 30', 'xMaxYMax slice');
     case 'cat':
       return svg('wash wash-bl wash-faint', `
         <g data-mark="kitten" fill="#e2b48f" opacity="0.42">
@@ -332,18 +374,30 @@ export function paperMarkSvg(frame: unknown): string {
     case 'star':
       return svg('wash wash-bl', `
         <g data-mark="meteor" fill="none" stroke-linecap="round">
-          <path d="M18 58 C48 40 78 30 150 12" stroke="#c6a15a" stroke-width="1.15" opacity="0.85"/>
-          <path d="M8 46 C46 36 86 30 156 16" stroke="#d4bc7a" stroke-width="0.7" opacity="0.7"/>
-          <path d="M28 64 C62 50 100 40 158 24" stroke="#b8924a" stroke-width="0.55" opacity="0.6"/>
-          <path d="M14 40 l6 2.2 -4.6 1.2 1.4 4.6 -3.2 -3.4 -3.2 3.4 1.4 -4.6 -4.6 -1.2 z" fill="#c6a15a" stroke="none" opacity="0.8"/>
-          <path d="M46 36 l3.2 1.2 -2.4 .6 .8 2.4 -1.8 -1.8 -1.8 1.8 .8 -2.4 -2.4 -.6 z" fill="#e0cc8a" stroke="none" opacity="0.85"/>
-          <path d="M78 28 l2.4 .8 -1.8 .4 .6 1.8 -1.3 -1.3 -1.3 1.3 .6 -1.8 -1.8 -.4 z" fill="#c6a15a" stroke="none" opacity="0.75"/>
-          <path d="M104 22 l2 .6 -1.4 .3 .4 1.4 -1 -1 -1 1 .4 -1.4 -1.4 -.3 z" fill="#e6d7a2" stroke="none"/>
-          <circle cx="62" cy="44" r="0.7" fill="#c6a15a" opacity="0.7"/>
-          <circle cx="92" cy="36" r="0.6" fill="#d4bc7a" opacity="0.65"/>
-          <circle cx="120" cy="26" r="0.5" fill="#c6a15a" opacity="0.55"/>
+          <path d="M8 58 C36 46 70 30 150 14" stroke="#b8893a" stroke-width="1.35" opacity="0.8"/>
+          <path d="M8 58 C36 46 70 30 150 14" stroke="#f3e6c0" stroke-width="0.35" opacity="0.9"/>
+          <path d="M18 66 C52 52 96 40 168 22" stroke="#c6a15a" stroke-width="1.05" opacity="0.72"/>
+          <path d="M4 48 C40 40 88 32 176 16" stroke="#d4bc7a" stroke-width="0.7" opacity="0.62"/>
+          <path d="M28 70 C70 56 120 46 188 30" stroke="#a8843c" stroke-width="0.55" opacity="0.5"/>
+          <path d="M12 40 C48 34 90 28 160 18" stroke="#e6d7a4" stroke-width="0.4" opacity="0.55"/>
         </g>
-      `, '0 0 168 72');
+        ${foilStar(22, 52, 7.2, '#c6a15a', 0.92)}
+        ${foilStar(46, 40, 4.4, '#e6d39a', 0.9)}
+        ${foilStar(34, 62, 3.2, '#b8893a', 0.8)}
+        ${foilStar(68, 32, 3.4, '#f0e2b4', 0.88)}
+        ${foilStar(84, 50, 2.4, '#c6a15a', 0.75)}
+        ${foilStar(104, 28, 2.8, '#e0cc8a', 0.8)}
+        ${foilStar(118, 44, 1.7, '#a8843c', 0.7)}
+        ${foilStar(136, 24, 2.2, '#f3e6c0', 0.78)}
+        ${foilStar(152, 36, 1.4, '#c6a15a', 0.6)}
+        ${foilStar(168, 22, 1.5, '#e6d39a', 0.55)}
+        <g data-mark="meteor" fill="#d4bc7a">
+          <circle cx="58" cy="46" r="0.7" opacity="0.7"/>
+          <circle cx="96" cy="38" r="0.55" opacity="0.6"/>
+          <circle cx="126" cy="34" r="0.5" opacity="0.5"/>
+          <circle cx="146" cy="30" r="0.45" opacity="0.45"/>
+        </g>
+      `, '0 0 200 74', 'xMinYMax meet');
     case 'rain':
       return svg('wash wash-br', `
         <ellipse data-mark="raindrop" cx="78" cy="36" rx="28" ry="16" fill="#d5e3ee" opacity="0.55" style="filter: blur(0.6px)"/>
