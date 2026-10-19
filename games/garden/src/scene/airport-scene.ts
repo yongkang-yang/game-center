@@ -13,8 +13,11 @@ const CARGO_END = { x: WORLD_PLAN.airport.cargoEnd.x - CENTRE.x, y: .02, z: WORL
 const PORT_BERTH = { x: WORLD_PLAN.airport.dock.x - CENTRE.x, y: ISLAND_DESIGN.factory.at.y - .05, z: WORLD_PLAN.airport.dock.z - CENTRE.z };
 /** Target distance from the middle segment that counts as visiting; stays short of the port and the beach island. */
 const VISIT_RADIUS = 22;
-/** Airport-local: the deck strip (runway, shoulders, taxiway) and the middle segment's apron, kept clear of rim cushions. */
-export const underDeck = (x: number, z: number) => z > -2.7 && z < 4 || Math.abs(x) < 5.2 && z > 0 && z < 8.4;
+/**
+ * Airport-local: the deck strip (runway, shoulders, taxiway) and the middle segment's apron, kept clear of rim
+ * cushions. The apron zone stops short of the middle island's south tip (z = 8) so that lip keeps its cushions.
+ */
+export const underDeck = (x: number, z: number) => z > -2.7 && z < 4 || Math.abs(x) < 5.2 && z > 0 && z < 7.4;
 /** A runway segment's footprint: a rounded rectangle under its 12 m deck, wider to the south (+z) under the apron. */
 const segmentOutline = (south: number) => (a: number) => {
   const c = Math.cos(a) / 5.7, s = Math.sin(a) / (Math.sin(a) > 0 ? south : 4.1);
