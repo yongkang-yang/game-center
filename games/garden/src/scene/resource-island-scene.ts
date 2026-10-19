@@ -24,9 +24,9 @@ function geometry(g: Geo, glow?: MeshStandardMaterial) { return g.toGroup({ glow
 const PORT_AT = ISLAND_DESIGN[FACTORY].at;
 /** Outward from the port's centre through its sailboat pier: the pier juts out along it. */
 const PIER_OUT = new Vector3(PORT_SAILBOAT_PIER.x - PORT_AT.x, 0, PORT_SAILBOAT_PIER.z - PORT_AT.z).normalize();
-/** The pier's local +z (the side without the lantern), where the boat lies alongside. */
-const PIER_SIDE = new Vector3(-PIER_OUT.z, 0, PIER_OUT.x);
-const MOORING = new Vector3(PORT_SAILBOAT_PIER.x, PORT_SAILBOAT_PIER.y + .25, PORT_SAILBOAT_PIER.z).addScaledVector(PIER_OUT, 1.4).addScaledVector(PIER_SIDE, 1.65);
+/** The pier's local -z, away from the airport bridge's landing and the lantern: the boat lies alongside here. */
+const PIER_SIDE = new Vector3(PIER_OUT.z, 0, -PIER_OUT.x);
+const MOORING = new Vector3(PORT_SAILBOAT_PIER.x, PORT_SAILBOAT_PIER.y + .25, PORT_SAILBOAT_PIER.z).addScaledVector(PIER_OUT, 1.9).addScaledVector(PIER_SIDE, 1.65);
 /** Moored bow toward the port, the heading it arrives with from the beach. */
 const MOORED_HEADING = Math.atan2(-PIER_OUT.x, -PIER_OUT.z);
 function cargo(s: Stock, detailed: boolean) {
@@ -81,7 +81,7 @@ export class ResourceIslandScene {
     for (const x of [.5, 1.3, 2.1]) dock.box(x, -.05, 0, .12, .02, 1.42, P.wood);
     for (const [x, z] of [[2.25, -.6], [2.25, .6], [.9, -.6], [.9, .6]]) dock.box(x, -.8, z, .15, .8, .15, P.wood);
     for (const z of [-.62, .62]) dock.cyl([2.35, .08, z], [2.35, .5, z], .06, P.wooddark, 6);
-    lantern(dock, 2.05, -.55, .08, .65);
+    lantern(dock, 2.05, .55, .08, .65);
     this.pier.add(geometry(dock, glow)); this.pier.position.set(PORT_SAILBOAT_PIER.x, PORT_SAILBOAT_PIER.y, PORT_SAILBOAT_PIER.z);
     this.pier.rotation.y = Math.atan2(-PIER_OUT.z, PIER_OUT.x);
     this.pier.name = 'port-sailboat-pier-mount'; this.pier.userData.resource = 'show';
