@@ -8,8 +8,11 @@ export interface FlightPoint { x: number; y: number; z: number }
 export type FlightPhase = 'approach' | 'landing' | 'taxi' | 'takeoff' | 'transfer' | 'circuit' | 'outbound' | 'departed';
 /** Phase start times, in seconds; `departed` begins at FLIGHT_SECONDS. */
 export const FLIGHT_PHASES: [FlightPhase, number][] = [['approach', 0], ['landing', 12], ['taxi', 23], ['takeoff', 33], ['transfer', 46], ['circuit', 66], ['outbound', 96]];
-/** Circuit round the main island, world metres. */
-export const CIRCUIT = { radius: 18, y: 15 } as const;
+/**
+ * Circuit round the main island, world metres. Centred a little behind the manor and kept low (its
+ * tallest scenery is under 5 m) so most of the loop stays inside the default home framing.
+ */
+export const CIRCUIT = { x: 0, z: -4, radius: 16, y: 8.5 } as const;
 const TURN = 8;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const cubic = (a: number, b: number, c: number, d: number, t: number) => {
@@ -34,15 +37,16 @@ export function inauguralFlight(seconds: number): { at: FlightPoint; ahead: Flig
     if (s < 66) {
       // Cruise east, easing onto the circuit at its northern point so the heading never snaps.
       const t = (s - 52) / 14, x0 = climbed.x, z0 = climbed.z + 2 * TURN, y0 = climbed.y + .3;
-      return { x: cubic(x0, x0 + 45, -45, 0, t), y: lerp(y0, CIRCUIT.y, t), z: cubic(z0, z0, -CIRCUIT.radius, -CIRCUIT.radius, t) };
+      const north = CIRCUIT.z - CIRCUIT.radius;
+      return { x: cubic(x0, x0 + 45, CIRCUIT.x - 45, CIRCUIT.x, t), y: lerp(y0, CIRCUIT.y, t), z: cubic(z0, z0, north, north, t) };
     }
     if (s < 96) {
       const a = -Math.PI / 2 + (s - 66) / 30 * Math.PI * 2;
-      return { x: Math.cos(a) * CIRCUIT.radius, y: CIRCUIT.y + Math.sin((s - 66) / 30 * Math.PI * 2) * 1.4, z: Math.sin(a) * CIRCUIT.radius };
+      return { x: CIRCUIT.x + Math.cos(a) * CIRCUIT.radius, y: CIRCUIT.y + Math.sin((s - 66) / 30 * Math.PI * 2) * 1.4, z: CIRCUIT.z + Math.sin(a) * CIRCUIT.radius };
     }
     // Climb out east into the distance before the visual ends.
     const t = (s - 96) / (FLIGHT_SECONDS - 96);
-    return { x: t * 90, y: CIRCUIT.y + t * t * 30, z: -CIRCUIT.radius - t * 20 };
+    return { x: CIRCUIT.x + t * 90, y: CIRCUIT.y + t * t * 36, z: CIRCUIT.z - CIRCUIT.radius - t * 20 };
   };
   const phase = seconds >= FLIGHT_SECONDS ? 'departed' : [...FLIGHT_PHASES].reverse().find(([, from]) => seconds >= from)?.[0] ?? 'approach';
   return { at: point(seconds), ahead: point(seconds + .04), phase, visible: seconds >= 0 && seconds < FLIGHT_SECONDS };

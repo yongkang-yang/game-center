@@ -89,7 +89,7 @@ with sync_playwright() as p:
         page.wait_for_function("""()=>{window.garden.world.setQuality(false);window.originalAirportUpdate(0);return !!window.garden.world.airport.aircraft.getObjectByName('passenger-plane');}""",timeout=60000)
         page.screenshot(path=str(OUT/f'{device}-aircraft-close-day.png'),animations='disabled')
 
-        page.evaluate('''()=>{const w=window.garden.world;w.airport.previewSeconds=80;w.flyTo('overview',true);window.originalAirportUpdate(0);}''')
+        page.evaluate('''()=>{const w=window.garden.world;w.airport.previewSeconds=76;w.flyTo('overview',true);window.originalAirportUpdate(0);}''')
         page.screenshot(path=str(OUT/f'{device}-circuit.png'),animations='disabled')
         capture('home-after-visit',3,12,False,112)
         baseline=next(f for f in frames if f['device']==device and f['name']=='baseline-day')
