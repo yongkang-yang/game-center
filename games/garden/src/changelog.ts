@@ -5,6 +5,8 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-19-paper-edges', date: '2026-10-19', title: '信纸留出了更多空白',
+    items: ['已经有的信纸只在纸边留一点淡淡的装饰，中间用来写字。写下去的纸条保持当时的纸，后来换成别的也不影响。'] },
   { id: '2026-10-19-message-looks', date: '2026-10-19', title: '留言可以留下样子',
     items: ['插木牌或藏纸条时，可以用你已经有的样子。写下去的那一条会保持当时的样子，后来换默认也不影响旧留言。'] },
   { id: '2026-10-19-rain-water', date: '2026-10-19', title: '下雨时不用再浇水了',
