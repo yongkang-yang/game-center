@@ -1,7 +1,6 @@
 import type { Garden } from './sim';
 import { RUNWAYS } from './islands';
 import { airportOpened, isBuilt, projectOf } from './expansion';
-import { addNeeds } from './needs';
 
 export function setupAirport(ctx: {
   garden: () => Garden | null; openInfo: (body: () => string) => void;
@@ -23,10 +22,6 @@ export function setupAirport(ctx: {
     if (button.dataset.airport === 'visit') ctx.visit();
     if (button.dataset.airport === 'replay') { ctx.visit(); ctx.replay(); }
     if (button.dataset.airport === 'build') ctx.construction();
-  });
-  addNeeds(() => {
-    const g = ctx.garden();
-    return g && visible(g) ? [{ id: 'airport', tone: '' as const, priority: 8, text: airportOpened(g) ? '✈ 云间跑道 · 看看通航纪念' : '✈ 云间跑道 · 查看建设', run: show }] : [];
   });
   return { show };
 }

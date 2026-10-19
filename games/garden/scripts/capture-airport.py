@@ -21,6 +21,10 @@ for(let n=1;n<=COUNT;n++) {
  g.islands.push({id:'runway-'+n,theme:'runway',region:'airport',at:{x:-70+(n-2)*12,y:0,z:-19},rot:0,level:1});
 }
 """
+def tap_airport(page, frozen=True):
+    point=page.evaluate('''(frozen)=>{const w=window.garden.world;w.flyTo('island:runway-2',true);(frozen?window.originalAirportUpdate:w.update.bind(w))(0);
+      const p=w.airport.root.position.clone();p.x+=3;return w.toScreen(p);}''',frozen)
+    page.mouse.click(point['x'],point['y'])
 selected = sys.argv[1] if len(sys.argv) > 1 else None
 report_path = OUT/'report.json'
 frames = [f for f in json.loads(report_path.read_text())['frames'] if f['device'] != selected] if selected and report_path.exists() else []
@@ -99,7 +103,10 @@ with sync_playwright() as p:
                 assert not f['detailed'], 'the home view never builds airport detail geometry'
                 assert f['camera']==baseline['camera'] and f['target']==baseline['target'], 'airport must not shrink or move the full Lv3 manor framing'
         assert page.evaluate('window.garden.world.airport.detailed.children.length')==0, 'leaving region releases procedural detail geometry'
-        page.locator('[data-need="airport"]').click()
+        # The airport adds no chip of its own (main's chip rows stay as they were); tapping it opens the memory.
+        assert page.locator('[data-need="airport"]').count()==0, 'the airport adds no chip row'
+        tap_airport(page)
+        page.locator('[data-airport="replay"]').wait_for(state='visible',timeout=10000)
         page.screenshot(path=str(OUT/f'{device}-panel.png'),animations='disabled')
         page.evaluate('''()=>{window.garden.world.airport.previewSeconds=null;}''')
         page.locator('[data-airport="replay"]').click()
@@ -117,7 +124,8 @@ with sync_playwright() as p:
     page.evaluate("""()=>{const w=window.garden.world;w.flyTo('island:runway-2',true);w.update(0);}""")
     page.wait_for_timeout(1000)
     assert page.evaluate('window.garden.world.airport.seconds===112'), 'reduced motion never starts an automatic flight'
-    assert page.locator('[data-need="airport"]').is_visible(), 'failed aircraft must not block the garden or memory controls'
+    tap_airport(page,False)
+    assert page.locator('[data-airport="replay"]').is_visible(), 'failed aircraft must not block the garden or memory controls'
     fallback.close()
     browser.close()
 assert not errors, errors
