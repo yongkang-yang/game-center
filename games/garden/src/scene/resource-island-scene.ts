@@ -22,9 +22,13 @@ const dispose = (root: Object3D) => root.traverse((o) => {
 });
 function geometry(g: Geo, glow?: MeshStandardMaterial) { return g.toGroup({ glow, cast: true, receive: true }); }
 const PORT_AT = ISLAND_DESIGN[FACTORY].at;
-/** Outward from the port's centre through its sailboat pier: the pier juts out along it and the boat moors at its end. */
+/** Outward from the port's centre through its sailboat pier: the pier juts out along it. */
 const PIER_OUT = new Vector3(PORT_SAILBOAT_PIER.x - PORT_AT.x, 0, PORT_SAILBOAT_PIER.z - PORT_AT.z).normalize();
-const MOORING = new Vector3(PORT_SAILBOAT_PIER.x, PORT_SAILBOAT_PIER.y + .6, PORT_SAILBOAT_PIER.z).addScaledVector(PIER_OUT, 3.6);
+/** The pier's local +z (the side without the lantern), where the boat lies alongside. */
+const PIER_SIDE = new Vector3(-PIER_OUT.z, 0, PIER_OUT.x);
+const MOORING = new Vector3(PORT_SAILBOAT_PIER.x, PORT_SAILBOAT_PIER.y + .25, PORT_SAILBOAT_PIER.z).addScaledVector(PIER_OUT, 1.4).addScaledVector(PIER_SIDE, 1.65);
+/** Moored bow toward the port, the heading it arrives with from the beach. */
+const MOORED_HEADING = Math.atan2(-PIER_OUT.x, -PIER_OUT.z);
 function cargo(s: Stock, detailed: boolean) {
   const g = new Geo(); let x = -.6;
   for (const [id, n] of Object.entries(s)) {
@@ -237,7 +241,8 @@ export class ResourceIslandScene {
       const from = v.route.from === PORT_DEPOT ? beach : port, to = intoWarehouse(v.route.to) ? port : beach;
       this.boat.position.lerpVectors(from, to, k); this.boat.position.y += Math.sin(k * Math.PI) * 4;
       this.boat.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
-    } else this.boat.position.copy(line?.leg === 1 ? port : beach);
+    } else if (line?.leg === 1) { this.boat.position.copy(port); this.boat.rotation.y = MOORED_HEADING; }
+    else this.boat.position.copy(beach);
     this.boat.position.y += Math.sin(t * 1.4) * .08;
   }
 }
