@@ -79,7 +79,13 @@ export class ResourceIslandScene {
     const dock = new Geo();
     dock.box(1.1, -.08, 0, 2.6, .16, 1.4, P.woodmid);
     for (const x of [.5, 1.3, 2.1]) dock.box(x, -.05, 0, .12, .02, 1.42, P.wood);
-    for (const [x, z] of [[2.25, -.6], [2.25, .6], [.9, -.6], [.9, .6]]) dock.box(x, -.8, z, .15, .8, .15, P.wood);
+    // Cantilevered off the port's rim: stringers run back into the turf and knee braces rise from the rock
+    // tier below the rim (about .65 m inside it), so nothing hangs in the air.
+    for (const z of [-.5, .5]) {
+      dock.box(.5, -.24, z, 3.6, .16, .16, P.wood);
+      dock.cyl([-.95, -1.35, z], [1.9, -.12, z], .075, P.wood, 6);
+      dock.cyl([-1.05, -1.45, z], [-.7, -1.2, z], .16, P.rock2, 6);
+    }
     for (const z of [-.62, .62]) dock.cyl([2.35, .08, z], [2.35, .5, z], .06, P.wooddark, 6);
     lantern(dock, 2.05, .55, .08, .65);
     this.pier.add(geometry(dock, glow)); this.pier.position.set(PORT_SAILBOAT_PIER.x, PORT_SAILBOAT_PIER.y, PORT_SAILBOAT_PIER.z);
