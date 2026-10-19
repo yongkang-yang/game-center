@@ -2,7 +2,8 @@
 
 ## Baseline and scope
 
-Built from main `6344573`, which contains PRs #61, #62, #63, #64 and #67. Read BD-282:
+Built from main `6344573`, which contains PRs #61, #62, #63, #64 and #67, and later merged with main
+after layout D (#86, the industrial port). Read BD-282:
 construction celebrations are shared completed facts, not hidden-story discoveries. No story identity,
 future destination, cultivation content or secret trigger enters the public changelog.
 
@@ -15,12 +16,19 @@ islands, and some real stock of all three heavy materials. No debug purchase or 
 Production and reliable material acquisition remain in BD-218 and the resource-island tasks. Existing
 construction sites remain deliverable even if the initial qualifying stock has since been used.
 
-Each completed segment is a separate island in the airport region. Positions are fixed and collinear,
-12 m apart. The airport is a readable background satellite about 113 m from the manor, beyond the
-lighthouse, never included in manor framing. Its camera shows all three potential segments; camera
-buttons collapse them to one destination. The first segment's construction site is already visitable. Detailed geometry is built on approach and
-released on leaving; a lightweight faceted island LOD retains runway markings and warm edge lights
-at home without requesting either aircraft model.
+Each completed segment is a separate island in the airport region. Positions follow layout D's
+`WORLD_PLAN.airport` in `src/islands.ts`: east-west, centred on (-70, -19), 12 m apart, so the
+segments sit at x = -82, -70 and -58. That is about 70 m from the manor, west of the industrial
+port and outside the manor's default framing. The third segment's east end is the cargo end
+(-52, -19); once it is built, a code-built cargo sky bridge of about 20 m runs from there to the
+industrial port's rim berth (-33.2, -11.5). BD-330 may later tie that bridge to a factory island
+level; the factory island has only one level today. Saved runway poses always follow the design,
+so older saves that stored the earlier coordinates move with no change to construction records or dates.
+The airport camera frames every present segment; camera buttons collapse them to one destination.
+The first segment's construction site is already visitable. Detailed geometry is built when the
+view's target comes within 22 m of the middle segment (short of the port and the beach island)
+and is released on leaving; a lightweight faceted island LOD, including the bridge, retains
+runway markings and warm edge lights elsewhere without requesting either aircraft model.
 
 ## Completion and absence
 
@@ -32,9 +40,12 @@ offline catch-up cannot change the scheduled date or issue rewards.
 
 Visiting the finished airport starts the inaugural visual once per page session. Members who were
 offline can replay it at any later date. Reduced-motion users see the parked aircraft by default and
-can explicitly choose a replay. The 90-second code path approaches and touches down only at the
-airport, rolls, taxis, takes off, then circles the manor once at altitude. This is presentation, never a
-freight voyage, actual passenger transport or persistent player discovery. It does not seize the camera.
+can explicitly choose a replay. The 112-second code path (`src/airport-flight.ts`) approaches from
+the far west and touches down only at the airport, rolls east toward the cargo end, turns and taxis
+back onto the runway, then takes off heading west, away from the manor. Only at altitude does it turn
+south of the airport, cruise east north of the beach island and past the port, circle the main island once and
+climb out into the distance. This is presentation, never a freight voyage, actual passenger transport
+or persistent player discovery. It does not seize the camera.
 
 ## Asset reuse
 
@@ -52,10 +63,8 @@ freight voyage, actual passenger transport or persistent player discovery. It do
   `src/scene/airport-scene.ts`. No new complex mesh or generated concept artwork is required.
 
 Airport detail materials have their own fog setting so portrait framing remains legible without
-brightening the world. The airport sits above the shared sea, which remains visible in portrait
-close-ups.
-Focusing the airport hides manor clouds and background islets; returning restores them and the
-original sky position. The LOD uses normal depth testing rather than drawing over the sea.
+brightening the world. Focusing the airport hides the manor's background islets, as focusing the
+port does; the lighthouse islet stays. The LOD uses normal depth testing.
 
 The aircraft is requested through `cachedModel`/`loadModel` only after visiting the completed region.
 Neither aircraft LOD is part of the startup wait. BD-221 owns the eventual airline name/logo/livery;
@@ -68,9 +77,10 @@ current muted paint is neutral, replaceable presentation, not a newly declared a
 - **BD-229/BD-231** own the actual resource depots, purchased vehicle, capacities and scheduled
   resource flights. Finishing this runway is only one prerequisite; it never fabricates ownership of
   a cargo plane or unlocks tropical resources by itself.
-- **BD-230/#61:** inbound aircraft resources must use the existing `home` destination in
-  `lighthouse-freight.ts`, which is the central warehouse. Airport cargo handling is a visual handoff,
-  not a second canonical stock or a direct factory credit. Use the single SP table and keyed inbound
+- **BD-230/#61:** inbound aircraft resources must end at a central-warehouse location in
+  `lighthouse-freight.ts` (`home`, or `PORT_PIER` for a stop on the industrial port's rim, which the
+  cargo bridge reaches). Airport cargo handling is a visual handoff, not a second canonical stock or a
+  direct factory credit. Use the single SP table and keyed inbound
   reservations. Full storage pauses, never loses stock. Construction consumes shared stock through
   the existing validated `deliver` operation. Donation IDs include project, material and cumulative
 delivered quantity, so same-time batch deliveries cannot collide.
@@ -99,12 +109,6 @@ and model previews belong in PR comments, never in this repository. Independent 
 be completed against these actual frames and DESIGN.md before submission.
 
 
-Independent review passed for the revised 113 m framing on desktop and 390px, including default
-day/night, close-ups and landing. The airport, lighthouse and manor remain visually separate.
-Same-camera noon comparisons also use the same low-quality setting. The capture run completed
-22 recorded frames with no page exceptions, unchanged manor camera positions, no airport model
-requests from home, detail release on return, replay navigation, reduced motion and model-failure
-fallback. Normalizing legacy airport coordinates preserves construction records and completion
-dates. Aircraft close-ups explicitly force high quality; normal frames use the existing quality
-fallback. Physical-phone frame rates remain unmeasured. The local two-member API flow also
-completed all three separately funded projects and preserved scheduled dates on repeat reads.
+Independent review of the earlier 113 m framing predates layout D. The layout D position, cargo
+bridge and new flight path were re-captured with the same script; results and frames are in the PR
+comments, never in this repository. Physical-phone frame rates remain unmeasured.
