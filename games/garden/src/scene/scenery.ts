@@ -25,8 +25,9 @@ export type Outline = (a: number) => number;
 /**
  * A floating island: grass cap with a lip, layered rock walls narrowing to a point, rim stones,
  * rock pillars hanging under the rim and vines trailing down. Top surface at y = top.
+ * `rim` stretches the spacing of the rim's moss cushions and rocks (1 = the usual density).
  */
-export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, height: number, seed: number, season: Season, opts: { vines?: number; pillars?: number; stones?: number } = {}) {
+export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, height: number, seed: number, season: Season, opts: { vines?: number; pillars?: number; stones?: number; rim?: number } = {}) {
   const r = new Rand(seed);
   const [G1, G2, G3, LIP] = GRASS_BY_SEASON[season];
   const n = 40;
@@ -122,7 +123,7 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
   // Some cushions trail a short leafy vine. Nothing here is walkable or placeable; it only dresses the cliff.
   const mossRamps = [leafRamp(G3), leafRamp(LIP), leafRamp(P.leaf3)];
   const rockRamp: Ramp = ['#8d8379', '#a19588', '#b4a899', '#c5baab', '#d4cabb'];
-  const s0 = Math.min(1, height / 4.7 + 0.35);
+  const s0 = Math.min(1, height / 4.7 + 0.35), spacing = opts.rim ?? 1;
   for (let a = r.uniform(0, 0.2); a < Math.PI * 2; ) {
     const rad = R(a), ca = Math.cos(a), sa = Math.sin(a);
     const at = (out: number, y: number, side = 0): V3 => [cx + (rad * out) * ca - side * sa, y, cz + (rad * out) * sa + side * ca];
@@ -147,15 +148,15 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
           p0 = p1;
         }
       }
-      a += r.uniform(0.04, 0.2);
+      a += r.uniform(0.04, 0.2) * spacing;
     } else if (roll < 0.86) {
       // a rock breaking through the turf at the rim, sometimes with a small companion
       const sz = r.uniform(0.18, 0.4) * s0;
       lobe(g, r, at(r.uniform(0.99, 1.03), top - lip * r.uniform(0.15, 0.55), 0), [sz * r.uniform(1.0, 1.4), sz * r.uniform(0.8, 1.1), sz], rockRamp, false, 0.1, 0.7);
       if (r.random() < 0.5) lobe(g, r, at(1.02, top - lip * 0.7, r.uniform(-0.3, 0.3) * s0), [sz * 0.55, sz * 0.5, sz * 0.5], rockRamp, false, 0.1, 0.7);
-      a += r.uniform(0.05, 0.1);
+      a += r.uniform(0.05, 0.1) * spacing;
     } else {
-      a += r.uniform(0.04, 0.16); // a bare stretch of turf
+      a += r.uniform(0.04, 0.16) * spacing; // a bare stretch of turf
     }
   }
 }
