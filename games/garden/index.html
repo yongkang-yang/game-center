@@ -156,17 +156,21 @@
   <div class="sheet small paper taped">
     <h2>藏一张小纸条</h2>
     <p id="noteWhere" class="muted"></p>
-    <textarea id="noteText" maxlength="120" rows="3" placeholder="写给 TA 的悄悄话……"></textarea>
+    <div id="notePaper" class="paper-face">
+      <span class="paper-ornament" aria-hidden="true"></span>
+      <textarea id="noteText" maxlength="120" rows="3" placeholder="写给 TA 的悄悄话……"></textarea>
+    </div>
     <input id="noteHint" maxlength="40" placeholder="给 TA 一点提示（可不填），比如：去看看会发光的地方">
     <div id="noteStyles" class="style-groups" hidden></div>
-    <div id="notePreview" class="style-preview note-preview" hidden></div>
+    <div id="notePreview" class="style-preview note-preview paper-face" hidden><span class="paper-ornament" aria-hidden="true"></span><div class="text"></div></div>
     <p class="muted small-print">TA 打开花园时只会知道「有一张纸条」，要自己在岛上找到它。一天没找到会开始闪光。</p>
     <div class="row end"><button class="pill" data-close>取消</button><button id="noteOk" class="primary">藏好</button></div>
   </div>
 </div>
 
 <div class="modal" id="foundModal" hidden>
-  <div class="sheet small paper taped" id="foundSheet">
+  <div class="sheet small paper taped paper-face" id="foundSheet">
+    <span class="paper-ornament" aria-hidden="true"></span>
     <i id="foundStamp" class="style-stamp" hidden></i>
     <div class="paper-meta" id="foundMeta"></div>
     <div class="paper-text" id="foundText"></div>

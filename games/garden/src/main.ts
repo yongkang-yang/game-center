@@ -36,7 +36,7 @@ import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
 import {
-  chosenId, noteCss, noteFoldClass, ownedLooks, paintNote, paintSign, signCss, type MessageStyleKind, type NoteStyleIds,
+  chosenId, noteCss, noteFoldClass, ownedLooks, paintNote, paintSign, paperMarkSvg, signCss, type MessageStyleKind, type NotePaint, type NoteStyleIds,
 } from './message-styles';
 
 const observationsUI = setupObservations();
@@ -829,7 +829,7 @@ function renderStyleChooser(host: HTMLElement, kinds: readonly MessageStyleKind[
   const groups = kinds.map((kind) => {
     const looks = ownedLooks(garden?.messageStyles, me, kind);
     if (looks.length < 2) return '';
-    const chips = looks.map((look) => `<button type="button" class="style-pick${selected(kind) === look.id ? ' on' : ''}" data-style-kind="${kind}" data-style-id="${esc(look.id)}" style="${signCss({ fill: look.fill, trim: look.trim, ink: look.ink, accent: look.accent, mark: look.mark })}">${esc(look.label || '样子')}</button>`).join('');
+    const chips = looks.map((look) => `<button type="button" class="style-pick${selected(kind) === look.id ? ' on' : ''}" data-style-kind="${kind}" data-style-id="${esc(look.id)}" data-frame="${look.frame}" style="${signCss({ fill: look.fill, trim: look.trim, ink: look.ink, accent: look.accent, mark: look.mark })}">${esc(look.label || '样子')}</button>`).join('');
     return `<div class="style-group"><span>${STYLE_GROUP_LABEL[kind]}</span><div class="style-picks">${chips}</div></div>`;
   }).join('');
   host.hidden = !groups;
@@ -850,18 +850,40 @@ function renderSignStyles() {
   preview.textContent = label;
 }
 
+function mountPaper(el: HTMLElement, paint: NotePaint) {
+  el.classList.add('paper-face');
+  el.dataset.frame = paint.frame;
+  el.style.setProperty('--paper-fill', paint.fill);
+  el.style.setProperty('--paper-trim', paint.trim);
+  el.style.setProperty('--paper-ink', paint.ink);
+  el.style.color = paint.ink;
+  el.style.background = '';
+  el.style.border = '';
+  el.classList.toggle('fold-soft', paint.fold === 'soft');
+  el.classList.toggle('fold-pressed', paint.fold === 'pressed');
+  let ornament = el.querySelector<HTMLElement>(':scope > .paper-ornament');
+  if (!ornament) {
+    ornament = document.createElement('span');
+    ornament.className = 'paper-ornament';
+    ornament.setAttribute('aria-hidden', 'true');
+    el.prepend(ornament);
+  }
+  ornament.innerHTML = paperMarkSvg(paint.frame);
+}
+
 function renderNoteStyles() {
   renderStyleChooser($('noteStyles'), NOTE_STYLE_KINDS, (kind) => noteChoice[kind as Exclude<MessageStyleKind, 'sign'>] ?? '');
   const preview = $('notePreview');
+  const writing = $('notePaper');
+  const paint = paintNote(garden?.messageStyles, noteChoice);
+  if (writing) mountPaper(writing, paint);
   const any = NOTE_STYLE_KINDS.some((kind) => ownedLooks(garden?.messageStyles, me, kind).length > 1);
   if (!any) { preview.hidden = true; return; }
-  const paint = paintNote(garden?.messageStyles, noteChoice);
   preview.hidden = false;
-  preview.className = `style-preview note-preview ${noteFoldClass(paint)}`;
-  preview.style.background = paint.fill;
-  preview.style.color = paint.ink;
-  preview.style.borderColor = paint.trim;
-  preview.textContent = '纸条会用现在选的样子';
+  preview.className = `style-preview note-preview paper-face ${noteFoldClass(paint)}`;
+  mountPaper(preview, paint);
+  const sample = preview.querySelector('.text');
+  if (sample) sample.textContent = '风把纸角掀起一点。\n字写在中间，边角留着空。';
 }
 
 function chooseStyle(kind: MessageStyleKind, id: string) {
@@ -887,17 +909,13 @@ function paperCard(meta: string, text: string, styleIds: NoteStyleIds | undefine
   const paint = paintNote(garden?.messageStyles, styleIds);
   const stamp = paint.accent ? `<i class="style-stamp" style="background:${paint.accent}"></i>` : '';
   const signoff = paint.signoff ? `<div class="style-signoff" style="color:${paint.signoffInk}">${esc(nickOf(by))}</div>` : '';
-  return `<div class="note paperish styled ${noteFoldClass(paint)} ${extra}" style="${noteCss(paint)}">${stamp}<div class="meta">${meta}</div><div class="text">${esc(text)}</div>${signoff}</div>`;
+  return `<div class="note paperish styled paper-face ${noteFoldClass(paint)} ${extra}" data-frame="${paint.frame}" style="${noteCss(paint)}"><span class="paper-ornament" aria-hidden="true">${paperMarkSvg(paint.frame)}</span>${stamp}<div class="meta">${meta}</div><div class="text">${esc(text)}</div>${signoff}</div>`;
 }
 
 function paintFound(note: Note | undefined) {
   const sheet = $('foundSheet');
   const paint = paintNote(garden?.messageStyles, note?.styleIds);
-  sheet.style.background = paint.fill;
-  sheet.style.border = `2px solid ${paint.trim}`;
-  sheet.style.color = paint.ink;
-  sheet.classList.toggle('fold-soft', paint.fold === 'soft');
-  sheet.classList.toggle('fold-pressed', paint.fold === 'pressed');
+  mountPaper(sheet, paint);
   const stamp = $('foundStamp');
   stamp.hidden = !paint.accent;
   if (paint.accent) stamp.style.background = paint.accent;
