@@ -621,10 +621,13 @@ export function paperPieces(frame: unknown): PaperPiece[] {
   return artFor(paperFrameOf(frame)).pieces.map(({ at, x, y, w, box }) => ({ at, x, y, w, box }));
 }
 
+/** Sheet units resolve through --pm (default 1cqw) so a smaller card can scale the whole frame down. */
+const unit = (n: number) => `calc(${n} * var(--pm, 1cqw))`;
+
 function placePiece(p: PaperPiece): string {
   const side = p.at === 'tl' || p.at === 'bl' || p.at === 'l' ? 'left' : 'right';
-  const edge = p.at === 'l' || p.at === 'r' ? `top:${p.y}%` : `${p.at[0] === 't' ? 'top' : 'bottom'}:${p.y}cqw`;
-  return `${side}:${p.x}cqw;${edge};width:${p.w}cqw;aspect-ratio:${p.box[0]}/${p.box[1]}`;
+  const edge = p.at === 'l' || p.at === 'r' ? `top:${p.y}%` : `${p.at[0] === 't' ? 'top' : 'bottom'}:${unit(p.y)}`;
+  return `${side}:${unit(p.x)};${edge};width:${unit(p.w)};aspect-ratio:${p.box[0]}/${p.box[1]}`;
 }
 
 /**
