@@ -2,10 +2,11 @@
 // independent named mounts; no production state depends on a model or on the active camera.
 import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, PointLight, Texture, Vector3, type Object3D } from 'three';
 import type { Garden } from '../sim';
-import { ISLAND_DESIGN } from '../islands';
+import { FACTORY, ISLAND_DESIGN } from '../islands';
 import { FACILITIES, POINTS, RESOURCE_ISLAND, RESOURCE_LINE, PORT_DEPOT, pointDepot, hasResourceIsland } from '../resource-island';
+import { intoWarehouse } from '../lighthouse-freight';
 import { stockSP, type Stock } from '../materials';
-import { HOME_AIR_DOCK, RESOURCE_ASSETS, RESOURCE_PADS } from '../resource-island-assets';
+import { PORT_SAILBOAT_PIER, RESOURCE_ASSETS, RESOURCE_PADS } from '../resource-island-assets';
 import { loadModel } from '../loading';
 import { Geo, P, Rand, barrel, lantern } from './artisan';
 import * as art from './scenery';
@@ -20,6 +21,10 @@ const dispose = (root: Object3D) => root.traverse((o) => {
   }
 });
 function geometry(g: Geo, glow?: MeshStandardMaterial) { return g.toGroup({ glow, cast: true, receive: true }); }
+const PORT_AT = ISLAND_DESIGN[FACTORY].at;
+/** Outward from the port's centre through its sailboat pier: the pier juts out along it and the boat moors at its end. */
+const PIER_OUT = new Vector3(PORT_SAILBOAT_PIER.x - PORT_AT.x, 0, PORT_SAILBOAT_PIER.z - PORT_AT.z).normalize();
+const MOORING = new Vector3(PORT_SAILBOAT_PIER.x, PORT_SAILBOAT_PIER.y + .6, PORT_SAILBOAT_PIER.z).addScaledVector(PIER_OUT, 3.6);
 function cargo(s: Stock, detailed: boolean) {
   const g = new Geo(); let x = -.6;
   for (const [id, n] of Object.entries(s)) {
@@ -40,7 +45,7 @@ export class ResourceIslandScene {
   readonly boat = new Group();
   private detail = new Group();
   private distant = new Group();
-  private homeDock = new Group();
+  private pier = new Group();
   private boatCargo = new Group();
   private garden?: Garden;
   private clock = 0;
@@ -57,8 +62,8 @@ export class ResourceIslandScene {
   constructor(scene: Group | import('three').Scene, private glow: MeshStandardMaterial) {
     const at = ISLAND_DESIGN[RESOURCE_ISLAND].at;
     this.group.position.set(at.x, at.y, at.z); this.group.name = 'resource-island';
-    scene.add(this.group, this.boat, this.homeDock);
-    this.group.visible = false; this.boat.visible = false; this.homeDock.visible = false;
+    scene.add(this.group, this.boat, this.pier);
+    this.group.visible = false; this.boat.visible = false; this.pier.visible = false;
     this.group.add(this.detail, this.distant);
     this.boat.name = 'sailboat-mount'; this.boat.userData.resource = 'show';
     const silhouette = new Geo();
@@ -66,19 +71,23 @@ export class ResourceIslandScene {
     silhouette.ell(0, -.02, 0, 6.15, .22, 5.7, P.grass, 12, 3);
     silhouette.ell(.4, 1.25, -2.7, 3.6, 2.1, 2.4, '#a9b3a1', 9, 4);
     this.distant.add(geometry(silhouette));
+    // Built along local +x (outward from the port), then turned to face the beach island.
     const dock = new Geo();
-    dock.box(0, 0, 0, 2.2, .16, 1.5, P.woodmid);
-    for (const x of [-.95, .95]) dock.box(x, -.7, .5, .15, .8, .15, P.wood);
-    lantern(dock, -.8, -.4, .16, .65);
-    this.homeDock.add(geometry(dock, glow)); this.homeDock.position.set(HOME_AIR_DOCK.x, HOME_AIR_DOCK.y, HOME_AIR_DOCK.z);
-    this.homeDock.name = 'nantianmen-air-dock-mount'; this.homeDock.userData.resource = 'show';
+    dock.box(1.1, -.08, 0, 2.6, .16, 1.4, P.woodmid);
+    for (const x of [.5, 1.3, 2.1]) dock.box(x, -.05, 0, .12, .02, 1.42, P.wood);
+    for (const [x, z] of [[2.25, -.6], [2.25, .6], [.9, -.6], [.9, .6]]) dock.box(x, -.8, z, .15, .8, .15, P.wood);
+    for (const z of [-.62, .62]) dock.cyl([2.35, .08, z], [2.35, .5, z], .06, P.wooddark, 6);
+    lantern(dock, 2.05, -.55, .08, .65);
+    this.pier.add(geometry(dock, glow)); this.pier.position.set(PORT_SAILBOAT_PIER.x, PORT_SAILBOAT_PIER.y, PORT_SAILBOAT_PIER.z);
+    this.pier.rotation.y = Math.atan2(-PIER_OUT.z, PIER_OUT.x);
+    this.pier.name = 'port-sailboat-pier-mount'; this.pier.userData.resource = 'show';
   }
   sync(g: Garden, now: number) {
     this.garden = g; this.clock = now - Date.now();
     this.group.visible = hasResourceIsland(g) || g.expansion.site?.project === RESOURCE_ISLAND;
-    this.homeDock.visible = hasResourceIsland(g) && !!g.resourceIsland.facilities.port.level;
+    this.pier.visible = hasResourceIsland(g) && !!g.resourceIsland.facilities.port.level;
     this.boat.visible = hasResourceIsland(g) && !!g.resourceIsland.facilities.sailboat.level;
-    this.pickables.splice(0, this.pickables.length, ...(this.group.visible ? [this.group] : []), ...(this.boat.visible ? [this.boat] : []), ...(this.homeDock.visible ? [this.homeDock] : []));
+    this.pickables.splice(0, this.pickables.length, ...(this.group.visible ? [this.group] : []), ...(this.boat.visible ? [this.boat] : []), ...(this.pier.visible ? [this.pier] : []));
   }
   private clearDetail() {
     // Artisan palette/glow materials are shared by the world; only dispose owned geometries here.
@@ -222,13 +231,13 @@ export class ResourceIslandScene {
       this.mount('cargo', cargo(stock, detailed), this.boatCargo, false, stock);
     }
     const pad = RESOURCE_PADS.sailboat, at = this.group.position;
-    const beach = new Vector3(at.x + pad.x, at.y + pad.y, at.z + pad.z), home = new Vector3(HOME_AIR_DOCK.x, HOME_AIR_DOCK.y + .6, HOME_AIR_DOCK.z);
+    const beach = new Vector3(at.x + pad.x, at.y + pad.y, at.z + pad.z), port = MOORING;
     if (v) {
       const k = Math.max(0, Math.min(1, (Date.now() + this.clock - v.departedAt) / (v.arrivesAt - v.departedAt)));
-      const from = v.route.from === PORT_DEPOT ? beach : home, to = v.route.to === 'home' ? home : beach;
+      const from = v.route.from === PORT_DEPOT ? beach : port, to = intoWarehouse(v.route.to) ? port : beach;
       this.boat.position.lerpVectors(from, to, k); this.boat.position.y += Math.sin(k * Math.PI) * 4;
       this.boat.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
-    } else this.boat.position.copy(line?.leg === 1 ? home : beach);
+    } else this.boat.position.copy(line?.leg === 1 ? port : beach);
     this.boat.position.y += Math.sin(t * 1.4) * .08;
   }
 }

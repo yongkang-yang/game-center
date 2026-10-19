@@ -6,11 +6,17 @@ import { have, take, store, freeSP, SP, stockSP, type Stock } from './materials.
 import { ledger } from './economy.js';
 import { ledgerTransfer } from './warehouse.js';
 import { installFreightLine } from './freight-scheduler.js';
+import { PORT_PIER, type FreightRoute } from './lighthouse-freight.js';
 
 export const RESOURCE_ISLAND = 'resource-beach';
 export const RESOURCE_LINE = 'beach-sailboat';
 export const PORT_DEPOT = 'beach-port';
 export const LEG_MS = 45 * 60_000;
+/**
+ * Farthest point of the beach berth → port sailboat pier leg from the lighthouse (-34, -30): the beach berth
+ * at about 43 m (the pier is about 23 m away), rounded upward for the managed arc.
+ */
+export const ROUTE_DISTANCE = 44;
 export const LOCAL_SP = [16, 40, 80] as const;
 export const PORT_SP = [30, 80, 160] as const;
 export const PORT_RATE = [15, 30, 55] as const;
@@ -43,7 +49,25 @@ export const BUILD_MS = [30 * 60_000, 2 * HOUR, 4 * HOUR] as const;
 export const facilityPrice = (target: number) => [60, 160, 360][target - 1];
 export const emptyResourceIsland = (now: number): ResourceIsland => ({ version: 1, cursor: now,
   facilities: Object.fromEntries(FACILITIES.map((id) => [id, { level: 0, nextAt: now, produced: 0 }])) as Record<FacilityId, Facility>, turn: 0, handled: 0 });
-export function normalizeResourceIsland(g: Garden, now: number) { g.resourceIsland ??= emptyResourceIsland(now); }
+export function normalizeResourceIsland(g: Garden, now: number) {
+  g.resourceIsland ??= emptyResourceIsland(now);
+  moveLineToPort(g);
+}
+/**
+ * Older saves ran the sailboat to the manor's Nantianmen air berth (`home`). Its legs and voyages now end at the
+ * port's sailboat pier; both locations are the central warehouse, so reservations and ledger accounts stay put.
+ */
+function moveLineToPort(g: Garden) {
+  const line = g.freight?.lines?.[RESOURCE_LINE];
+  if (!line) return;
+  const move = (r: FreightRoute) => {
+    if (r.from === 'home') r.from = PORT_PIER;
+    if (r.to === 'home') r.to = PORT_PIER;
+  };
+  // Future legs use the new lane's lighthouse distance; a voyage keeps the risk it departed with.
+  for (const leg of line.legs) { move(leg.route); leg.route.distance = ROUTE_DISTANCE; }
+  for (const v of g.freight.voyages) if (v.route.id === RESOURCE_LINE) move(v.route);
+}
 export const hasResourceIsland = (g: Garden) => isBuilt(g, RESOURCE_ISLAND);
 const period = (id: PointId, level: number) => HOUR / POINT_INFO[id].rates[level - 1];
 const canHandle = (g: Garden, id: PointId) => {
@@ -99,11 +123,10 @@ export function settleResourceIsland(g: Garden, at: number) {
   const boat = r.facilities.sailboat.level;
   if (boat && r.facilities.port.level) {
     if (!g.freight.lines?.[RESOURCE_LINE]) {
-      // The beach berth is ~77 m from the current lighthouse; round upward for the managed arc.
-      const route = { id: RESOURCE_LINE, vehicle: 'flying-sailboat' as const, lighthouseManaged: true, distance: 80, milliseconds: LEG_MS };
+      const route = { id: RESOURCE_LINE, vehicle: 'flying-sailboat' as const, lighthouseManaged: true, distance: ROUTE_DISTANCE, milliseconds: LEG_MS };
       installFreightLine(g, [
-        { route: { ...route, from: PORT_DEPOT, to: 'home' }, limits: { wood: 40, stone: 40, sand: 80 }, capacitySP: BOAT_SP[boat - 1] },
-        { route: { ...route, from: 'home', to: PORT_DEPOT }, limits: {} },
+        { route: { ...route, from: PORT_DEPOT, to: PORT_PIER }, limits: { wood: 40, stone: 40, sand: 80 }, capacitySP: BOAT_SP[boat - 1] },
+        { route: { ...route, from: PORT_PIER, to: PORT_DEPOT }, limits: {} },
       ], at);
     } else g.freight.lines[RESOURCE_LINE].legs[0].capacitySP = BOAT_SP[boat - 1];
   }
