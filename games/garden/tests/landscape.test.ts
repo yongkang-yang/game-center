@@ -86,10 +86,7 @@ for (const item of LANDSCAPE.filter((x) => x.spot)) {
 }
 
 const native = make();
-assert.throws(() => apply(native, { op: 'clearLandscape', id: 'native-tree:large' }, 'a', now), /自己的树/);
-native.saplings.maple = 1; // owning an unplanted sapling is not enough
-assert.throws(() => apply(native, { op: 'clearLandscape', id: 'native-tree:large' }, 'a', now), /自己的树/);
-apply(native, { op: 'plantTree', id: 'replacement', kind: 'maple', x: 4.5, z: 2 }, 'a', now);
+// trees can be removed without planting one first: a different kind grows back in a few days (regrow.ts)
 assert(!treeSpotOk(native, 5.2, -3.5));
 assert(!petWalkable(native, 5.2, -3.5));
 apply(native, { op: 'clearLandscape', id: 'native-tree:large' }, 'b', now);
@@ -147,7 +144,7 @@ source.patches.forEach((id, i) => {
   assert.equal(grassPatchId(x, z), id);
   index++;
 });
-setGrassCleared(blades, [patch], true); assert.equal(blades.count, Math.floor(remaining * 0.35));
+setGrassCleared(blades, [patch], true); assert.equal(blades.count, Math.floor(remaining * 0.6)); // low quality draws 60% of the (already thinned) blades
 setGrassCleared(blades, [patch], false); assert.equal(blades.count, remaining);
 setGrassCleared(blades, allCleared, false); assert.equal(blades.count, 0);
 console.log(`landscape: ${LANDSCAPE.length} stable objects; shared rewards, replacement, notes, picking, grass and quality persistence passed`);

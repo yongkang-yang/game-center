@@ -1,0 +1,234 @@
+// Temporary, reusable artisan geometry. All terrain, facilities, upgrade pieces and cargo have
+// independent named mounts; no production state depends on a model or on the active camera.
+import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, PointLight, Texture, Vector3, type Object3D } from 'three';
+import type { Garden } from '../sim';
+import { ISLAND_DESIGN } from '../islands';
+import { FACILITIES, POINTS, RESOURCE_ISLAND, RESOURCE_LINE, PORT_DEPOT, pointDepot, hasResourceIsland } from '../resource-island';
+import { stockSP, type Stock } from '../materials';
+import { HOME_AIR_DOCK, RESOURCE_ASSETS, RESOURCE_PADS } from '../resource-island-assets';
+import { loadModel } from '../loading';
+import { Geo, P, Rand, barrel, lantern } from './artisan';
+import * as art from './scenery';
+import { badge } from './props';
+
+const dispose = (root: Object3D) => root.traverse((o) => {
+  if (!(o instanceof Mesh)) return;
+  o.geometry.dispose();
+  for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+    for (const value of Object.values(m)) if (value instanceof Texture) value.dispose();
+    m.dispose();
+  }
+});
+function geometry(g: Geo, glow?: MeshStandardMaterial) { return g.toGroup({ glow, cast: true, receive: true }); }
+function cargo(s: Stock, detailed: boolean) {
+  const g = new Geo(); let x = -.6;
+  for (const [id, n] of Object.entries(s)) {
+    if (!n) continue;
+    const count = detailed ? Math.min(4, Math.ceil(n / 2)) : 1;
+    for (let k = 0; k < count; k++) {
+      const y = .07 + Math.floor(k / 2) * .2, z = k % 2 * .26;
+      if (id === 'wood') g.cyl([x - .1, y + .12, z], [x + .35, y + .12, z], .12, P.woodlight, 7);
+      else if (id === 'stone') g.ell(x, y + .14, z, .24, .17, .18, P.stone, 6, 3);
+      else g.ell(x, y + .14, z, .2, .16, .15, '#e4d1a0', 7, 3);
+    }
+    x += .55;
+  }
+  return geometry(g);
+}
+export class ResourceIslandScene {
+  readonly group = new Group();
+  readonly boat = new Group();
+  private detail = new Group();
+  private distant = new Group();
+  private homeDock = new Group();
+  private boatCargo = new Group();
+  private garden?: Garden;
+  private clock = 0;
+  private key = '';
+  private detailed = false;
+  private low = false;
+  private revision = 0;
+  private loaded: Object3D[] = [];
+  private boatLoaded: Object3D[] = [];
+  private boatRevision = 0;
+  private boatKey = '';
+  private boatLamp = new PointLight('#ffd49a', 0, 4, 1.6);
+  readonly pickables: Object3D[] = [];
+  constructor(scene: Group | import('three').Scene, private glow: MeshStandardMaterial) {
+    const at = ISLAND_DESIGN[RESOURCE_ISLAND].at;
+    this.group.position.set(at.x, at.y, at.z); this.group.name = 'resource-island';
+    scene.add(this.group, this.boat, this.homeDock);
+    this.group.visible = false; this.boat.visible = false; this.homeDock.visible = false;
+    this.group.add(this.detail, this.distant);
+    this.boat.name = 'sailboat-mount'; this.boat.userData.resource = 'show';
+    const silhouette = new Geo();
+    silhouette.ell(0, -1.7, 0, 6.1, 2.8, 5.7, P.rock1, 10, 4);
+    silhouette.ell(0, -.02, 0, 6.15, .22, 5.7, P.grass, 12, 3);
+    silhouette.ell(.4, 1.25, -2.7, 3.6, 2.1, 2.4, '#a9b3a1', 9, 4);
+    this.distant.add(geometry(silhouette));
+    const dock = new Geo();
+    dock.box(0, 0, 0, 2.2, .16, 1.5, P.woodmid);
+    for (const x of [-.95, .95]) dock.box(x, -.7, .5, .15, .8, .15, P.wood);
+    lantern(dock, -.8, -.4, .16, .65);
+    this.homeDock.add(geometry(dock, glow)); this.homeDock.position.set(HOME_AIR_DOCK.x, HOME_AIR_DOCK.y, HOME_AIR_DOCK.z);
+    this.homeDock.name = 'nantianmen-air-dock-mount'; this.homeDock.userData.resource = 'show';
+  }
+  sync(g: Garden, now: number) {
+    this.garden = g; this.clock = now - Date.now();
+    this.group.visible = hasResourceIsland(g) || g.expansion.site?.project === RESOURCE_ISLAND;
+    this.homeDock.visible = hasResourceIsland(g) && !!g.resourceIsland.facilities.port.level;
+    this.boat.visible = hasResourceIsland(g) && !!g.resourceIsland.facilities.sailboat.level;
+    this.pickables.splice(0, this.pickables.length, ...(this.group.visible ? [this.group] : []), ...(this.boat.visible ? [this.boat] : []), ...(this.homeDock.visible ? [this.homeDock] : []));
+  }
+  private clearDetail() {
+    // Artisan palette/glow materials are shared by the world; only dispose owned geometries here.
+    this.detail.traverse((o) => {
+      if (o instanceof Mesh && !o.userData.resourceModel) { o.geometry.dispose(); if (o.userData.ownedMaterial) (o.material as MeshStandardMaterial).dispose(); }
+    });
+    this.detail.clear(); this.revision++;
+    for (const o of this.loaded) dispose(o);
+    this.loaded = [];
+  }
+  private mount(id: string, fallback: Object3D, parent: Group, levelReplacement = false, stock?: Stock) {
+    const node = new Group(); node.name = `${id}-mount`; node.add(fallback); parent.add(node);
+    let ancestor: Object3D | null = parent;
+    while (ancestor && ancestor !== this.boat) ancestor = ancestor.parent;
+    const boat = ancestor === this.boat;
+    const asset = RESOURCE_ASSETS[id], url = this.low || boat && !this.detailed ? asset?.lodUrl : asset?.url;
+    if (!url) return node;
+    const revision = boat ? this.boatRevision : this.revision;
+    void loadModel(url).then(({ scene }) => {
+      if (revision !== (boat ? this.boatRevision : this.revision)) { dispose(scene); return; }
+      if (stock) {
+        // The shared prop file must expose separate ordinary-cargo nodes; otherwise keep the
+        // truthful per-resource placeholder rather than displaying resources that are absent.
+        if (!['wood', 'stone', 'sand'].every((item) => scene.getObjectByName(`cargo-${item}`))) { dispose(scene); return; }
+        for (const item of ['wood', 'stone', 'sand'] as const) scene.getObjectByName(`cargo-${item}`)!.visible = !!stock[item];
+      }
+      (boat ? this.boatLoaded : this.loaded).push(scene); fallback.visible = false;
+      scene.traverse((o) => { o.userData.resourceModel = true; });
+      if (levelReplacement && asset.replacesBase) {
+        const [kind, level] = id.split('-');
+        for (const child of parent.children) {
+          const [childKind, childLevel] = child.name.split('-');
+          if (childKind === kind && Number(childLevel) < Number(level)) child.visible = false;
+        }
+      }
+      node.add(scene);
+    }).catch(() => { /* Missing GLBs retain the independent placeholder. */ });
+    return node;
+  }
+  private buildDetail() {
+    this.clearDetail(); const g = this.garden!, r = new Rand(226);
+    const base = new Geo(); art.island(base, (a) => 6.2 + .35 * Math.sin(a * 3), 0, 0, 0, 4.8, 226, 'summer', { vines: 12, pillars: 9, stones: 12 });
+    base.ell(-.2, .01, 3.1, 5.2, .13, 2.5, '#d8c49a', 18, 3);
+    this.mount('base', geometry(base), this.detail);
+    const mountain = new Geo();
+    for (const [x, z, scale] of [[-1.2, -3, 1.1], [1.5, -3, 1], [0, -1.6, .65]]) {
+      mountain.ell(x, 1.2 * scale, z, 2.4 * scale, 2.6 * scale, 1.9 * scale, '#a6ad9c', 9, 4);
+      mountain.ell(x, 2.5 * scale, z, 1.4 * scale, 1.4 * scale, 1.1 * scale, P.stone2, 8, 4);
+    }
+    this.mount('mountain', geometry(mountain), this.detail);
+    const forest = new Geo();
+    for (let k = 0; k < (this.low ? 6 : 16); k++) {
+      const x = r.uniform(-4.8, 3.8), z = r.uniform(-4.2, -1.4);
+      art.tree(forest, r, x, z, r.uniform(.3, .5), [P.leaf, P.leaf2, P.leaf3], false);
+    }
+    this.mount('forest', geometry(forest), this.detail);
+    const water = new Mesh(new PlaneGeometry(13.8, 4.2, 1, 1), new MeshStandardMaterial({ color: '#82b9bd', roughness: .35, transparent: true, opacity: .82 }));
+    water.userData.ownedMaterial = true;
+    water.name = 'coastal-water-plane'; water.rotation.x = -Math.PI / 2; water.position.set(0, -.16, 5.2); water.raycast = () => {};
+    this.detail.add(water);
+    for (const id of FACILITIES) {
+      if (id === 'sailboat') continue;
+      const f = g.resourceIsland.facilities[id], pad = RESOURCE_PADS[id], root = new Group();
+      root.position.set(pad.x, pad.y, pad.z); root.userData.resource = 'show'; root.name = `${id}-pad`; this.detail.add(root);
+      const level = Math.max(f.level, f.construction ? 1 : 0);
+      const ground = new Geo(); ground.box(0, 0, 0, 1.8, .08, 1.6, id === 'sand' ? '#e5d2aa' : P.stone2);
+      root.add(geometry(ground));
+      if (!level) { const marker = badge('建', '#bc8653', .5); marker.position.y = .7; root.add(marker); continue; }
+      for (let lv = 1; lv <= f.level; lv++) {
+        const part = new Geo();
+        if (id === 'port') {
+          part.box(0, .12 + (lv - 1) * .08, (lv - 1) * .45, 1.6 + lv * .35, .12, 2, P.woodmid);
+          for (const x of [-.85, .85]) part.box(x, -.55, .5 + lv * .3, .14, 1, .14, P.woodlight);
+          if (lv > 1) { part.box(-.7, .3, -.5, .14, lv * .8, .14, P.wood); part.box(0, lv * .8, -.5, 1.5, .14, .14, P.wood); }
+        } else {
+          if (lv === 1) {
+            for (const x of [-.65, .65]) part.box(x, .08, -.3, .12, 1.25, .12, P.wood);
+            part.box(0, 1.32, -.3, 1.65, .16, 1.1, id === 'logging' ? P.roof2 : P.shutter);
+            barrel(part, .4, .1, .35, .5);
+          } else {
+            part.box(-.7 + (lv - 2) * 1.3, .12, .6, .15, .65 + lv * .15, .15, P.woodlight);
+            part.box(0, .7 + lv * .12, .6, 1.6, .1, .1, P.wood);
+          }
+        }
+        this.mount(`${id}-${lv}`, geometry(part), root, lv > 1);
+      }
+      const label = badge(f.construction ? '工' : { logging: '木', quarry: '石', sand: '沙', port: '港' }[id], '#78936a', .45); label.position.set(0, f.construction ? 1.8 : 1.65, .2); root.add(label);
+      if (f.construction) {
+        const scaffolding = new Geo(); for (const x of [-.9, .9]) scaffolding.box(x, .1, .65, .09, 1.7, .09, P.woodlight);
+        root.add(geometry(scaffolding));
+      }
+      const stock = id === 'port' ? g.freight.depots[PORT_DEPOT]?.stock : g.freight.depots[pointDepot(id)]?.stock;
+      if (stockSP(stock ?? {})) {
+        const props = cargo(stock!, !this.low); props.position.set(0, .13, 1.1);
+        this.mount('cargo', props, root, false, stock);
+      }
+    }
+  }
+  private rebuildBoat() {
+    this.boatRevision++;
+    this.boat.traverse((o) => { if (o instanceof Mesh && !o.userData.resourceModel) o.geometry.dispose(); });
+    for (const model of this.boatLoaded) dispose(model);
+    this.boatLoaded = []; this.boat.clear();
+    const level = this.garden!.resourceIsland.facilities.sailboat.level, geo = new Geo();
+    geo.ell(0, .2, 0, .68, .35, 1.55, P.woodmid, 8, 4); geo.box(0, .3, 0, 1.1, .1, 2.3, P.woodlight);
+    geo.cyl([0, .4, -.15], [0, 2.8, -.15], .065, P.wood, 7);
+    // A shallow billow keeps the placeholder readable when the wind turns it side-on.
+    for (const side of [-1, 1]) {
+      geo.quad([side * .85, 2.55, -.15], [0, 2.55, .4], [0, 1, .55], [side * .65, 1, -.05], P.walls2);
+    }
+    lantern(geo, .35, 1.05, .38, .45);
+    this.mount('sailboat-1', geometry(geo, this.glow), this.boat);
+    for (let lv = 2; lv <= level; lv++) {
+      const upgrade = new Geo();
+      upgrade.box(0, .42 + (lv - 2) * .18, .65, 1.1, .16, .7, P.roof2);
+      for (const x of [-.8, .8]) upgrade.ell(x, .3, (lv - 2) * .9 - .6, .22, .18, .45, P.tin2, 8, 3);
+      this.mount(`sailboat-${lv}`, geometry(upgrade), this.boat, true);
+    }
+    this.boatCargo = new Group(); this.boatCargo.name = 'sailboat-cargo-mount'; this.boatCargo.position.set(0, .4, .4); this.boat.add(this.boatCargo);
+    this.boatLamp.position.set(.35, .75, 1.05); this.boat.add(this.boatLamp);
+  }
+  update(t: number, camera: Vector3, target: Vector3, low: boolean, night: boolean) {
+    if (!this.garden || !this.group.visible) return;
+    const detailed = target.distanceTo(this.group.position) < 22 || camera.distanceTo(this.group.position) < 28;
+    const wasDetailed = this.detailed; this.detailed = detailed;
+    const present = (stock?: Stock) => Object.entries(stock ?? {}).filter(([, n]) => n! > 0).map(([id]) => id).sort();
+    const g = this.garden, key = JSON.stringify([FACILITIES.map((id) => [g.resourceIsland.facilities[id].level, g.resourceIsland.facilities[id].construction?.target]),
+      POINTS.map((id) => present(g.freight.depots[pointDepot(id)]?.stock)), present(g.freight.depots[PORT_DEPOT]?.stock), low]);
+    if (detailed && (!wasDetailed || key !== this.key)) { this.low = low; this.key = key; this.buildDetail(); }
+    if (!detailed && wasDetailed) this.clearDetail();
+    this.detailed = detailed; this.detail.visible = detailed; this.distant.visible = !detailed;
+    const water = this.detail.getObjectByName('coastal-water-plane');
+    if (water) water.position.y = -.16 + Math.sin(t * .4) * .012;
+    if (!this.boat.visible) return;
+    this.boatLamp.intensity = night ? 1.8 : 0;
+    const line = g.freight.lines?.[RESOURCE_LINE], v = line?.voyage && g.freight.voyages.find((v) => v.id === line.voyage);
+    const boatKey = `${g.resourceIsland.facilities.sailboat.level}:${JSON.stringify(v ? v.cargo : {})}:${detailed}`;
+    if (boatKey !== this.boatKey) {
+      this.boatKey = boatKey; this.rebuildBoat();
+      const stock = v ? v.cargo : {};
+      this.mount('cargo', cargo(stock, detailed), this.boatCargo, false, stock);
+    }
+    const pad = RESOURCE_PADS.sailboat, at = this.group.position;
+    const beach = new Vector3(at.x + pad.x, at.y + pad.y, at.z + pad.z), home = new Vector3(HOME_AIR_DOCK.x, HOME_AIR_DOCK.y + .6, HOME_AIR_DOCK.z);
+    if (v) {
+      const k = Math.max(0, Math.min(1, (Date.now() + this.clock - v.departedAt) / (v.arrivesAt - v.departedAt)));
+      const from = v.route.from === PORT_DEPOT ? beach : home, to = v.route.to === 'home' ? home : beach;
+      this.boat.position.lerpVectors(from, to, k); this.boat.position.y += Math.sin(k * Math.PI) * 4;
+      this.boat.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
+    } else this.boat.position.copy(line?.leg === 1 ? home : beach);
+    this.boat.position.y += Math.sin(t * 1.4) * .08;
+  }
+}

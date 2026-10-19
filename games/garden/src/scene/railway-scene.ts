@@ -1,13 +1,23 @@
 import { Group, Vector3, Quaternion, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Mesh, PointLight, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
 import type { Garden } from '../sim';
 import { hasIndustry } from '../industry';
-import { Geo, P, lantern } from './artisan';
+import { Geo, P, Rand, lantern } from './artisan';
 import { cachedModel } from './model-cache';
-import { railPoint, railWheel, trainPoses, RAIL_LENGTH, GAUGE, COUPLER_Y, COUPLER_Z, type RailModel } from './rail-path';
+import * as art from './scenery';
+import { seasonAt } from './seasons';
+
+/** Stations on the open side of the line, away from the manor and the factory, each on its own islet; y is the platform top. */
+const PIER_ROCK:art.Ramp=['#8d8379','#a19588','#b4a899','#c5baab','#d4cabb'];
+// The main island has no platform: the train runs in through 南天门 (BD-232), which is the stop.
+export const STATIONS=[
+  {name:'工厂站',x:-26.7,y:.53,z:-1.3,toward:-1}, // the track lies on its -z side
+] as const;
+import { railPoint, railWheel, trainPoses, railRunProgress, RAIL_LENGTH, RAIL_CURVE, GATE_S, homePark, GAUGE, COUPLER_Y, COUPLER_Z, type RailModel } from './rail-path';
+import { buildNanTianMen, nanTianMenPlaque } from './nantianmen';
 export class RailwayScene {
   readonly root=new Group(); readonly pickables:Object3D[]=[];
   readonly cars=new Group(); private staticRoot=new Group(); private stations=new Group();
-  private g:Garden|null=null;private clock=0;private built=false;private key='';private visited=false;
+  private g:Garden|null=null;private models:RailModel[]=[];private park=GATE_S;private clock=0;private built=false;private key='';private visited=false;
   private previousHead:number|null=null;
   private stationLights:PointLight[]=[];private cargoLights:PointLight[]=[];
   private light=new PointLight('#ffdc9e',0,5,1.5);private smoke=new Group();private travel=0;
@@ -26,16 +36,41 @@ export class RailwayScene {
       const a=railPoint(s),b=railPoint(Math.min(RAIL_LENGTH,s+.43)),t=b.clone().sub(a).normalize(),right=new Vector3(t.z,0,-t.x);
       geo.box(a.x,a.y-.12,a.z,1.14,.1,.18,P.wooddark,Math.atan2(t.x,t.z));
       for(const side of [-1,1]) {const d=right.clone().multiplyScalar(side*GAUGE/2);geo.cyl(a.clone().add(d).setY(a.y-.035).toArray() as [number,number,number],b.clone().add(d).setY(b.y-.035).toArray() as [number,number,number],.035,P.metal2,5);}
-      if(Math.round(s/.42)%16===0&&s<43) {
-        geo.box(a.x,a.y-1.1,a.z,1.55,.35,1.2,P.rock2);geo.cyl([a.x,a.y-.75,a.z],[a.x,a.y-.24,a.z],.28,P.stone,6,.19);geo.box(a.x,a.y-.24,a.z,1.2,.12,.4,P.stone,Math.atan2(t.x,t.z));
+      if(Math.round(s/.42)%14===0&&s>3&&s<13) {
+        // a mossy rock pier under the track, in the island rim's style
+        const pr=new Rand(Math.round(s*7));
+        art.lobe(geo,pr,[a.x,a.y-1.15,a.z],[.62,.55,.55],PIER_ROCK,false,.1,.6);art.lobe(geo,pr,[a.x+.2,a.y-.62,a.z-.1],[.38,.4,.36],PIER_ROCK,false,.1,.6);
+        art.lobe(geo,pr,[a.x,a.y-.32,a.z],[.42,.16,.36],art.leafRamp(P.grass3),false,.08,.5);
       }
     }
-    for(const [x,y,z] of [[8.2,.03,-7.8],[49,.43,-12.8]]) {
-      geo.box(x,y-.2,z,7.2,.2,2.2,P.stone);geo.box(x,y,z,6.8,.12,1.8,P.woodlight);
-      for(const dx of [-3,3])geo.cyl([x+dx,y-1.7,z],[x+dx,y-.2,z],.3,P.rock2,6,.22);
-      lantern(geo,x-2.8,z+.35,y,.85);
-      const lamp=new PointLight('#ffca86',0,5,1.5);lamp.position.set(x,1.2+y,z+.4);this.root.add(lamp);this.stationLights.push(lamp);
-
+    // Each station stands on its own small floating islet on the outer side of the line, clear of the
+    // manor and factory islands: a compact stone platform the length of the building, one lantern.
+    for(const st of STATIONS) {
+      const {x,y,z,toward:t}=st,season=seasonAt().season;
+      // an oval islet under the platform, pushed away from the track so it never meets the big islands
+      art.island(geo,(a)=>(2.5+.2*Math.sin(a*3+x))*Math.hypot(Math.cos(a),Math.sin(a)*.62)/Math.hypot(Math.cos(a)*.62*1.3,Math.sin(a)*.62),x,z-t*.75,y-.16,2.2,Math.round(x*13),season,{vines:7,pillars:6,stones:8});
+      geo.box(x,y-.16,z,4.5,.16,1.6,P.stone);geo.box(x,y,z,4.3,.06,1.42,P.stone2);
+      // a pale safety edge along the side facing the track
+      geo.box(x,y+.03,z+t*.73,4.3,.05,.12,'#e9d9b8');
+      lantern(geo,x-2.0,z-t*.55,y,.85);lantern(geo,x+2.0,z-t*.55,y,.85);
+      const lamp=new PointLight('#ffca86',0,5,1.5);lamp.position.set(x,1.2+y,z);this.root.add(lamp);this.stationLights.push(lamp);
+    }
+    // 南天门 on its own cloud islet just off the rim; the track runs through the opening
+    {
+      const at=railPoint(GATE_S),t=RAIL_CURVE.getTangentAt(GATE_S/RAIL_LENGTH),yaw=Math.atan2(t.x,t.z),season=seasonAt().season;
+      art.island(geo,(a)=>2.1+.18*Math.sin(a*3+1)+.12*Math.cos(a*5),at.x,at.z,at.y-.16,1.6,1919,season,{vines:5,pillars:4,stones:5});
+      // a short stone apron under the gate and along the track inside it
+      const m=geo.mark();
+      geo.box(0,-.14,0,3.4,.14,2.1,P.stone);geo.box(0,-.04,0,3.1,.06,1.8,P.stone2);
+      buildNanTianMen(geo,1);
+      const c=Math.cos(yaw),s=Math.sin(yaw);
+      // the end of the line: a timber buffer stop just behind the gate
+      const back=GATE_S+.25;
+      geo.box(0,.12,-back,.95,.16,.12,P.wooddark);for(const sx of[-.36,.36])geo.box(sx,.06,-back-.1,.08,.2,.08,P.wooddark);
+      geo.box(0,.14,-back+.07,.36,.07,.03,'#c4523f');
+      geo.transformSince(m,([x,y,z])=>[at.x+x*c+z*s,at.y+y,at.z-x*s+z*c]);
+      const lamp=new PointLight('#ffca86',0,5,1.5);lamp.position.set(at.x,at.y+1.8,at.z);this.root.add(lamp);this.stationLights.push(lamp);
+      const plaque=nanTianMenPlaque();plaque.position.copy(at);plaque.rotation.y=yaw;this.staticRoot.add(plaque);
     }
     this.staticRoot.add(this.mesh(geo));
     const smokeGeo=new Geo();smokeGeo.ell(0,0,0,.13,.13,.13,'#e7dfd3',6,3);
@@ -52,8 +87,9 @@ export class RailwayScene {
       const model=load?cachedModel(`industry/${name}${lod?'.lod':''}`,()=>this.key=''):null;
       car.userData.modelReady=!!model;
       if(model)car.add(model.clone(true));else {
-        const geo=new Geo();geo.box(0,.38,0,.86,.5,name==='locomotive'?2.4:1.85,name==='locomotive'?P.roof2:P.woodlight);
-        if(name==='locomotive'){geo.cyl([0,.9,.5],[0,1.35,.5],.12,P.metal,7);geo.box(0,.8,-.65,.9,.65,.7,P.roof);}
+        // placeholder until the models load: the same dark green and brass as the real train
+        const geo=new Geo();geo.box(0,.38,0,.86,.5,name==='locomotive'?2.2:1.7,name==='locomotive'?'#3d5a3f':P.wood);
+        if(name==='locomotive'){geo.cyl([0,.63,-.2],[0,.63,1.0],.32,'#3d5a3f',10);geo.cyl([0,.9,.75],[0,1.35,.75],.11,'#c9a24a',7);geo.box(0,.8,-.65,.9,.65,.7,'#2f4733');geo.box(0,1.15,-.65,1.0,.08,.85,P.metal);}
         car.add(this.mesh(geo));
         for(const side of [-1,1])for(const [i,z] of (name==='locomotive'?[-.64,0,.64]:[-.64,.64]).entries()) {
           const wheelGeo=new Geo();wheelGeo.cyl([-.035,0,0],[.035,0,0],.19,P.metal,10);
@@ -83,13 +119,16 @@ export class RailwayScene {
       car.traverse(o=>o.userData.industry='railway');this.cars.add(car);
     }
     const front=this.cars.children[0],lampGeo=new Geo();lampGeo.ell(0,1.05,1.1,.1,.1,.065,P.window2,8,4);front.add(this.mesh(lampGeo));front.add(this.light);this.light.position.set(0,1.05,1.2);
-    for(const [x,y,z] of [[8.2,.15,-7.6],[49,.55,-12.65]]) {
-      const label=stationLabel(x<20?'主岛站':'工厂站');label.position.set(x,y+2.45,z);label.userData.industry='railway';this.stations.add(label);
+    for(const st of STATIONS) {
+      const {x,z}=st,y=st.y+.06;
+      const label=stationLabel(st.name);label.position.set(x,y+2.9,z+st.toward*.4); // above the building, nudged toward the track, clear of workshop labelslabel.userData.industry='railway';this.stations.add(label);
       const model=load?cachedModel(`industry/train_station${lod?'.lod':''}`,()=>this.key=''):null;
-      if(model){const station=model.clone(true);station.position.set(x,y,z);station.traverse(o=>o.userData.industry='railway');this.stations.add(station);}
-      else {const geo=new Geo();geo.box(x,y,z,2.5,.8,.8,P.walls);geo.box(x,y+.8,z,2.8,.15,1.1,P.roof2);this.stations.add(this.mesh(geo));}
+      // the building sits on the platform's back half and faces the track
+      if(model){const station=model.clone(true);station.position.set(x,y,z-st.toward*.05);station.rotation.y=st.toward>0?Math.PI:0;station.traverse(o=>o.userData.industry='railway');this.stations.add(station);}
+      else {const geo=new Geo();geo.box(x,y,z-st.toward*.2,2.5,.8,.8,P.walls);geo.box(x,y+.8,z-st.toward*.2,2.8,.15,1.1,P.roof2);this.stations.add(this.mesh(geo));}
     }
     this.pickables.splice(0,this.pickables.length,this.staticRoot,this.cars,this.stations);
+    this.models=this.cars.children.map(c=>c.userData.model as RailModel);this.park=homePark(this.models);
   }
   update(dt:number,time:number,camera:PerspectiveCamera,target:Vector3,low:boolean,night:boolean) {
     if(!this.root.visible||!this.g)return;
@@ -98,12 +137,15 @@ export class RailwayScene {
     const key=`${this.visited}:${lod}:${this.g.railway.level}`;
     if(key!==this.key){this.key=key;this.rebuild(lod,this.visited);}
     const trip=this.g.railway.trip,now=Date.now()+this.clock;
-    const progress=trip?Math.max(0,Math.min(1,(now-trip.departedAt)/(trip.arrivesAt-trip.departedAt))):this.g.railway.at==='factory'?1:0;
+    // The leg's timing stays the sim's (cargo counts on arrivesAt), but the train itself runs the line at a
+    // steady visible pace and then waits at the far platform until it unloads, instead of crawling for 30 minutes.
+    const progress=trip?railRunProgress(now-trip.departedAt,trip.arrivesAt-trip.departedAt):this.g.railway.at==='factory'?1:0;
     // Push-pull operation on a single track: on return the same consist reverses without teleporting cars.
     const along=trip?.from==='factory'?1-progress:progress;
-    const head=this.previewDistance??(10+(RAIL_LENGTH-12)*along);
-    const poses=trainPoses(head,this.cars.children.map(c=>c.userData.model as RailModel));
-    const moving=!!trip||this.previewDistance!==null;
+    const models=this.models,park=this.park;
+    const head=this.previewDistance??(park+(RAIL_LENGTH-2-park)*along);
+    const poses=trainPoses(head,models);
+    const moving=(!!trip&&progress<1)||this.previewDistance!==null;
     if(this.previousHead!==null)this.travel+=head-this.previousHead;this.previousHead=head;
     for(let i=0;i<poses.length;i++) {
       const car=this.cars.children[i],pose=poses[i];car.position.copy(pose.position);car.quaternion.copy(pose.rotation);
@@ -120,7 +162,7 @@ export class RailwayScene {
         if(o.name.startsWith('load-'))o.visible=loaded&&i>0&&o.name===`load-${loadKind}`&&(pose.model!=='flower_wagon'||!car.userData.modelReady);
       });
     }
-    this.headPosition.copy(poses[0]?.position??railPoint(10));this.light.intensity=night?2.8:0;for(const lamp of this.stationLights)lamp.intensity=night?1.8:0;for(const lamp of this.cargoLights)lamp.intensity=night?.7:0;
+    this.headPosition.copy(poses[0]?.position??railPoint(park));this.light.intensity=night?2.8:0;for(const lamp of this.stationLights)lamp.intensity=night?1.8:0;for(const lamp of this.cargoLights)lamp.intensity=night?.7:0;
     for(const puff of this.smoke.children) {
       const t=(time*.45+puff.userData.phase)%1;puff.visible=moving;
       puff.position.copy(new Vector3(0,1.45,.65).applyQuaternion(poses[0]?.rotation??this.root.quaternion).add(this.headPosition));

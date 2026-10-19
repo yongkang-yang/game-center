@@ -11,5 +11,6 @@ games/woodslide/scripts/out
 # Raw source models are kept outside Git; see assets/garden/source-manifest.json
 /assets/garden/blender/lighthouse-ai.glb
 /assets/garden/blender/industry/source/*.glb
-
+/assets/garden/blender/cottage-shell-ai.glb
+__pycache__/
 /assets/garden/blender/passenger-plane-ai.glb

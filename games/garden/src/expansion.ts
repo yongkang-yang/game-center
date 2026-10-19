@@ -8,7 +8,7 @@ import { ledger } from './economy.js';
 import { HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
 import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
 
-export type ProjectId = 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'runway_1' | 'runway_2' | 'runway_3';
+export type ProjectId = 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'runway_1' | 'runway_2' | 'runway_3';
 export interface ProjectInfo {
   id: ProjectId;
   name: string;
@@ -37,10 +37,9 @@ export const PROJECTS: ProjectInfo[] = [
   { id: 'barn', name: '牛棚', blurb: '一座小红牛棚和一头奶牛，晚上可以喝到新鲜牛奶', island: 'farm', level: 3, petals: 180, materials: { wood: 30, stone: 16, egg: 8, fertilizer: 6 }, hours: 24, requires: ['pigsty'] },
   { id: 'factory', name: '工厂岛', blurb: '云那头的工业小岛，有工厂装卸缓冲，可以自己选先建哪间工厂', island: 'factory', level: 1, petals: 220, materials: { wood: 36, stone: 28, fertilizer: 8 }, hours: 24, requires: ['barn'] },
   { id: 'sawmill', name: '锯木坊', blurb: '木头慢慢锯成木板，五分钟做好一块', island: 'factory', level: 1, petals: 80, materials: { wood: 12, stone: 8 }, hours: 12, requires: ['factory'] },
+  { id: 'resource-beach', name: '海滩山林岛', blurb: '远方的山林与沙滩，预留采集点和港口的位置', island: 'resource-beach', level: 1, petals: 200, materials: { wood: 24, stone: 20 }, hours: 12, requires: ['factory'] },
   { id: 'brick_kiln', name: '砖窑', blurb: '把石头烧成暖红色的砖块', island: 'factory', level: 1, petals: 80, materials: { wood: 8, stone: 12 }, hours: 12, requires: ['factory'] },
-  { id: 'glass_workshop', name: '玻璃坊', blurb: '把仓库里的沙子在炉火里熔成玻璃', island: 'factory', level: 1, petals: 80, materials: { wood: 10, stone: 10 }, hours: 12, requires: ['factory'],
-    // glass needs sand, which has no source until BD-223's resource island
-    closed: true },
+  { id: 'glass_workshop', name: '玻璃坊', blurb: '把仓库里的沙子在炉火里熔成玻璃', island: 'factory', level: 1, petals: 80, materials: { wood: 10, stone: 10 }, hours: 12, requires: ['factory', 'resource-beach'] },
 ];
 export const projectOf = (id: string) => PROJECTS.find((p) => p.id === id);
 

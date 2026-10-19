@@ -5,7 +5,9 @@ import { freeSP, stockSP } from './warehouse-capacity.js';
 import { normalizeLighthouse, refuelLighthouse, upgradeLighthouse, recordNavigationWeather, type Lighthouse } from './lighthouse.js';
 import { normalizeFreight, type Freight } from './lighthouse-freight.js';
 import { advanceFreight } from './freight-scheduler.js';
-import { normalizeRailway, settleRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
+import { normalizeResourceIsland, buildResourceFacility, type ResourceIsland } from './resource-island.js';
+import { emergencyPurchase } from './emergency-purchase.js';
+import { normalizeRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
@@ -20,7 +22,7 @@ import {
 } from './islands.js';
 export * from './islands.js';
 import { regrown, regrowReward } from './regrow.js';
-export { regrown, regrowReward, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
+export { regrown, regrowReward, treeVariants, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
 import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
 import { emptyExpansion, settleExpansion, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
@@ -372,6 +374,8 @@ export interface Weather { kind: WeatherKind; desc: string; temp: number | null;
 export interface Loc { lat: number; lon: number; name: string }
 export const DEFAULT_LOC: Loc = { lat: 51.92, lon: 4.48, name: 'Rotterdam' };
 export const WET_WEATHER: WeatherKind[] = ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail', 'snow'];
+/** Only these weather types provide an equivalent watering, regardless of precipitation amount. */
+export const isWateringRain = (kind: WeatherKind) => kind === 'rain' || kind === 'heavy' || kind === 'thunder';
 
 // ---------- the blackboard: anniversaries, birthdays, days together ----------
 export type MemoKind = 'together' | 'birthday' | 'day';
@@ -493,11 +497,29 @@ const landscapeClearEvent = (itemId: string, by: string, at: number): LandscapeC
   id: `clearLandscape:${itemId}`, itemId, catalogVersion: LANDSCAPE_VERSION, by, at,
 });
 
+/**
+ * A record that a game operator opened this garden read-only (for support or bug checks). It is stored in
+ * the garden itself so both members are told about it; members acknowledge it with 'ackOperatorViews'.
+ */
+export interface OperatorView { id: string; at: number; reason: string; seenBy: string[] }
+/** How many operator views a garden keeps (oldest dropped first). */
+export const OPERATOR_VIEWS_KEPT = 30;
+export function recordOperatorView(g: Garden, id: string, at: number, reason: string) {
+  g.operatorViews ??= [];
+  g.operatorViews.push({ id, at, reason: reason.slice(0, 80), seenBy: [] });
+  if (g.operatorViews.length > OPERATOR_VIEWS_KEPT) g.operatorViews.splice(0, g.operatorViews.length - OPERATOR_VIEWS_KEPT);
+}
+
 export interface Garden {
   v: 1;
   name: string;
   createdAt: number;
   tz: number;                 // creator's UTC offset in minutes (for "night")
+  operatorViews?: OperatorView[]; // read-only operator visits, shown to both members
+  /** An operator's test garden (test-garden.ts): limits can be skipped there, never in a player's garden. */
+  test?: boolean;
+  /** Test gardens only: ms the garden's clock runs ahead of real time ("skip time"). */
+  testSkew?: number;
   members: Member[];
   plots: (Plant | null)[];
   signs: Sign[];
@@ -544,6 +566,7 @@ export interface Garden {
   lighthouse: Lighthouse;
   freight: Freight;
   railway: Railway;
+  resourceIsland: ResourceIsland;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
   /** The farm island's animals and what they leave around (BD-201). */
@@ -558,6 +581,8 @@ export type Action =
   | { op: 'enableRailway' }
   | { op: 'sendRailway'; material: string; amount: number }
   | { op: 'upgradeRailway' }
+  | { op: 'buildResourceFacility'; facility: string; expected: number }
+  | { op: 'emergencyPurchase'; item: string; n: number }
   | { op: 'queueFactory'; factory: string; recipe: string }
   | { op: 'collectFactory'; factory: string; id: string }
   /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
@@ -602,6 +627,7 @@ export type Action =
   | { op: 'renamePet'; name: string }
   | { op: 'setLoc'; loc: Loc | null }
   | { op: 'seen' }
+  | { op: 'ackOperatorViews' }
   | { op: 'nick'; nick: string }
   | { op: 'avatar'; avatar: string }
   | { op: 'rename'; name: string }
@@ -638,6 +664,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.tz ??= 0;
   while (g.plots.length < PLOTS) g.plots.push(null);
   g.signs ??= [];
+  g.operatorViews ??= [];
   g.notes ??= [];
   g.log ??= [];
   g.petals ??= START_PETALS;
@@ -698,6 +725,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   normalizeLighthouse(g, now);
   normalizeFreight(g);
   normalizeRailway(g, now);
+  normalizeResourceIsland(g, now);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
@@ -735,9 +763,13 @@ export function progress(p: Plant, now: number) {
 }
 export const isWet = (p: Plant, now: number) => p.wateredUntil > now;
 export const isThirsty = (p: Plant, now: number) => now - p.wateredUntil > 2 * HOUR;
-/** Should `who` be nudged to water this plant? Still growing and dry; a starlight only asks its own gardener (rain and the partner can't water it). */
-export const needsWaterFrom = (p: Plant, who: string, now: number) =>
-  progress(p, now).stage < 4 && !isWet(p, now) && (p.species !== 'starlight' || p.plantedBy === who);
+/** Is watering rain falling on the garden now? Weather older than an hour no longer counts. */
+export const raining = (g: Pick<Garden, 'weather'>, now: number) =>
+  !!g.weather && isWateringRain(g.weather.kind) && now - g.weather.at < HOUR;
+/** Should `who` be nudged to water this plant? Still growing and dry, and not out in the rain (#68);
+ *  a starlight only asks its own gardener (rain and the partner can't water it). */
+export const needsWaterFrom = (p: Plant, who: string, now: number, rain = false) =>
+  progress(p, now).stage < 4 && !isWet(p, now) && (p.species === 'starlight' ? p.plantedBy === who : !rain);
 export const fishHungry = (g: Garden, now: number) => now > g.fedUntil;
 export const plotOpen = (g: Garden, i: number) => i < MAIN_PLOTS || g.isletOpen;
 export const problemsAt = (g: Garden, plot: number) => g.problems.filter((p) => p.target === plot || (p.target === ALL && plot >= 0));
@@ -781,6 +813,7 @@ const localMonth = (g: Garden, t: number) => new Date(t + g.tz * 60_000).getUTCM
 
 /** Rolls the events for every 6-hour window that has passed. Deterministic per garden and window. */
 export function tick(g: Garden, now: number) {
+  advanceFreight(g, now);
   let n = 0;
   // Long absence: only the last few days of windows are rolled (no avalanche of problems).
   if (now - g.lastTick > 12 * WINDOW) g.lastTick = now - 12 * WINDOW - ((now - g.lastTick) % WINDOW);
@@ -797,7 +830,7 @@ export function tick(g: Garden, now: number) {
   const built = settleExpansion(g, now);
   if (built) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
   settleFarm(g, now);
-  settleRailway(g, now);
+  advanceFreight(g, now);
 }
 
 function roll(g: Garden, t: number) {
@@ -889,12 +922,12 @@ function pickWeighted(r: () => number, opts: [number, () => void][]) {
   return null;
 }
 
-/** Rain: counts as one watering for every plant that is ready for water. */
+/** Rain resets every eligible plant to one watering from now, even while its soil is wet. */
 function waterAll(g: Garden, now: number) {
   for (const p of g.plots) {
-    if (!p || p.species === 'starlight' || !canWater(p, now)) continue; // starlight only drinks from its gardener's can
+    if (!p || p.species === 'starlight') continue; // starlight only drinks from its gardener's can
     advance(p, now);
-    p.wateredUntil = Math.max(p.wateredUntil, now) + waterHours(p) * HOUR;
+    p.wateredUntil = now + waterHours(p) * HOUR;
   }
 }
 
@@ -961,7 +994,8 @@ export function landscapeCleanup(g: Garden, item: LandscapeItem, now: number) {
 }
 export function landscapeClearReason(g: Garden, item: LandscapeItem): string | null {
   if (!originalPresent(g, item.id)) return '这里已经整理过了';
-  if (item.kind === 'tree' && !g.trees.length) return '先在草地种下你们自己的树，再移除原来的树';
+  // scenery on a satellite island can be tidied once that island exists
+  if (item.island !== HOME && item.island !== FLOWER_ISLET && !(g.islands ?? []).some((i) => i.id === item.island)) return '这座岛还没有建好';
   if (item.spot && g.notes.some((n) => n.spot === item.spot && !n.foundAt)) return '这里还有没找到的纸条，找到以后再来整理吧';
   return null;
 }
@@ -1436,6 +1470,11 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'enableRailway': enableRailway(g, now); break;
     case 'sendRailway': sendRailway(g, a.material, a.amount, now, who); break;
     case 'upgradeRailway': upgradeRailway(g, now); break;
+    case 'buildResourceFacility':
+      buildResourceFacility(g, a.facility, a.expected, who, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `resource-build:${a.facility}:${a.expected + 1}` });
+      break;
+    case 'emergencyPurchase': emergencyPurchase(g, a.item, a.n, who, now); break;
     case 'queueFactory': {
       const o = queueFactory(g, a.factory, a.recipe, who, now);
       // Legacy direct supply (older clients): no transit leg, inputs go straight to the factory.
@@ -1628,6 +1667,9 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'seen':
       me.lastSeen = now;
       break;
+    case 'ackOperatorViews':
+      for (const v of g.operatorViews ?? []) if (!v.seenBy.includes(who)) v.seenBy.push(who);
+      break;
     case 'nick': {
       const nick = String(a.nick ?? '').trim();
       if (!nick) throw new GardenError('昵称不能是空的');
@@ -1704,14 +1746,16 @@ function needPet(g: Garden) {
   return g.pet;
 }
 
-/** Server only: records the latest real weather; rain and snow water the garden (at most every 3 hours). */
+/** Server only: every watering-rain report resets watering timers; rain happenings retain their 3-hour throttle. */
 export function applyWeather(g: Garden, w: Weather, now: number) {
   recordNavigationWeather(g, w, now);
   g.weather = w;
-  if (WET_WEATHER.includes(w.kind) && w.kind !== 'snow' && now - g.rainAt > 3 * HOUR) {
-    g.rainAt = now;
+  if (isWateringRain(w.kind)) {
     waterAll(g, now);
-    g.happenings.push({ id: `realrain-${now.toString(36)}`, kind: 'realrain', at: now, until: now + 2 * HOUR, claimedBy: [] });
+    if (now - g.rainAt > 3 * HOUR) {
+      g.rainAt = now;
+      g.happenings.push({ id: `realrain-${now.toString(36)}`, kind: 'realrain', at: now, until: now + 2 * HOUR, claimedBy: [] });
+    }
   }
   if (w.kind === 'thunder' && (w.gust ?? 0) >= 17 && !g.problems.some((p) => p.kind === 'fallen') && g.problems.length < 4) {
     const tall = g.plots.map((p, i) => ({ p, i })).filter((x) => x.p && progress(x.p, now).stage >= 2 && !g.problems.some((pr) => pr.target === x.i));
@@ -1722,7 +1766,6 @@ export function applyWeather(g: Garden, w: Weather, now: number) {
 /** Brings the garden up to `now` (events, blooms), then applies the actions. Used by server and client alike. */
 export function applyAll(g: Garden, actions: Action[], who: string, now: number, fact?: (f: GardenFact, index: number) => void, mysteries?: MysteryPolicy) {
   normalize(g, now);
-  advanceFreight(g, now);
   tick(g, now);
   actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined, mysteries));
   // Refuelling, consuming warehouse stock or collecting production can unblock an installed line.
@@ -1741,7 +1784,7 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
       if (!memory.by.includes(who)) { memory.by.push(who); memory.names.push(member.nick); }
     }
   }
-  settleRailway(g, now);
+  advanceFreight(g, now);
 }
 
 /** A sign stays on the map until everyone it was written for has read it. */

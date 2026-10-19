@@ -13,7 +13,7 @@
       "path": "assets/garden/blender/industry/source/train_station.glb",
       "sha256": "f7063448371163a996d58ca402f0b05509ee6db71d82a6b5ef37d03c189ccadf",
       "bytes": 38089840,
-      "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py, align_train.py --textured",
       "linear": "BD-217",
       "drive_file_id": "1URTz-Y39H9ogj4APJiEOV3S79PwqMesI"
     },
@@ -21,7 +21,7 @@
       "path": "assets/garden/blender/industry/source/flower_wagon.glb",
       "sha256": "d5ba823a10d201f0f474d869624965c62968e99310135e2ef0d1f20c25131145",
       "bytes": 34453468,
-      "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py, align_train.py --textured",
       "linear": "BD-217",
       "drive_file_id": "1H6eMNOUfmZSjS9variRrGBD1zdHUboPW"
     },
@@ -29,7 +29,7 @@
       "path": "assets/garden/blender/industry/source/cargo_wagon.glb",
       "sha256": "0445cc4600f993f9894fff5f47626b0930ed29f40682c26d99e4334b5d3738d2",
       "bytes": 31711740,
-      "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py, align_train.py --textured",
       "linear": "BD-217",
       "drive_file_id": "1TuAi1-Lwm8xH2B9rRMzRBut_RoIODF9D"
     },
@@ -37,9 +37,49 @@
       "path": "assets/garden/blender/industry/source/locomotive.glb",
       "sha256": "c6dde0f4067838e3d536c2a795e44202e28bfd76826c16c749367bc07db96f85",
       "bytes": 42027456,
-      "used_by": "games/garden/scripts/blender/align_train.py, clean_industry.py",
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py, align_train.py --textured",
       "linear": "BD-217",
       "drive_file_id": "1MomlNo4YVvQ2mSI8v_u-Rwah02ZXSC0w"
+    },
+    {
+      "path": "assets/garden/blender/industry/source/sawmill.glb",
+      "sha256": "acbd61e8a50ecd089a0ac9d2c9a647e0cca251ce15d21a5fcf34ce25c2200d54",
+      "bytes": 30646576,
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py",
+      "linear": "BD-216",
+      "drive_file_id": null
+    },
+    {
+      "path": "assets/garden/blender/industry/source/brick_kiln.glb",
+      "sha256": "c1091fe77575707eb9e0ee2955434a46e26a1f449807adc5d18c81cb64fc4bc7",
+      "bytes": 34743528,
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py",
+      "linear": "BD-216",
+      "drive_file_id": null
+    },
+    {
+      "path": "assets/garden/blender/industry/source/glass_workshop.glb",
+      "sha256": "0e75fc886a4bd7ef4a475dd6dabe7ca732575052e0484adbd59372a8a99bf4c9",
+      "bytes": 34265804,
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py",
+      "linear": "BD-216",
+      "drive_file_id": null
+    },
+    {
+      "path": "assets/garden/blender/industry/source/warehouse.glb",
+      "sha256": "05f21a01c82c5be6c40dbf075cf319750b7d8c3df97ffbac44b2c945e1179f45",
+      "bytes": 36872076,
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py",
+      "linear": "BD-216",
+      "drive_file_id": null
+    },
+    {
+      "path": "assets/garden/blender/cottage-shell-ai.glb",
+      "sha256": "5981a10a33a04eb6aedfcacd2524cbc4582a037d8c0290ef4073acfcf706b2f5",
+      "bytes": 73645156,
+      "used_by": "games/garden/scripts/blender/cottage_shell_from_ai.py",
+      "linear": "BD-178",
+      "drive_file_id": null
     },
     {
       "path": "assets/garden/blender/passenger-plane-ai.glb",
