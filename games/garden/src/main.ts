@@ -36,7 +36,8 @@ import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
 import {
-  chosenId, noteCss, noteFoldClass, ownedLooks, paintNote, paintSign, paperMarkSvg, signCss, type MessageStyleKind, type NotePaint, type NoteStyleIds,
+  PLAIN_STYLE, chosenId, noteCss, noteFoldClass, ownedLooks, paintNote, paintSign, paperMarkSvg, paperSafeArea, signCss,
+  type MessageStyleKind, type NotePaint, type NoteStyleIds, type StyleLook,
 } from './message-styles';
 
 const observationsUI = setupObservations();
@@ -850,9 +851,19 @@ function renderSignStyles() {
   preview.textContent = label;
 }
 
+function safeCss(frame: string): string {
+  const safe = paperSafeArea(frame);
+  return `--safe-top:${safe.top};--safe-right:${safe.right};--safe-bottom:${safe.bottom};--safe-left:${safe.left}`;
+}
+
 function mountPaper(el: HTMLElement, paint: NotePaint) {
-  el.classList.add('paper-face');
+  el.classList.add('paper-face', 'letter');
   el.dataset.frame = paint.frame;
+  const safe = paperSafeArea(paint.frame);
+  el.style.setProperty('--safe-top', String(safe.top));
+  el.style.setProperty('--safe-right', String(safe.right));
+  el.style.setProperty('--safe-bottom', String(safe.bottom));
+  el.style.setProperty('--safe-left', String(safe.left));
   el.style.setProperty('--paper-fill', paint.fill);
   el.style.setProperty('--paper-trim', paint.trim);
   el.style.setProperty('--paper-ink', paint.ink);
@@ -871,30 +882,151 @@ function mountPaper(el: HTMLElement, paint: NotePaint) {
   ornament.innerHTML = paperMarkSvg(paint.frame);
 }
 
-function renderNoteStyles() {
-  renderStyleChooser($('noteStyles'), NOTE_STYLE_KINDS, (kind) => noteChoice[kind as Exclude<MessageStyleKind, 'sign'>] ?? '');
-  const preview = $('notePreview');
-  const writing = $('notePaper');
-  const paint = paintNote(garden?.messageStyles, noteChoice);
-  if (writing) mountPaper(writing, paint);
-  const any = NOTE_STYLE_KINDS.some((kind) => ownedLooks(garden?.messageStyles, me, kind).length > 1);
-  if (!any) { preview.hidden = true; return; }
-  preview.hidden = false;
-  preview.className = `style-preview note-preview paper-face ${noteFoldClass(paint)}`;
-  mountPaper(preview, paint);
-  const sample = preview.querySelector('.text');
-  if (sample) sample.textContent = '风把纸角掀起一点。\n字写在中间，边角留着空。';
+// The note editor is a stack of whole sheets, one per paper this member owns. The centred sheet is the
+// one being written on; the next sheets wait underneath and slide up with a vertical swipe.
+const NOTE_LOOK_KINDS = ['border', 'fold', 'stamp', 'signature'] as const;
+const NOTE_PLACEHOLDER = '写给 TA 的悄悄话……';
+const noteText = $('noteText') as HTMLTextAreaElement;
+const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let paperLooks: StyleLook[] = [];
+let paperIndex = 0;
+let stackFrame = 0;
+let stackSettle = 0;
+
+const stackSlides = () => [...$('paperStack').querySelectorAll<HTMLElement>(':scope > .paper-slide')];
+
+function buildPaperStack() {
+  const stack = $('paperStack');
+  const text = noteText;
+  const plainPaper = PLAIN_STYLE.paper;
+  paperLooks = ownedLooks(garden?.messageStyles, me, 'paper').sort((x, y) => Number(y.id === plainPaper) - Number(x.id === plainPaper));
+  paperIndex = Math.max(0, paperLooks.findIndex((look) => look.id === noteChoice.paper));
+  text.remove();
+  stack.innerHTML = paperLooks.map((look, i) => `<div class="paper-slide" role="option" data-index="${i}" aria-label="${esc(look.label || '普通信纸')}">`
+    + '<div class="letter paper-face"><div class="paper-body"><div class="paper-ghost" aria-hidden="true"></div></div></div></div>').join('');
+  stack.classList.toggle('single', paperLooks.length < 2);
+  $('paperPager').hidden = paperLooks.length < 2;
+  paintPaperStack();
+  placeWriter();
+}
+
+function paintPaperStack() {
+  stackSlides().forEach((slide, i) => {
+    const face = slide.querySelector<HTMLElement>('.letter');
+    const look = paperLooks[i];
+    if (!face || !look) return;
+    const paint = paintNote(garden?.messageStyles, { ...noteChoice, paper: look.id });
+    mountPaper(face, paint);
+  });
+}
+
+function syncGhosts() {
+  const value = noteText.value;
+  for (const ghost of $('paperStack').querySelectorAll<HTMLElement>('.paper-ghost')) {
+    ghost.textContent = value || NOTE_PLACEHOLDER;
+    ghost.classList.toggle('empty', !value);
+  }
+}
+
+function placeWriter() {
+  const text = noteText;
+  const slides = stackSlides();
+  const body = slides[paperIndex]?.querySelector('.paper-body');
+  if (!body) return;
+  if (text.parentElement !== body) {
+    const focused = document.activeElement === text;
+    body.append(text);
+    if (focused) text.focus({ preventScroll: true });
+  }
+  slides.forEach((slide, i) => {
+    slide.classList.toggle('active', i === paperIndex);
+    slide.setAttribute('aria-selected', String(i === paperIndex));
+  });
+  syncGhosts();
+  $('paperName').textContent = paperLooks[paperIndex]?.label || '普通信纸';
+  $('paperCount').textContent = `${paperIndex + 1} / ${paperLooks.length}`;
+}
+
+/**
+ * Sheets above the centre scroll away untouched; sheets below tuck in behind it, a little smaller.
+ * Only the inner sheet moves: the slide box is the scroll-snap area and must stay where layout put it.
+ */
+function layoutStack() {
+  stackFrame = 0;
+  const stack = $('paperStack');
+  const mid = stack.scrollTop + stack.clientHeight / 2;
+  for (const slide of stackSlides()) {
+    const h = slide.offsetHeight || 1;
+    const centre = slide.offsetTop + h / 2;
+    const d = (centre - mid) / h;
+    const face = slide.firstElementChild as HTMLElement | null;
+    if (!face) continue;
+    if (d <= 0) {
+      face.style.transform = '';
+      slide.style.zIndex = '200';
+      slide.style.opacity = '';
+      continue;
+    }
+    const a = Math.min(d, 2);
+    const scale = 1 - Math.min(a, 1.5) * 0.05;
+    const tuck = (h / 2) * (1 - scale) + 11;
+    const offset = Math.min(a, 1) * tuck + Math.max(0, a - 1) * 5;
+    face.style.transform = `translateY(${(offset - (centre - mid)).toFixed(1)}px) scale(${scale.toFixed(3)})`;
+    slide.style.zIndex = String(100 - Math.round(a * 20));
+    slide.style.opacity = a >= 1.9 ? '0' : '';
+  }
+}
+
+function nearestSlide(): number {
+  const stack = $('paperStack');
+  const mid = stack.scrollTop + stack.clientHeight / 2;
+  let best = paperIndex;
+  let gap = Infinity;
+  stackSlides().forEach((slide, i) => {
+    const dist = Math.abs(slide.offsetTop + slide.offsetHeight / 2 - mid);
+    if (dist < gap) { gap = dist; best = i; }
+  });
+  return best;
+}
+
+function settleStack() {
+  clearTimeout(stackSettle);
+  const i = nearestSlide();
+  if (i === paperIndex) return;
+  paperIndex = i;
+  placeWriter();
+  const id = paperLooks[i]?.id;
+  if (id && id !== noteChoice.paper) chooseStyle('paper', id);
+}
+
+function scrollToPaper(i: number, smooth: boolean) {
+  const stack = $('paperStack');
+  const slide = stackSlides()[i];
+  if (!slide) return;
+  stack.scrollTo({ top: slide.offsetTop - (stack.clientHeight - slide.offsetHeight) / 2, behavior: smooth && !calmMotion.matches ? 'smooth' : 'auto' });
+  layoutStack();
+}
+
+function renderNoteStyles(repaint = true) {
+  renderStyleChooser($('noteStyles'), NOTE_LOOK_KINDS, (kind) => noteChoice[kind as Exclude<MessageStyleKind, 'sign'>] ?? '');
+  if (repaint) paintPaperStack();
 }
 
 function chooseStyle(kind: MessageStyleKind, id: string) {
   if (kind === 'sign') signChoice = id;
   else noteChoice[kind] = id;
   renderSignStyles();
-  renderNoteStyles();
+  renderNoteStyles(kind !== 'paper');
   void act([{ op: 'setMessageStyle', kind, styleId: id }]).then((ok) => {
-    if (!ok) syncStyleChoices();
+    if (!ok) {
+      syncStyleChoices();
+      if (kind === 'paper' && !$('noteModal').hidden) {
+        buildPaperStack();
+        scrollToPaper(paperIndex, false);
+      }
+    }
     renderSignStyles();
-    renderNoteStyles();
+    renderNoteStyles(!ok || kind !== 'paper');
   });
 }
 
@@ -909,7 +1041,7 @@ function paperCard(meta: string, text: string, styleIds: NoteStyleIds | undefine
   const paint = paintNote(garden?.messageStyles, styleIds);
   const stamp = paint.accent ? `<i class="style-stamp" style="background:${paint.accent}"></i>` : '';
   const signoff = paint.signoff ? `<div class="style-signoff" style="color:${paint.signoffInk}">${esc(nickOf(by))}</div>` : '';
-  return `<div class="note paperish styled paper-face ${noteFoldClass(paint)} ${extra}" data-frame="${paint.frame}" style="${noteCss(paint)}"><span class="paper-ornament" aria-hidden="true">${paperMarkSvg(paint.frame)}</span>${stamp}<div class="meta">${meta}</div><div class="text">${esc(text)}</div>${signoff}</div>`;
+  return `<div class="note paperish styled letter paper-face ${noteFoldClass(paint)} ${extra}" data-frame="${paint.frame}" style="${noteCss(paint)};${safeCss(paint.frame)}"><span class="paper-ornament" aria-hidden="true">${paperMarkSvg(paint.frame)}</span><div class="paper-body">${stamp}<div class="meta">${meta}</div><div class="text">${esc(text)}</div>${signoff}</div></div>`;
 }
 
 function paintFound(note: Note | undefined) {
@@ -963,15 +1095,39 @@ function plotAction(i: number) {
 function openHide(spot: string) {
   hideSpot = spot;
   $('noteWhere').textContent = `藏在${spotName(spot)}`;
-  ($('noteText') as HTMLTextAreaElement).value = '';
+  noteText.value = '';
   ($('noteHint') as HTMLInputElement).value = '';
   syncStyleChoices();
-  renderNoteStyles();
   $('noteModal').hidden = false;
-  setTimeout(() => $('noteText').focus(), 50);
+  buildPaperStack();
+  renderNoteStyles(false);
+  scrollToPaper(paperIndex, false);
+  setTimeout(() => noteText.focus({ preventScroll: true }), 50);
 }
+$('paperStack').addEventListener('scroll', () => {
+  if (!stackFrame) stackFrame = requestAnimationFrame(layoutStack);
+  clearTimeout(stackSettle);
+  stackSettle = window.setTimeout(settleStack, 140);
+}, { passive: true });
+$('paperStack').addEventListener('scrollend', settleStack);
+$('paperStack').addEventListener('click', (e) => {
+  const slide = (e.target as HTMLElement).closest<HTMLElement>('.paper-slide');
+  if (slide && !slide.classList.contains('active')) scrollToPaper(Number(slide.dataset.index), true);
+});
+$('paperStack').addEventListener('keydown', (e) => {
+  if (e.target !== e.currentTarget || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+  e.preventDefault();
+  scrollToPaper(paperIndex + (e.key === 'ArrowDown' ? 1 : -1), true);
+});
+$('paperPrev').addEventListener('click', () => scrollToPaper(paperIndex - 1, true));
+$('paperNext').addEventListener('click', () => scrollToPaper(paperIndex + 1, true));
+noteText.addEventListener('input', syncGhosts);
+window.addEventListener('resize', () => {
+  if (!$('noteModal').hidden) scrollToPaper(paperIndex, false);
+});
 $('noteOk').addEventListener('click', () => {
-  const text = ($('noteText') as HTMLTextAreaElement).value.trim();
+  settleStack();
+  const text = noteText.value.trim();
   if (!text) { toast('写点什么吧', 'bad'); return; }
   $('noteModal').hidden = true;
   const styleIds: NoteStyleIds = {};
