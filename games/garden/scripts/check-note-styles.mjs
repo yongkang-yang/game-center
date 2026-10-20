@@ -11,7 +11,7 @@ page.on('pageerror',e=>console.log('PAGEERROR',e.message));
 await page.goto(`http://localhost:4321/garden/?h=${hour}&w=clear&low=1`);
 await page.evaluate(async()=>{const p=JSON.parse(localStorage.getItem('gamecenter:player')); const r=await fetch('/api/garden',{method:'POST',headers:{'content-type':'application/json','x-player-id':p.id},body:JSON.stringify({op:'create',name:'纸条回归测试',nick:'甲'})});const d=await r.json(); localStorage.setItem('garden:code',d.code);});
 await page.request.post('http://localhost:4321/api/dev/js',{data:`const who=g.members[0].id;g.messageStyles={version:1,members:{[who]:{owned:['paper:linen','paper:flower-language','paper:paw','paper:water','paper:folded-flower','border:vine','fold:soft','stamp:petal','signature:nick'],defaults:{}}}};`});
-await page.reload();
+await page.reload({waitUntil:'domcontentloaded',timeout:90000});
 await page.waitForFunction(()=>window.garden?.state); await page.waitForSelector('#loading.gone',{state:'attached',timeout:90000}); await page.waitForFunction(()=>getComputedStyle(document.querySelector('#loading')).opacity==='0'); await page.evaluate(()=>{window.garden.world.renderer.render=()=>{};document.querySelector('canvas').style.visibility='hidden';});
 await page.evaluate(()=>window.garden.setTool('sign'));
 await page.locator('[data-mode="note"]').click({force:true});
@@ -20,17 +20,14 @@ await page.evaluate(()=>{const w=window.garden.world;const o=w.spots.children.fi
 await page.waitForSelector('#noteModal:not([hidden])');
 await page.locator('#noteText').fill('这是给你的悄悄话。');
 await page.screenshot({animations:'disabled',path:`${out}/${width}-${hour}-picker-after-plain.png`});
-for(const id of ['border:vine','fold:soft','stamp:petal','signature:nick']){await page.locator(`[data-style-id="${id}"]`).click();await page.waitForFunction(id=>window.garden.state.messageStyles.members[window.garden.state.members[0].id].defaults[id.split(':')[0]]===id,id);}
-for(const id of ['border:vine','fold:soft','stamp:petal','signature:nick']){if(await page.locator(`[data-style-id="${id}"]`).getAttribute('aria-pressed')!=='true')throw Error('Missing selected state: '+id);}
+for(const id of ['fold:soft','stamp:petal','signature:nick']){await page.locator(`[data-style-id="${id}"]`).click();await page.waitForFunction(id=>window.garden.state.messageStyles.members[window.garden.state.members[0].id].defaults[id.split(':')[0]]===id,id);}
+for(const id of ['fold:soft','stamp:petal','signature:nick']){if(await page.locator(`[data-style-id="${id}"]`).getAttribute('aria-pressed')!=='true')throw Error('Missing selected state: '+id);}
 if(await page.locator('.paper-slide.active .style-stamp').count()!==1)throw Error('Missing stamp');
 if(await page.locator('.paper-slide.active .style-signoff').innerText()!=='甲')throw Error('Missing signoff');
 console.log('preview',await page.locator('.paper-slide.active').evaluate(e=>({classes:e.firstElementChild.className,stamp:!!e.querySelector('.style-stamp'),signoff:!!e.querySelector('.style-signoff')})));
 await page.screenshot({animations:'disabled',path:`${out}/${width}-${hour}-picker-after-selected.png`});
 assert.equal(await page.locator('#paperCount').innerText(),'1 / 12');
-await page.locator('[data-style-id="border:dew"]').click();
-await page.waitForSelector('#styleRequirementModal:not([hidden])');
-assert.match(await page.locator('#styleRequirementText').innerText(),/浇水/);
-await page.locator('#styleRequirementModal [data-close]').click();
+assert.equal(await page.locator('[data-style-kind="border"]').count(),0);
 await page.locator('#paperNext').click();
 await page.waitForFunction(()=>document.querySelector('#paperCount').textContent.startsWith('2 /'));
 if(!await page.locator('#noteOk').isDisabled())throw Error('Locked paper can send');

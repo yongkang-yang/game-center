@@ -234,7 +234,7 @@ export function projectMessageStyles(g: Garden, who: string): MessageStyleState 
     looks[id] = copy;
   }
   // Catalog visibility is intentional. Ownership and defaults remain member-private.
-  const catalog = Object.values(LOOKS).filter((look) => look.kind !== 'sign').map((look) => ({
+  const catalog = Object.values(LOOKS).filter((look) => look.kind !== 'sign' && look.kind !== 'border').map((look) => ({
     look: { ...look }, owned: ownedSet.has(look.id),
     requirement: GRANTS.find((grant) => grant.id === look.id)?.requirement ?? (look.id === 'paper:pressed' ? '暂未开放，还没有可完成的解锁任务' : ''),
   }));

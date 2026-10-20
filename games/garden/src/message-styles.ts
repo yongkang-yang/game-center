@@ -239,14 +239,13 @@ export function paintSign(state: MessageStyleState | undefined, styleId: string 
 
 export function paintNote(state: MessageStyleState | undefined, styleIds: NoteStyleIds | undefined): NotePaint {
   const paper = lookFor(state, styleIds?.paper, 'paper');
-  const border = lookFor(state, styleIds?.border, 'border');
   const fold = lookFor(state, styleIds?.fold, 'fold');
   const stamp = lookFor(state, styleIds?.stamp, 'stamp');
   const signature = lookFor(state, styleIds?.signature, 'signature');
   const plainStamp = plainLook('stamp').accent;
   return {
     fill: paper.fill,
-    trim: border.trim,
+    trim: paper.trim,
     ink: paper.ink,
     accent: stamp.accent.toLowerCase() === plainStamp.toLowerCase() ? '' : stamp.accent,
     fold: fold.fold,

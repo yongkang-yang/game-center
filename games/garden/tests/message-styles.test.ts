@@ -240,6 +240,7 @@ assert.throws(() => act(papers, [{ op: 'setMessageStyle', kind: 'paper', styleId
 assert.throws(() => act(papers, [{ op: 'hide', id: 'borrowed-paper', spot: 'pot', text: '借来的纸', hint: '', styleIds: { paper: 'paper:paw' } }], 'b'), /还没有这种样子/);
 
 // Browsing a locked catalog entry never grants it or reveals another member's defaults.
+assert.equal(memberView(papers, 'b').messageStyles?.catalog?.some((option) => option.look.kind === 'border'), false);
 const catalogB = styleOptions(memberView(papers, 'b').messageStyles, 'b', 'paper');
 assert.equal(catalogB.length, 12, 'ordinary, linen and ten illustrated sheets');
 assert.equal(catalogB.find((option) => option.look.id === 'paper:water')?.requirement, '喂一次鱼就能解锁');
@@ -248,7 +249,7 @@ assert.ok(catalogB.find((option) => option.look.id === 'paper:pressed')?.require
 assert.equal(catalogB.find((option) => option.look.id === 'paper:pressed')?.owned, false);
 assert.equal(catalogB.find((option) => option.look.id === 'paper:usual')?.owned, true);
 assert.equal(memberView(papers, 'b').messageStyles?.members.a, undefined);
-for (const kind of ['border', 'fold', 'stamp', 'signature'] as const) {
+for (const kind of ['fold', 'stamp', 'signature'] as const) {
   assert.ok(styleOptions(memberView(make(), 'b').messageStyles, 'b', kind).some((option) => !option.owned && option.requirement));
 }
 assert.equal(styleOptions(undefined, 'b', 'paper').length, 1, 'old servers remain compatible');

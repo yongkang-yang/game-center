@@ -875,7 +875,6 @@ function mountPaper(el: HTMLElement, paint: NotePaint) {
   el.style.color = paint.ink;
   el.style.background = '';
   el.style.border = '';
-  el.classList.toggle('vine-edge', paint.trim.toLowerCase() === '#5f8f55');
   el.classList.toggle('fold-soft', paint.fold === 'soft');
   el.classList.toggle('fold-pressed', paint.fold === 'pressed');
   let ornament = el.querySelector<HTMLElement>(':scope > .paper-ornament');
@@ -890,7 +889,7 @@ function mountPaper(el: HTMLElement, paint: NotePaint) {
 
 // The note editor is a stack of whole sheets, one per paper this member owns. The centred sheet is the
 // one being written on; the next sheets wait underneath and slide up with a vertical swipe.
-const NOTE_LOOK_KINDS = ['border', 'fold', 'stamp', 'signature'] as const;
+const NOTE_LOOK_KINDS = ['fold', 'stamp', 'signature'] as const;
 const NOTE_PLACEHOLDER = '写给 TA 的悄悄话……';
 const noteText = $('noteText') as HTMLTextAreaElement;
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
