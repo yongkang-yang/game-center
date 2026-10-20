@@ -1,3 +1,5 @@
+import { PLATFORM_IDS, platformLevel, platformDepot } from './harbor';
+import { PLATFORM_NAMES, PLATFORM_RATE } from './harbor-projects';
 import type { Garden, Action, DecorKind, TreeKind } from './sim';
 import { DECOR, TREES, saplingName } from './sim';
 import { MATERIALS, have, materialOf, SP, capacity, usedSP, reservedSP, freeSP, type MaterialId } from './materials';
@@ -11,7 +13,7 @@ import { intoWarehouse } from './lighthouse-freight';
 import { EMERGENCY_CATALOG, PURCHASE_MAX } from './emergency-purchase';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-const tabs = ['原料', '加工品', '农场', '装饰', '收藏'];
+const tabs = ['原料', '加工品', '农场', '装饰', '收藏', '工业港货场'];
 const farm = new Set(['milk', 'egg', 'fertilizer']);
 const date = (t: number) => new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const amountLabel = (id: string) => id === 'petals' ? '花瓣' : materialOf(id)?.name ?? id;
@@ -43,7 +45,13 @@ export function setupWarehouse(ctx: {
       ${usedSP(w) > capacity(w) ? '<p class="warehouse-notice">原有库存已完整保留；使用或预交材料腾出空间后，即可继续入库。</p>' : ''}
       <nav class="seg panel-tabs" aria-label="仓库分类">${tabs.map((name, i) => `<button class="${tab === i ? 'on' : ''}" data-wh-tab="${i}" aria-pressed="${tab === i}">${name}</button>`).join('')}</nav></div>`;
     let content = '';
-    if (tab < 3) {
+    if (tab === 5) {
+      content = `<h3>工业港货场</h3><p>与主岛仓库独立；到港后先装卸，再由既有火车干线接驳。</p><p>货场 ${usedSP(g.railway.depot)} / ${capacity(g.railway.depot)} SP · 在途预留 ${reservedSP(g.railway.depot)} SP</p>`;
+      content += PLATFORM_IDS.filter(id => platformLevel(g, id)).map(id => {
+        const n = platformLevel(g, id), w = g.freight.depots[platformDepot(id)];
+        return `<article><h4>${PLATFORM_NAMES[id]} Lv${n}</h4><p>${w ? usedSP(w) : 0} / ${w ? capacity(w) : 0} SP · ${PLATFORM_RATE[n - 1]} SP/小时 · 载具运量独立</p><p>${w ? Object.entries(w.stock).map(([item, amount]) => `${materialOf(item)?.name ?? ''} ×${amount}`).join('、') || '暂无暂存货物' : '等待启用'}</p></article>`;
+      }).join('');
+    } else if (tab < 3) {
       const materials = MATERIALS.filter((m) => visible(m, g) && (tab === 2 ? farm.has(m.id) : !farm.has(m.id) && (tab === 0 ? m.tier === 1 : m.tier > 1)));
       if (!materials.some((m) => m.id === selected)) selected = materials[0]?.id ?? '';
       const cards = materials.map((m) => `<button class="warehouse-item ${selected === m.id ? 'on' : ''}${have(w, m.id) ? '' : ' empty'}" data-wh-item="${m.id}" aria-pressed="${selected === m.id}"><span class="warehouse-icon" aria-hidden="true">${m.icon}</span><b>${m.name}</b><strong>×${have(w, m.id)}</strong></button>`).join('');

@@ -604,6 +604,7 @@ export interface Garden {
   freight: Freight;
   railway: Railway;
   resourceIsland: ResourceIsland;
+  harbor?: import('./harbor.js').Harbor;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
   /** The farm island's animals and what they leave around (BD-201). */
