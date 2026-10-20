@@ -8,7 +8,7 @@ import { remaining } from './expansion.js';
 import { have, store, take, isMaterial, freeSP, stockSP, reserveInbound, releaseInbound, SP,
   type MaterialId, type Stock, type Warehouse } from './materials.js';
 import { type Account } from './economy.js';
-import { ledgerProduction, ledgerTransfer } from './warehouse.js';
+import { ledgerProduction, ledgerTransfer, recordStorage } from './warehouse.js';
 
 export { stockSP };
 export const LEG_MS = 30 * 60_000;
@@ -56,8 +56,8 @@ function homeLoad(g: Garden): Stock {
 }
 
 /** Finished orders the next train from the factory takes: fits the train and the manor's free SP. */
-function factoryLoad(g: Garden, at: number): { stock: Stock; orders: { f: (typeof FACTORIES)[number]; o: FactoryOrder }[] } {
-  const stock: Stock = {}, orders: { f: (typeof FACTORIES)[number]; o: FactoryOrder }[] = [];
+function factoryLoad(g: Garden, at: number): { stock: Stock; raw: Stock; orders: { f: (typeof FACTORIES)[number]; o: FactoryOrder }[] } {
+  const stock: Stock = {}, raw: Stock = {}, orders: { f: (typeof FACTORIES)[number]; o: FactoryOrder }[] = [];
   let room = capacity(g), home = freeSP(g.warehouse);
   for (const { f, o } of outputOrders(g)) {
     const sp = o.amount * SP[o.output];
@@ -66,7 +66,13 @@ function factoryLoad(g: Garden, at: number): { stock: Stock; orders: { f: (typeo
     room -= sp; home -= sp;
     orders.push({ f, o });
   }
-  return { stock, orders };
+  // Renewable volcanic minerals have no consuming recipe yet. Return surplus on the same
+  // automatic train after finished orders, so they cannot permanently crowd out refining.
+  for (const id of ['ore', 'obsidian', 'sulfur'] as const) {
+    const n = Math.min(have(g.railway.depot, id), Math.floor(Math.min(room, home) / SP[id]));
+    if (!n) continue; raw[id] = n; stock[id] = (stock[id] ?? 0) + n; room -= n * SP[id]; home -= n * SP[id];
+  }
+  return { stock, raw, orders };
 }
 const empty = (s: Stock) => !Object.keys(s).length;
 
@@ -83,6 +89,8 @@ function depart(g: Garden, at: number) {
   } else {
     const load = factoryLoad(g, at);
     trip.cargo = load.stock;
+    for (const [id, n] of Object.entries(load.raw) as [MaterialId, number][]) take(r.depot, id, n);
+    ledgerTransfer(load.raw, FACTORY_STATION, tripAccount(trip), `${tripKey(trip)}:raw`, at, null, 'rail-load-raw', { trip: tripKey(trip) });
     for (const { f, o } of load.orders) {
       // The order is finished at the factory: record production, then hand the product to the train.
       ledgerProduction(o, f.id, o.inputs ?? f.recipes.find((x) => x.id === o.recipe)?.inputs ?? {});
@@ -102,6 +110,7 @@ function arrive(g: Garden, now: number) {
     for (const [id, n] of Object.entries(trip.cargo) as [MaterialId, number][]) {
       const fit = store(g.warehouse, id, n);
       r.delivered[id] = (r.delivered[id] ?? 0) + fit;
+      if (fit && ['ore', 'obsidian', 'sulfur', 'fuel'].includes(id)) recordStorage(g.warehouse, { at: trip.arrivesAt, by: '', item: id, amount: fit, reason: '工业港火车卸货', route: '工业港 → 主岛南天门' });
       if (fit) ledgerTransfer({ [id]: fit }, tripAccount(trip), 'shared:warehouse', `${tripKey(trip)}:arrive:${id}:${r.delivered[id]}`, trip.arrivesAt, null, 'rail-arrive', { trip: tripKey(trip) });
       if (fit < n) {
         // External capacity change mid-trip: keep the rest on the train, reserved, and retry. Not a loss.
@@ -173,7 +182,7 @@ export function enableRailway(g: Garden, now: number) {
 export function sendRailway(g: Garden, id: string, amount: number, now: number, who: string | null = null) {
   const r = g.railway;
   if (!r.enabled || !hasIndustry(g)) throw new GardenError('先在车站开启运输');
-  if (!isMaterial(id) || !['wood', 'stone', 'sand', 'fuel'].includes(id) || !Number.isSafeInteger(amount) || amount <= 0)
+  if (!isMaterial(id) || !['wood', 'stone', 'sand', 'fuel', 'crude', 'ore', 'obsidian', 'sulfur'].includes(id) || !Number.isSafeInteger(amount) || amount <= 0)
     throw new GardenError('请选择有效的原料数量');
   const protectedCount = g.expansion.site ? (remaining(g.expansion.site)[id] ?? 0) : 0;
   if (have(g.warehouse, id) - protectedCount < amount) throw new GardenError('先留够当前扩建所需的材料');

@@ -216,7 +216,7 @@ for (const level of [1, 2, 3]) {
   const before = structuredClone(g);
   assert.throws(() => applyStoryRequest(g, [{ op: 'emergencyPurchase', item: 'wood', n: 1 }], 'a', 'purchase-beach-0002', t0 + HOUR), /空间/);
   assert.deepEqual(g, before, 'rejected purchase is atomic');
-  assert.throws(() => applyStoryRequest(g, [{ op: 'emergencyPurchase', item: 'ore', n: 1 }], 'a', 'purchase-beach-0003', t0 + HOUR));
+  assert.throws(() => applyStoryRequest(g, [{ op: 'emergencyPurchase', item: 'seed', n: 1 }], 'a', 'purchase-beach-0003', t0 + HOUR));
   assert.throws(() => applyStoryRequest(g, [{ op: 'emergencyPurchase', item: 'sand', n: 6 }], 'a', 'purchase-beach-0004', t0 + HOUR));
 }
 // Layout D: the sailboat runs between the beach berth and the industrial port's sailboat pier, not the manor.

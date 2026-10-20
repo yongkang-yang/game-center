@@ -5,6 +5,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-20-resource-handling', date: '2026-10-20', title: '采集与运输各有成长', items: [
+    '已开放地点的采集、暂存和载重可以分别升级，面板会显示各处库存和等待原因',
+    '库存满时生产会暂停，腾出空间后继续；运输和应急采购都能查看入库来源',
+  ] },
   { id: '2026-10-20-garden-companions', date: '2026-10-20', title: '花园里的新伙伴', items: [
     '宠物商店可以领养松鼠、兔子和橘猫了；点它们可以喂食、摸摸',
     '吃饱的宠物会帮忙赶鸟；发现找种子的小鸟时，也可以点标记赶走，护住刚播下的种子',

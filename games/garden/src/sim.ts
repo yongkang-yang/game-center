@@ -5,6 +5,7 @@ import { freeSP, stockSP } from './warehouse-capacity.js';
 import { normalizeLighthouse, refuelLighthouse, upgradeLighthouse, recordNavigationWeather, type Lighthouse } from './lighthouse.js';
 import { normalizeFreight, type Freight } from './lighthouse-freight.js';
 import { advanceFreight } from './freight-scheduler.js';
+import { normalizeVolcanoIsland, buildVolcanoFacility, type VolcanoIsland } from './volcano-island.js';
 import { normalizeResourceIsland, buildResourceFacility, type ResourceIsland } from './resource-island.js';
 import { emergencyPurchase } from './emergency-purchase.js';
 import { normalizeRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
@@ -604,6 +605,7 @@ export interface Garden {
   freight: Freight;
   railway: Railway;
   resourceIsland: ResourceIsland;
+  volcanoIsland: VolcanoIsland;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
   /** The farm island's animals and what they leave around (BD-201). */
@@ -618,6 +620,7 @@ export type Action =
   | { op: 'enableRailway' }
   | { op: 'sendRailway'; material: string; amount: number }
   | { op: 'upgradeRailway' }
+  | { op: 'buildVolcanoFacility'; facility: string; expected: number }
   | { op: 'buildResourceFacility'; facility: string; expected: number }
   | { op: 'emergencyPurchase'; item: string; n: number }
   | { op: 'queueFactory'; factory: string; recipe: string }
@@ -769,6 +772,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   normalizeFreight(g);
   normalizeRailway(g, now);
   normalizeResourceIsland(g, now);
+  normalizeVolcanoIsland(g, now);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
@@ -1596,6 +1600,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'enableRailway': enableRailway(g, now); break;
     case 'sendRailway': sendRailway(g, a.material, a.amount, now, who); break;
     case 'upgradeRailway': upgradeRailway(g, now); break;
+    case 'buildVolcanoFacility': buildVolcanoFacility(g, a.facility, a.expected, who, now); break;
     case 'buildResourceFacility':
       buildResourceFacility(g, a.facility, a.expected, who, now);
       pushLog(g, { by: who, kind: 'industry', at: now, what: `resource-build:${a.facility}:${a.expected + 1}` });

@@ -1,6 +1,7 @@
 import { setupAirport } from './airport-ui';
 import { setupWarehouse } from './warehouse-ui';
 import { setupIndustry } from './industry-ui';
+import { setupVolcano } from './volcano-island-ui';
 import { setupResourceIsland } from './resource-island-ui';
 import { setupLighthouse } from './lighthouse-ui';
 import { setupDogFinds } from './dog-finds-ui';
@@ -132,6 +133,7 @@ const mysteriesUI = setupMysteries({ state: () => ({ garden, me }), act: (action
 const warehouseUI = setupWarehouse({ garden: () => garden, me: () => me, now, act,
   place: (kind) => { if (world.insideHome) world.exitHome(); setTool('decor'); decorKind = kind; renderDecorBar(); updateHint(); },
   openShop: () => openShop('decor'), openPlan: () => manorUI.showPlan(),
+  openPort: () => { void volcanoUI.onPick('show'); }, openRefinery: () => { void industryUI.onPick('factory:refinery'); },
 });
 
 const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act: (a, ok, snd) => act(a, ok, snd),
@@ -152,6 +154,10 @@ const resourceUI = setupResourceIsland({ garden: () => garden, me: () => me, now
   openConstruction: () => noticeCenter.open('construction'),
   flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); },
   openWarehouse: () => warehouseUI.open(), openLighthouse: () => lighthouseUI.show(), sfx });
+const volcanoUI = setupVolcano({ garden: () => garden, me: () => me, now, act, openInfo, hideInfo, toast, openShop,
+  openConstruction: () => noticeCenter.open('construction'),
+  flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); },
+  openWarehouse: () => warehouseUI.open(), openLighthouse: () => lighthouseUI.show(), sfx });
 
 function render() {
   if (!garden) return;
@@ -161,6 +167,7 @@ function render() {
   tick(garden, t);
   warehouseUI.render();
   resourceUI.sync();
+  volcanoUI.sync();
   const night = world.night;
   setNight(night);
 
@@ -410,6 +417,9 @@ function testTools() {
     ['天气：晴天', { kind: 'weather', state: 'clear' }], ['天气：雷雨', { kind: 'weather', state: 'thunder' }],
     ['货运：复现雷雨货损', { kind: 'freight', state: 'storm' }],
     ['货运：验证断油停航', { kind: 'freight', state: 'outage' }],
+    ['火山岛：设施 V1', { kind: 'volcano', level: 1 }],
+    ['火山岛：设施 V2', { kind: 'volcano', level: 2 }],
+    ['火山岛：设施 V3', { kind: 'volcano', level: 3 }],
     ['铁路：原木装车', { kind: 'railway', state: 'load' }],
     ['铁路：锯木订单', { kind: 'railway', state: 'produce' }],
     ['铁路：推进车次 30 分钟', { kind: 'railway', state: 'advance' }],
@@ -1409,6 +1419,7 @@ function tap(x: number, y: number, pointer: string) {
       return;
     case 'gift': openGift(); return;
     case 'industry': if (hit.id === 'airport') { airportUI.show(); return; } void industryUI.onPick(hit.id!); return;
+    case 'volcano': void volcanoUI.onPick(hit.id!); return;
     case 'resource': void resourceUI.onPick(hit.id!); return;
     // the first tap flies over to the lighthouse island; a tap there opens its panel
     case 'lighthouse': if (world.view !== 'lighthouse') setView('lighthouse'); else lighthouseUI.show(); return;
@@ -2494,7 +2505,7 @@ for (const id of ['camSeg', 'islandSeg']) $(id).addEventListener('click', (e) =>
  * One button per place in the camera panel, added as each one opens: the islands the garden has (built or
  * under construction) and the lighthouse islet once the garden has a lighthouse.
  */
-const ISLAND_NAMES: Record<string, string> = { home: '主岛', 'flower-islet': '花圃小岛', farm: '农场岛', factory: '工厂岛', mine: '矿洞岛', runway: '跑道岛', 'resource-beach': '海滩山林岛' };
+const ISLAND_NAMES: Record<string, string> = { home: '主岛', 'flower-islet': '花圃小岛', farm: '农场岛', factory: '工厂岛', mine: '矿洞岛', runway: '跑道岛', 'resource-beach': '海滩山林岛', 'resource-volcano': '火山金属岛' };
 let islandButtonsKey = '';
 function renderIslandButtons(list: Island[]) {
   // the three runway segments share one button that frames the whole airport

@@ -8,7 +8,7 @@ import { ledger } from './economy.js';
 import { HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
 import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
 
-export type ProjectId = 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'runway_1' | 'runway_2' | 'runway_3';
+export type ProjectId = 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'resource-volcano' | 'refinery' | 'factory_2' | 'volcano_anchor' | 'runway_1' | 'runway_2' | 'runway_3';
 export interface ProjectInfo {
   id: ProjectId;
   name: string;
@@ -38,6 +38,10 @@ export const PROJECTS: ProjectInfo[] = [
   { id: 'factory', name: '工厂岛', blurb: '云那头的工业小岛，有工厂装卸缓冲，可以自己选先建哪间工厂', island: 'factory', level: 1, petals: 220, materials: { wood: 36, stone: 28, fertilizer: 8 }, hours: 24, requires: ['barn'] },
   { id: 'sawmill', name: '锯木坊', blurb: '木头慢慢锯成木板，五分钟做好一块', island: 'factory', level: 1, petals: 80, materials: { wood: 12, stone: 8 }, hours: 12, requires: ['factory'] },
   { id: 'resource-beach', name: '海滩山林岛', blurb: '远方的山林与沙滩，预留采集点和港口的位置', island: 'resource-beach', level: 1, petals: 200, materials: { wood: 24, stone: 20 }, hours: 12, requires: ['factory'] },
+  { id: 'factory_2', name: '工业港二区', blurb: '向外扩建港区，预留炼油工位与飞艇接驳平台', island: 'factory', level: 2, petals: 240, materials: { plank: 16, brick: 16, glass: 8 }, hours: 12, requires: ['resource-beach', 'sawmill', 'brick_kiln', 'glass_workshop'] },
+  { id: 'volcano_anchor', name: '工业港飞艇锚台', blurb: '建造接收飞艇货物的独立暂存与装卸平台', island: 'factory', level: 2, petals: 100, materials: { plank: 8, brick: 8 }, hours: 12, requires: ['factory_2'] },
+  { id: 'resource-volcano', name: '火山金属岛', blurb: '云上的火山岩岛，独立建设矿场、油井与飞艇设施', island: 'resource-volcano', level: 1, petals: 300, materials: { plank: 12, brick: 12 }, hours: 12, requires: ['resource-beach', 'factory_2', 'volcano_anchor'] },
+  { id: 'refinery', name: '炼油设施', blurb: '港内原油炼成燃油后，由火车送回中央仓库', island: 'factory', level: 1, petals: 160, materials: { plank: 8, brick: 8 }, hours: 12, requires: ['resource-volcano', 'factory', 'factory_2', 'brick_kiln'] },
   { id: 'brick_kiln', name: '砖窑', blurb: '把石头烧成暖红色的砖块', island: 'factory', level: 1, petals: 80, materials: { wood: 8, stone: 12 }, hours: 12, requires: ['factory'] },
   { id: 'glass_workshop', name: '玻璃坊', blurb: '把仓库里的沙子在炉火里熔成玻璃', island: 'factory', level: 1, petals: 80, materials: { wood: 10, stone: 10 }, hours: 12, requires: ['factory', 'resource-beach'] },
 ];
