@@ -34,9 +34,9 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
   assert.equal(g.expansion.site?.startedAt, null);
   act(g, { op: 'layStone', project: 'factory' }, 'b'); tick(g, now + p.hours * HOUR);
   assert.ok(g.islands.some((i) => i.id === FACTORY && i.region === 'industry'));
-  // The glass workshop stays closed until sand has a source (BD-223): not offered, and refused if asked for.
-  assert.deepEqual(availableProjects(g).map((p) => p.id), ['sawmill', 'brick_kiln']);
-  assert.throws(() => act(g, { op: 'layStone', project: 'glass_workshop' }, 'b', now + 25 * HOUR), /暂时还不能开工/);
+  // Glass keeps the real island prerequisite even when sand is bought in the warehouse.
+  assert.deepEqual(availableProjects(g).map((p) => p.id), ['sawmill', 'resource-beach', 'brick_kiln']);
+  assert.throws(() => act(g, { op: 'layStone', project: 'glass_workshop' }, 'b', now + 25 * HOUR), /前面的扩建/);
   assert.equal(g.expansion.site, null);
   // Choose the kiln first, without having built the sawmill.
   act(g, { op: 'layStone', project: 'brick_kiln' }, 'b', now + 25 * HOUR);
@@ -133,5 +133,6 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
   assert.equal(ordersFor(g, 'sawmill').length, 1); assert.equal(have(g.warehouse, 'wood'), 2);
   assert.throws(() => act(g, { op: 'gatherSand' }, 'intruder'), /不是这个花园/);
 }
-assert.ok(PROJECTS.filter((p) => FACTORIES.some((f) => f.id === p.id)).every((p) => p.requires.join() === 'factory'));
+assert.ok(PROJECTS.filter((p) => FACTORIES.some((f) => f.id === p.id)).every((p) => p.requires.includes('factory')));
+assert(projectOf('glass_workshop')!.requires.includes('resource-beach'));
 console.log('industry: expansion, choice, queues, offline, stock caps, two-member logs, retired beach compatibility, glass sand dependency, receipt replay passed');

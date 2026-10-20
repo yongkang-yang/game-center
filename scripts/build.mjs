@@ -1,3 +1,4 @@
+import { checkAirportModels } from './check-airport-models.mjs';
 import { checkPetModels } from './check-pet-models.mjs';
 import { checkIndustryModels } from './check-industry-models.mjs';
 import { checkLighthouseModels } from './check-lighthouse-models.mjs';
@@ -88,6 +89,7 @@ for (const file of glbs) {
   console.log(`  glb ${file.slice(dist.length + 1)}: ${(before / 1024).toFixed(0)} KB → ${(statSync(file).size / 1024).toFixed(0)} KB`);
 }
 
+await checkAirportModels(resolve(dist, 'garden/models/airport'));
 await checkPetModels(resolve(dist, 'garden/models/pets'));
 await checkIndustryModels(resolve(dist, 'garden/models/industry'));
 await checkLighthouseModels(resolve(dist, 'garden/models/lighthouse'));

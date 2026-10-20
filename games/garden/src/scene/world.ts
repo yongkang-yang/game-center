@@ -1,19 +1,23 @@
 import { Companions } from './companions';
 import { petModel } from './pet-model';
+import { AirportScene } from './airport-scene';
 import type { IslandPoint } from '../islands';
 import { RailwayScene } from './railway-scene';
 import { projectOf } from '../expansion';
 import { LighthouseScene } from './lighthouse-scene';
 import { IndustryScene } from './industry-scene';
+import { ResourceIslandScene } from './resource-island-scene';
 // The floating island: terrain, cottage, fence, lanterns, tree, sea, distant islets, sky and the
 // time-of-day lighting. Plants and signs are added by the caller through plot anchors.
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Mesh, Group, Object3D, MeshStandardMaterial, MeshBasicMaterial,
+  WebGLRenderer, Scene, PerspectiveCamera, Mesh, Group, Object3D, MeshStandardMaterial, MeshBasicMaterial, CircleGeometry,
   BoxGeometry, CylinderGeometry, Shape, ExtrudeGeometry, ConeGeometry, IcosahedronGeometry, DodecahedronGeometry, PlaneGeometry, SphereGeometry,
   OctahedronGeometry, BufferGeometry, Color, Vector3, DirectionalLight, HemisphereLight, PointLight, Fog,
   ShaderMaterial, BackSide, Points, PointsMaterial, Float32BufferAttribute, Raycaster, Vector2, DoubleSide,
   MOUSE, TOUCH, ACESFilmicToneMapping, VSMShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
 } from 'three';
+import { pixelRatioFor, RES_STEP } from '../pacing';
+import { solarTimes } from '../solar';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { paint, jitter, place, merge, rng } from './lowpoly';
 import { ROWS, COLS, PLOTS, MAIN_PLOTS, DecorKind, ProblemKind, HappeningKind, FishKind, POND, ALL, COTTAGE_AT, cottagePoint } from '../sim';
@@ -21,7 +25,7 @@ import { Pond, POND_C } from './pond';
 import { Geo, Rand, P } from './artisan';
 import * as art from './scenery';
 import { TREE_BY_SEASON } from './scenery';
-import { HOME, FLOWER_ISLET, FARM, ISLAND_DESIGN, LINKS, homeOutline, isletOutline, toWorld, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
+import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, homeOutline, isletOutline, toWorld, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
 import { Landscape } from './landscape';
 import { landscapeBlocked, LANDSCAPE_GRASS_COUNT } from '../landscape';
 import { Dog } from './dog';
@@ -32,6 +36,7 @@ import { Debris } from './debris';
 import { treeModel, treeTop, TREE_MODEL_SCALE, seasonMaple } from './trees';
 import { cachedModel } from './model-cache';
 import { Blackboard, Fireworks } from './blackboard';
+import { Mailbox } from './mailbox';
 import { BOARD_AT, type Garden } from '../sim';
 import { FarmScene } from './farm-scene';
 
@@ -48,7 +53,10 @@ import type { WeatherKind } from '../sim';
 import { decorModel, problemModel, catModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
 
 export const PITCH = 1.23;             // distance between plot centres
-export const PLOT = 1.05;              // plot size
+export const PLOT = 1.16;              // plot area in the continuous sand field (not drawn as a square)
+export const PLOT_PICK = 1.16;
+/** Top of the main garden's sand field. */
+const MAIN_SOIL_TOP = 0.1;         // tap area of a main plot, unchanged from the old 1.05 bed plus its border
 export const GARDEN_Z = 0.7;           // garden centre z
 const ISLET_AT_ = ISLAND_DESIGN[FLOWER_ISLET].at;
 export const ISLET_C = new Vector3(ISLET_AT_.x, ISLET_AT_.y, ISLET_AT_.z);
@@ -74,14 +82,16 @@ const isletBedLocal = (k: number) => ({ x: (k % 2 - 0.5) * 0.98, z: (Math.floor(
 export const plotCenter = (i: number) => i < MAIN_PLOTS
   ? new Vector3(((i % COLS) - (COLS - 1) / 2) * PITCH, 0.2, GARDEN_Z + (Math.floor(i / COLS) - (ROWS - 1) / 2) * PITCH)
   : (() => { const l = isletBedLocal(i - MAIN_PLOTS), w = toWorld(FLOWER_ISLET, l.x, l.z); return new Vector3(w.x, w.y + 0.2, w.z); })();
-export const plotSize = (i: number) => (i < MAIN_PLOTS ? PLOT : 0.8);
+export const plotSize = (i: number) => (i < MAIN_PLOTS ? PLOT : 0.68);
+/** Plants scale with the smaller beds (BD-294). */
+const PLANT_SCALE = 0.82;
 
 /** Where hidden notes can be tucked away (see SPOTS in sim.ts), with how close a click must land. */
 export const SPOT_POS: Record<string, { p: Vector3; r: number }> = {
   rock: { p: new Vector3(2.4, 0.3, -5.4), r: 1.0 },
   tree: { p: new Vector3(5.2, 2.7, -3.5), r: 1.7 },
   pot: { p: new Vector3(cottagePoint(-1.22, 2.53)[0], 0.5, cottagePoint(-1.22, 2.53)[1]), r: 0.7 },
-  chimney: { p: new Vector3(cottagePoint(-1.06, -0.69)[0], 3.95, cottagePoint(-1.06, -0.69)[1]), r: 0.8 },
+  chimney: { p: new Vector3(cottagePoint(-1.38, -0.1)[0], 3.72, cottagePoint(-1.38, -0.1)[1]), r: 0.8 }, // the detailed cottage's chimney top
   lantern: { p: new Vector3(-3.31, 1.6, -2.61), r: 0.7 },
   bush: { p: new Vector3(-7.6, 0.35, 3.5), r: 0.9 },
   bridge: { p: new Vector3(8.65, -0.85, 4.85), r: 1.0 },
@@ -93,7 +103,7 @@ export const SPOT_POS: Record<string, { p: Vector3; r: number }> = {
 
 /** Season from the viewer's month: tree colours, grass tint, snow. */
 /** Top of the cottage's stone porch deck (where the coffee table stands). */
-const PORCH_Y = 0.37 * 0.8;
+const PORCH_Y = 0.19; // the detailed cottage's porch floor (cottage-shell.json porch.floorY)
 /** Decorations drawn from Yongkang's models (models/decor/<kind>.glb); the rest stay code-built. */
 const MODEL_DECOR = new Set<DecorKind>(['arch', 'swing', 'windmill', 'scarecrow']);
 export const SEASON: 'spring' | 'summer' | 'autumn' | 'winter' = seasonAt().season;
@@ -108,18 +118,28 @@ const KEYS: [number, Pal][] = [
   [0, { skyTop: '#101834', skyHorizon: '#2e3666', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
   [5, { skyTop: '#121c3e', skyHorizon: '#3a3f6e', sun: '#a9b8ff', sunI: 0.75, hemiSky: '#7383b8', hemiGround: '#2a2c44', hemiI: 0.95, sea: '#1b2c50', glow: 1, stars: 0.7, exposure: 1.05 }],
   [6.5, { skyTop: '#6a7fb8', skyHorizon: '#f5b196', sun: '#ffbf95', sunI: 1.7, hemiSky: '#d6c4de', hemiGround: '#6a5648', hemiI: 1.25, sea: '#6c84ae', glow: 0.4, stars: 0, exposure: 1.05 }],
-  [9, { skyTop: '#7d9fd0', skyHorizon: '#efe2d5', sun: '#ffe6c4', sunI: 2.3, hemiSky: '#d9e8ff', hemiGround: '#756249', hemiI: 1.55, sea: '#7f9dbd', glow: 0, stars: 0, exposure: 1.02 }],
-  [15.5, { skyTop: '#7c9bcd', skyHorizon: '#f2ddca', sun: '#ffe0b8', sunI: 2.3, hemiSky: '#d9e6fb', hemiGround: '#756249', hemiI: 1.5, sea: '#8099b8', glow: 0, stars: 0, exposure: 1.04 }],
-  [18, { skyTop: '#8c86bc', skyHorizon: '#fbc6a2', sun: '#ffcc96', sunI: 2.5, hemiSky: '#f2d2bc', hemiGround: '#6f5546', hemiI: 1.35, sea: '#7f8fb2', glow: 0.25, stars: 0, exposure: 1.12 }],
+  [9, { skyTop: '#7d9fd0', skyHorizon: '#efe2d5', sun: '#ffe6c4', sunI: 2.3, hemiSky: '#d9e8ff', hemiGround: '#937659', hemiI: 1.55, sea: '#7f9dbd', glow: 0, stars: 0, exposure: 1.02 }],
+  [15.5, { skyTop: '#7c9bcd', skyHorizon: '#f2ddca', sun: '#ffe0b8', sunI: 2.3, hemiSky: '#d9e6fb', hemiGround: '#937659', hemiI: 1.5, sea: '#8099b8', glow: 0, stars: 0, exposure: 1.04 }],
+  [18, { skyTop: '#8c86bc', skyHorizon: '#fbc6a2', sun: '#ffcc96', sunI: 2.5, hemiSky: '#f2d2bc', hemiGround: '#8a674f', hemiI: 1.35, sea: '#7f8fb2', glow: 0.25, stars: 0, exposure: 1.12 }],
   [19.5, { skyTop: '#4b4f86', skyHorizon: '#eb8e7c', sun: '#ff9a6a', sunI: 1.3, hemiSky: '#b39ab8', hemiGround: '#433648', hemiI: 1.0, sea: '#46557e', glow: 0.8, stars: 0.2, exposure: 1.08 }],
   [21, { skyTop: '#121a3a', skyHorizon: '#333a6c', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
   [24, { skyTop: '#101834', skyHorizon: '#2e3666', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
 ];
 const ca = new Color(), cb = new Color();
-function palette(hour: number): Pal {
+/**
+ * The fixed keyframe looks retimed to the garden's real sun: dawn at sunrise, full day from two hours
+ * after sunrise until two hours before sunset, the sunset key at sunset, dusk ninety minutes later.
+ * Keyframe times stay strictly increasing inside (0, 24) however short or long the day is.
+ */
+function keysFor(sr: number, ss: number): [number, Pal][] {
+  const t = [0, sr - 1.5, sr, sr + 2, ss - 2, ss, ss + 1.5, ss + 3, 24];
+  for (let i = 1; i < t.length - 1; i++) t[i] = Math.min(Math.max(t[i], t[i - 1] + 0.05), 24 - (t.length - 1 - i) * 0.1);
+  return KEYS.map(([, p], i) => [t[i], p] as [number, Pal]);
+}
+function palette(hour: number, keys: [number, Pal][] = KEYS): Pal {
   let i = 0;
-  while (i < KEYS.length - 2 && KEYS[i + 1][0] <= hour) i++;
-  const [h0, a] = KEYS[i], [h1, b] = KEYS[i + 1];
+  while (i < keys.length - 2 && keys[i + 1][0] <= hour) i++;
+  const [h0, a] = keys[i], [h1, b] = keys[i + 1];
   const t = MathUtils.clamp((hour - h0) / (h1 - h0), 0, 1);
   const mix = (x: string, y: string) => '#' + ca.set(x).lerp(cb.set(y), t).getHexString();
   const num = (x: number, y: number) => x + (y - x) * t;
@@ -159,19 +179,39 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   return m;
 }
 
-export interface Pick { kind: 'companion' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'companion' | 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'mailbox' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
-const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
+// BD-334: partly (0.22) and cloudy (0.62) are switched off; restore them here with the WeatherKind members.
+const OVERCAST: Record<WeatherKind, number> = { clear: 0, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
 const FOG: Partial<Record<WeatherKind, [number, number]>> = { fog: [10, 70], heavy: [40, 220], thunder: [45, 240], snow: [28, 190], sleet: [45, 240], rain: [70, 330], hail: [50, 260] };
 function weatherPal(p: Pal, o: number, night: boolean): Pal {
   if (o <= 0.001) return p;
   const mix = (a: string, b: string, k: number) => '#' + new Color(a).lerp(new Color(b), k).getHexString();
   // warm greys, so a rainy day still feels cosy rather than cold
-  const grey = night ? '#1f2230' : '#9a9493', greyH = night ? '#30333f' : '#cbc1b8';
+  const grey = night ? '#1f2230' : '#a3a2a4', greyH = night ? '#30333f' : '#d4d0ca';
   return { ...p, skyTop: mix(p.skyTop, grey, o * 0.85), skyHorizon: mix(p.skyHorizon, greyH, o * 0.8), sun: mix(p.sun, '#efe6dc', o * 0.6),
     sunI: p.sunI * (1 - 0.68 * o), hemiSky: mix(p.hemiSky, '#d2cac3', o * 0.5), hemiI: p.hemiI * (1 - 0.06 * o), sea: mix(p.sea, night ? '#171b26' : '#6d727a', o * 0.7),
     stars: p.stars * (1 - o), exposure: p.exposure * (1 - 0.06 * o), glow: Math.max(p.glow, o > 0.7 && !night ? 0.25 : 0) };
+}
+
+/**
+ * BD-336: clear daytime only. 0 under any real overcast, 1 through the day (easing in after sunrise,
+ * easing out into sunset). Weights the crisper clear-weather look so rain, fog, snow, dusk and night
+ * keep their palettes. Anchors are the garden's real solar times when it has a location (BD-338).
+ */
+function clearDay(hour: number, overcast: number, sr: number, ss: number): number {
+  const ramp = (a: number, b: number, x: number) => MathUtils.smoothstep(x, a, b);
+  const dayW = ramp(sr + 0.75, sr + 2.25, hour) * (1 - ramp(ss - 1.5, ss + 0.5, hour));
+  return dayW * Math.max(0, 1 - overcast / 0.2);
+}
+/** Crisper clear sky: more saturated blue sky and sea, a stronger warm sun over a cool fill (ref: duet_garden_refined). */
+function clearPal(p: Pal, k: number): Pal {
+  if (k <= 0.001) return p;
+  const mix = (a: string, b: string, t: number) => '#' + new Color(a).lerp(new Color(b), t).getHexString();
+  return { ...p, skyTop: mix(p.skyTop, '#2f74d6', k * 0.75), skyHorizon: mix(p.skyHorizon, '#aacdf0', k * 0.7),
+    sun: mix(p.sun, '#ffd9a8', k * 0.5), sunI: p.sunI * (1 + 0.16 * k), hemiSky: mix(p.hemiSky, '#c4dcff', k * 0.6),
+    hemiI: p.hemiI * (1 - 0.04 * k), sea: mix(p.sea, '#3f78b0', k * 0.65), exposure: p.exposure + 0.06 * k };
 }
 
 function giftBox(): Group {
@@ -190,6 +230,17 @@ function giftBox(): Group {
   return g;
 }
 
+/** Raycasts still hit meshes whose material is not drawn. */
+const PICK_MAT = new MeshBasicMaterial({ visible: false });
+/** Radial fade for the damp patch under a watered plant: solid in the middle, soft edge. */
+const DAMP_ALPHA = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d')!, gr = x.createRadialGradient(32, 32, 6, 32, 32, 32);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(0.55, '#ddd'); gr.addColorStop(1, '#000');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  return new CanvasTexture(c);
+})();
+
 export class World {
   home!: CottageHome;
   insideHome = false;
@@ -203,6 +254,8 @@ export class World {
   private sun = new DirectionalLight('#ffffff', 2);
   private hemi = new HemisphereLight('#cfe6ff', '#6b7a4f', 1);
   private back = new DirectionalLight('#a6beef', 0.6);
+  /** Warm light bounced up from below: keeps island undersides warm brown instead of black. */
+  private under = new DirectionalLight('#d8b48c', 0.55);
   private lampLights: PointLight[] = [];
   private glowMat = new MeshStandardMaterial({ color: '#2a2418', emissive: '#ffcf7a', emissiveIntensity: 0, flatShading: true });
   private windowMat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.9, emissive: '#ffc477', emissiveIntensity: 0.35 });
@@ -210,7 +263,6 @@ export class World {
   private skyMat: ShaderMaterial;
   private stars: Points;
   private sea: Mesh;
-  private clouds = new Group();
   private soil: Mesh[] = [];
   pond = new Pond();
   private problems = new Group();
@@ -230,6 +282,16 @@ export class World {
   private plantTilt: number[] = Array(PLOTS).fill(0);
   private soilMats: MeshStandardMaterial[] = [];
   private soilTarget: Color[] = [];
+  private soilWet: boolean[] = [];
+  private plotHints = false;
+  /** The sand field shows no plot grid; a plot's soft patch shows when watered, hovered, or while a planting tool is out. */
+  private plotOpacity(i: number) { return this.soilWet[i] ? 0.75 : i === this.hover ? 0.45 : this.plotHints ? 0.28 : 0; }
+  /** Called by the UI when the plant / water / harvest tool is chosen or put away. */
+  setPlotHints(on: boolean) {
+    if (this.plotHints === on) return;
+    this.plotHints = on;
+    for (let i = 0; i < MAIN_PLOTS; i++) if (this.soilMats[i]) this.soilMats[i].opacity = this.plotOpacity(i);
+  }
   private soilInit: boolean[] = [];
   plants: (Object3D | null)[] = Array(PLOTS).fill(null);
   private plantSway: { obj: Object3D; phase: number; amp: number }[] = [];
@@ -237,8 +299,14 @@ export class World {
   private hover = -1;
   private ray = new Raycaster();
   readonly lighthouse = new LighthouseScene();
+  private lighthouseIsle: Group | null = null;
   private fx: { obj: Object3D; t: number; life: number; vy: number[] }[] = [];
   hourOverride: number | null = null;
+  /** `?month=` also previews that month's sunrise/sunset, matching the season preview. */
+  solarMonthOverride: number | null = null;
+  /** Garden weather location; sunrise/sunset drive the daylight when set (BD-338). */
+  private loc: { lat: number; lon: number } | null = null;
+  private locKey = '';
   /** Called when the player drags the view (to stop a slow spin etc.). */
   onUserMove: (() => void) | null = null;
   private giftObj = giftBox();
@@ -289,8 +357,9 @@ export class World {
   private weatherKind: WeatherKind | null = null;
   private wind = 0;
   private overcast = 0;          // smoothed toward OVERCAST[weatherKind]
-  private stormClouds = new Group();
-  private stormMat = new MeshStandardMaterial({ color: '#9aa1aa', flatShading: true, roughness: 1, transparent: true, opacity: 0 });
+  private viewDist = { value: 30 }; // camera-to-target distance, for fog scaling
+  /** Fog distances for a close view; a wider view pushes them out so far views are not washed out. */
+  private fogBase: [number, number] = [45, 230];
   private groundMat = flat({ side: DoubleSide });
   /** 0..1: how much snow lies on upward-facing ground (lit like the grass, so it never glows at night). */
   private snowU = { value: 0 };
@@ -313,7 +382,7 @@ export class World {
 
   constructor(private canvasParent: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.pixelRatio(innerWidth, innerHeight));
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
@@ -349,7 +418,8 @@ export class World {
     this.scene.fog = new Fog('#e8cfc0', 34, 210);
     this.skyMat = this.makeSky();
     this.stars = this.makeStars();
-    this.scene.add(this.hemi, this.sun, this.sun.target, this.back);
+    this.scene.add(this.hemi, this.sun, this.sun.target, this.back, this.under);
+    this.under.position.set(-4, -12, 6);
     this.back.position.set(9, 12, -15);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -363,8 +433,10 @@ export class World {
 
     { const [gx, gz] = cottagePoint(1.25, 3.4); this.giftObj.position.set(gx, 0, gz); }
     // the chalkboard by the door, angled toward the garden path
-    { const [bx, bz] = BOARD_AT; this.board.group.position.set(bx, PORCH_Y, bz); this.board.group.rotation.y = COTTAGE_AT.rot + 0.15; this.board.group.scale.setScalar(0.72); } // on the porch, lower than the door
-    this.scene.add(this.board.group, this.fireworks.group);
+    { const [bx, bz] = cottagePoint(-0.92, 1.98); /* BOARD_AT, nudged clear of the new door jamb */ this.board.group.position.set(bx, PORCH_Y, bz); this.board.group.rotation.y = COTTAGE_AT.rot + 0.15; this.board.group.scale.setScalar(0.72); } // on the porch, lower than the door
+    // Beside the porch, on the lawn left of the path; the door and slate stay clear.
+    { const [x, z] = cottagePoint(-1.55, 3.65); this.mailbox.group.position.set(x, .04, z); this.mailbox.group.rotation.y = COTTAGE_AT.rot; }
+    this.scene.add(this.board.group, this.mailbox.group, this.fireworks.group);
     this.buildIsland();
     this.scene.add(this.pond.group, this.problems, this.plotMarks, this.visitors, this.decor, this.spots, this.trees);
     this.pond.group.traverse((o) => { o.userData.pond = true; });
@@ -376,12 +448,13 @@ export class World {
     this.sea = this.makeSea();
     this.buildDistant();
     this.railway = new RailwayScene(this.scene, this.lanternMat);
+    this.airport = new AirportScene(this.scene, SEASON);
     this.industry = new IndustryScene(() => this.islandGroup('factory'), this.groundMat, this.lanternMat, SEASON);
+    this.resourceIsland = new ResourceIslandScene(this.scene, this.lanternMat);
     this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, SEASON, LEAVES_NOW);
     this.buildMilkCup();
-    this.scene.add(this.clouds, this.signs);
-    this.buildClouds();
-    this.buildStormClouds();
+    // No clouds (BD-294 follow-up): weather reads through the sky, fog, light and particles.
+    this.scene.add(this.signs);
     this.dog.addTo(this.scene);
     this.scene.add(this.companions.group, this.birdFlights);
     this.scene.add(this.wfx.group);
@@ -395,6 +468,7 @@ export class World {
   }
   private post: Post;
   board = new Blackboard();
+  mailbox = new Mailbox();
   fireworks = new Fireworks();
   private seasonFx!: SeasonFx;
   private grass!: import('three').InstancedMesh;
@@ -404,12 +478,12 @@ export class World {
   private landscapeKey = '';
 
   /** `back`: cleared pieces that grew back, with their size relative to the original. */
-  setLandscape(ids: readonly string[], back: ReadonlyMap<string, number> = new Map()) {
+  setLandscape(ids: readonly string[], back: ReadonlyMap<string, number> = new Map(), treeKinds: ReadonlyMap<string, number> = new Map()) {
     const key = ids.join('|') + '#' + [...back].join('|');
     if (this.landscapeKey === key) return;
     this.landscapeKey = key;
     this.clearedLandscape = [...ids]; this.regrownLandscape = new Map(back);
-    this.landscape.setCleared(ids, back);
+    this.landscape.setCleared(ids, back, treeKinds);
     setGrassCleared(this.grass, ids, this.low, back);
     this.seasonFx?.setGone(ids.filter((id) => !back.has(id))); // a cleared original tree stops dropping leaves
   }
@@ -423,11 +497,12 @@ export class World {
   // ---------- construction ----------
   private makeSky() {
     const mat = new ShaderMaterial({
-      side: BackSide, depthWrite: false, fog: false,
+      side: BackSide, depthWrite: false, fog: false, toneMapped: false, // the sky shows its palette colours as authored
       uniforms: { top: { value: new Color() }, horizon: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sunCol: { value: new Color() }, glow: { value: 0 } },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol; uniform float glow; varying vec3 vDir;
         void main(){ float h = clamp(vDir.y, -0.2, 1.0); vec3 c = mix(horizon, top, pow(max(h,0.0), 0.55));
+          c = mix(c, horizon * vec3(0.9, 0.94, 1.03), smoothstep(0.0, 0.2, -vDir.y)); // a cooler haze under the islands
           float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
           c += sunCol * (pow(s, 600.0) * 1.6 + pow(s, 12.0) * 0.35 * (1.0 - glow*0.6));
           gl_FragColor = vec4(c, 1.0);
@@ -462,8 +537,22 @@ export class World {
     const m = new Mesh(geo, sm);
     m.position.y = -17;
     m.userData.noAO = true;
+    // Not drawn: its glossy facets made a bright geometric patch under the island at night (user feedback).
+    // The sky dome's haze fills the view below; the mesh stays for the dog camera's ground check.
+    m.visible = false;
     this.scene.add(m);
     return m;
+  }
+
+  /**
+   * The detailed cottage brings its own lanterns, flowers and wall touches: the code-built facade steps back,
+   * only the garden's name sign stays, re-hung from the pergola's front beam over the porch steps.
+   */
+  private fitPorch() {
+    const porch = this.home.porch;
+    if (!porch) return;
+    this.facade.decorations.visible = false;
+    this.facade.sign.position.set(porch.door.x, 1.56, porch.door.z + .95);
   }
 
   private add(geo: BufferGeometry, mat = flat(), cast = true, receive = true) {
@@ -504,7 +593,10 @@ export class World {
     // fence around the garden with a gate at the front, raised beds, leafy tufts between them
     const hx = (COLS * PITCH) / 2 + 0.55, hz = (ROWS * PITCH) / 2 + 0.55;
     art.fence(g, [[-hx, GARDEN_Z - hz], [hx, GARDEN_Z - hz], [hx, GARDEN_Z + hz], [-hx, GARDEN_Z + hz]], 0);
-    for (let i = 0; i < MAIN_PLOTS; i++) { const c = plotCenter(i); art.bed(g, ar, c.x, c.z, PLOT); }
+    // one continuous patch of garden soil inside the fence (the reference's open garden plot);
+    // the 16 plots are drawn on it as soft patches that only darken when watered
+    art.sandField(g, ar, (COLS * PITCH) / 2 + 0.22, (ROWS * PITCH) / 2 + 0.22, 0, GARDEN_Z);
+    for (const [cx, cz] of [[-hx, GARDEN_Z + hz], [hx, GARDEN_Z + hz], [hx, GARDEN_Z - hz], [-hx, GARDEN_Z - hz]] as const) art.shrub(g, ar, cx + Math.sign(cx) * 0.35, cz + Math.sign(cz - GARDEN_Z) * 0.3, 0.75);
     // the cottage, turned to face the garden
     this.home = new CottageHome(this.windowMat);
     const hg = this.home.group;
@@ -514,8 +606,8 @@ export class World {
     // the front wall's little touches: name sign, lanterns, wreath, herb shelf, ivy, doormat
     this.facade = porchFacade(this.windowMat);
     hg.add(this.facade.group);
-    void this.home.ensureLoaded()
-      // the furniture follows a moment after the first screen (it's only seen through the windows / inside)
+    void this.home.ensureShell().then(() => { this.fitPorch(); return this.home.ensureLoaded(); })
+      // the furniture follows a moment after the first screen (it's only seen inside)
       .then(() => new Promise((r) => setTimeout(r, 2500))).then(() => this.home.ensureFurnished())
       .catch(()=>{ /* The visible cottage remains usable; entering retries. */ });
     const [px, pz] = cottagePoint(0, 2.3);
@@ -534,6 +626,9 @@ export class World {
     const [g1, g2, g3] = GRASS_BY_SEASON[SEASON];
     this.grass = grassField(R, blocked, LANDSCAPE_GRASS_COUNT, [g2, g3, '#a7bf66', g2, '#86a44f']);
     this.scene.add(this.grass);
+    // lawn detail after the reference: darker grass clumps and little clusters of white clover flowers
+    // (decoration only; kept off the garden, cottage, pond and everything else landscapeBlocked keeps clear)
+    art.lawnDetail(g, new Rand(4242), R, (x, z) => blocked(x, z) || Math.hypot(x - POND_C.x, z - POND_C.z) < 2.3, 0, SEASON);
 
     this.addGeo(g);
     this.buildLanterns();
@@ -607,19 +702,23 @@ export class World {
 
 
   private distantScenery = new Group();
+  /** The purely decorative far islets (not the lighthouse): hidden while the port fills the view. */
+  private backgroundIslets: Group | null = null;
   private buildDistant() {
-    const g = new Geo(), r = new Rand(77);
+    const g = new Geo(), r = new Rand(77), lg = new Geo();
     const leaves = TREE_BY_SEASON[SEASON];
-    const isl = (x: number, y: number, z: number, s: number, seed: number) => {
+    const isl = (x: number, y: number, z: number, s: number, seed: number, into = g) => {
       const R = (a: number) => (4 * s) * (1 + 0.08 * Math.sin(a * 3 + seed)) * Math.hypot(Math.cos(a), 0.85 * Math.sin(a));
-      art.island(g, R, x, z, y, 3.6 * s, seed, SEASON, { vines: 8, pillars: 10, stones: 22 });
+      art.island(into, R, x, z, y, 3.6 * s, seed, SEASON, { vines: 8, pillars: 10, stones: 22 });
     };
-    // the lighthouse island
-    isl(-34, -3, -30, 1.1, 11);
-    g.box(-35.2, -3, -29.4, 2.4, 1.4, 1.8, P.walls);
-    g.cone(-35.2, -1.6, -29.4, 1.7, 1.0, P.roof3, 4);
-    g.box(-34.2, -2.6, -28.48, 0.4, 0.5, 0.05, P.window);
-    art.tree(g, r, -36.4, -31.2, 0.6, leaves, SEASON === 'winter', -3);
+    // the lighthouse island, its keeper's hut and tree: a separate, tappable group (tap to fly over and look)
+    isl(-34, -3, -30, 1.1, 11, lg);
+    art.keeperHut(lg, -35.4, -3, -29.2, 0.55);
+    art.tree(lg, r, -36.4, -31.2, 0.6, leaves, SEASON === 'winter', -3);
+    const lighthouseIsle = lg.toGroup({ glow: this.windowMat, cast: false, receive: false });
+    lighthouseIsle.traverse((o) => { o.userData.lighthouse = true; });
+    this.lighthouseIsle = lighthouseIsle;
+    this.distantScenery.add(lighthouseIsle);
     isl(31, -6, -33, 0.9, 23);
     art.tree(g, r, 31, -33, 0.9, leaves, SEASON === 'winter', -6);
     art.tree(g, r, 33, -32, 0.6, leaves, SEASON === 'winter', -6);
@@ -628,24 +727,10 @@ export class World {
     isl(-38, -8, 16, 0.8, 47);
     for (let k = 0; k < 3; k++) art.shrub(g, r, -38 + r.uniform(-1, 1), 16 + r.uniform(-1, 1), 2, -8);
     const grp = g.toGroup({ glow: this.windowMat, cast: false, receive: false });
+    this.backgroundIslets = grp;
     this.distantScenery.add(grp);
     this.scene.add(this.distantScenery);
     this.distantScenery.add(this.lighthouse.group);
-  }
-
-  private buildStormClouds() {
-    const r = rng(77);
-    for (let k = 0; k < 16; k++) {
-      const parts: BufferGeometry[] = [];
-      for (let b = 0; b < 5; b++) parts.push(place(new IcosahedronGeometry(1.6 + r() * 1.6, 0), [b * 1.8 + r(), r() * 0.7, r() * 1.6], [0, 0, 0], [1, 0.6, 1]));
-      const c = new Mesh(merge(parts.map((g) => paint(g, '#ffffff', 0.05, r))), this.stormMat);
-      const a = (k / 16) * Math.PI * 2 + r() * 0.3, d = 13 + r() * 22;
-      c.position.set(Math.cos(a) * d, 12 + r() * 5, Math.sin(a) * d);
-      c.scale.setScalar(1 + r() * 0.8);
-      this.stormClouds.add(c);
-    }
-    this.stormClouds.visible = false;
-    this.scene.add(this.stormClouds);
   }
 
   /** Real weather (or null for none): particles, sky, fog, wind. */
@@ -667,32 +752,25 @@ export class World {
   }
   get weather() { return this.weatherKind; }
 
-  private buildClouds() {
-    const r = rng(5);
-    const mat = new MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 1, transparent: true, opacity: 0.92 });
-    for (let k = 0; k < 9; k++) {
-      const parts: BufferGeometry[] = [];
-      for (let b = 0; b < 4; b++) parts.push(place(new IcosahedronGeometry(1.4 + r() * 1.4, 0), [b * 1.6 + r(), r() * 0.8, r() * 1.2]));
-      const geo = merge(parts.map((g) => paint(g, '#ffffff', 0.03, r)));
-      const c = new Mesh(geo, mat);
-      const a = r() * Math.PI * 2, d = 45 + r() * 50;
-      c.position.set(Math.cos(a) * d, 6 + r() * 14, Math.sin(a) * d);
-      c.scale.setScalar(0.8 + r());
-      this.clouds.add(c);
-    }
-  }
-
   private buildPlots() {
     for (let i = 0; i < PLOTS; i++) {
-      const mat = new MeshStandardMaterial({ color: '#7a5a40', flatShading: true, roughness: 1 });
+      const mat = new MeshStandardMaterial({ color: '#5c3d29', flatShading: true, roughness: 1 });
       const sz = plotSize(i);
-      const g = jitter(new BoxGeometry(sz, 0.2, sz, 2, 1, 2), 0.02, rng(i + 1), true);
+      // Main plots are not drawn as squares: the sand field is one piece. Each plot only shows a soft round
+      // damp patch under its plant when watered (and a faint one when hovered); tapping uses the pick proxy.
+      const g = i < MAIN_PLOTS ? new CircleGeometry(0.47, 20).rotateX(-Math.PI / 2) : jitter(new BoxGeometry(sz, 0.2, sz, 2, 1, 2), 0.02, rng(i + 1), true);
+      if (i < MAIN_PLOTS) { mat.transparent = true; mat.opacity = 0; mat.depthWrite = false; mat.alphaMap = DAMP_ALPHA; }
       const m = new Mesh(g, mat);
       const c = plotCenter(i);
-      m.position.set(c.x, c.y - 0.1, c.z);
+      m.position.set(c.x, i < MAIN_PLOTS ? 0.104 : c.y - 0.1, c.z);
       if (i >= MAIN_PLOTS) m.visible = false;
       m.receiveShadow = true;
       m.userData.plot = i;
+      // an invisible, larger tap target so the smaller beds stay as easy to hit on a phone
+      const pick = i < MAIN_PLOTS ? PLOT_PICK : 0.86;
+      const proxy = new Mesh(new BoxGeometry(pick, 0.24, pick), PICK_MAT);
+      proxy.position.y = 0.02; proxy.userData.plot = i;
+      m.add(proxy);
       this.scene.add(m);
       this.soil.push(m);
       this.soilMats.push(mat);
@@ -701,21 +779,22 @@ export class World {
 
   // ---------- plots, plants, signs ----------
   setSoil(i: number, state: 'dry' | 'wet' | 'empty') {
-    let c = state === 'wet' ? '#553823' : state === 'dry' ? '#8c6645' : '#785338';
+    let c = state === 'wet' ? '#4c3121' : '#5c3d29'; // darker, damp earth (only visible when watered or hovered) // the damp patch colour (only visible when watered or hovered)
     if (this.frost && state !== 'empty') c = '#c9d7e4';
     // the colour eases toward the new state (watering darkens the soil gradually)
     const target = (this.soilTarget[i] ??= new Color(c));
     if (!this.soilInit[i]) { this.soilMats[i].color.set(c); this.soilInit[i] = true; }
     target.set(c);
     this.soilMats[i].emissive.set(i === this.hover ? '#3a2a10' : '#000000');
+    if (i < MAIN_PLOTS) { this.soilWet[i] = state === 'wet'; this.soilMats[i].opacity = this.plotOpacity(i); }
   }
 
   highlight(i: number) {
     if (this.hover === i) return;
     const old = this.hover;
     this.hover = i;
-    if (old >= 0) this.soilMats[old].emissive.set('#000000');
-    if (i >= 0) this.soilMats[i].emissive.set('#4a3510');
+    if (old >= 0) { this.soilMats[old].emissive.set('#000000'); if (old < MAIN_PLOTS) this.soilMats[old].opacity = this.plotOpacity(old); }
+    if (i >= 0) { this.soilMats[i].emissive.set('#4a3510'); if (i < MAIN_PLOTS) this.soilMats[i].opacity = this.plotOpacity(i); }
   }
 
   setIsletOpen(open: boolean) {
@@ -739,8 +818,8 @@ export class World {
     this.plants[i] = obj;
     if (!obj) return;
     const c = plotCenter(i);
-    obj.position.set(c.x, c.y, c.z);
-    if (i >= MAIN_PLOTS) obj.scale.multiplyScalar(0.8);
+    obj.position.set(c.x, i < MAIN_PLOTS ? MAIN_SOIL_TOP : c.y, c.z); // main plots sit level in the sand field
+    obj.scale.multiplyScalar(i >= MAIN_PLOTS ? 0.8 * PLANT_SCALE : PLANT_SCALE);
     obj.userData.plot = i;
     this.scene.add(obj);
     this.plantSway.push({ obj, phase: i * 1.7, amp: 0.02 + Math.min(0.03, height * 0.02), tilt } as never);
@@ -753,19 +832,31 @@ export class World {
     }
   }
 
-  setSigns(list: { id: string; plot: number; text: string; unread: boolean }[]) {
+  setSigns(list: { id: string; plot: number; text: string; unread: boolean; fill?: string; trim?: string; ink?: string; accent?: string; mark?: 'none' | 'dot' | 'leaf' }[]) {
     for (const c of [...this.signs.children]) { this.signs.remove(c); c.traverse((o) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); }
     for (const s of list) {
       const g = new Group();
-      const wood = new MeshStandardMaterial({ color: '#a8743f', flatShading: true, roughness: 0.9 });
+      const trim = s.trim || '#a8743f';
+      const accent = s.accent || trim;
+      const wood = new MeshStandardMaterial({ color: trim, flatShading: true, roughness: 0.9 });
       const post = new Mesh(new BoxGeometry(0.06, 0.5, 0.06), wood);
       post.position.y = 0.25;
-      const tex = signTexture(s.text);
+      const tex = signTexture(s.text, s.fill || '#f3e3c3', trim, s.ink || '#5a3b22');
       const board = new Mesh(new BoxGeometry(0.62, 0.42, 0.05), [wood, wood, wood, wood, new MeshStandardMaterial({ map: tex, roughness: 0.9 }), wood]);
       board.position.y = 0.6;
       board.rotation.x = -0.12;
       post.castShadow = board.castShadow = true;
       g.add(post, board);
+      if (s.mark === 'leaf') {
+        const leaf = new Mesh(new ConeGeometry(0.045, 0.08, 5), new MeshStandardMaterial({ color: accent, flatShading: true }));
+        leaf.position.set(-0.24, 0.84, 0.02);
+        leaf.rotation.z = 0.7;
+        g.add(leaf);
+      } else if (s.mark === 'dot') {
+        const drop = new Mesh(new SphereGeometry(0.035, 8, 6), new MeshStandardMaterial({ color: accent, flatShading: true }));
+        drop.position.set(0.22, 0.8, 0.04);
+        g.add(drop);
+      }
       if (s.unread) {
         const heart = new Mesh(new OctahedronGeometry(0.09, 0), new MeshStandardMaterial({ color: '#ff6b8a', emissive: '#ff3d6a', emissiveIntensity: 0.6, flatShading: true }));
         heart.position.y = 0.98;
@@ -1160,6 +1251,7 @@ export class World {
     return true;
   }
 
+  private leavingHome = false;
   get currentHomeRoom(): string { return this.home.navigation?.roomAt(this.camera.position) ?? 'entry'; }
 
   exitHome(): void {
@@ -1169,6 +1261,8 @@ export class World {
     this.indoorWalk?.clear();
     this.indoorWalk = null;
     this.controls.enabled = true;
+    this.home.shellHeld = true; // the camera flies out through the walls: show the shell once it is outside
+    this.leavingHome = true;
     this.home.setIndoor(false);
     this.home.interactions!.setOpen(this.home.manifest!.entry,false);
     this.camera.layers.set(0);
@@ -1236,7 +1330,7 @@ export class World {
     const aspect = this.camera.aspect;
     this.trainRide=null;
     let target: Vector3, offset: Vector3;
-    if (view === 'lighthouse') { target = new Vector3(-34, -.8, -30); offset = new Vector3(8, 5, 11); }
+    if (view === 'lighthouse') { target = new Vector3(-34, -.8, -30); offset = new Vector3(-3, 5, 12.5); } // from the open side, clear of the port
     else if (view === 'garden') { target = new Vector3(0.1, 0.5, 1.0); offset = new Vector3(5.2, 7.2, 10.2); }
     else if (view === 'cottage') {
       const [x, z] = cottagePoint(0, 1.2);
@@ -1249,6 +1343,17 @@ export class World {
       // the main island fills the screen; a small island is seen a little closer, with its bridge in view
       target = i.id === HOME ? OVERVIEW_TARGET.clone() : new Vector3(d.x, d.y + 0.4, d.z);
       offset = OVERVIEW_DIR.clone().multiplyScalar(i.id === HOME ? this.overviewDist() * 0.9 : Math.max(12, d.r * 5.5));
+      if (i.region === 'airport') {
+        const centre = ISLAND_DESIGN['runway-2'].at;
+        const segments = this.islands.filter(x => x.theme === 'runway');
+        const xs = segments.map(x => x.at.x);
+        const min = xs.length ? Math.min(...xs) : centre.x, max = xs.length ? Math.max(...xs) : centre.x;
+        target = new Vector3((min + max) / 2, centre.y, centre.z);
+        const vfov = MathUtils.degToRad(this.camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
+        offset = new Vector3(4, 3.5, 6).normalize().multiplyScalar(Math.max(30, ((max - min) / 2 + 9) / Math.sin(Math.min(vfov, hfov) / 2)));
+        // Portrait: sit the runway in the lower half, clear of the left-hand care buttons.
+        if (aspect < 1) target.y += offset.length() * .1;
+      }
       if (i.region === 'industry') {
         const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * aspect);
         offset = OVERVIEW_DIR.clone().multiplyScalar(Math.max(24, d.r * 1.1 / Math.sin(hfov / 2)));
@@ -1262,7 +1367,7 @@ export class World {
       if (aspect < 1) direction.applyAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(15));
       offset = direction.normalize().multiplyScalar(this.overviewDist() * f.scale);
     }
-    if (view !== 'island:factory' && view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
+    if (!view.startsWith('island:runway-') && view !== 'island:factory' && view !== 'island:resource-beach' && view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
     const to = target.clone().add(offset);
     this.controls.maxDistance = Math.max(this.controls.maxDistance, offset.length() + 8); // a wider manor: let the overview pull back that far
     if (instant) { this.camera.position.copy(to); this.controls.target.copy(target); this.controls.update(); this.tween = null; return; }
@@ -1272,6 +1377,7 @@ export class World {
   private islands: Island[] = defaultIslands();
   private islandsKey = '';
   setIslands(list: Island[]) {
+    this.landscape.setIslands(list.map((i) => i.id));
     const key = list.map((i) => `${i.id}:${i.level}`).join(',');
     if (key === this.islandsKey) return;
     this.islandsKey = key;
@@ -1347,13 +1453,29 @@ export class World {
 
   /** Local hour of day as shown (respects ?h= override). */
   get hour() { const d = new Date(); return this.hourOverride ?? d.getHours() + d.getMinutes() / 60; }
-  get night() { const h = this.hour; return h >= 20 || h < 6; }
+  /** Real sunrise/sunset for the garden's location and date, or fixed hours (06:30 / 18:00) without one. */
+  private solar() {
+    const now = new Date();
+    const m = this.solarMonthOverride;
+    const date = m && m >= 1 && m <= 12 ? new Date(now.getFullYear(), m - 1, 15, 12) : now;
+    const s = this.loc ? solarTimes(this.loc.lat, this.loc.lon, date) : null;
+    return { sr: s?.sunrise ?? 6.5, ss: s?.sunset ?? 18 };
+  }
+  setLocation(lat: number | null | undefined, lon: number | null | undefined) {
+    const ok = typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon);
+    const key = ok ? `${lat!.toFixed(2)},${lon!.toFixed(2)}` : '';
+    if (key === this.locKey) return;
+    this.locKey = key;
+    this.loc = ok ? { lat: lat!, lon: lon! } : null;
+    this.applyTime(true);
+  }
+  get night() { const { sr, ss } = this.solar(); const h = this.hour; return h >= ss + 1.5 || h < sr - 0.5; }
 
   /** Low-end mode: lower resolution, smaller shadows, cheaper sea. */
   setQuality(low: boolean) {
     if (this.low === low) return;
     this.low = low;
-    this.renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.pixelRatio(this.canvasParent.clientWidth, this.canvasParent.clientHeight));
     this.renderer.shadowMap.type = low ? PCFShadowMap : VSMShadowMap;
     this.sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);
     this.sun.shadow.map?.dispose();
@@ -1366,10 +1488,39 @@ export class World {
     this.post?.setSize(w, h, this.renderer.getPixelRatio());
   }
   get lowQuality() { return this.low; }
+  /** High quality keeps a pixel budget on hi-DPI screens; `resScale` lowers it further on slow devices. */
+  private resScale = 1;
+  private pixelRatio(w: number, h: number) {
+    return this.low ? 1 : pixelRatioFor(window.devicePixelRatio || 1, w, h, this.resScale);
+  }
+  /**
+   * The device is too slow at the current settings: render fewer pixels, keeping shadows and the warm
+   * grade (no visible jump). Returns false once already at 1 pixel per CSS pixel; then low quality is next.
+   */
+  stepDown(): boolean {
+    const w = this.canvasParent.clientWidth, h = this.canvasParent.clientHeight;
+    const now = this.renderer.getPixelRatio();
+    if (this.low || now <= 1.001) return false;
+    this.resScale *= RES_STEP;
+    const next = this.pixelRatio(w, h);
+    this.renderer.setPixelRatio(next);
+    this.renderer.setSize(w, h);
+    this.post?.setSize(w, h, next);
+    return true;
+  }
+  /** Compile every material's shaders before the loading screen goes away, so the first turns don't hitch. */
+  async warmUp() {
+    try {
+      const r = this.renderer as WebGLRenderer & { compileAsync?: (s: Scene, c: PerspectiveCamera) => Promise<unknown> };
+      if (r.compileAsync) await r.compileAsync(this.scene, this.camera);
+      else this.renderer.compile(this.scene, this.camera);
+    } catch { /* warming is an optimisation only */ }
+  }
 
   // ---------- the manor's building plan and the farm (BD-211 / BD-201) ----------
   farm!: FarmScene;
   railway!: RailwayScene;
+  airport!: AirportScene;
   private trainRide: { t: number; from: Vector3; to: Vector3 } | null = null;
   followTrain() {
     this.stopFollowingDog(); if(this.insideHome)this.exitHome(); this.tween=null; this.spin=false;
@@ -1377,13 +1528,14 @@ export class World {
     this.trainRide={t:matchMedia('(prefers-reduced-motion: reduce)').matches?1.8:0,from:this.controls.target.clone(),to:target};
   }
   industry!: IndustryScene;
+  resourceIsland!: ResourceIslandScene;
   private cup = new Group();
   private farmClock = 0;
   /** The milk cup stays by the door; construction now opens from the anniversary slate. */
   private buildMilkCup() {
     this.scene.add(this.cup);
     // the glass of milk left for the other one, on the porch step by the door
-    const cg = new Geo(), [gx, gz] = cottagePoint(0.75, 2.62);
+    const cg = new Geo(), [gx, gz] = cottagePoint(0.42, 2.02); // on the porch floor, right of the door
     cg.cyl([gx, PORCH_Y, gz], [gx, PORCH_Y + 0.16, gz], 0.055, '#fbf7ee', 8, 0.06);
     cg.ell(gx, PORCH_Y + 0.155, gz, 0.05, 0.012, 0.05, P.white, 8, 2);
     const cup = cg.toGroup({ glow: this.lanternMat, cast: true, receive: true });
@@ -1399,8 +1551,10 @@ export class World {
     this.syncBridges(g.islands, building);
     this.farm.sync(g, now);
     this.industry.sync(g, now);
+    this.resourceIsland.sync(g, now);
     this.lighthouse.sync(g.lighthouse, now);
     this.railway.sync(g, now);
+    this.airport.sync(g);
     this.cup.visible = cupForMe;
     // floating rocks drift away from where the farm (or its site) now stands
     const farmThere = building || g.islands.some((i) => i.id === FARM);
@@ -1416,14 +1570,24 @@ export class World {
   }
 
   pick(clientX: number, clientY: number): Pick | null {
+    const hit = this.pickScene(clientX, clientY);
+    // Preserve the real door, slate, plants and placed objects when their screen targets overlap.
+    if (this.insideHome || (hit && hit.kind !== 'landscape')) return hit;
+    if (this.mailbox.hitTest(this.ray, this.camera, this.renderer.domElement.getBoundingClientRect().height)) {
+      return { kind: 'mailbox', plot: -1 };
+    }
+    return hit;
+  }
+
+  private pickScene(clientX: number, clientY: number): Pick | null {
     this.setRay(clientX, clientY);
     const home = this.home.pick(this.ray,this.insideHome);
     if (this.insideHome) return home ? {kind:'home',plot:-1,id:home.id} : null;
     const targets: Object3D[] = [
       ...this.companions.group.children, ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
-      this.lighthouse.group,
-      ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
-      ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
+      this.lighthouse.group, ...(this.lighthouseIsle ? [this.lighthouseIsle] : []),
+      ...this.airport.pickables, ...this.resourceIsland.pickables, ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
+      ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, this.mailbox.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
     if (home && (!hits.length || home.distance < hits[0].distance)) return {kind:'home',plot:-1,id:home.id};
@@ -1435,6 +1599,7 @@ export class World {
         const u = o.userData;
         if (u.lighthouse) return { kind: 'lighthouse', plot: -1 };
         if (u.industry) return { kind: 'industry', plot: -1, id: u.industry };
+        if (u.resource) return { kind: 'resource', plot: -1, id: u.resource };
         if (u.farm) return { kind: 'farm', plot: -1, id: u.farm };
         if (u.landscape) return { kind: 'landscape', plot: -1, id: u.landscape };
         if (u.mark) return { kind: 'mark', plot: u.plot, id: u.mark };
@@ -1451,6 +1616,7 @@ export class World {
         if (u.decor) return { kind: 'decor', plot: -1, id: u.decor };
         if (u.tree) return { kind: 'tree', plot: -1, id: u.tree };
         if (u.chalk) return { kind: 'chalk', plot: -1 };
+        if (u.mailbox) return { kind: 'mailbox', plot: -1 };
         if (u.board) return { kind: 'board', plot: -1 };
         if (u.plot !== undefined) return { kind: 'plot', plot: u.plot };
         if (u.pond) return { kind: 'pond', plot: -1 };
@@ -1463,6 +1629,7 @@ export class World {
   // ---------- frame ----------
   resize() {
     const w = this.canvasParent.clientWidth, h = this.canvasParent.clientHeight;
+    this.renderer.setPixelRatio(this.pixelRatio(w, h));
     this.renderer.setSize(w, h);
     this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
@@ -1486,24 +1653,24 @@ export class World {
     const hour = this.hourOverride ?? d.getHours() + d.getMinutes() / 60;
     if (!force && Math.abs(hour - this.lastPal) < 0.02) return;
     this.lastPal = hour;
-    const night = hour >= 20 || hour < 6;
-    const p = weatherPal(palette(hour), this.overcast, night);
+    const { sr, ss } = this.solar();
+    const night = hour >= ss + 1.5 || hour < sr - 0.5;
+    const clear = night ? 0 : clearDay(hour, this.overcast, sr, ss);
+    const p = clearPal(weatherPal(palette(hour, keysFor(sr, ss)), this.overcast, night), clear);
     const fog = this.weatherKind ? FOG[this.weatherKind] : undefined;
-    const BASE: [number, number] = [28, 175]; // a soft haze always, like the art study's atmosphere
+    // a soft haze always; on a clear day it sits much further out so island colours stay crisp
+    const BASE: [number, number] = [45 + 40 * clear, 230 + 130 * clear];
     const fogTo: [number, number] = fog ? [Math.min(BASE[0], fog[0] + (BASE[0] - fog[0]) * (1 - this.overcast / Math.max(0.01, OVERCAST[this.weatherKind!]))), Math.min(BASE[1], fog[1])] : BASE;
-    (this.scene.fog as Fog).near = fogTo[0]; (this.scene.fog as Fog).far = fogTo[1];
-    this.stormMat.color.set(night ? '#3d3c46' : '#aaa39f').lerp(new Color(night ? '#25252c' : '#7d7672'), Math.max(0, this.overcast - 0.6) * 2);
-    this.post?.mood(night ? 1 : hour > 18.5 || hour < 7 ? 0.4 : 0, this.overcast);
-    this.stormMat.opacity = Math.min(0.95, this.overcast * 1.15);
-    this.stormClouds.visible = this.overcast > 0.15;
+    this.fogBase = fogTo;
+    this.post?.mood(night ? 1 : hour > ss + 0.5 || hour < sr + 0.5 ? 0.4 : 0, this.overcast, clear);
     const wet = this.weatherKind && ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'].includes(this.weatherKind);
     this.groundMat.roughness = wet ? 0.62 : 0.92;
     this.skyMat.uniforms.top.value.set(p.skyTop);
     this.skyMat.uniforms.horizon.value.set(p.skyHorizon);
     (this.scene.fog as Fog).color.set(p.skyHorizon);
     // sun path: rises in the east (+x), sets in the west; at night the "sun" is the moon, high and cool
-    const day = hour >= 6 && hour <= 20;
-    const t = day ? (hour - 6) / 14 : ((hour + 4) % 24) / 10;
+    const day = hour >= sr && hour <= ss;
+    const t = day ? (hour - sr) / Math.max(0.1, ss - sr) : ((hour - ss + 24) % 24) / Math.max(0.1, 24 - (ss - sr));
     const elev = Math.sin(t * Math.PI) * (day ? 1.05 : 0.9) + 0.12;
     const az = (day ? 1 - t : t) * Math.PI - Math.PI / 2;
     const dir = new Vector3(Math.cos(az) * Math.cos(elev) * 0.9, Math.sin(elev), -0.55 + Math.sin(az) * 0.4).normalize();
@@ -1519,6 +1686,7 @@ export class World {
     this.hemi.intensity = p.hemiI;
     this.hemiBase = p.hemiI;
     this.back.intensity = 0.65 - 0.2 * p.glow;
+    this.under.intensity = (0.55 - 0.42 * p.glow) * (1 - 0.4 * this.overcast);
     (this.sea.material as MeshStandardMaterial).color.set(p.sea);
     (this.sea.material as MeshStandardMaterial).emissive.set(p.sea);
     (this.stars.material as PointsMaterial).opacity = p.stars;
@@ -1541,6 +1709,7 @@ export class World {
     this.t += dt;
     const t = this.t;
     this.home.update(dt,this.night);
+    if (this.leavingHome && !this.tween) { this.leavingHome = false; this.home.shellHeld = false; }
     if (this.tween) {
       const tw = this.tween;
       tw.t += dt;
@@ -1554,11 +1723,14 @@ export class World {
       if (this.home.navigation!.atExit(this.camera.position) && this.home.interactions!.isOpen(this.home.manifest!.entry)) this.exitHome();
     } else this.controls.update();
     gpu.time.value = t;
+    this.viewDist.value = this.camera.position.distanceTo(this.controls.target);
+    { const k = this.weatherKind === 'fog' ? 1 : Math.max(1, this.viewDist.value / 30), fog = this.scene.fog as Fog; fog.near = this.fogBase[0] * k; fog.far = this.fogBase[1] * k; }
     gpu.wind.value = 0.035 + Math.min(this.wind, 20) * 0.009;
     this.pond.update(dt);
     this.debris.update(t, dt);
     this.farm.update(dt, t, Date.now() + this.farmClock);
     this.railway.update(dt,t,this.camera,this.controls.target,this.low,this.night);
+    this.airport.update(dt,t,this.camera,this.controls.target,this.low,this.night);
     if(this.trainRide) {
       this.trainRide.t+=dt;const k=Math.min(1,this.trainRide.t/1.8);
       const target=this.trainRide.from.clone().lerp(this.railway.headPosition,k);
@@ -1566,15 +1738,16 @@ export class World {
       this.controls.update();
     }
     this.industry.update(dt, t, this.camera, this.controls.target, this.low, this.night, this.camera.aspect < 1);
-    // The manor's decorative background islets can sit between this camera and the far district.
-    // They are scenery, not playable islands; hide them while focusing on industry.
+    this.resourceIsland.update(t, this.camera.position, this.controls.target, this.low, this.night);
+    // The manor's decorative background islets can sit between this camera and the port; hide them while the
+    // view is centred on the port itself. The port sits next to the manor now (layout D), so only a tight radius
+    // counts: panning across the main island's left or toward the lighthouse keeps everything.
     const factoryAt = ISLAND_DESIGN.factory.at;
-    const industryFocus = Math.hypot(this.controls.target.x - factoryAt.x, this.controls.target.z - factoryAt.z) < 22;
-    this.distantScenery.visible = !industryFocus;
-    this.clouds.visible = !industryFocus; // clouds placed for the manor can otherwise intersect the district camera
-    this.stormClouds.visible = !industryFocus;
+    const industryFocus = Math.hypot(this.controls.target.x - factoryAt.x, this.controls.target.z - factoryAt.z) < FACTORY_R + 5;
+    const distantFocus = industryFocus || this.airport.focused;
+    if (this.backgroundIslets) this.backgroundIslets.visible = !distantFocus;
     // The sunlight shadow map covers the manor only; avoid redrawing it for the far district.
-    this.renderer.shadowMap.autoUpdate = !industryFocus;
+    this.renderer.shadowMap.autoUpdate = !distantFocus;
     this.animateExtras(t, dt);
     this.animateTrees(t, dt);
     this.fireworks.update(dt, this.night);
@@ -1584,8 +1757,6 @@ export class World {
       s.obj.rotation.z = Math.sin(t * (1.3 + this.wind * 0.08) + s.phase) * s.amp * gust + ((s as unknown as { tilt: number }).tilt ?? 0);
       s.obj.rotation.x = Math.cos(t * 1.05 + s.phase * 0.7) * s.amp * 0.6;
     }
-    this.clouds.rotation.y = t * (0.004 + this.wind * 0.0008);
-    this.stormClouds.rotation.y = t * (0.006 + this.wind * 0.001);
     // weather: smooth sky changes, particles, lightning flash, snow settling on the ground
     const wantO = this.weatherKind ? OVERCAST[this.weatherKind] : 0;
     if (Math.abs(wantO - this.overcast) > 0.002) { this.overcast += (wantO - this.overcast) * Math.min(1, dt * 0.6); if (Math.floor(t * 4) !== Math.floor((t - dt) * 4)) this.applyTime(true); }
@@ -1678,13 +1849,13 @@ function glowTexture() {
   return t;
 }
 
-function signTexture(text: string) {
+function signTexture(text: string, fill = '#f3e3c3', trim = '#c9a877', ink = '#5a3b22') {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 172;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#f3e3c3'; g.fillRect(0, 0, 256, 172);
-  g.strokeStyle = '#c9a877'; g.lineWidth = 8; g.strokeRect(4, 4, 248, 164);
-  g.fillStyle = '#5a3b22';
+  g.fillStyle = fill; g.fillRect(0, 0, 256, 172);
+  g.strokeStyle = trim; g.lineWidth = 8; g.strokeRect(4, 4, 248, 164);
+  g.fillStyle = ink;
   g.font = '600 30px "PingFang SC", "Microsoft YaHei", sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const chars = [...text];

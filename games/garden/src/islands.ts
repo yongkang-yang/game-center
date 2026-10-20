@@ -7,9 +7,9 @@
 import { islandRadius } from './layout.js';
 
 export type IslandId = string;
-export type IslandTheme = 'home' | 'flower-islet' | 'farm' | 'factory' | 'mine' | 'runway';
+export type IslandTheme = 'home' | 'flower-islet' | 'farm' | 'factory' | 'mine' | 'runway' | 'resource-beach';
 /** The manor (home and its satellites, close together) and the far-away industry district. */
-export type Region = 'manor' | 'industry';
+export type Region = 'manor' | 'industry' | 'airport';
 export interface Vec3 { x: number; y: number; z: number }
 export interface Island {
   id: IslandId;
@@ -30,12 +30,36 @@ export const HOME: IslandId = 'home';
 export const FLOWER_ISLET: IslandId = 'flower-islet';
 export const FACTORY: IslandId = 'factory';
 export const FARM: IslandId = 'farm';
+export const RUNWAYS = ['runway-1', 'runway-2', 'runway-3'] as const;
 /** The farm grows by projects: 1 the chicken coop, 2 the pig pen, 3 the cow barn. */
-export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 3, factory: 1, mine: 1, runway: 1 };
+export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 3, factory: 1, mine: 1, runway: 1, 'resource-beach': 1 };
+
+/**
+ * Planned anchors for islands that later work will add (layout D, BD-224 / BD-330 / BD-219), world metres.
+ * The resource islands fan out from the industrial port so their routes never cross the main island or the
+ * lighthouse; each docks at a platform on the port's rim. The airport's three runway segments lie east-west far
+ * out on the left (planes take off away from the manor); a long sky bridge joins its cargo end to the port.
+ */
+export const WORLD_PLAN = {
+  beach: { x: -58, z: 2, dock: { x: -33.3, z: -6.8 } },       // flying sailboat → sailboat pier
+  volcano: { x: -58, z: -40, dock: { x: -31.7, z: -13.7 } },  // lava airship → airship mooring
+  ice: { x: -20, z: -52, dock: { x: -25.9, z: -15.6 } },      // cable car → cable-car station
+  tropical: { x: -76, z: -44 },                                // cargo plane → the airport
+  airport: { x: -70, z: -19, segment: 12, cargoEnd: { x: -52, z: -19 }, dock: { x: -33.2, z: -11.5 } },
+} as const;
+/** Centre of the middle runway segment; segments sit WORLD_PLAN.airport.segment apart along x. */
+export const AIRPORT_AT = { x: WORLD_PLAN.airport.x, y: 0, z: WORLD_PLAN.airport.z } as const;
+export const RUNWAY_LENGTH = WORLD_PLAN.airport.segment;
 
 /** The design: where each island sits. A save lists the ones that exist (see `normalizeIslands`). */
 export const ISLAND_DESIGN: Record<IslandId, Omit<Island, 'level'>> = {
-  [FACTORY]: { id: FACTORY, theme: 'factory', region: 'industry', at: { x: 49, y: 0.4, z: -20 }, rot: 0 },
+  /** The airport's three runway segments (BD-219), east-west at WORLD_PLAN.airport, west to east. */
+  ...Object.fromEntries(RUNWAYS.map((id, index) => [id, { id, theme: 'runway' as const, region: 'airport' as const, at: { x: AIRPORT_AT.x + (index - 1) * RUNWAY_LENGTH, y: AIRPORT_AT.y, z: AIRPORT_AT.z }, rot: 0 }])),
+  /** The first resource island (BD-226), at its layout D anchor (WORLD_PLAN.beach). */
+  'resource-beach': { id: 'resource-beach', theme: 'resource-beach', region: 'industry', at: { x: -58, y: -.5, z: 2 }, rot: 0 },
+  /** The industrial port (layout D, BD-224 / BD-330): off the main island's left, in front of the lighthouse (clear of the cottage in the default view); the resource
+   *  islands dock here and one railway runs to the main island's 南天门. */
+  [FACTORY]: { id: FACTORY, theme: 'factory', region: 'industry', at: { x: -27, y: 0.4, z: -9 }, rot: 0 },
   [HOME]: { id: HOME, theme: 'home', region: 'manor', at: { x: 0, y: 0, z: 0 }, rot: 0 },
   [FLOWER_ISLET]: { id: FLOWER_ISLET, theme: 'flower-islet', region: 'manor', at: { x: 11.7, y: -0.75, z: 7.2 }, rot: 0 },
   /** Built through the expansion plan (BD-201 / BD-211); off the main island's back-right edge. */
@@ -86,7 +110,7 @@ export const isletOutline = (a: number) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0
 /** Rough size of an island for framing the camera and picking: centre (world) and radius. */
 export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level'>) {
   const at = pose(i.id).at;
-  const r = i.theme === 'home' ? 9.6 * (1 + 0.16 * (i.level - 1)) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : i.theme === 'factory' ? FACTORY_R + .4 : 6;
+  const r = i.theme === 'home' ? 9.6 * (1 + 0.16 * (i.level - 1)) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : i.theme === 'factory' ? FACTORY_R + .4 : i.theme === 'runway' ? 7 : 6;
   return { x: at.x, y: at.y, z: at.z, r };
 }
 
