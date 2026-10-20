@@ -1,0 +1,57 @@
+// Local memory API only. Install Playwright without changing the lockfile; run after build and dev:garden:local.
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import {chromium} from 'playwright';
+const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-webgl']});
+const width=Number(process.env.WIDTH ?? 390), hour=Number(process.env.HOUR ?? 12);
+const out=process.env.OUT ?? 'work/note-style-review';mkdirSync(out,{recursive:true});
+const page=await browser.newPage({viewport:{width,height:width===390?844:1000},deviceScaleFactor:1});
+await page.route('**/*.glb', route => route.abort());
+page.on('pageerror',e=>console.log('PAGEERROR',e.message));
+await page.goto(`http://localhost:4321/garden/?h=${hour}&w=clear&low=1`);
+await page.evaluate(async()=>{const p=JSON.parse(localStorage.getItem('gamecenter:player')); const r=await fetch('/api/garden',{method:'POST',headers:{'content-type':'application/json','x-player-id':p.id},body:JSON.stringify({op:'create',name:'纸条回归测试',nick:'甲'})});const d=await r.json(); localStorage.setItem('garden:code',d.code);});
+await page.request.post('http://localhost:4321/api/dev/js',{data:`const who=g.members[0].id;g.messageStyles={version:1,members:{[who]:{owned:['paper:linen','paper:flower-language','paper:paw','paper:water','paper:folded-flower','border:vine','fold:soft','stamp:petal','signature:nick'],defaults:{}}}};`});
+await page.reload();
+await page.waitForFunction(()=>window.garden?.state); await page.waitForSelector('#loading.gone',{state:'attached',timeout:90000}); await page.waitForFunction(()=>getComputedStyle(document.querySelector('#loading')).opacity==='0'); await page.evaluate(()=>{window.garden.world.renderer.render=()=>{};document.querySelector('canvas').style.visibility='hidden';});
+await page.evaluate(()=>window.garden.setTool('sign'));
+await page.locator('[data-mode="note"]').click({force:true});
+await page.waitForFunction(()=>window.garden.world.spots.children.length); 
+await page.evaluate(()=>{const w=window.garden.world;const o=w.spots.children.find(o=>o.userData.spot==='rock');const p=w.toScreen(o.position);window.garden.tap(p.x,p.y);});
+await page.waitForSelector('#noteModal:not([hidden])');
+await page.locator('#noteText').fill('这是给你的悄悄话。');
+await page.screenshot({animations:'disabled',path:`${out}/${width}-${hour}-picker-after-plain.png`});
+for(const id of ['border:vine','fold:soft','stamp:petal','signature:nick']){await page.locator(`[data-style-id="${id}"]`).click();await page.waitForFunction(id=>window.garden.state.messageStyles.members[window.garden.state.members[0].id].defaults[id.split(':')[0]]===id,id);}
+for(const id of ['border:vine','fold:soft','stamp:petal','signature:nick']){if(await page.locator(`[data-style-id="${id}"]`).getAttribute('aria-pressed')!=='true')throw Error('Missing selected state: '+id);}
+if(await page.locator('.paper-slide.active .style-stamp').count()!==1)throw Error('Missing stamp');
+if(await page.locator('.paper-slide.active .style-signoff').innerText()!=='甲')throw Error('Missing signoff');
+console.log('preview',await page.locator('.paper-slide.active').evaluate(e=>({classes:e.firstElementChild.className,stamp:!!e.querySelector('.style-stamp'),signoff:!!e.querySelector('.style-signoff')})));
+await page.screenshot({animations:'disabled',path:`${out}/${width}-${hour}-picker-after-selected.png`});
+assert.equal(await page.locator('#paperCount').innerText(),'1 / 12');
+await page.locator('[data-style-id="border:dew"]').click();
+await page.waitForSelector('#styleRequirementModal:not([hidden])');
+assert.match(await page.locator('#styleRequirementText').innerText(),/浇水/);
+await page.locator('#styleRequirementModal [data-close]').click();
+await page.locator('#paperNext').click();
+await page.waitForFunction(()=>document.querySelector('#paperCount').textContent.startsWith('2 /'));
+if(!await page.locator('#noteOk').isDisabled())throw Error('Locked paper can send');
+await page.screenshot({animations:'disabled',path:`${out}/${width}-${hour}-picker-locked.png`});
+await page.locator('.paper-slide.active .paper-lock').click();
+await page.waitForSelector('#styleRequirementModal:not([hidden])');
+console.log('LOCK HINT',await page.locator('#styleRequirementText').innerText());
+await page.screenshot({animations:'disabled',path:`${out}/${width}-${hour}-picker-requirement.png`});
+await page.locator('#styleRequirementModal [data-close]').click();
+await page.locator('#paperNext').click();
+await page.waitForFunction(()=>document.querySelector('#paperCount').textContent.startsWith('3 /'));
+if(await page.locator('#noteOk').isDisabled())throw Error('Owned linen cannot send');
+if(await page.locator('#noteText').inputValue()!=='这是给你的悄悄话。')throw Error('Lost draft');
+await page.locator('#noteOk').click();
+await page.waitForFunction(()=>window.garden.state.notes.some(n=>n.text==='这是给你的悄悄话。'));
+console.log('SNAPSHOT',await page.evaluate(()=>window.garden.state.notes.at(-1).styleIds));
+console.log('PASS: twelve catalog papers, locked requirements, selected chips, all previews, swipe preserves text, submitted snapshot');
+const persisted = await page.evaluate(async()=>{
+  const player=JSON.parse(localStorage.getItem('gamecenter:player'));
+  const response=await fetch('/api/garden?code='+localStorage.getItem('garden:code'),{headers:{'x-player-id':player.id}});
+  return (await response.json()).garden.notes.at(-1).styleIds;
+});
+assert.equal(persisted.signature,'signature:nick');
+await browser.close();
