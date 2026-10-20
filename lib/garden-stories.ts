@@ -2,6 +2,7 @@
 import { applyAll, GardenError, HOUR, normalize, type Garden, type Action, type WeatherKind } from '../games/garden/src/sim.js';
 import { applyRequest, mysteryPolicy } from './garden-mysteries.js';
 import { commitExploration, migrateExploration } from './garden-exploration.js';
+import { grantMessageStyles } from './garden-message-styles.js';
 import { collectCare, type CareDraft } from '../games/garden/src/exploration.js';
 import { HOME, FLOWER_ISLET } from '../games/garden/src/islands.js';
 import type { GardenFact, Observation, ObservationPlace, StorySource, WitnessMemory } from '../games/garden/src/stories.js';
@@ -109,6 +110,7 @@ export function applyStoryRequest(g: Garden, actions: Action[], who: string, req
   // Normalize first so migration reads the same fields the rules will. A thrown action discards this copy.
   normalize(copy, now);
   migrateExploration(copy, now);
+  grantMessageStyles(copy);
   let drafts: CareDraft[] = [];
   applyRequest(copy, actions, who, requestId, now, (garden, batch, member, at) => {
     applied = true;
@@ -123,6 +125,7 @@ export function applyStoryRequest(g: Garden, actions: Action[], who: string, req
   // Arriving freight/fuel must settle even if this is the first request after days offline.
   if (!applied) applyAll(copy, [], who, now);
   if (applied) commitExploration(copy, who, requestId, drafts, now);
+  grantMessageStyles(copy);
   Object.assign(g, copy);
   return observations;
 }
