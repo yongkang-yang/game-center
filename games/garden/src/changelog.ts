@@ -5,6 +5,8 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-20-wooden-mailbox', date: '2026-10-20', title: '门口有木邮箱啦',
+    items: ['草地上的木邮箱收好了花园消息，点它就能查看；红旗竖起时，还有新消息等你读'] },
   { id: '2026-10-20-no-overcast', date: '2026-10-20', title: '不再有多云和阴天', items: [
     '实际天气是多云或阴天时，花园里现在显示为晴天',
   ] },
