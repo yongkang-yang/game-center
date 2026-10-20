@@ -27,6 +27,8 @@ export interface Freight {
   voyages: Voyage[];
   /** Installed by trusted island unlocks, never by a browser-supplied route/manifest. */
   lines?: Record<string, FreightLine>;
+  /** First successful inbound delivery per trusted route; survives the bounded voyage visual cache. */
+  deliveredRoutes?: Record<string, FreightVehicle>;
 }
 export interface FreightLeg { route: FreightRoute; limits: Stock; capacitySP?: number }
 export interface FreightLine {
@@ -34,7 +36,18 @@ export interface FreightLine {
   waiting?: 'fuel' | 'storage' | 'cargo';
 }
 export const emptyFreight = (): Freight => ({ version: 1, nextVoyage: 1, depots: {}, voyages: [], lines: {} });
-export function normalizeFreight(g: Garden) { g.freight ??= emptyFreight(); g.freight.lines ??= {}; }
+export function normalizeFreight(g: Garden) {
+  g.freight ??= emptyFreight(); g.freight.lines ??= {};
+  g.freight.deliveredRoutes ??= {};
+  // Preserve existing saves' delivery evidence before the scheduler trims old safe voyages.
+  for (const v of g.freight.voyages) rememberDelivery(g.freight, v);
+}
+function rememberDelivery(freight: Freight, v: Voyage) {
+  if (freight.lines?.[v.route.id] && intoWarehouse(v.route.to) && v.settledAt !== undefined &&
+      Object.values(v.unloaded).some((n) => (n ?? 0) > 0)) {
+    (freight.deliveredRoutes ??= {})[v.route.id] = v.route.vehicle;
+  }
+}
 export const airFreight = (v: FreightVehicle) => v === 'flying-sailboat' || v === 'lava-airship' || v === 'cargo-plane';
 const managed = (r: FreightRoute) => airFreight(r.vehicle) && r.lighthouseManaged;
 /**
@@ -136,6 +149,7 @@ export function settleFreight(g: Garden, now: number) {
       if (fit && intoWarehouse(v.route.to)) recordStorage(g.warehouse, { at: now, by: '', item: id, amount: fit,
         reason: v.route.to === PORT_PIER ? '资源岛船运 · 工业港码头卸货入库' : '货运抵达入库', route: v.route.id });
     }
+    rememberDelivery(g.freight, v);
   }
   // Completed voyage evidence is copied into the durable accident receipt. Retain live history for any
   // in-flight voyage, and a day for visuals/debugging; offline gaps do not create per-minute allocations.
