@@ -28,11 +28,18 @@ export interface MessageStyleRow {
   defaults: Partial<Record<MessageStyleKind, string>>;
 }
 
+export interface StyleOption {
+  look: StyleLook;
+  owned: boolean;
+  requirement: string;
+}
+
 export interface MessageStyleState {
   version: 1;
   members: Record<string, MessageStyleRow>;
   /** Render recipes for looks this member may see. Absent on the stored row. */
   looks?: Record<string, StyleLook>;
+  catalog?: StyleOption[];
 }
 
 export type NoteStyleIds = Partial<Record<Exclude<MessageStyleKind, 'sign'>, string>>;
@@ -214,6 +221,17 @@ export function ownedLooks(state: MessageStyleState | undefined, who: string, ki
   return out;
 }
 
+/** New servers publish the full note catalog; older servers fall back to owned looks. */
+export function styleOptions(state: MessageStyleState | undefined, who: string, kind: MessageStyleKind): StyleOption[] {
+  const catalog = state?.catalog?.filter((option) => option.look.kind === kind);
+  if (!catalog?.length) return ownedLooks(state, who, kind).map((look) => ({ look, owned: true, requirement: '' }));
+  return catalog.map((option) => ({
+    look: sanitizeLook(option.look, kind),
+    owned: resolveStyle(state, who, kind, option.look.id, false) === option.look.id,
+    requirement: option.requirement,
+  }));
+}
+
 export function paintSign(state: MessageStyleState | undefined, styleId: string | undefined): SignPaint {
   const look = lookFor(state, styleId, 'sign');
   return { fill: look.fill, trim: look.trim, ink: look.ink, accent: look.accent, mark: look.mark };
@@ -221,14 +239,13 @@ export function paintSign(state: MessageStyleState | undefined, styleId: string 
 
 export function paintNote(state: MessageStyleState | undefined, styleIds: NoteStyleIds | undefined): NotePaint {
   const paper = lookFor(state, styleIds?.paper, 'paper');
-  const border = lookFor(state, styleIds?.border, 'border');
   const fold = lookFor(state, styleIds?.fold, 'fold');
   const stamp = lookFor(state, styleIds?.stamp, 'stamp');
   const signature = lookFor(state, styleIds?.signature, 'signature');
   const plainStamp = plainLook('stamp').accent;
   return {
     fill: paper.fill,
-    trim: border.trim,
+    trim: paper.trim,
     ink: paper.ink,
     accent: stamp.accent.toLowerCase() === plainStamp.toLowerCase() ? '' : stamp.accent,
     fold: fold.fold,
