@@ -238,5 +238,5 @@ export function materialDetails(id: MaterialId) {
     production: producers.map((f) => `工厂岛·${f.name}`).join('、') || sources[0] };
 }
 export function factoryAllocation(g: Garden, id: MaterialId, now: number) {
-  return FACTORIES.reduce((n, f) => n + ordersFor(g, f.id).filter((o) => o.readyAt > now).reduce((sum, o) => sum + ((o.inputs ?? f.recipes.find((r) => r.id === o.recipe)?.inputs)?.[id] ?? 0), 0), 0);
+  return FACTORIES.reduce((n, f) => n + ordersFor(g, f.id).filter((o) => !o.awaitingInputs && o.readyAt > now).reduce((sum, o) => sum + ((o.inputs ?? f.recipes.find((r) => r.id === o.recipe)?.inputs)?.[id] ?? 0), 0), 0);
 }

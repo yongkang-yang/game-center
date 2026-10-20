@@ -19,10 +19,12 @@ export interface Voyage {
   accident?: { at: number; evidence: NavigationPeriod; range: number; covered: boolean; lost: Stock };
   /** A durable settlement marker, including safe and empty positioning voyages. */
   settledAt?: number; unloaded: Stock;
+  /** V1 port trips reserved the manor account; keep their route and finish that reservation. */
+  legacyWarehouse?: boolean;
 }
 export interface Freight {
-  version: 1; nextVoyage: number;
-  /** Resource-island/factory buffers. `home` and PORT_PIER are always the existing warehouse. */
+  version: 1 | 2; nextVoyage: number;
+  /** Resource-island buffers. The industrial port uses the railway's factory buffer. */
   depots: Record<string, Warehouse>;
   voyages: Voyage[];
   /** Installed by trusted island unlocks, never by a browser-supplied route/manifest. */
@@ -31,28 +33,39 @@ export interface Freight {
 export interface FreightLeg { route: FreightRoute; limits: Stock; capacitySP?: number }
 export interface FreightLine {
   legs: [FreightLeg, FreightLeg]; leg: 0 | 1; readyAt: number; voyage?: string;
-  waiting?: 'fuel' | 'storage' | 'cargo';
+  paused?: boolean;
+  waiting?: 'fuel' | 'storage' | 'cargo' | 'station';
 }
-export const emptyFreight = (): Freight => ({ version: 1, nextVoyage: 1, depots: {}, voyages: [], lines: {} });
-export function normalizeFreight(g: Garden) { g.freight ??= emptyFreight(); g.freight.lines ??= {}; }
+export const emptyFreight = (): Freight => ({ version: 2, nextVoyage: 1, depots: {}, voyages: [], lines: {} });
+export function normalizeFreight(g: Garden) {
+  g.freight ??= emptyFreight(); g.freight.lines ??= {};
+  if (g.freight.version === 1) {
+    // Departed v1 cargo reserved the central warehouse. Finish at that original account;
+    // only future departures use the independent port. Never move balances during migration.
+    for (const v of g.freight.voyages) if (v.route.to === PORT_PIER) v.legacyWarehouse = true;
+    g.freight.version = 2;
+  }
+}
 export const airFreight = (v: FreightVehicle) => v === 'flying-sailboat' || v === 'lava-airship' || v === 'cargo-plane';
 const managed = (r: FreightRoute) => airFreight(r.vehicle) && r.lighthouseManaged;
 /**
- * The industrial port's outer piers (layout D): resource vessels end their leg here and unload straight into
- * the central warehouse. A stop, not a second balance, and never a direct factory credit.
+ * Resource vessels unload into the industrial port buffer (layout D). Only the train
+ * can transfer that stock to the manor. Production consumes port stock through real orders.
  */
 export const PORT_PIER = 'industrial-port';
 /** Locations whose storage is the central warehouse (BD-230). */
-export const intoWarehouse = (location: string) => location === 'home' || location === PORT_PIER;
-/** Storage seam: `home` and the port piers are the central warehouse; depots are island/factory buffers. */
+export const intoWarehouse = (location: string) => location === 'home';
+/** The port and factory input share one buffer/account, separate from the manor warehouse. */
 export function freightStorage(g: Garden, location: string): Warehouse {
-  const w = intoWarehouse(location) ? g.warehouse : g.freight.depots[location];
+  const w = intoWarehouse(location) ? g.warehouse : location === PORT_PIER ? g.railway?.depot : g.freight.depots[location];
   if (!w) throw new GardenError('航线仓储尚未启用');
   return w;
 }
 /** Ledger account for a freight location. */
-export const freightAccount = (location: string): Account => intoWarehouse(location) ? 'shared:warehouse' : `shared:depot:${location}`;
+export const freightAccount = (location: string): Account => intoWarehouse(location) ? 'shared:warehouse'
+  : location === PORT_PIER ? 'shared:depot:rail-factory' : `shared:depot:${location}`;
 const transitAccount = (v: Voyage): Account => `shared:transit:${v.id}`;
+const arrivalLocation = (v: Voyage) => v.legacyWarehouse ? 'home' : v.route.to;
 /** Guard ALL new managed departures, even empty repositioning; in-flight voyages are never turned back. */
 export function mayDepartFreight(g: Garden, route: FreightRoute, now: number) {
   settleLighthouse(g, now);
@@ -106,7 +119,7 @@ function assess(g: Garden, v: Voyage) {
   let chosen: NavigationPeriod | undefined, risk = { covered: false, chance: 0, fraction: 0 };
   for (const p of candidates) { const r = freightRisk(v.route, p); if (r.chance > risk.chance) { chosen = p; risk = r; } }
   if (!chosen || draw(`${g.createdAt}:${v.id}:${v.departedAt}`) >= risk.chance) return;
-  const lost: Stock = {}, dst = freightStorage(g, v.route.to);
+  const lost: Stock = {}, dst = freightStorage(g, arrivalLocation(v));
   for (const [id, n] of Object.entries(v.cargo) as [MaterialId, number][]) {
     const count = Math.min(n, Math.max(1, Math.floor(n * risk.fraction)));
     if (!count) continue;
@@ -123,7 +136,7 @@ export function settleFreight(g: Garden, now: number) {
   for (const v of g.freight.voyages) {
     if (v.arrivesAt > now) continue;
     if (v.settledAt === undefined) { assess(g, v); v.settledAt = v.arrivesAt; }
-    const dst = freightStorage(g, v.route.to);
+    const dst = freightStorage(g, arrivalLocation(v));
     // Release just this voyage's reservation. Any cargo that cannot fit stays in transit and is not lost.
     releaseInbound(dst, v.id);
     for (const [id, n] of Object.entries(v.cargo) as [MaterialId, number][]) if (n) {
@@ -132,10 +145,13 @@ export function settleFreight(g: Garden, now: number) {
       v.reserved[id] = 0;
       // Key by the cumulative unloaded amount: a later partial unload of the same voyage is a new event.
       if (fit) ledger({ id: `voyage:${v.id}:arrive:${id}:${v.unloaded[id]}`, at: now, kind: 'transfer', resource: id, amount: fit,
-        from: transitAccount(v), to: freightAccount(v.route.to), actor: null, reason: 'freight-arrive', ref: { route: v.route.id, trip: v.id } });
-      if (fit && intoWarehouse(v.route.to)) recordStorage(g.warehouse, { at: now, by: '', item: id, amount: fit,
-        reason: v.route.to === PORT_PIER ? '资源岛船运 · 工业港码头卸货入库' : '货运抵达入库', route: v.route.id });
+        from: transitAccount(v), to: freightAccount(arrivalLocation(v)), actor: null, reason: 'freight-arrive', ref: { route: v.route.id, trip: v.id } });
+      if (fit && intoWarehouse(arrivalLocation(v))) recordStorage(g.warehouse, { at: now, by: '', item: id, amount: fit,
+        reason: '货运抵达入库', route: v.route.id });
     }
+    // A reduced destination capacity cannot let another producer take the waiting cargo's space.
+    reserveInbound(dst, v.id, v.cargo);
+    v.reserved = { ...v.cargo };
   }
   // Completed voyage evidence is copied into the durable accident receipt. Retain live history for any
   // in-flight voyage, and a day for visuals/debugging; offline gaps do not create per-minute allocations.
