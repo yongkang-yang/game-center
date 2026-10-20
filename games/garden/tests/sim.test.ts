@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {
   newGarden, join, apply, applyAll, progress, HOUR, isThirsty, isWet, partnerSummary, GardenError, speciesOf, tick, normalize,
   signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, petHealth, petSick, petLonely, petWaiting, PLAY_HEALTH, VET_PRICE, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
-  wxz, DEFAULT_PET_BED, PET_DOOR, petWalkable, STARTER_DECOR, treeSpotOk,
+  bloomsLeftOf, wxz, DEFAULT_PET_BED, PET_DOOR, petWalkable, STARTER_DECOR, treeSpotOk,
 } from '../src/sim';
 
 const t0 = Date.UTC(2026, 9, 14, 8);
@@ -56,6 +56,84 @@ assert.equal(g.petals, before + speciesOf('tulip').yield);
 assert.equal(progress(p, now).stage, 0, 'cut back after the harvest');
 assert.equal(p.cut, 1);
 assert.throws(() => apply(g, { op: 'harvest', plots: [0] }, 'b', now), GardenError);
+
+// Second bloom is the last one: harvesting it removes the plant and frees the plot (wish #91 / BD-331).
+for (let d = 0; d < 3; d++) { apply(g, { op: 'water', plots: [0] }, 'a', now); now += 24 * HOUR; }
+assert.equal(progress(g.plots[0]!, now).stage, 4, 'the tulip blooms a second time');
+const before2 = g.petals;
+apply(g, { op: 'harvest', plots: [0] }, 'b', now);
+assert.equal(g.petals, before2 + speciesOf('tulip').yield, 'the last bloom still pays out');
+assert.equal(g.plots[0], null, 'the spent plant is cleared for replanting');
+assert(!g.problems.some((pr) => pr.target === 0 && pr.kind !== 'weeds'), 'its problems go with it');
+
+// Spent-plant cleanup, old saves, mixed batches, starlight exemption and replanting (fresh garden, plants built ripe).
+{
+  const h = newGarden('小岛', { id: 'a', nick: '小松果' }, t0, 120);
+  join(h, { id: 'b', nick: '小橡树' }, t0 + 1);
+  h.species.push('tulip', 'daisy');
+  const at = t0 + 100 * HOUR;
+  const ripe = (species: 'tulip' | 'daisy' | 'starlight', cut?: number) => ({
+    species, seed: 1, plantedAt: t0, plantedBy: 'a', growth: speciesOf(species).hours, updatedAt: at, wateredUntil: at + 24 * HOUR, ...(cut === undefined ? {} : { cut }),
+  });
+  const ripeLastLog = () => h.log[h.log.length - 1]!;
+
+  // Problems on the plot go with the plant, weeds stay (same as 'clear'); other plots' problems are untouched.
+  h.plots[0] = ripe('tulip', 1);
+  h.plots[1] = ripe('tulip', 0);
+  h.problems.push({ id: 'aphids-t', kind: 'aphids', target: 0, at: at }, { id: 'weeds-t', kind: 'weeds', target: 0, at: at }, { id: 'aphids-o', kind: 'aphids', target: 1, at: at });
+  apply(h, { op: 'harvest', plots: [0] }, 'a', at);
+  assert.equal(h.plots[0], null, 'last bloom clears the plot');
+  assert(!h.problems.some((pr) => pr.id === 'aphids-t'), 'aphids on the removed plant are cleared');
+  assert(h.problems.some((pr) => pr.id === 'weeds-t'), 'weeds on the plot are kept');
+  assert(h.problems.some((pr) => pr.id === 'aphids-o'), 'problems on other plots are kept');
+  assert.equal(ripeLastLog().what, `1:${speciesOf('tulip').yield}:1`, 'log records the spent plant');
+
+  // Mixed batch: one last bloom (cut 1) and one first bloom (cut 0) in the same harvest.
+  h.plots[0] = ripe('daisy', 1);
+  h.plots[1] = ripe('tulip', 0);
+  apply(h, { op: 'harvest', plots: [0, 1] }, 'a', at);
+  assert.equal(h.plots[0], null, 'last bloom in the batch is removed');
+  assert(h.plots[1] && h.plots[1]!.cut === 1, 'first bloom in the batch is cut back, not removed');
+  assert.equal(progress(h.plots[1]!, at).stage, 0, 'and starts over as a clump');
+  assert.equal(ripeLastLog().what, `2:${speciesOf('daisy').yield + speciesOf('tulip').yield}:1`);
+
+  // Old saves: plants already harvested 2 or 3 times are removed on their next harvest (no 0 or negative blooms left).
+  for (const cut of [2, 3]) {
+    h.plots[0] = ripe('tulip', cut);
+    apply(h, { op: 'harvest', plots: [0] }, 'a', at);
+    assert.equal(h.plots[0], null, `old save with cut=${cut} is removed on the next harvest`);
+  }
+  assert.equal(bloomsLeftOf(ripe('tulip', 3)), 0, 'blooms left never goes negative');
+  assert.equal(bloomsLeftOf(ripe('tulip', 0)), 2);
+  assert.equal(bloomsLeftOf(ripe('tulip', 1)), 1);
+
+  // The starlight story flower is exempt from the cap, however often it is harvested.
+  for (let k = 0; k < 4; k++) {
+    h.plots[0] = h.plots[0] ?? ripe('starlight', 0);
+    h.plots[0]!.growth = speciesOf('starlight').hours; h.plots[0]!.wateredUntil = at + 24 * HOUR; h.plots[0]!.updatedAt = at;
+    apply(h, { op: 'harvest', plots: [0] }, 'a', at);
+    assert(h.plots[0], `starlight survives harvest #${k + 1}`);
+  }
+  assert.equal(h.plots[0]!.cut, 4);
+  assert.equal(bloomsLeftOf(h.plots[0]!), Infinity);
+  h.plots[0] = ripe('starlight', 5);
+  apply(h, { op: 'harvest', plots: [0] }, 'a', at);
+  assert(h.plots[0], 'starlight with a high cut count is still kept');
+
+  // Replant after removal.
+  h.plots[2] = ripe('tulip', 1);
+  apply(h, { op: 'harvest', plots: [2] }, 'a', at);
+  assert.equal(h.plots[2], null);
+  apply(h, { op: 'plant', plot: 2, species: 'daisy', seed: 3 }, 'b', at);
+  assert.equal(h.plots[2]!.species, 'daisy', 'the freed plot can be replanted');
+  assert.equal(h.plots[2]!.cut, undefined, 'a replanted plant starts with a fresh bloom count');
+}
+
+// An unpicked bloom never withers: a fresh plant stays in bloom indefinitely.
+apply(g, { op: 'plant', plot: 0, species: 'daisy', seed: 9 }, 'a', now);
+for (let d = 0; d < 3; d++) { apply(g, { op: 'water', plots: [0] }, 'a', now); now += 24 * HOUR; }
+assert.equal(progress(g.plots[0]!, now).stage, 4, 'daisy in bloom');
+assert.equal(progress(g.plots[0]!, now + 30 * 24 * HOUR).stage, 4, 'still in bloom a month later');
 
 // Shop: unlock, fish, decor, islet.
 g.petals = 500;

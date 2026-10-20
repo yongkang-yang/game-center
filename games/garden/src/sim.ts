@@ -5,9 +5,15 @@ import { freeSP, stockSP } from './warehouse-capacity.js';
 import { normalizeLighthouse, refuelLighthouse, upgradeLighthouse, recordNavigationWeather, type Lighthouse } from './lighthouse.js';
 import { normalizeFreight, type Freight } from './lighthouse-freight.js';
 import { advanceFreight } from './freight-scheduler.js';
-import { normalizeRailway, settleRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
+import { normalizeResourceIsland, buildResourceFacility, type ResourceIsland } from './resource-island.js';
+import { emergencyPurchase } from './emergency-purchase.js';
+import { normalizeRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
+import { emitExploration, normalizeExploration, setCareIndex, type Exploration, type ExplorationKind } from './exploration.js';
+import {
+  isStyleKind, normalizeMessageStyles, resolveStyle, type MessageStyleKind, type MessageStyleState, type NoteStyleIds,
+} from './message-styles.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
 import { starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb, type MysteryPolicy } from './mysteries.js';
 import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
@@ -57,6 +63,12 @@ export const PLOTS = MAIN_PLOTS + ISLET_PLOTS;
 /** One watering (or rain) keeps a plant's soil wet for a third of its bloom time (half that in a heat wave),
  *  and it can only be watered again once the soil is (nearly) dry, so every bloom takes at least 3 waterings. */
 export const WATERINGS_PER_BLOOM = 3;
+/** A bed plant blooms at most this many times in its life; the last harvest clears the plot so it can be
+ *  replanted (wish #91 / BD-331). A bloom left unpicked never withers on its own.
+ *  The quest-only starlight story flower is exempt: it is never removed by harvesting. */
+export const MAX_BLOOMS = 2;
+/** Blooms a plant has left, never below 0 (old saves can have cut above the cap). Infinity for the starlight. */
+export const bloomsLeftOf = (p: Plant) => p.species === 'starlight' ? Infinity : Math.max(0, MAX_BLOOMS - (p.cut ?? 0));
 export const waterHours = (p: Plant, drought = false) => (speciesOf(p.species).hours / WATERINGS_PER_BLOOM) * (drought ? 0.5 : 1);
 /** Can this plant take water now? (dry, or less than a fifth of a watering left) */
 export const canWater = (p: Plant, now: number, drought = false) => p.wateredUntil - now <= waterHours(p, drought) * 0.2 * HOUR;
@@ -194,8 +206,8 @@ export interface Plant {
   lastWateredBy?: string;
   fertilized?: boolean;  // fed with fertilizer this bloom
 }
-export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[] }
-export interface Note { id: string; spot: string; text: string; hint: string; by: string; at: number; foundAt?: number; foundBy?: string }
+export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[]; styleId?: string }
+export interface Note { id: string; spot: string; text: string; hint: string; by: string; at: number; foundAt?: number; foundBy?: string; styleIds?: NoteStyleIds }
 export interface Member { id: string; nick: string; joinedAt: number; lastSeen: number; avatar?: string }
 export interface Fish { id: string; kind: FishKind; at: number; by: string }
 /** `x`/`z` are local to `island`; `rot` is relative to the island. */
@@ -211,7 +223,7 @@ export const PROBLEMS: Record<ProblemKind, { name: string; icon: string; desc: s
   weeds: { name: '杂草', icon: '草', desc: '杂草在抢养分，长得慢了一半', fix: '拔草', rate: 0.5 },
   snail: { name: '蜗牛', icon: '蜗', desc: '夜里爬来一只蜗牛，正在啃叶子', fix: '把蜗牛请走', rate: 0 },
   mildew: { name: '白粉病', icon: '病', desc: '叶子上长了一层白粉，需要修剪', fix: '修剪病叶', rate: 0 },
-  bird: { name: '偷种子的鸟', icon: '鸟', desc: '一只小鸟蹲在地里找种子吃', fix: '把鸟赶走', rate: 0 },
+  bird: { name: '偷种子的鸟', icon: '鸟', desc: '小鸟正在找种子，六小时内赶走或喂饱宠物可护住种子', fix: '把鸟赶走', rate: 0 },
   rabbit: { name: '偷吃的兔子', icon: '兔', desc: '一只野兔在啃叶子', fix: '把兔子赶走', rate: 0 },
   squirrel: { name: '刨土的松鼠', icon: '鼠', desc: '一只松鼠在这里刨坑藏坚果，把苗刨松了', fix: '把松鼠赶走', rate: 0.3 },
   frost: { name: '霜冻', icon: '霜', desc: '夜里结霜了，所有植物都冻得不长了', fix: '给植物盖上布', rate: 0 },
@@ -221,7 +233,7 @@ export const PROBLEMS: Record<ProblemKind, { name: string; icon: string; desc: s
 };
 
 export type HappeningKind = 'bees' | 'rainbow' | 'fireflies' | 'cat' | 'rain' | 'storm' | 'drought' | 'migrants' | 'chase' | 'dig' | 'realrain';
-export interface Happening { id: string; kind: HappeningKind; at: number; until: number; claimedBy?: string[]; what?: string; plot?: number }
+export interface Happening { guard?: 'dog' | CompanionKind; id: string; kind: HappeningKind; at: number; until: number; claimedBy?: string[]; what?: string; plot?: number }
 export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; reward: number }> = {
   bees: { name: '蜜蜂来授粉', desc: '一群蜜蜂来过，几株花苞长得更快了', reward: 0 },
   rainbow: { name: '彩虹', desc: '雨后出了彩虹，点一下彩虹许个愿吧', reward: 10 },
@@ -231,13 +243,31 @@ export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; rew
   storm: { name: '暴风雨', desc: '刮了一场暴风雨，浇透了花园，也吹倒了东西', reward: 0 },
   drought: { name: '热浪', desc: '接下来两天很热，浇一次水只能撑平时的一半', reward: 0 },
   migrants: { name: '候鸟路过', desc: '一群候鸟在小岛上歇脚', reward: 3 },
-  chase: { name: '小狗看家', desc: '小狗把来捣乱的小动物赶跑了', reward: 0 },
+  chase: { name: '宠物看家', desc: '宠物把来捣乱的小动物赶跑了', reward: 0 },
   dig: { name: '小狗挖到了宝贝', desc: '小狗在草地里刨出了一个小包裹，点它看看', reward: 8 },
   realrain: { name: '下雨了', desc: '外面真的下雨了，花园里的植物都喝饱了水', reward: 0 },
 };
 
 export type LogKind = 'industry' | 'farm' | 'build' | 'landscape' | 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
 export interface LogEntry { by: string; kind: LogKind; at: number; plot?: number; species?: SpeciesId; what?: string }
+
+// ---------- companion pets (independent of dog health, work schedules and stories) ----------
+export const COMPANIONS = [
+  { kind: 'squirrel', name: '松鼠', icon: '🐿️', food: '坚果', blurb: '会蹦跳、啃坚果，也会帮忙赶鸟' },
+  { kind: 'rabbit', name: '兔子', icon: '🐇', food: '青草', blurb: '会跳跃、啃青草，也会帮忙赶鸟' },
+  { kind: 'orange-cat', name: '橘猫', icon: '🐈', food: '猫粮', blurb: '会散步、晒太阳，摸摸会打滚，也会帮忙赶鸟' },
+] as const;
+export type CompanionKind = typeof COMPANIONS[number]['kind'];
+export interface Companion {
+  adoptedAt: number; by: string; fedUntil: number; petted: Record<string, number>;
+}
+export const companionOf = (kind: string) => COMPANIONS.find((p) => p.kind === kind);
+export const BIRD_FEED_HOURS = 6;
+/** Named pets are never pest problems. Only the dog continues to repel wild rabbits/squirrels. */
+export function birdGuard(g: Garden, now: number): 'dog' | CompanionKind | null {
+  if (petGuards(g, now)) return 'dog';
+  return COMPANIONS.find((p) => (g.companions?.[p.kind]?.fedUntil ?? -Infinity) >= now)?.kind ?? null;
+}
 
 // ---------- pet ----------
 export interface Pet {
@@ -367,11 +397,16 @@ export const petHungry = (g: Garden, now: number) => !!g.pet && now > g.pet.fedU
 export const petGuards = (g: Garden, now: number) => !!g.pet && now <= g.pet.fedUntil;
 
 // ---------- real weather (written by the server from Buienradar) ----------
-export type WeatherKind = 'clear' | 'partly' | 'cloudy' | 'fog' | 'drizzle' | 'rain' | 'heavy' | 'thunder' | 'snow' | 'sleet' | 'hail';
+// BD-334: 'partly' (多云) and 'cloudy' (阴) are switched off - real weather that would be either plays as 'clear'.
+// To bring them back, restore the commented line below (and the other BD-334 comments).
+// export type WeatherKind = 'clear' | 'partly' | 'cloudy' | 'fog' | 'drizzle' | 'rain' | 'heavy' | 'thunder' | 'snow' | 'sleet' | 'hail';
+export type WeatherKind = 'clear' | 'fog' | 'drizzle' | 'rain' | 'heavy' | 'thunder' | 'snow' | 'sleet' | 'hail';
 export interface Weather { kind: WeatherKind; desc: string; temp: number | null; wind: number | null; gust: number | null; rain: number | null; station: string; at: number; measured: string }
 export interface Loc { lat: number; lon: number; name: string }
 export const DEFAULT_LOC: Loc = { lat: 51.92, lon: 4.48, name: 'Rotterdam' };
 export const WET_WEATHER: WeatherKind[] = ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail', 'snow'];
+/** Only these weather types provide an equivalent watering, regardless of precipitation amount. */
+export const isWateringRain = (kind: WeatherKind) => kind === 'rain' || kind === 'heavy' || kind === 'thunder';
 
 // ---------- the blackboard: anniversaries, birthdays, days together ----------
 export type MemoKind = 'together' | 'birthday' | 'day';
@@ -401,7 +436,7 @@ function onDay(m: { mo: number; da: number }, y: number, mo: number, da: number)
   if (m.mo === 2 && m.da === 29 && !isLeap(y)) return mo === 2 && da === 28;
   return m.mo === mo && m.da === da;
 }
-export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary' | 'build';
+export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary' | 'build' | 'flight';
 export interface BoardToday {
   small: string; big: string; sub: string; theme: BoardTheme; fireworks: boolean; together: number | null;
   events: { title: string; line: string; kind: MemoKind }[];
@@ -437,6 +472,7 @@ export function boardToday(g: Garden, now: number): BoardToday {
   const built = (g.expansion?.built ?? []).filter((b) => localDate(g, b.at).day === today.day).at(-1);
   if (built && !events.length) {
     const p = projectOf(built.project);
+    if (built.project === 'runway_3') return { small: '云间的纪念日', big: '跑道通航啦', sub: built.names.filter(Boolean).join(' & '), theme: 'flight', fireworks: true, together, events };
     return { small: '庄园扩建完成', big: p?.name ?? '新地方', sub: built.names.filter(Boolean).join(' & ') + (countLine ? ` · ${countLine}` : ''), theme: 'build', fireworks: true, together, events };
   }
   if (events.length) {
@@ -544,6 +580,9 @@ export interface Garden {
   album: Album;
   daily: Record<string, number>; // member id -> local day number of the last opened daily surprise
   pet: Pet | null;
+  companions?: Partial<Record<CompanionKind, Companion>>;
+  /** Bounded ordinary-care notices; older clients safely ignore this field. No story or ledger data. */
+  seedLosses?: { id: string; plot: number; at: number }[];
   loc: Loc | null;              // where the weather comes from (null = weather off)
   weather: Weather | null;
   rainAt: number;               // last time real rain watered the garden
@@ -551,6 +590,9 @@ export interface Garden {
   memos: Memo[];               // dates on the little blackboard by the door
   mysteries?: Mysteries;
   stories?: Stories; // personal witnessed facts; filtered at every API boundary
+  exploration?: Exploration; // personal effective-action tallies; never returned to a client
+  /** Personal message looks. The API view keeps one member's book and the looks they may render. */
+  messageStyles?: MessageStyleState;
   newsRead?: Record<string, string[]>; // exact visible IDs, independent for each member
   homeMemories?: HomeMemory[]; // dates actually celebrated during a visit; never backfilled
   chalkRevision?: number;     // survives clearing; guards whole-work edits
@@ -561,6 +603,7 @@ export interface Garden {
   lighthouse: Lighthouse;
   freight: Freight;
   railway: Railway;
+  resourceIsland: ResourceIsland;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
   /** The farm island's animals and what they leave around (BD-201). */
@@ -575,6 +618,8 @@ export type Action =
   | { op: 'enableRailway' }
   | { op: 'sendRailway'; material: string; amount: number }
   | { op: 'upgradeRailway' }
+  | { op: 'buildResourceFacility'; facility: string; expected: number }
+  | { op: 'emergencyPurchase'; item: string; n: number }
   | { op: 'queueFactory'; factory: string; recipe: string }
   | { op: 'collectFactory'; factory: string; id: string }
   /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
@@ -589,9 +634,10 @@ export type Action =
   | { op: 'water'; plots: number[] }
   | { op: 'clear'; plot: number }
   | { op: 'harvest'; plots: number[] }
-  | { op: 'sign'; plot: number; text: string; id: string }
+  | { op: 'sign'; plot: number; text: string; id: string; styleId?: string }
+  | { op: 'setMessageStyle'; kind: MessageStyleKind; styleId: string }
   | { op: 'read'; ids: string[] }
-  | { op: 'hide'; id: string; spot: string; text: string; hint: string }
+  | { op: 'hide'; id: string; spot: string; text: string; hint: string; styleIds?: NoteStyleIds }
   | { op: 'find'; id: string }
   | { op: 'feed' }
   | { op: 'fix'; id: string }
@@ -608,6 +654,7 @@ export type Action =
   | { op: 'shakeTree'; id: string }
   | { op: 'expand' }
   | { op: 'daily' }
+  | { op: 'adoptCompanion' | 'feedCompanion' | 'petCompanion'; kind: CompanionKind }
   | { op: 'adopt'; name: string }
   | { op: 'feedPet'; food?: PetFoodId }
   | { op: 'petPet' }
@@ -690,6 +737,8 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.lastTick ??= Math.max(g.createdAt, now - 2 * WINDOW);
   g.album ??= emptyAlbum();
   g.daily ??= {};
+  g.companions ??= {};
+  g.seedLosses = (g.seedLosses ?? []).filter((x) => x.at > now - 3 * 24 * HOUR).slice(-20);
   if (g.pet === undefined) g.pet = null;
   if (g.pet) g.pet.bed ??= { ...DEFAULT_PET_BED };
   // Older saves stored world x/z without an island: every object goes to the island it stands on. The main
@@ -705,6 +754,8 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   // the mysteries were redesigned (in-garden steps): older progress starts over
   if (g.mysteries && g.mysteries.version !== MYSTERIES_VERSION) g.mysteries = emptyMysteries();
   g.stories = normalizeStories(g.stories);
+  g.exploration = normalizeExploration(g.exploration);
+  g.messageStyles = normalizeMessageStyles(g.messageStyles);
   g.chalk ??= null;
   g.chalkRevision ??= 0;
   g.warehouse ??= emptyWarehouse();
@@ -717,6 +768,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   normalizeLighthouse(g, now);
   normalizeFreight(g);
   normalizeRailway(g, now);
+  normalizeResourceIsland(g, now);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
@@ -754,9 +806,13 @@ export function progress(p: Plant, now: number) {
 }
 export const isWet = (p: Plant, now: number) => p.wateredUntil > now;
 export const isThirsty = (p: Plant, now: number) => now - p.wateredUntil > 2 * HOUR;
-/** Should `who` be nudged to water this plant? Still growing and dry; a starlight only asks its own gardener (rain and the partner can't water it). */
-export const needsWaterFrom = (p: Plant, who: string, now: number) =>
-  progress(p, now).stage < 4 && !isWet(p, now) && (p.species !== 'starlight' || p.plantedBy === who);
+/** Is watering rain falling on the garden now? Weather older than an hour no longer counts. */
+export const raining = (g: Pick<Garden, 'weather'>, now: number) =>
+  !!g.weather && isWateringRain(g.weather.kind) && now - g.weather.at < HOUR;
+/** Should `who` be nudged to water this plant? Still growing and dry, and not out in the rain (#68);
+ *  a starlight only asks its own gardener (rain and the partner can't water it). */
+export const needsWaterFrom = (p: Plant, who: string, now: number, rain = false) =>
+  progress(p, now).stage < 4 && !isWet(p, now) && (p.species === 'starlight' ? p.plantedBy === who : !rain);
 export const fishHungry = (g: Garden, now: number) => now > g.fedUntil;
 export const plotOpen = (g: Garden, i: number) => i < MAIN_PLOTS || g.isletOpen;
 export const problemsAt = (g: Garden, plot: number) => g.problems.filter((p) => p.target === plot || (p.target === ALL && plot >= 0));
@@ -800,23 +856,49 @@ const localMonth = (g: Garden, t: number) => new Date(t + g.tz * 60_000).getUTCM
 
 /** Rolls the events for every 6-hour window that has passed. Deterministic per garden and window. */
 export function tick(g: Garden, now: number) {
+  advanceFreight(g, now);
   let n = 0;
   // Long absence: only the last few days of windows are rolled (no avalanche of problems).
   if (now - g.lastTick > 12 * WINDOW) g.lastTick = now - 12 * WINDOW - ((now - g.lastTick) % WINDOW);
   while (g.lastTick + WINDOW <= now && n < 16) {
     const t = g.lastTick + WINDOW;
+    settleBirds(g, t);
     settle(g, t);
     roll(g, t);
     g.lastTick = t;
     n++;
   }
+  settleBirds(g, now);
   g.happenings = g.happenings.filter((h) => h.until > now - 3 * 24 * HOUR).slice(-30);
   settle(g, now);
   settlePet(g, now);
   const built = settleExpansion(g, now);
   if (built) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
   settleFarm(g, now);
-  settleRailway(g, now);
+  advanceFreight(g, now);
+}
+
+/** One deadline per bird. No client position/animation can remove a plant or grant a story fact. */
+export function settleBirds(g: Garden, now: number) {
+  const remove = new Set<string>();
+  for (const bird of g.problems.filter((p) => p.kind === 'bird')) {
+    const plant = g.plots[bird.target];
+    const guarded = birdGuard(g, now), scarecrow = g.decor.some((d) => d.kind === 'scarecrow');
+    const stale = !plant || plant.plantedAt > bird.at || plant.cut || plant.species === 'starlight' || progress(plant, now).stage > 1;
+    if (guarded || scarecrow || stale) {
+      remove.add(bird.id);
+      if (guarded) g.happenings.push({ id: `chase:${bird.id}`, kind: 'chase', at: now, until: now + 4 * HOUR, claimedBy: [], what: 'bird', plot: bird.target, guard: guarded });
+    } else if (now >= bird.at + BIRD_FEED_HOURS * HOUR) {
+      g.plots[bird.target] = null;
+      remove.add(bird.id);
+      (g.seedLosses ??= []).push({ id: `eaten:${bird.id}`, at: bird.at + BIRD_FEED_HOURS * HOUR, plot: bird.target });
+      g.seedLosses = g.seedLosses.slice(-20);
+    }
+  }
+  g.problems = g.problems.filter((p) => !remove.has(p.id));
+  for (const p of g.problems.filter((p) => p.target >= 0)) if (!g.plots[p.target] && p.kind !== 'weeds') remove.add(p.id);
+  g.problems = g.problems.filter((p) => !remove.has(p.id));
+  rerateAll(g, now);
 }
 
 function roll(g: Garden, t: number) {
@@ -860,11 +942,12 @@ function roll(g: Garden, t: number) {
     if (weedable.length) opts.push([2, () => addProblem('weeds', pick(weedable))]);
     if (night && growing.length) opts.push([2, () => addProblem('snail', pick(growing).i)]);
     if (leafy.length) opts.push([1, () => addProblem('mildew', pick(leafy).i)]);
-    const seeds = planted.filter((x) => stage(x.p) <= 1 && free(x.i));
+    const seeds = planted.filter((x) => x.p.species !== 'starlight' && !x.p.cut && stage(x.p) <= 1 && free(x.i));
     const guarded = petGuards(g, t);
     const critter = (kind: ProblemKind, i: number) => {
       // a fed dog chases the animal off before it does any harm
-      if (guarded) addHappening('chase', 4, kind); else addProblem(kind, i);
+      const guard = kind === 'bird' ? birdGuard(g, t) : guarded ? 'dog' : null;
+      if (guard) { addHappening('chase', 4, kind, i); g.happenings[g.happenings.length - 1].guard = guard; } else addProblem(kind, i);
     };
     if (seeds.length && !g.decor.some((d) => d.kind === 'scarecrow')) opts.push([3, () => critter('bird', pick(seeds).i)]);
     if (leafy.length || growing.length) opts.push([2, () => critter('rabbit', pick(leafy.length ? leafy : growing).i)]);
@@ -893,7 +976,7 @@ function roll(g: Garden, t: number) {
     }]);
     if (!night) opts.push([1, () => { addHappening('rainbow', 3); }]);
     if (night) opts.push([3, () => addHappening('fireflies', 6)]);
-    opts.push([2, () => addHappening('cat', 12)]);
+    if (!g.companions?.['orange-cat']) opts.push([2, () => addHappening('cat', 12)]);
     if (!real) opts.push([2, () => { addHappening('rain', 3); waterAll(g, t); }]);
     if (g.pet && g.pet.affection >= 40 && !night) opts.push([1, () => addHappening('dig', 12)]);
     if (!night && [3, 4, 9, 10, 11].includes(month)) opts.push([1, () => addHappening('migrants', 6)]);
@@ -908,12 +991,12 @@ function pickWeighted(r: () => number, opts: [number, () => void][]) {
   return null;
 }
 
-/** Rain: counts as one watering for every plant that is ready for water. */
+/** Rain resets every eligible plant to one watering from now, even while its soil is wet. */
 function waterAll(g: Garden, now: number) {
   for (const p of g.plots) {
-    if (!p || p.species === 'starlight' || !canWater(p, now)) continue; // starlight only drinks from its gardener's can
+    if (!p || p.species === 'starlight') continue; // starlight only drinks from its gardener's can
     advance(p, now);
-    p.wateredUntil = Math.max(p.wateredUntil, now) + waterHours(p) * HOUR;
+    p.wateredUntil = now + waterHours(p) * HOUR;
   }
 }
 
@@ -1159,6 +1242,12 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState = {}) {
   return true;
 }
 
+function takenStyle(g: Garden, who: string, kind: MessageStyleKind, requested: unknown, omitted: boolean): string {
+  const id = resolveStyle(g.messageStyles, who, kind, requested, omitted);
+  if (!id) throw new GardenError('还没有这种样子');
+  return id;
+}
+
 /** Applies one action by `who` at `now`. Server mutations inject the exploration policy via applyStoryRequest.
  * Without that policy this is only an optimistic preview; it cannot discover clues or reveal hints. */
 export function apply(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void, mysteries?: MysteryPolicy): void {
@@ -1174,6 +1263,8 @@ function requireStorage(g: Garden, stock: Stock) {
 function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: GardenFact) => void, mysteries?: MysteryPolicy): void {
   const me = g.members.find((m) => m.id === who);
   if (!me) throw new GardenError('你不是这个花园的主人');
+  const care = (kind: ExplorationKind, effectKey: string, units = 1, varieties: string[] = [], objectIds: string[] = []) =>
+    emitExploration({ kind, effectKey, units, varieties, objectIds });
   switch (a.op) {
     case 'readHomeNews':
       if (!readHomeNews(g, who, a.ids)) throw new GardenError('这条消息暂时无法阅读');
@@ -1189,7 +1280,10 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       pushLog(g, { by: who, kind: 'industry', at: now, what: `dispatch:${a.factory}:${o!.output}:${o!.amount}` }); break;
     }
     // Server-only observation policy is applied by applyStoryRequest; optimistic UI has no effect.
-    case 'observe': fact?.({ source: 'observe', place: a.place }); break;
+    case 'observe':
+      fact?.({ source: 'observe', place: a.place });
+      care('observe', `observe:${a.place}:${dayOf(g, now)}`, 1, [a.place], [a.place]);
+      break;
     case 'questHelp': mysteries?.help(g, a.instanceId, a.level, a.key, who, now); break;
     case 'quest': mysteries?.action(g, a.instanceId, a.verb, who, now); break;
     case 'questSearch': {
@@ -1217,10 +1311,11 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       rerate(g, a.plot, now);
       pushLog(g, { by: who, kind: 'plant', at: now, plot: a.plot, species: a.species });
       fact?.({ source: 'plant', place: 'beds', objectId: String(a.plot) });
+      care('plant', `plant:${a.plot}:${now}`, 1, [a.species], [String(a.plot)]);
       break;
     }
     case 'water': {
-      const done: number[] = [];
+      const done: { plot: number; until: number; species: SpeciesId }[] = [];
       const drought = g.droughtUntil > now;
       let notMine = 0;
       for (const i of a.plots.slice(0, PLOTS)) {
@@ -1230,15 +1325,17 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         if (p.species === 'starlight' && p.plantedBy !== who) { notMine++; continue; } // each starlight wants its own gardener
         advance(p, now);
         if (!canWater(p, now, drought)) continue; // still wet: no stacking, so a bloom always takes several waterings
+        done.push({ plot: i, until: p.wateredUntil, species: p.species });
         p.wateredUntil = Math.max(p.wateredUntil, now) + waterHours(p, drought) * HOUR;
         p.lastWateredBy = who;
-        done.push(i);
       }
       if (!done.length && notMine) throw new GardenError('这株花要由种下它的人来浇');
       if (done.length) { const h = localHour(g, now); mysteries?.event(g, 'water', who, now, { night: h >= 20 || h < 6 }); }
       if (done.length) {
-        pushLog(g, { by: who, kind: 'water', at: now, plot: done.length === 1 ? done[0] : undefined });
+        pushLog(g, { by: who, kind: 'water', at: now, plot: done.length === 1 ? done[0].plot : undefined });
         fact?.({ source: 'water', place: 'beds' });
+        const parts = done.map((d) => `${d.plot}:${d.until}`).sort();
+        care('water', `water:${parts.join(',')}`, done.length, [...new Set(done.map((d) => d.species))], done.map((d) => String(d.plot)));
       }
       break;
     }
@@ -1252,34 +1349,57 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       break;
     }
     case 'harvest': {
-      let got = 0, n = 0;
+      let got = 0, spent = 0;
+      const done: { plot: number; cut: number; species: SpeciesId }[] = [];
       for (const i of a.plots.slice(0, PLOTS)) {
         checkPlot(g, i);
         const p = g.plots[i];
         if (!p || progress(p, now).stage !== 4) continue;
         const sp = speciesOf(p.species);
         advance(p, now);
-        p.growth = 0; // cut back to a short leafy clump; the next bloom takes another 3 waterings
+        done.push({ plot: i, cut: p.cut ?? 0, species: p.species });
         p.cut = (p.cut ?? 0) + 1;
-        p.bloomed = false;
-        p.fertilized = false;
-        got += sp.yield; n++;
+        if (p.species !== 'starlight' && p.cut >= MAX_BLOOMS) {
+          // last bloom picked: the plant is spent, clear the plot for replanting (same cleanup as 'clear')
+          g.plots[i] = null;
+          g.problems = g.problems.filter((pr) => pr.target !== i || pr.kind === 'weeds');
+          spent++;
+        } else {
+          p.growth = 0; // cut back to a short leafy clump; the next bloom takes another 3 waterings
+          p.bloomed = false;
+          p.fertilized = false;
+        }
+        got += sp.yield;
       }
+      const n = done.length;
       if (!n) throw new GardenError('还没有开好的花可以收获');
       g.petals += got;
       g.album.harvested += n;
       mysteries?.event(g, 'harvest', who, now);
       fact?.({ source: 'harvest', place: 'beds' });
-      pushLog(g, { by: who, kind: 'harvest', at: now, what: `${n}:${got}` });
+      const parts = done.map((d) => `${d.plot}:${d.cut}`).sort();
+      care('harvest', `harvest:${parts.join(',')}`, n, [...new Set(done.map((d) => d.species))], done.map((d) => String(d.plot)));
+      pushLog(g, { by: who, kind: 'harvest', at: now, what: `${n}:${got}${spent ? `:${spent}` : ''}` });
       break;
     }
     case 'sign': {
       checkPlot(g, a.plot);
       const text = a.text.trim().slice(0, 80);
       if (!text) throw new GardenError('留言是空的');
-      g.signs.push({ id: String(a.id).slice(0, 24), plot: a.plot, text, by: who, at: now, readBy: [who] });
+      const styleId = takenStyle(g, who, 'sign', a.styleId, a.styleId === undefined);
+      const signId = String(a.id).slice(0, 24);
+      g.signs.push({ id: signId, plot: a.plot, text, by: who, at: now, readBy: [who], styleId });
+      care('sign', `sign:${signId}`, 1, ['sign'], [signId]);
       if (g.signs.length > 120) g.signs.splice(0, g.signs.length - 120);
       pushLog(g, { by: who, kind: 'sign', at: now, plot: a.plot });
+      break;
+    }
+    case 'setMessageStyle': {
+      if (!isStyleKind(a.kind)) throw new GardenError('还没有这种样子');
+      const styleId = takenStyle(g, who, a.kind, a.styleId, false);
+      if (g.messageStyles?.version !== 1) break;
+      const row = g.messageStyles.members[who] ??= { owned: [], defaults: {} };
+      row.defaults[a.kind] = styleId;
       break;
     }
     case 'read':
@@ -1290,7 +1410,18 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       const text = a.text.trim().slice(0, 120);
       if (!text) throw new GardenError('纸条是空的');
       if (g.notes.some((n) => n.spot === a.spot && !n.foundAt)) throw new GardenError('这里已经藏了一张纸条');
-      g.notes.push({ id: String(a.id).slice(0, 24), spot: a.spot, text, hint: a.hint.trim().slice(0, 40), by: who, at: now });
+      const requested = a.styleIds;
+      if (requested !== undefined && (typeof requested !== 'object' || requested === null || Array.isArray(requested))) throw new GardenError('还没有这种样子');
+      const styleIds: NoteStyleIds = {
+        paper: takenStyle(g, who, 'paper', requested?.paper, requested?.paper === undefined),
+        border: takenStyle(g, who, 'border', requested?.border, requested?.border === undefined),
+        fold: takenStyle(g, who, 'fold', requested?.fold, requested?.fold === undefined),
+        stamp: takenStyle(g, who, 'stamp', requested?.stamp, requested?.stamp === undefined),
+        signature: takenStyle(g, who, 'signature', requested?.signature, requested?.signature === undefined),
+      };
+      const noteId = String(a.id).slice(0, 24);
+      g.notes.push({ id: noteId, spot: a.spot, text, hint: a.hint.trim().slice(0, 40), by: who, at: now, styleIds });
+      care('hideNote', `hide:${noteId}`, 1, ['note'], [noteId]);
       if (g.notes.length > 60) g.notes.splice(0, g.notes.length - 60);
       pushLog(g, { by: who, kind: 'note', at: now });
       break;
@@ -1302,13 +1433,16 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       n.foundAt = now; n.foundBy = who;
       g.petals += 5;
       g.album.notesFound++;
+      care('findNote', `find:${n.id}`, 1, ['note'], [n.id]);
       pushLog(g, { by: who, kind: 'found', at: now });
       break;
     }
     case 'feed': {
       if (!g.fish.length) throw new GardenError('池塘里还没有鱼');
       if (g.fedUntil > now + 12 * HOUR) throw new GardenError('鱼还饱着，晚点再喂');
+      const fedUntil = g.fedUntil;
       g.fedUntil = Math.min(now + 36 * HOUR, Math.max(g.fedUntil, now) + FEED_HOURS * HOUR);
+      care('feedFish', `feed:${fedUntil}`, 1, [...new Set(g.fish.map((f) => f.kind))]);
       pushLog(g, { by: who, kind: 'feed', at: now });
       mysteries?.event(g, 'feed', who, now);
       fact?.({ source: 'feed', place: 'pond' });
@@ -1332,6 +1466,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       h.claimedBy.push(who);
       g.petals += HAPPENINGS[h.kind].reward;
       g.album.claimed++;
+      if (h.kind === 'cat') care('cat', `cat:${h.id}`, 1, ['cat'], [h.id]);
       pushLog(g, { by: who, kind: 'claim', at: now, what: h.kind });
       break;
     }
@@ -1413,7 +1548,9 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         if (!scale) throw new GardenError('这里已经整理过了，过些日子才会再长出来');
         const r = regrowReward(item, scale);
         // Renewable: a full warehouse never blocks the petals; materials that don't fit aren't created.
+        const cycle = g.regrow[item.id] ?? 0;
         g.regrow[item.id] = now;
+        care('regrow', `regrow:${item.id}:${cycle}`, 1, [item.kind], [item.id]);
         fact?.({ source: 'cleanup', place: 'meadow', objectId: item.id });
         g.petals += r.petals;
         recordOverflow(r.materials, storeAll(g.warehouse, r.materials), a.op, who, now);
@@ -1429,6 +1566,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       storeAll(g.warehouse, landscapeMaterials(item));
       mysteries?.event(g, 'cleanup', who, now, { objectId: item.id });
       fact?.({ source: 'cleanup', place: 'meadow', objectId: item.id });
+      care('cleanup', `cleanup:${item.id}`, 1, [item.kind], [item.id]);
       pushLog(g, { by: who, kind: 'landscape', at: now, what: item.id });
       break;
     }
@@ -1446,7 +1584,9 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       if (treeAge(t, now).stage < 2) throw new GardenError(`${treeOf(t.kind).name}还小，等它长大再摇`);
       if (t.shaken[who] === dayOf(g, now)) throw new GardenError('今天已经摇过这棵树了，明天再来');
       const got = shakePetals(g, t, who, now);
-      t.shaken[who] = dayOf(g, now);
+      const shakenDay = dayOf(g, now);
+      t.shaken[who] = shakenDay;
+      care('shake', `shake:${t.id}:${shakenDay}`, 1, [t.kind], [t.id]);
       g.petals += got;
       // a twig or two falls with the petals; a full warehouse never blocks the petals
       recordOverflow({ wood: 1 }, { wood: store(g.warehouse, 'wood', 1) }, a.op, who, now);
@@ -1456,6 +1596,11 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'enableRailway': enableRailway(g, now); break;
     case 'sendRailway': sendRailway(g, a.material, a.amount, now, who); break;
     case 'upgradeRailway': upgradeRailway(g, now); break;
+    case 'buildResourceFacility':
+      buildResourceFacility(g, a.facility, a.expected, who, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `resource-build:${a.facility}:${a.expected + 1}` });
+      break;
+    case 'emergencyPurchase': emergencyPurchase(g, a.item, a.n, who, now); break;
     case 'queueFactory': {
       const o = queueFactory(g, a.factory, a.recipe, who, now);
       // Legacy direct supply (older clients): no transit leg, inputs go straight to the factory.
@@ -1480,7 +1625,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       break;
     case 'deliver':
       if (a.what !== 'petals' && !isMaterial(a.what)) throw new GardenError('没有这种材料');
-      deliver(g, a.what, a.n, now);
+      deliver(g, a.what, a.n, now, who);
       break;
     case 'feedAnimals': feedAnimals(g, a.kind, now); pushLog(g, { by: who, kind: 'farm', at: now, what: `feed:${a.kind}` }); break;
     case 'petAnimal': petAnimal(g, a.id, now); break;
@@ -1524,6 +1669,27 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       pushLog(g, { by: who, kind: 'gift', at: now });
       break;
     }
+    case 'adoptCompanion':
+    case 'feedCompanion':
+    case 'petCompanion': {
+      const def = companionOf(a.kind);
+      if (!def) throw new GardenError('没有这种宠物');
+      const pets = g.companions ??= {};
+      const p = pets[def.kind];
+      if (a.op === 'adoptCompanion') {
+        if (p) return; // two members/retries adopt the same shared companion only once
+        pets[def.kind] = { adoptedAt: now, by: who, fedUntil: now + 24 * HOUR, petted: {} };
+        pushLog(g, { by: who, kind: 'pet', at: now, what: `adopt:${def.kind}` });
+      } else {
+        if (!p) throw new GardenError('还没有领养它');
+        if (a.op === 'feedCompanion') {
+          if (p.fedUntil > now + 12 * HOUR) throw new GardenError('它还饱着，晚点再喂');
+          p.fedUntil = Math.min(now + 36 * HOUR, Math.max(p.fedUntil, now) + 24 * HOUR);
+        } else p.petted[who] = now;
+      }
+      settleBirds(g, now);
+      break;
+    }
     case 'adopt': {
       if (g.pet) throw new GardenError('已经有一只小狗了');
       const name = a.name.trim().slice(0, 10);
@@ -1541,18 +1707,20 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         if (!p.pantry?.[f.id]) throw new GardenError(`没有${f.name}了，去商店买一点`);
         if (petTreatsLeft(g, p, who, now) <= 0) throw new GardenError(`今天给${p.name}的零食够多啦，明天再给`);
         p.pantry[f.id]!--;
-        bump(p.treats ??= {}, who, day);
+        const treats = bump(p.treats ??= {}, who, day);
         p.affection = Math.min(100, p.affection + f.love);
+        care('feedPet', `feedPet:treat:${day}:${treats}`, 1, [f.id]);
         pushLog(g, { by: who, kind: 'pet', at: now, what: 'treat' });
         fact?.({ source: 'pet', place: 'door' });
         break;
       }
       if (petMealsLeft(g, p, who, now) <= 0) throw new GardenError(`你今天已经喂过${p.name}了，明天再来`);
       spend(g, f.price);
-      bump(p.meals ??= {}, who, day);
+      const meals = bump(p.meals ??= {}, who, day);
       p.fedUntil = Math.min(now + 36 * HOUR, Math.max(p.fedUntil, now) + FEED_HOURS * HOUR);
       p.affection = Math.min(100, p.affection + f.love);
       p.meal = { food: f.id, by: who, at: now };
+      care('feedPet', `feedPet:meal:${day}:${meals}`, 1, [f.id]);
       pushLog(g, { by: who, kind: 'pet', at: now, what: 'feed' });
       fact?.({ source: 'pet', place: 'door' });
       break;
@@ -1582,6 +1750,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       if (n <= PETS_COUNTED) {
         p.affection = Math.min(100, p.affection + 3);
         if (n === 1) g.petals += 2;
+        care('pet', `pet:${dayOf(g, now)}:${n}`);
         pushLog(g, { by: who, kind: 'pet', at: now, what: 'pet' });
         fact?.({ source: 'pet', place: 'door' });
       }
@@ -1600,6 +1769,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       if (n <= PLAYS_COUNTED) {
         p.affection = Math.min(100, p.affection + 5);
         p.health = Math.min(100, petHealth(p) + PLAY_HEALTH);
+        care('ball', `ball:${dayOf(g, now)}:${n}`);
         pushLog(g, { by: who, kind: 'pet', at: now, what: 'ball' });
         fact?.({ source: 'pet', place: 'door' });
       }
@@ -1727,14 +1897,16 @@ function needPet(g: Garden) {
   return g.pet;
 }
 
-/** Server only: records the latest real weather; rain and snow water the garden (at most every 3 hours). */
+/** Server only: every watering-rain report resets watering timers; rain happenings retain their 3-hour throttle. */
 export function applyWeather(g: Garden, w: Weather, now: number) {
   recordNavigationWeather(g, w, now);
   g.weather = w;
-  if (WET_WEATHER.includes(w.kind) && w.kind !== 'snow' && now - g.rainAt > 3 * HOUR) {
-    g.rainAt = now;
+  if (isWateringRain(w.kind)) {
     waterAll(g, now);
-    g.happenings.push({ id: `realrain-${now.toString(36)}`, kind: 'realrain', at: now, until: now + 2 * HOUR, claimedBy: [] });
+    if (now - g.rainAt > 3 * HOUR) {
+      g.rainAt = now;
+      g.happenings.push({ id: `realrain-${now.toString(36)}`, kind: 'realrain', at: now, until: now + 2 * HOUR, claimedBy: [] });
+    }
   }
   if (w.kind === 'thunder' && (w.gust ?? 0) >= 17 && !g.problems.some((p) => p.kind === 'fallen') && g.problems.length < 4) {
     const tall = g.plots.map((p, i) => ({ p, i })).filter((x) => x.p && progress(x.p, now).stage >= 2 && !g.problems.some((pr) => pr.target === x.i));
@@ -1745,9 +1917,12 @@ export function applyWeather(g: Garden, w: Weather, now: number) {
 /** Brings the garden up to `now` (events, blooms), then applies the actions. Used by server and client alike. */
 export function applyAll(g: Garden, actions: Action[], who: string, now: number, fact?: (f: GardenFact, index: number) => void, mysteries?: MysteryPolicy) {
   normalize(g, now);
-  advanceFreight(g, now);
   tick(g, now);
-  actions.forEach((a, index) => apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined, mysteries));
+  actions.forEach((a, index) => {
+    setCareIndex(index);
+    apply(g, a, who, now, fact ? (f) => fact(f, index) : undefined, mysteries);
+  });
+  settleBirds(g, now);
   // Refuelling, consuming warehouse stock or collecting production can unblock an installed line.
   advanceFreight(g, now);
   settle(g, now);
@@ -1756,7 +1931,7 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
   if (member) {
     const today = boardToday(g, now), day = localDate(g, now).day;
     const titles = today.events.map((e) => e.line);
-    if (!titles.length && today.fireworks && today.theme !== 'build') titles.push(`${today.small} · ${today.big}`);
+    if (!titles.length && today.fireworks && today.theme !== 'build' && today.theme !== 'flight') titles.push(`${today.small} · ${today.big}`);
     for (const title of titles) {
       const id = `home:date:${day}:${title}`;
       let memory = g.homeMemories!.find((e) => e.id === id);
@@ -1764,7 +1939,7 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
       if (!memory.by.includes(who)) { memory.by.push(who); memory.names.push(member.nick); }
     }
   }
-  settleRailway(g, now);
+  advanceFreight(g, now);
 }
 
 /** A sign stays on the map until everyone it was written for has read it. */

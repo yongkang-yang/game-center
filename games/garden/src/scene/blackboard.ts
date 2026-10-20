@@ -9,7 +9,7 @@ import { CHALK_COLORS, CHALK_H, CHALK_SIZES, CHALK_W, type ChalkStroke } from '.
 
 const W = CHALK_W, H = CHALK_H;
 
-export type Theme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary' | 'build';
+export type Theme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary' | 'build' | 'flight';
 
 /** Little coloured-chalk drawings for special days. */
 function doodles(g: CanvasRenderingContext2D, theme: Theme) {
@@ -52,6 +52,14 @@ function doodles(g: CanvasRenderingContext2D, theme: Theme) {
     case 'anniversary':
       for (const [x, y, c] of [[84, 66, '#f7a8c0'], [W - 84, 68, '#ffd27a'], [88, H - 54, '#b9a2f0'], [W - 90, H - 54, '#8fd0f0']] as const) { leaf(x - 20, y + 10, -0.5); flower(x, y, 16, c); }
       heart(W / 2, H - 40, 16, '#ff8fab', true); break;
+    case 'flight': {
+      bunting(['#ffd27a', '#8fd0f0', '#b9e48a']);
+      g.save(); g.translate(W - 105, H - 52); g.rotate(-.25);
+      g.fillStyle = '#f4f1e6'; g.beginPath();
+      for (const [x, y] of [[-48, 0], [-10, -8], [8, -36], [20, -36], [11, -6], [44, -3], [52, 4], [10, 10], [-6, 32], [-17, 32], [-10, 8], [-46, 10]]) g.lineTo(x, y);
+      g.closePath(); g.fill(); g.restore();
+      star(92, H - 60, 15, '#ffe08a'); star(132, H - 86, 9, '#8fd0f0'); break;
+    }
     case 'build': { // the manor grew: bunting, a little house with a raised roof, a hammer and stars
       bunting(['#ffd27a', '#8fd0f0', '#b9e48a', '#ff8fab']);
       const hx = W - 102, hy = H - 40;

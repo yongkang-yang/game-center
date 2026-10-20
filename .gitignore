@@ -13,3 +13,5 @@ games/woodslide/scripts/out
 /assets/garden/blender/industry/source/*.glb
 /assets/garden/blender/cottage-shell-ai.glb
 __pycache__/
+/assets/garden/blender/passenger-plane-ai.glb
+/assets/garden/blender/pets/source/*.glb
