@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { Mesh, MeshStandardMaterial, Raycaster, Vector3, PerspectiveCamera, Vector2 } from 'three';
-import { Mailbox } from '../src/scene/mailbox';
+import { Box3, Mesh, MeshStandardMaterial, Raycaster, Vector3, PerspectiveCamera, Vector2 } from 'three';
+import { Mailbox, MAILBOX_SCALE } from '../src/scene/mailbox';
 
 const mailbox = new Mailbox();
+mailbox.group.updateMatrixWorld(true);
+const top = new Box3().setFromObject(mailbox.group).max.y;
+assert.ok(top > .55 && top < .85, `mailbox is garden scale (height ${top.toFixed(2)}, door is 1.5)`);
 assert.equal(mailbox.flag.rotation.x, Math.PI / 2);
 assert.equal(mailbox.countSign.visible, false);
 for (const count of [1, 12, 99, 120]) {
@@ -32,7 +35,7 @@ assert.ok(released, 'replaced count geometry is released');
 assert.equal(mailbox.countSign.visible, false);
 assert.equal(mailbox.flag.rotation.x, Math.PI / 2);
 mailbox.group.updateMatrixWorld(true);
-const hit = new Raycaster(new Vector3(0, 1.1, 3), new Vector3(0, 0, -1)).intersectObject(mailbox.group, true)[0];
+const hit = new Raycaster(new Vector3(0, 1.1 * MAILBOX_SCALE, 3), new Vector3(0, 0, -1)).intersectObject(mailbox.group, true)[0];
 assert.ok(hit, 'the box is pickable from the path');
 let picked = hit.object;
 while (picked.parent && !picked.userData.mailbox) picked = picked.parent;
@@ -41,9 +44,9 @@ console.log('mailbox geometry, unread states, resource release and picking passe
 
 const camera = new PerspectiveCamera(42, 390 / 844, .1, 100);
 camera.position.set(0, 3, 28);
-camera.lookAt(0, 1.12, .35);
+camera.lookAt(0, 1.12 * MAILBOX_SCALE, .35 * MAILBOX_SCALE);
 camera.updateMatrixWorld(true);
-const center = new Vector3(0, 1.12, .35).project(camera);
+const center = new Vector3(0, 1.12 * MAILBOX_SCALE, .35 * MAILBOX_SCALE).project(camera);
 const ray = new Raycaster();
 ray.setFromCamera(new Vector2(center.x + 40 / 390, center.y), camera);
 assert.ok(mailbox.hitTest(ray, camera, 844), '20px away still hits the mobile target');
