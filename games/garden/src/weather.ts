@@ -128,3 +128,11 @@ export const WEATHER_ICONS: Record<WeatherKind, string> = {
 /** Weather saved before BD-334 can still say 'partly' or 'cloudy'; those two now play as clear. */
 export const playableWeather = <K extends string | null>(kind: K): K | 'clear' =>
   (kind as string) === 'partly' || (kind as string) === 'cloudy' ? 'clear' : kind;
+
+/** The ?w= preview override: legacy partly/cloudy play as clear, and anything unknown is ignored
+ * instead of breaking the scene (OVERCAST/FOG lookups would go undefined). */
+export const forcedWeatherKind = (param: string | null): WeatherKind | null => {
+  if (!param) return null;
+  const k = playableWeather(param);
+  return k in WEATHER_NAMES ? (k as WeatherKind) : null;
+};
