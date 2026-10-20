@@ -1,5 +1,5 @@
 import { cottagePoint, inCottage, islandRadius } from './layout.js';
-import { HOME, FLOWER_ISLET, ISLAND_DESIGN, toLocal, toWorld, type IslandId } from './islands.js';
+import { HOME, FLOWER_ISLET, ISLAND_DESIGN, toLocal, toWorld, homeOutline, type IslandId } from './islands.js';
 import { ISLAND_SCENERY } from './island-scenery.js';
 
 export type LandscapeKind = 'flower' | 'shrub' | 'grass' | 'stone' | 'tree' | 'mushroom';
@@ -9,6 +9,7 @@ export interface LandscapeItem {
   id: string; kind: LandscapeKind; name: string; island: IslandId; lx: number; lz: number; x: number; z: number;
   size: number; radius: number; reward: number; seed: number;
   y?: number;
+  minHomeLevel?: number;
   spot?: 'rock' | 'tree' | 'bush' | 'pondstone' | 'islet';
 }
 export const GRASS_PATCH_SIZE = 1.5;
@@ -110,6 +111,22 @@ function buildLandscape(): readonly LandscapeItem[] {
     const w = toWorld(row.island, row.lx, row.lz), y = ISLAND_DESIGN[row.island]?.at.y ?? 0;
     items.push({ id: row.id, kind: row.kind, name: row.name, island: row.island, lx: row.lx, lz: row.lz, x: w.x, z: w.z,
       y: y + (row.kind === 'stone' ? 0.04 : 0), size: row.size, radius: row.radius, reward: row.reward, seed: Math.floor(random2() * 0x7fffffff) });
+  }
+  // Append Lv2 scenery with its own seed and IDs: v1 coordinates, seeds and cleared IDs never change.
+  let ringSeed = 212;
+  const ringRandom = () => { ringSeed = (Math.imul(ringSeed, 1664525) + 1013904223) >>> 0; return ringSeed / 4294967296; };
+  const reserved = [[-1, -7.7], [8.4, 2], [2, 7.4]];
+  for (let k = 0; k < 120; k++) {
+    const a = ringRandom() * Math.PI * 2, rad = homeOutline(1)(a) + .35 + ringRandom() * .8;
+    const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+    if (x < -8 && z > -5.4 && z < -2.4) continue; // existing railway and gate clearance
+    if (reserved.some(([px, pz]) => Math.hypot(x - px, z - pz) < 1.3)) continue;
+    if (Math.hypot(x - 7.9, z - 4.2) < 1 || Math.hypot(x - 9.7, z + 2.9) < 1) continue;
+    const kind = k % 7 === 0 ? 'stone' : k % 3 === 0 ? 'shrub' : 'flower';
+    const size = kind === 'stone' ? .18 + ringRandom() * .16 : .65 + ringRandom() * .25;
+    items.push({ id: `home-lv2:${k}`, island: HOME, minHomeLevel: 2, x, z, lx: x, lz: z, kind,
+      name: kind === 'stone' ? '外圈碎石' : kind === 'shrub' ? '外圈小草丛' : '外圈野花',
+      size, radius: kind === 'stone' ? size : .2, reward: kind === 'stone' ? 2 : 1, seed: Math.floor(ringRandom() * 0x7fffffff) });
   }
   return Object.freeze(items.map((item) => Object.freeze(item)));
 }

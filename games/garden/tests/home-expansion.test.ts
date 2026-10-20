@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { newGarden, join, apply, applyAll, tick, normalize, boardToday, HOUR, petWalkable, petPathClear, decorSpotOk, petBedSpotOk, DEFAULT_PET_BED } from '../src/sim';
+import { availableProjects, projectOf, remaining, stonesMissing, shownIslands, type ProjectId } from '../src/expansion';
+import { homeDone, homeComplete, homeTerrainLevel, homePondLevel, fishCapacity, pondPoint, inPond } from '../src/home-expansion';
+import { LINKS, linksFor, linkEnds, homeOutline } from '../src/islands';
+import { withLedger, type LedgerEvent } from '../src/economy';
+import { runTestCheat } from '../../../lib/garden-test-tools';
+
+const at = Date.UTC(2026, 9, 20, 10);
+const make = () => { const g = newGarden('Manor', { id: 'a', nick: 'A' }, at); join(g, { id: 'b', nick: 'B' }, at); return g; };
+function finish(g: ReturnType<typeof make>, id: ProjectId, now: number) {
+  const p = projectOf(id)!;
+  g.petals += p.petals; g.warehouse.stock = { ...p.materials };
+  apply(g, { op: 'layStone', project: id }, 'a', now);
+  for (const what of [...Object.keys(p.materials), 'petals']) apply(g, { op: 'deliver', what: what as never, n: 999 }, 'a', now);
+  if (stonesMissing(g).length) apply(g, { op: 'layStone', project: id }, 'b', now);
+  const ready = now + p.hours * HOUR;
+  tick(g, ready - 1); assert.ok(g.expansion.site);
+  tick(g, ready); assert.equal(g.expansion.site, null);
+  return ready;
+}
+const cottage = projectOf('home_cottage')!;
+assert.equal(cottage.closed, true, 'route D art must not be advertised as complete before delivery');
+const costs = ['home_land', 'home_cottage', 'home_pond'].map(id => projectOf(id)!);
+assert.deepEqual(costs.map(p => [p.petals, p.materials.wood, p.materials.stone, p.hours]), [[120,20,14,18],[160,26,10,24],[110,10,20,12]]);
+// Exercise both formal orders without bypassing any other production prerequisite.
+try {
+  delete cottage.closed;
+  for (const order of [['home_cottage', 'home_pond'], ['home_pond', 'home_cottage']] as const) {
+    let g = make(), now = at;
+    assert.ok(!availableProjects(g).some(p => p.id === 'home_land'));
+    now = finish(g, 'farm', now);
+    assert.ok(availableProjects(g).some(p => p.id === 'home_land'));
+    assert.ok(!homeDone(g, 'home_land') && fishCapacity(g) === 10);
+    const before = structuredClone({ pet: g.pet, decor: g.decor, trees: g.trees, plots: g.plots });
+    now = finish(g, 'home_land', now);
+    assert.equal(g.islands.find(i => i.id === 'home')!.level, 1);
+    assert.equal(homeTerrainLevel(g), 2); assert.equal(homePondLevel(g), 1);
+    assert.deepEqual({pet:g.pet,decor:g.decor,trees:g.trees,plots:g.plots}, before);
+    assert.ok(!boardToday(g,now).fireworks, 'land completion is a light notification');
+    assert.ok(order.every(id => availableProjects(g).some(p => p.id === id)));
+    const events: LedgerEvent[] = [];
+    withLedger(e => events.push(e), () => { now = finish(g, order[0], now); });
+    assert.equal(g.islands.find(i => i.id === 'home')!.level, 1);
+    assert.ok(!boardToday(g,now).fireworks);
+    assert.equal(events.filter(e => e.kind === 'donate').length, 3);
+    assert.equal(new Set(events.map(e => e.id)).size, events.length);
+    g = normalize(JSON.parse(JSON.stringify(g)), now);
+    now = finish(g, order[1], now);
+    assert.ok(homeComplete(g)); assert.equal(fishCapacity(g),16);
+    assert.equal(g.islands.find(i => i.id === 'home')!.level,2);
+    assert.ok(boardToday(g,now).fireworks);
+    const built = structuredClone(g.expansion.built);
+    tick(g, now + 7*24*HOUR); tick(g, now + 7*24*HOUR);
+    assert.deepEqual(g.expansion.built,built,'offline catch-up and replay never duplicate a completion');
+    assert.throws(() => apply(g,{op:'layStone',project:order[1]},'b',now),/已经盖好/);
+  }
+} finally { cottage.closed = true; }
+// A single global site also blocks the other player from starting a second subproject.
+{
+  const g = make(); g.test=true; runTestCheat(g,{kind:'homeStage',state:'land'},at);
+  apply(g,{op:'layStone',project:'home_pond'},'a',at);
+  assert.deepEqual(stonesMissing(g),[], 'no repeated two-player foundation for a subproject');
+  assert.throws(()=>apply(g,{op:'layStone',project:'pigsty'},'b',at),/正在盖/);
+  assert.ok(remaining(g.expansion.site!).petals);
+  assert.ok(!decorSpotOk(-6.5,4.5,g), 'new water is reserved while the pond is under construction');
+  assert.ok(!petBedSpotOk(g,-6.5,4.5), 'the dog bed cannot be put into future water');
+}
+// Expand only bridge home endpoints; satellite endpoints and legacy constants remain unchanged.
+{
+  const g=make(); g.test=true; runTestCheat(g,{kind:'homeStage',state:'pond'},at);
+  const islands=shownIslands(g), links=linksFor(islands,'bridge');
+  for (const link of links) {
+    const old=LINKS.find(l=>l.id===link.id)!;
+    assert.deepEqual(link.b,old.b); assert.notDeepEqual(link.a,old.a);
+    const {a,b}=linkEnds(link);
+    assert.ok(petPathClear(g,{x:a.x,z:a.z},{x:b.x,z:b.z}));
+  }
+  assert.equal(g.islands.find(i=>i.id==='home')!.level,1);
+  assert.ok(petWalkable(g,DEFAULT_PET_BED.x,DEFAULT_PET_BED.z));
+  assert.ok(!petPathClear(g,{x:-8,z:4},{x:-3.4,z:5.8}),'expanded water cannot be crossed');
+  assert.equal(fishCapacity(g),16);
+  const home = g.islands.find(i=>i.id==='home')!; home.level=3;
+  assert.equal(homeTerrainLevel(g),3); assert.equal(shownIslands(g).find(i=>i.id==='home')!.terrainLevel,3); home.level=1;
+  g.fish=Array.from({length:16},(_,i)=>({id:String(i),kind:'ryukin' as const,at,by:'a'}));
+  assert.throws(()=>apply(g,{op:'buyFish',kind:'ryukin',id:'overflow'},'a',at),/最多养/);
+  assert.deepEqual(pondPoint(1,0),pondPoint(2,0),'garden-facing bank stays fixed');
+  assert.ok(inPond(-6.5,4.5,2) && !inPond(-6.5,4.5,1));
+  for(let a=0;a<6.28;a+=.1) assert.ok(Math.abs(homeOutline(2)(a)-homeOutline(1)(a)-1.5)<1e-9);
+}
+// New fixtures share the real operator guard, are repeatable, and refuse ordinary saves atomically.
+{
+  const g=make(), before=structuredClone(g);
+  assert.throws(()=>runTestCheat(g,{kind:'homeStage',state:'pond'},at),/测试花园/);
+  assert.deepEqual(g,before); g.test=true;
+  assert.throws(()=>runTestCheat(g,{kind:'homeStage',state:'bad'},at),/未知测试状态/);
+  runTestCheat(g,{kind:'homeStage',state:'pond'},at); const count=g.expansion.built.length;
+  runTestCheat(g,{kind:'homeStage',state:'pond'},at); assert.equal(g.expansion.built.length,count);
+}
+console.log('home expansion: formal orders, prices, global site, offline replay, ledger, bridges, pond and test access passed');

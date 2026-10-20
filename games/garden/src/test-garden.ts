@@ -11,6 +11,7 @@ import { hasIndustry, factoryBuilt, ordersFor } from './industry.js';
 import { LEG_MS } from './railway.js';
 
 export type TestCheat =
+  | { kind: 'homeStage'; state: 'land' | 'pond' | 'complete' }
   | { kind: 'petals' }
   | { kind: 'materials' }
   | { kind: 'finishSite' }
@@ -50,6 +51,15 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
   if (g.test !== true) throw new GardenError('只有测试花园可以这样做');
   validateTestCheat(cheat);
   switch (cheat.kind) {
+    case 'homeStage': {
+      if (g.expansion.site) throw new GardenError('请先完成当前工地');
+      const ids: ProjectId[] = ['farm', 'home_land', ...(cheat.state === 'land' ? [] : ['home_pond'] as ProjectId[]), ...(cheat.state === 'complete' ? ['home_cottage'] as ProjectId[] : [])];
+      for (const id of ids) if (!isBuilt(g, id)) {
+        g.expansion.site = { project: id, openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
+        finishSite(g, now);
+      }
+      return cheat.state === 'complete' ? '三工程规则测试已完成；小屋扩建素材待接入，当前仍显示原模型' : '主岛子工程测试状态已准备好';
+    }
     case 'petals':
       g.petals = TEST_PETALS;
       return '花瓣已补满';
@@ -149,7 +159,7 @@ export function validateTestCheat(value: unknown): asserts value is TestCheat {
   const c = value as Record<string, unknown>;
   const states: Record<string, readonly string[]> = {
     lighthouseFuel: ['full', 'empty', 'low'], weather: ['clear', 'thunder'], freight: ['storm', 'outage'],
-    railway: ['load', 'produce', 'advance'], warehouse: ['full', 'empty', 'delivery'],
+    railway: ['load', 'produce', 'advance'], warehouse: ['full', 'empty', 'delivery'], homeStage: ['land', 'pond', 'complete'],
   };
   if (typeof c.kind !== 'string') throw new GardenError('未知测试操作');
   if (Object.hasOwn(states, c.kind)) {

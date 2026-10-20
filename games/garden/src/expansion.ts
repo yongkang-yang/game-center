@@ -2,13 +2,14 @@
 // anyone delivers materials, then half a day to a day of work, and a celebration on the blackboard.
 // Shared by the browser and the API. Completion happens in `settleExpansion`, called from `tick`, so the
 // browser's preview and the server agree on the moment.
+import { homeProject, homeComplete, homeDone, inPond } from './home-expansion.js';
 import type { Garden } from './sim.js';
 import { GardenError } from './sim.js';
 import { ledger } from './economy.js';
 import { HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
 import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
 
-export type ProjectId = 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'runway_1' | 'runway_2' | 'runway_3';
+export type ProjectId = 'home_land' | 'home_cottage' | 'home_pond' | 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'runway_1' | 'runway_2' | 'runway_3';
 export interface ProjectInfo {
   id: ProjectId;
   name: string;
@@ -27,6 +28,11 @@ export interface ProjectInfo {
 }
 /** Each step takes roughly one to two weeks of the two of you playing normally (see tests/expansion.test.ts). */
 export const PROJECTS: ProjectInfo[] = [
+  // BD-212 first-pass test prices; final balance remains subject to BD-295 evidence.
+  { id: 'home_land', name: '主岛地皮外扩', blurb: '沿旧花园外缘长出一圈草地，原来的家与花圃留在原地', island: HOME, level: 1, petals: 120, materials: { wood: 20, stone: 14 }, hours: 18, requires: ['farm'] },
+  // Route D requires the user's expanded cottage in the existing Blender source before opening this step.
+  { id: 'home_cottage', name: '小屋扩建', blurb: '保留原来的入口与室内，添一处新的居家空间', island: HOME, level: 1, petals: 160, materials: { wood: 26, stone: 10 }, hours: 24, requires: ['home_land'], closed: true },
+  { id: 'home_pond', name: '池塘扩建', blurb: '向外圈延展水岸，让鱼儿有更宽的活动空间', island: HOME, level: 1, petals: 110, materials: { wood: 10, stone: 20 }, hours: 12, requires: ['home_land'] },
   ...([1, 2, 3] as const).map((n): ProjectInfo => ({
     id: `runway_${n}`, name: `跑道第 ${n} 段`, blurb: n === 3 ? '把最后一段接好，让云间跑道连成一线' : '在远处的云间铺设一段跑道，保留未来航站楼与机库的位置',
     island: `runway-${n}`, level: 1, petals: 300, materials: { cement: 24, asphalt: 18, steel: 12 }, hours: 24,
@@ -91,12 +97,14 @@ export function deliveredShare(site: Site) {
   return need ? 1 - left / need : 1;
 }
 /** Who still has to lay a stone (every member of the garden lays one). */
-export const stonesMissing = (g: Pick<Garden, 'members' | 'expansion'>) => g.expansion.site ? g.members.filter((m) => !g.expansion.site!.stones[m.id]).map((m) => m.id) : [];
+export const stonesMissing = (g: Pick<Garden, 'members' | 'expansion'>) => g.expansion.site && !homeSubproject(g.expansion.site.project) ? g.members.filter((m) => !g.expansion.site!.stones[m.id]).map((m) => m.id) : [];
 /** 0..1 through the building work (0 before it starts). */
 export function buildProgress(site: Site, now: number) {
   if (!site.startedAt || !site.readyAt) return 0;
   return Math.max(0, Math.min(1, (now - site.startedAt) / (site.readyAt - site.startedAt)));
 }
+
+export const homeSubproject = (id: string) => id === 'home_cottage' || id === 'home_pond';
 
 /** Work starts the moment the last stone is laid and the last delivery is in. */
 function maybeStart(g: Garden, now: number) {
@@ -116,7 +124,7 @@ export function settleExpansion(g: Garden, now: number) {
   g.expansion.built.push(built);
   g.expansion.site = null;
   const island = g.islands.find((i) => i.id === p.island);
-  if (island) island.level = Math.max(island.level, p.level);
+  if (island) island.level = homeProject(p.id) ? (homeComplete(g) ? Math.max(2, island.level) : island.level) : Math.max(island.level, p.level);
   else if (ISLAND_DESIGN[p.island]) g.islands.push({ ...ISLAND_DESIGN[p.island], at: { ...ISLAND_DESIGN[p.island].at }, level: p.level });
   return built;
 }
@@ -128,6 +136,7 @@ export function layStone(g: Garden, who: string, project: ProjectId, now: number
   const s = g.expansion.site;
   if (s && s.project !== project) throw new GardenError(`工地上正在盖${projectOf(s.project)!.name}，盖好了再开始下一项`);
   if (!s) {
+    if (project === 'home_pond' && [...g.decor, ...g.trees, ...(g.pet?.bed ? [g.pet.bed] : [])].some(o => (o.island ?? HOME) === HOME && inPond(o.x, o.z, 2, .45) && !inPond(o.x, o.z, 1, .45))) throw new GardenError('新水岸上还有摆放的物品，请先移到草地上再扩建池塘');
     if (!availableProjects(g).some((x) => x.id === project)) throw new GardenError(isBuilt(g, project) ? '这一项已经盖好啦' : p.closed ? '这一项暂时还不能开工' : '还要先完成前面的扩建');
     g.expansion.site = { project, openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
   }
@@ -175,6 +184,7 @@ export const siteIsland = (site: Pick<Site, 'project'>) => projectOf(site.projec
  */
 export function shownIslands(g: Pick<Garden, 'islands' | 'expansion'>): Island[] {
   const site = g.expansion.site, id = site ? projectOf(site.project)?.island : undefined;
-  if (!id || g.islands.some((i) => i.id === id) || !ISLAND_DESIGN[id]) return g.islands;
-  return [...g.islands, { ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: 0 }];
+  const islands = g.islands.map(i => i.id === HOME && homeDone(g, 'home_land') ? { ...i, terrainLevel: Math.max(i.level, 2) } : i);
+  if (!id || islands.some((i) => i.id === id) || !ISLAND_DESIGN[id]) return islands;
+  return [...islands, { ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: 0 }];
 }

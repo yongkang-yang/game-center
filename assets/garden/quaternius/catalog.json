@@ -1681,7 +1681,9 @@
       "swim_fast"
     ],
     "sha256": "5e1290cda67ae6d7e05e1082f6ff02bfcf34e6ddeb212f099a19ba561e492e81",
-    "coordinates": "Y-up, +Z-forward"
+    "coordinates": "Y-up, +Z-forward",
+    "integration": "games/garden/src/scene/pond.ts",
+    "runtime_note": "BD-212 reuses this existing BD-188 model. Build copies to dist/garden/models/fish and meshopt-compresses it; no new source GLB is authored. Review evidence belongs in Linear attachments."
   },
   {
     "id": "fish-variants/sanke",
@@ -1699,7 +1701,9 @@
       "swim_fast"
     ],
     "sha256": "5f51cc9545e23e94c5b7a065f890204e7e8ed6bf27c2249d745cbedd6dc31f36",
-    "coordinates": "Y-up, +Z-forward"
+    "coordinates": "Y-up, +Z-forward",
+    "integration": "games/garden/src/scene/pond.ts",
+    "runtime_note": "BD-212 reuses this existing BD-188 model. Build copies to dist/garden/models/fish and meshopt-compresses it; no new source GLB is authored. Review evidence belongs in Linear attachments."
   },
   {
     "id": "fish-variants/ogon",
@@ -1717,7 +1721,9 @@
       "swim_fast"
     ],
     "sha256": "3b7de8eccd9675795a9a9bf307322b5455a8386ac7ca9a1d780201f0f5ab6de0",
-    "coordinates": "Y-up, +Z-forward"
+    "coordinates": "Y-up, +Z-forward",
+    "integration": "games/garden/src/scene/pond.ts",
+    "runtime_note": "BD-212 reuses this existing BD-188 model. Build copies to dist/garden/models/fish and meshopt-compresses it; no new source GLB is authored. Review evidence belongs in Linear attachments."
   },
   {
     "id": "fish-variants/ryukin",
@@ -1735,7 +1741,9 @@
       "swim_fast"
     ],
     "sha256": "666220b1dac90294e61d8aff1f375ddf7609eea3dd834d7b5f93ee11255bf232",
-    "coordinates": "Y-up, +Z-forward"
+    "coordinates": "Y-up, +Z-forward",
+    "integration": "games/garden/src/scene/pond.ts",
+    "runtime_note": "BD-212 reuses this existing BD-188 model. Build copies to dist/garden/models/fish and meshopt-compresses it; no new source GLB is authored. Review evidence belongs in Linear attachments."
   },
   {
     "id": "fish-variants/guppy",
@@ -1753,7 +1761,9 @@
       "swim_fast"
     ],
     "sha256": "0a27bf2159757713df08b8cc4af54dda4e0c7b0ee6599922c3e3256e53c71500",
-    "coordinates": "Y-up, +Z-forward"
+    "coordinates": "Y-up, +Z-forward",
+    "integration": "games/garden/src/scene/pond.ts",
+    "runtime_note": "BD-212 reuses this existing BD-188 model. Build copies to dist/garden/models/fish and meshopt-compresses it; no new source GLB is authored. Review evidence belongs in Linear attachments."
   },
   {
     "id": "fish-variants/betta",
@@ -1771,7 +1781,9 @@
       "swim_fast"
     ],
     "sha256": "0fbe5451d3dfce935354b8068268aec28b6871f3a23b75acf13064415b5a7c39",
-    "coordinates": "Y-up, +Z-forward"
+    "coordinates": "Y-up, +Z-forward",
+    "integration": "games/garden/src/scene/pond.ts",
+    "runtime_note": "BD-212 reuses this existing BD-188 model. Build copies to dist/garden/models/fish and meshopt-compresses it; no new source GLB is authored. Review evidence belongs in Linear attachments."
   },
   {
     "id": "fish-variants/angel",
@@ -1789,7 +1801,9 @@
       "swim_fast"
     ],
     "sha256": "48a5fb563978c7a22f8a82ce51169e2f3fba910179a739e42ee65d77f8dc5ed6",
-    "coordinates": "Y-up, +Z-forward"
+    "coordinates": "Y-up, +Z-forward",
+    "integration": "games/garden/src/scene/pond.ts",
+    "runtime_note": "BD-212 reuses this existing BD-188 model. Build copies to dist/garden/models/fish and meshopt-compresses it; no new source GLB is authored. Review evidence belongs in Linear attachments."
   },
   {
     "id": "fish/clownfish",

@@ -28,7 +28,9 @@ export * from './islands.js';
 import { regrown, regrowReward } from './regrow.js';
 export { regrown, regrowReward, treeVariants, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
 import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
-import { emptyExpansion, settleExpansion, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
+import { homeDone, homeProject, homeFinalCompletion, homePondLevel, fishCapacity, inPond } from './home-expansion.js';
+export { fishCapacity } from './home-expansion.js';
+import { emptyExpansion, settleExpansion, shownIslands, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
 export * from './expansion.js';
 import { emptyFarm, settleFarm, feedAnimals, petAnimal, milkCow, collectEgg, cleanPen, herdHens, leaveMilk, drinkMilk, sell, FARM_BUILDINGS, inCreek, type Farm, type AnimalKind } from './farm.js';
@@ -472,6 +474,7 @@ export function boardToday(g: Garden, now: number): BoardToday {
   const built = (g.expansion?.built ?? []).filter((b) => localDate(g, b.at).day === today.day).at(-1);
   if (built && !events.length) {
     const p = projectOf(built.project);
+    if (homeProject(built.project)) return { small: homeFinalCompletion(g, built.project) ? '庄园扩建完成' : '二级扩建中', big: homeFinalCompletion(g, built.project) ? '主岛二级竣工啦' : p?.name ?? '子工程完工', sub: built.names.filter(Boolean).join(' & '), theme: 'build', fireworks: homeFinalCompletion(g, built.project), together, events };
     if (built.project === 'runway_3') return { small: '云间的纪念日', big: '跑道通航啦', sub: built.names.filter(Boolean).join(' & '), theme: 'flight', fireworks: true, together, events };
     return { small: '庄园扩建完成', big: p?.name ?? '新地方', sub: built.names.filter(Boolean).join(' & ') + (countLine ? ` · ${countLine}` : ''), theme: 'build', fireworks: true, together, events };
   }
@@ -1063,6 +1066,7 @@ export function landscapeCleanup(g: Garden, item: LandscapeItem, now: number) {
 }
 export function landscapeClearReason(g: Garden, item: LandscapeItem): string | null {
   if (!originalPresent(g, item.id)) return '这里已经整理过了';
+  if (item.minHomeLevel && !homeDone(g, 'home_land')) return '这片地皮还没有扩建';
   // scenery on a satellite island can be tidied once that island exists
   if (item.island !== HOME && item.island !== FLOWER_ISLET && !(g.islands ?? []).some((i) => i.id === item.island)) return '这座岛还没有建好';
   if (item.spot && g.notes.some((n) => n.spot === item.spot && !n.foundAt)) return '这里还有没找到的纸条，找到以后再来整理吧';
@@ -1070,8 +1074,10 @@ export function landscapeClearReason(g: Garden, item: LandscapeItem): string | n
 }
 
 // ---------- islands, bridges and where the dog can go (see islands.ts) ----------
-type NavState = Pick<Garden, 'decor' | 'trees'> & Partial<Pick<Garden, 'islands'>> & LandscapeState;
-const islandsOf = (g: Partial<Pick<Garden, 'islands'>>) => g.islands ?? DEFAULT_ISLANDS;
+type NavState = Pick<Garden, 'decor' | 'trees'> & Partial<Pick<Garden, 'islands' | 'expansion'>> & LandscapeState;
+const islandsOf = (g: Partial<Pick<Garden, 'islands' | 'expansion'>>) => g.islands && g.expansion ? shownIslands(g as Garden) : g.islands ?? DEFAULT_ISLANDS;
+const pondLevelOf = (g: Partial<Pick<Garden, 'islands' | 'expansion'>>) => g.islands && g.expansion ? homePondLevel(g as Garden) : 1;
+const pondPlacementLevelOf = (g: Partial<Pick<Garden, 'islands' | 'expansion'>>) => g.expansion?.site?.project === 'home_pond' ? 2 : pondLevelOf(g);
 const DEFAULT_ISLANDS = defaultIslands();
 const BRIDGE = LINKS.find((l) => l.id === 'home-islet')!;
 /** The first rope bridge's ends in world space (x, deck y, z) and its sag; kept for older callers. */
@@ -1130,7 +1136,7 @@ export function petWalkable(g: NavState, x: number, z: number) {
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.75) return false;
   if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 0.8) return false;
   if (originalPresent(g, 'native-tree:small') && Math.hypot(x - 6.6, z + 1.2) < 0.6) return false;
-  if (((x + 4.7) / 1.85) ** 2 + ((z - 3.7) / 1.5) ** 2 < 1) return false;
+  if (inPond(x, z, pondLevelOf(g), .3)) return false;
   if (g.decor.some((d) => Math.hypot(x - wxz(d).x, z - wxz(d).z) < petDecorRadius(d.kind))) return false;
   if (g.trees.some((t) => Math.hypot(x - wxz(t).x, z - wxz(t).z) < 0.75)) return false;
   return true;
@@ -1172,7 +1178,9 @@ export function petPathClear(g: NavState, a: {x:number;z:number}, b: {x:number;z
   const local=(p:{x:number;z:number})=>[(p.x-COTTAGE_AT.x)*c-(p.z-COTTAGE_AT.z)*s,(p.x-COTTAGE_AT.x)*s+(p.z-COTTAGE_AT.z)*c];
   const aa=local(a),bb=local(b);
   if(rectangle(aa[0],aa[1],bb[0],bb[1],-COTTAGE_AT.halfW-.05,COTTAGE_AT.halfW+.05,COTTAGE_AT.back-.05,COTTAGE_AT.front+.05))return false;
-  if(circle(BOARD_AT[0],BOARD_AT[1],.75) || circle(-4.7,3.7,1.85,1.5))return false;
+  if(circle(BOARD_AT[0],BOARD_AT[1],.75))return false;
+  const pondSamples = Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.06);
+  for(let k=0;k<=pondSamples;k++) if(inPond(a.x+(b.x-a.x)*k/(pondSamples||1),a.z+(b.z-a.z)*k/(pondSamples||1),pondLevelOf(g),.3))return false;
   if(originalPresent(g,'native-tree:large') && circle(5.2,-3.5,.8))return false;
   if(originalPresent(g,'native-tree:small') && circle(6.6,-1.2,.6))return false;
   if(g.decor.some(d=>circle(wxz(d).x,wxz(d).z,petDecorRadius(d.kind))) || g.trees.some(t=>circle(wxz(t).x,wxz(t).z,.75)))return false;
@@ -1198,7 +1206,7 @@ function petSpaceOk(g: Garden, x: number, z: number, radius: number) {
   }
   return Math.hypot(x - PET_BOWL.x, z - PET_BOWL.z) >= radius + 0.2;
 }
-export const petBedSpotOk = (g: Garden, x: number, z: number) => insideIsland(HOME_ISLAND(islandsOf(g)), x, z) && !onAnyBridge(islandsOf(g), x, z) && petSpaceOk(g, x, z, 0.5);
+export const petBedSpotOk = (g: Garden, x: number, z: number) => !inPond(x, z, pondPlacementLevelOf(g), .5) && insideIsland(HOME_ISLAND(islandsOf(g)), x, z) && !onAnyBridge(islandsOf(g), x, z) && petSpaceOk(g, x, z, 0.5);
 export function ballSpotOk(g: Garden, x: number, z: number) {
   const bed = wxz(g.pet?.bed ?? DEFAULT_PET_BED);
   return petSpaceOk(g, x, z, 0.25) && Math.hypot(x - bed.x, z - bed.z) >= 0.65;
@@ -1231,14 +1239,15 @@ function placeStarterDecor(g: Garden) {
     else g.inventory[s.kind] = (g.inventory[s.kind] ?? 0) + 1;
   }
 }
-export function decorSpotOk(x: number, z: number, g: LandscapeState = {}) {
-  if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 1) return false;
+export function decorSpotOk(x: number, z: number, g: LandscapeState & Partial<Pick<Garden, 'islands' | 'expansion'>> = {}) {
+  const ring = g.islands && g.expansion && homeDone(g as Garden, 'home_land') ? 1.5 : 0;
+  if ((x / (7.9 + ring)) ** 2 + (z / (6.9 + ring)) ** 2 > 1) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
   if (inCottage(x, z, 0.3)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.9) return false; // the blackboard
   if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
   if (originalPresent(g, 'native-tree:small') && Math.hypot(x - 6.6, z + 1.2) < 0.8) return false;
-  if (Math.hypot(x + 4.7, z - 3.7) < 1.9) return false;
+  if (inPond(x, z, pondPlacementLevelOf(g), .4)) return false;
   return true;
 }
 
@@ -1482,7 +1491,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'buyFish': {
       const f = FISH.find((x) => x.kind === a.kind);
       if (!f) throw new GardenError('没有这种鱼');
-      if (g.fish.length >= MAX_FISH) throw new GardenError(`池塘最多养 ${MAX_FISH} 条`);
+      if (g.fish.length >= fishCapacity(g)) throw new GardenError(`池塘最多养 ${fishCapacity(g)} 条`);
       spend(g, f.price);
       g.fish.push({ id: String(a.id).slice(0, 24), kind: f.kind, at: now, by: who });
       if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);

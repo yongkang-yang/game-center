@@ -17,12 +17,13 @@ import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, im
 import './style.css';
 import { Vector3 } from 'three';
 import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/world';
+import { homeFinalCompletion } from './home-expansion';
 import { buildPlant } from './scene/plants';
 import {
   COMPANIONS, companionOf, type CompanionKind, Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
   bloomsLeftOf,
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
-  FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
+  FISH, fishOf, fishCapacity, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, treeVariants, spotAvailable,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS, type Wish,
@@ -165,6 +166,7 @@ function render() {
   setNight(night);
 
   world.setIsletOpen(garden.isletOpen);
+  world.setHomeExpansion(garden);
   world.setIslands(shownIslands(garden)); // a new island under construction counts too
   world.syncManor(garden, t, !!garden.farm.cup && garden.farm.cup.by !== me);
   syncNewsDot();
@@ -215,6 +217,15 @@ function render() {
     const bt = boardToday(garden, t);
     world.board.set(bt, garden.chalk);
     world.fireworks.active = bt.fireworks;
+    const latestBuild = garden.expansion.built.at(-1);
+    if (bt.theme === 'build' && latestBuild && homeFinalCompletion(garden, latestBuild.project)) {
+      const key = `garden:home-lv2-celebrated:${code}:${latestBuild.at}`;
+      let seen = false;
+      try { seen = localStorage.getItem(key) === '1'; localStorage.setItem(key, '1'); } catch { /* Storage is optional. */ }
+      // Offline returners have the durable memory instead of restarting the global celebration.
+      world.fireworks.active = !seen && t - latestBuild.at < 60_000;
+      if (world.fireworks.active) setTimeout(() => { world.fireworks.active = false; }, 8000);
+    }
     if (bt.fireworks) {
       const key = `garden:festive:${code}`, today = String(dayOf(garden, t));
       let shown = '';
@@ -402,6 +413,7 @@ function testTools() {
   testPanel.style.overflowY = 'auto';
   const cheats: [string, import('./test-garden').TestCheat][] = [
     ['补满花瓣', { kind: 'petals' }], ['装满仓库', { kind: 'materials' }], ['直接建成下一个扩建', { kind: 'buildNext' }],
+    ['主岛：地皮完成', { kind: 'homeStage', state: 'land' }], ['主岛：池塘完成', { kind: 'homeStage', state: 'pond' }], ['主岛：三工程规则测试（小屋仍为原模型）', { kind: 'homeStage', state: 'complete' }],
     ['当前工地完工', { kind: 'finishSite' }], ['全部升到最高级', { kind: 'maxLevels' }],
     ['时间 +6 小时', { kind: 'skip', hours: 6 }], ['时间 +1 天', { kind: 'skip', hours: 24 }],
     ['灯塔：补满燃油', { kind: 'lighthouseFuel', state: 'full' }],
@@ -695,7 +707,7 @@ function showPond() {
     const counts = new Map<string, number>();
     for (const f of garden.fish) counts.set(f.kind, (counts.get(f.kind) ?? 0) + 1);
     const fed = hungry ? '<span class="warn">鱼饿了</span>，都沉在水底不动' : `刚喂过，还能饱 <b>${Math.max(1, Math.round((garden.fedUntil - t) / HOUR))} 小时</b>`;
-    return `<h3>小池塘<small>${garden.fish.length} / ${MAX_FISH} 条</small></h3>
+    return `<h3>小池塘<small>${garden.fish.length} / ${fishCapacity(garden!)} 条</small></h3>
       <p>${fed}</p>
       <p class="muted">${[...counts].map(([k, n]) => `${fishOf(k).name}${n > 1 ? ` ×${n}` : ''}`).join('、') || '还没有鱼'}</p>
       <div class="btns">${garden.fedUntil <= t + 12 * HOUR && garden.fish.length ? '<button class="primary small" data-feed="1">喂鱼</button>' : ''}<button class="pill small" data-shopfish="1">买鱼</button></div>
@@ -1562,8 +1574,8 @@ function renderShop() {
       }).join('') + `<p class="muted small-print">基础花种（雏菊、郁金香、薰衣草、百合、绣球、玫瑰、向日葵）一直免费。</p>`;
       break;
     case 'fish':
-      html = FISH.map((f) => card(f.name, `${f.blurb}${g.fish.some((x) => x.kind === f.kind) ? ' · 池塘里有' : ''}`, f.price, f.price ? '买一条' : '领一条', `data-fish="${f.kind}"`, g.fish.length >= MAX_FISH, img(fishThumb(f.kind), f.name)))
-        .join('') + `<p class="muted small-print">池塘最多 ${MAX_FISH} 条，现在 ${g.fish.length} 条。鱼要每天喂，不喂会不动，但不会死。</p>`;
+      html = FISH.map((f) => card(f.name, `${f.blurb}${g.fish.some((x) => x.kind === f.kind) ? ' · 池塘里有' : ''}`, f.price, f.price ? '买一条' : '领一条', `data-fish="${f.kind}"`, g.fish.length >= fishCapacity(g), img(fishThumb(f.kind), f.name)))
+        .join('') + `<p class="muted small-print">池塘最多 ${fishCapacity(garden!)} 条，现在 ${g.fish.length} 条。鱼要每天喂，不喂会不动，但不会死。</p>`;
       break;
     case 'decor':
       html = DECOR.filter((d) => !d.questOnly).map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`, false, img(decorThumb(d.kind), d.name))).join('')
