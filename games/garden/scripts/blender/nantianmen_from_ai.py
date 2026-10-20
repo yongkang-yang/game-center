@@ -169,7 +169,7 @@ lod.data = gate.data.copy()
 lod.name = f'nantianmen-lv{args.level}-lod'
 bpy.context.scene.collection.objects.link(lod)
 reduce(lod, args.lod_triangles)
-export(lod, f'nantianmen-lv{args.level}-lod.glb')
+export(lod, f'nantianmen-lv{args.level}.lod.glb')
 lod.hide_viewport = True
 lod.hide_render = True
 bpy.ops.outliner.orphans_purge(do_local_ids=True, do_linked_ids=True, do_recursive=True)

@@ -63,3 +63,9 @@ save-level compatibility, not acceptance of future expanded island geometry.
 Review the actual expanded terrain when that existing planned feature is built.
 Run captures sequentially in software-rendered environments; the script allows
 120 seconds per screenshot to accommodate high-quality AO.
+
+The capture fixture warms the existing train GLBs before returning to the fixed
+camera and records `trainModelsReady`, so cold mobile sessions do not introduce
+unrelated placeholder-car differences. `after --finish-matrix` captures the final
+mobile matrix and highest-tier close-ups across all three home save levels in
+one browser session.
