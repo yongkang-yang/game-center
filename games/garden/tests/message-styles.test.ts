@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join as pathJoin } from 'node:path';
 import { applyAll, HOUR, join, newGarden, signVisible, type Action, type Garden } from '../src/sim';
 import { CHANGELOG } from '../src/changelog';
-import { LETTER_RATIO, PLAIN_STYLE, ownedLooks, paintNote, paintSign, paperMarkSvg, paperPieces, paperSafeArea, plainLook } from '../src/message-styles';
+import { LETTER_RATIO, PLAIN_STYLE, ownedLooks, styleOptions, paintNote, paintSign, paperMarkSvg, paperPieces, paperSafeArea, plainLook } from '../src/message-styles';
 import { emptyMysteries } from '../src/mysteries';
 import { applyStoryRequest } from '../../../lib/garden-stories';
 import { memberView } from '../../../lib/garden-mysteries';
@@ -111,7 +111,7 @@ const hiddenNote = hiddenB.notes.find((n) => n.id === 'soft-note-2')!;
 assert.equal(hiddenNote.text, '');
 assert.equal(hiddenNote.styleIds, undefined);
 assert.equal(hiddenB.messageStyles!.looks!['fold:soft'], undefined);
-assert.equal(JSON.stringify(hiddenB).includes('手写落款'), false);
+assert.ok(hiddenB.messageStyles?.catalog?.some((option) => option.look.label === '手写落款'), 'catalog is public without revealing the hidden note');
 const foundPetals = split.petals;
 act(split, [{ op: 'find', id: 'soft-note-2' }], 'b');
 assert.equal(split.petals, foundPetals + 5);
@@ -238,6 +238,21 @@ assert.equal(ownedLooks(pawView.messageStyles, 'b', 'paper').some((look) => look
 assert.equal(paintNote(pawView.messageStyles, pawView.notes.find((n) => n.id === 'paw-note')?.styleIds).frame, 'paw');
 assert.throws(() => act(papers, [{ op: 'setMessageStyle', kind: 'paper', styleId: 'paper:paw' }], 'b'), /还没有这种样子/);
 assert.throws(() => act(papers, [{ op: 'hide', id: 'borrowed-paper', spot: 'pot', text: '借来的纸', hint: '', styleIds: { paper: 'paper:paw' } }], 'b'), /还没有这种样子/);
+
+// Browsing a locked catalog entry never grants it or reveals another member's defaults.
+assert.equal(memberView(papers, 'b').messageStyles?.catalog?.some((option) => option.look.kind === 'border'), false);
+const catalogB = styleOptions(memberView(papers, 'b').messageStyles, 'b', 'paper');
+assert.equal(catalogB.length, 12, 'ordinary, linen and ten illustrated sheets');
+assert.equal(catalogB.find((option) => option.look.id === 'paper:water')?.requirement, '喂一次鱼就能解锁');
+assert.equal(catalogB.find((option) => option.look.id === 'paper:water')?.owned, false);
+assert.ok(catalogB.find((option) => option.look.id === 'paper:pressed')?.requirement.startsWith('暂未开放'));
+assert.equal(catalogB.find((option) => option.look.id === 'paper:pressed')?.owned, false);
+assert.equal(catalogB.find((option) => option.look.id === 'paper:usual')?.owned, true);
+assert.equal(memberView(papers, 'b').messageStyles?.members.a, undefined);
+for (const kind of ['fold', 'stamp', 'signature'] as const) {
+  assert.ok(styleOptions(memberView(make(), 'b').messageStyles, 'b', kind).some((option) => !option.owned && option.requirement));
+}
+assert.equal(styleOptions(undefined, 'b', 'paper').length, 1, 'old servers remain compatible');
 
 const frames = ['petal', 'language', 'paw', 'ripple', 'cat', 'lace', 'star', 'rain', 'crystal', 'pressed'];
 const marks = frames.map((frame) => paperMarkSvg(frame));

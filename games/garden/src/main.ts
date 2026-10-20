@@ -37,8 +37,8 @@ import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
 import {
-  PLAIN_STYLE, chosenId, noteCss, noteFoldClass, ownedLooks, paintNote, paintSign, paperMarkSvg, paperSafeArea, signCss,
-  type MessageStyleKind, type NotePaint, type NoteStyleIds, type StyleLook,
+  PLAIN_STYLE, chosenId, noteCss, noteFoldClass, ownedLooks, paintNote, paintSign, paperMarkSvg, paperSafeArea, signCss, styleOptions,
+  type MessageStyleKind, type NotePaint, type NoteStyleIds, type StyleLook, type StyleOption,
 } from './message-styles';
 
 const observationsUI = setupObservations();
@@ -832,9 +832,10 @@ function syncStyleChoices() {
 
 function renderStyleChooser(host: HTMLElement, kinds: readonly MessageStyleKind[], selected: (kind: MessageStyleKind) => string) {
   const groups = kinds.map((kind) => {
-    const looks = ownedLooks(garden?.messageStyles, me, kind);
+    const options = styleOptions(garden?.messageStyles, me, kind);
+    const looks = options.map((option) => option.look);
     if (looks.length < 2) return '';
-    const chips = looks.map((look) => `<button type="button" class="style-pick${selected(kind) === look.id ? ' on' : ''}" data-style-kind="${kind}" data-style-id="${esc(look.id)}" data-frame="${look.frame}" style="${signCss({ fill: look.fill, trim: look.trim, ink: look.ink, accent: look.accent, mark: look.mark })}">${esc(look.label || '样子')}</button>`).join('');
+    const chips = options.map(({ look, owned, requirement }) => `<button type="button" class="style-pick${owned && selected(kind) === look.id ? ' on' : ''}${owned ? '' : ' locked'}" aria-pressed="${owned && selected(kind) === look.id}" data-locked="${!owned}" data-requirement="${esc(requirement)}" data-style-kind="${kind}" data-style-id="${esc(look.id)}" data-frame="${look.frame}" style="${signCss({ fill: look.fill, trim: look.trim, ink: look.ink, accent: look.accent, mark: look.mark })}">${owned ? '' : '🔒 '}${esc(look.label || '样子')}</button>`).join('');
     return `<div class="style-group"><span>${STYLE_GROUP_LABEL[kind]}</span><div class="style-picks">${chips}</div></div>`;
   }).join('');
   host.hidden = !groups;
@@ -888,11 +889,12 @@ function mountPaper(el: HTMLElement, paint: NotePaint) {
 
 // The note editor is a stack of whole sheets, one per paper this member owns. The centred sheet is the
 // one being written on; the next sheets wait underneath and slide up with a vertical swipe.
-const NOTE_LOOK_KINDS = ['border', 'fold', 'stamp', 'signature'] as const;
+const NOTE_LOOK_KINDS = ['fold', 'stamp', 'signature'] as const;
 const NOTE_PLACEHOLDER = '写给 TA 的悄悄话……';
 const noteText = $('noteText') as HTMLTextAreaElement;
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let paperLooks: StyleLook[] = [];
+let paperOptions: StyleOption[] = [];
 let paperIndex = 0;
 let stackFrame = 0;
 let stackSettle = 0;
@@ -903,7 +905,8 @@ function buildPaperStack() {
   const stack = $('paperStack');
   const text = noteText;
   const plainPaper = PLAIN_STYLE.paper;
-  paperLooks = ownedLooks(garden?.messageStyles, me, 'paper').sort((x, y) => Number(y.id === plainPaper) - Number(x.id === plainPaper));
+  paperOptions = styleOptions(garden?.messageStyles, me, 'paper').sort((x, y) => Number(y.look.id === plainPaper) - Number(x.look.id === plainPaper));
+  paperLooks = paperOptions.map((option) => option.look);
   paperIndex = Math.max(0, paperLooks.findIndex((look) => look.id === noteChoice.paper));
   text.remove();
   stack.innerHTML = paperLooks.map((look, i) => `<div class="paper-slide" role="option" data-index="${i}" aria-label="${esc(look.label || '普通信纸')}">`
@@ -919,8 +922,30 @@ function paintPaperStack() {
     const face = slide.querySelector<HTMLElement>('.letter');
     const look = paperLooks[i];
     if (!face || !look) return;
-    const paint = paintNote(garden?.messageStyles, { ...noteChoice, paper: look.id });
+    const previewState = { ...garden!.messageStyles!, looks: { ...garden?.messageStyles?.looks, [look.id]: look } };
+    const paint = paintNote(previewState, { ...noteChoice, paper: look.id });
     mountPaper(face, paint);
+    const option = paperOptions[i];
+    let lock = face.querySelector<HTMLButtonElement>(':scope > .paper-lock');
+    if (!option.owned && !lock) {
+      lock = document.createElement('button');
+      lock.type = 'button';
+      lock.className = 'paper-lock';
+      lock.textContent = '🔒 点此查看解锁条件';
+      face.append(lock);
+    }
+    if (option.owned) lock?.remove();
+    const body = face.querySelector<HTMLElement>('.paper-body');
+    if (!body) return;
+    let extras = body.querySelector<HTMLElement>(':scope > .paper-extras');
+    if (!extras) {
+      extras = document.createElement('div');
+      extras.className = 'paper-extras';
+      body.append(extras);
+    }
+    extras.hidden = !paint.accent && !paint.signoff;
+    extras.innerHTML = (paint.accent ? `<i class="style-stamp" aria-label="印章" style="background:${paint.accent}"></i>` : '')
+      + (paint.signoff ? `<div class="style-signoff" style="color:${paint.signoffInk}">${esc(garden?.members.find((m) => m.id === me)?.nick ?? '你')}</div>` : '');
   });
 }
 
@@ -937,17 +962,20 @@ function placeWriter() {
   const slides = stackSlides();
   const body = slides[paperIndex]?.querySelector('.paper-body');
   if (!body) return;
+  const locked = !paperOptions[paperIndex]?.owned;
+  text.hidden = locked;
+  ($('noteOk') as HTMLButtonElement).disabled = locked;
   if (text.parentElement !== body) {
     const focused = document.activeElement === text;
-    body.append(text);
+    body.insertBefore(text, body.querySelector(':scope > .paper-extras'));
     if (focused) text.focus({ preventScroll: true });
   }
   slides.forEach((slide, i) => {
     slide.classList.toggle('active', i === paperIndex);
-    slide.setAttribute('aria-selected', String(i === paperIndex));
+    slide.setAttribute('aria-selected', String(i === paperIndex && !locked));
   });
   syncGhosts();
-  $('paperName').textContent = paperLooks[paperIndex]?.label || '普通信纸';
+  $('paperName').textContent = `${locked ? '🔒 ' : ''}${paperLooks[paperIndex]?.label || '普通信纸'}`;
   $('paperCount').textContent = `${paperIndex + 1} / ${paperLooks.length}`;
 }
 
@@ -1004,7 +1032,7 @@ function settleStack() {
   paperIndex = i;
   placeWriter();
   const id = paperLooks[i]?.id;
-  if (id && id !== noteChoice.paper) chooseStyle('paper', id);
+  if (id && paperOptions[i]?.owned && id !== noteChoice.paper) chooseStyle('paper', id);
 }
 
 function scrollToPaper(i: number, smooth: boolean) {
@@ -1020,7 +1048,14 @@ function renderNoteStyles(repaint = true) {
   if (repaint) paintPaperStack();
 }
 
+function showStyleRequirement(requirement: string) {
+  $('styleRequirementText').textContent = requirement || '暂未开放';
+  $('styleRequirementModal').hidden = false;
+}
+
 function chooseStyle(kind: MessageStyleKind, id: string) {
+  const option = styleOptions(garden?.messageStyles, me, kind).find((option) => option.look.id === id);
+  if (!option?.owned) { showStyleRequirement(option?.requirement ?? '暂未开放'); return; }
   if (kind === 'sign') signChoice = id;
   else noteChoice[kind] = id;
   renderSignStyles();
@@ -1119,7 +1154,13 @@ $('paperStack').addEventListener('scroll', () => {
 }, { passive: true });
 $('paperStack').addEventListener('scrollend', settleStack);
 $('paperStack').addEventListener('click', (e) => {
-  const slide = (e.target as HTMLElement).closest<HTMLElement>('.paper-slide');
+  const target = e.target as HTMLElement;
+  const slide = target.closest<HTMLElement>('.paper-slide');
+  const option = paperOptions[Number(slide?.dataset.index)];
+  if (slide?.classList.contains('active') && option && !option.owned) {
+    showStyleRequirement(option.requirement);
+    return;
+  }
   if (slide && !slide.classList.contains('active')) scrollToPaper(Number(slide.dataset.index), true);
 });
 $('paperStack').addEventListener('keydown', (e) => {
@@ -1135,6 +1176,7 @@ window.addEventListener('resize', () => {
 });
 $('noteOk').addEventListener('click', () => {
   settleStack();
+  if (!paperOptions[paperIndex]?.owned) { showStyleRequirement(paperOptions[paperIndex]?.requirement ?? '暂未开放'); return; }
   const text = noteText.value.trim();
   if (!text) { toast('写点什么吧', 'bad'); return; }
   $('noteModal').hidden = true;
