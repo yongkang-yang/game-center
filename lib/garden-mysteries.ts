@@ -2,6 +2,7 @@
 // Versioned quest catalogue and deterministic rules. The complete state stays on the server;
 // only memberView() may cross the API boundary. Stored atomically with the garden row.
 import { personalStories } from '../games/garden/src/stories.js';
+import { projectMessageStyles, visibleNote } from './garden-message-styles.js';
 import { warehouseMemberView } from '../games/garden/src/warehouse.js';
 import { emptyMysteries, type QuestId, type QuestVerb, type QuestInstance, type Contribution, type MysteryItem, type QuestDefinition, type QuestPresentation } from '../games/garden/src/mysteries.js';
 import type { Garden, DecorKind } from '../games/garden/src/sim.js';
@@ -246,10 +247,13 @@ export function memberView(g: Garden, who: string): Garden {
     if (m.grants.some(x => x.itemId === it.id) && !grants.some(x => x.itemId === it.id)) delete view.inventory[it.id as DecorKind];
   }
   view.log = view.log.filter(e => e.what !== 'quest-dig');
-  view.notes = view.notes.map(n => n.by === who || n.foundBy === who ? n : { ...n, text: '' });
+  view.notes = view.notes.map((n) => visibleNote(n, who));
   view.stories = personalStories(g.stories, who);
   // BD-281: tallies, credentials, unmet gates and the other member's progress stay on the server.
   delete view.exploration;
+  const messageStyles = projectMessageStyles(g, who);
+  if (messageStyles) view.messageStyles = messageStyles;
+  else delete view.messageStyles;
   // BD-279: each member sees only their own read notices. BD-230: only their own personal bag,
   // and no item uses beyond their own knowledge stage.
   view.newsRead = { [who]: [...(g.newsRead?.[who] ?? [])] };

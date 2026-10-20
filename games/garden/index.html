@@ -147,6 +147,8 @@
     <h2>留一块小木牌</h2>
     <p id="signWhere" class="muted"></p>
     <textarea id="signText" maxlength="80" rows="3" placeholder="写点什么给 TA……"></textarea>
+    <div id="signStyles" class="style-groups" hidden></div>
+    <div id="signPreview" class="style-preview" hidden></div>
     <div class="row end"><span id="signCount" class="muted">0 / 80</span><button class="pill" data-close>取消</button><button id="signOk" class="primary">插上木牌</button></div>
   </div>
 </div>
@@ -157,15 +159,19 @@
     <p id="noteWhere" class="muted"></p>
     <textarea id="noteText" maxlength="120" rows="3" placeholder="写给 TA 的悄悄话……"></textarea>
     <input id="noteHint" maxlength="40" placeholder="给 TA 一点提示（可不填），比如：去看看会发光的地方">
+    <div id="noteStyles" class="style-groups" hidden></div>
+    <div id="notePreview" class="style-preview note-preview" hidden></div>
     <p class="muted small-print">TA 打开花园时只会知道「有一张纸条」，要自己在岛上找到它。一天没找到会开始闪光。</p>
     <div class="row end"><button class="pill" data-close>取消</button><button id="noteOk" class="primary">藏好</button></div>
   </div>
 </div>
 
 <div class="modal" id="foundModal" hidden>
-  <div class="sheet small paper taped">
+  <div class="sheet small paper taped" id="foundSheet">
+    <i id="foundStamp" class="style-stamp" hidden></i>
     <div class="paper-meta" id="foundMeta"></div>
     <div class="paper-text" id="foundText"></div>
+    <div id="foundSignoff" class="style-signoff" hidden></div>
     <div class="row end"><button class="primary" data-close>收好</button></div>
   </div>
 </div>

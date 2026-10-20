@@ -36,6 +36,9 @@ import { loadProgress } from './loading';
 import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
+import {
+  chosenId, noteCss, noteFoldClass, ownedLooks, paintNote, paintSign, signCss, type MessageStyleKind, type NoteStyleIds,
+} from './message-styles';
 
 const observationsUI = setupObservations();
 const gardenObservations = setupGardenObservations(observationsUI);
@@ -179,7 +182,11 @@ function render() {
   // a sign stands in the bed until you've read it (your own stays until TA has read it); the rest live on the message board
   const latest = new Map<number, Garden['signs'][number]>();
   for (const s of garden.signs) if (signVisible(garden, s) && (!s.readBy.includes(me) || s.by === me)) latest.set(s.plot, s);
-  world.setSigns([...latest.values()].slice(-12).map((s) => ({ id: s.id, plot: s.plot, text: s.text, unread: !s.readBy.includes(me) })));
+  const messageStyles = garden.messageStyles;
+  world.setSigns([...latest.values()].slice(-12).map((s) => {
+    const look = paintSign(messageStyles, s.styleId);
+    return { id: s.id, plot: s.plot, text: s.text, unread: !s.readBy.includes(me), fill: look.fill, trim: look.trim, ink: look.ink, accent: look.accent, mark: look.mark };
+  }));
 
   world.setFish(garden.fish, t, fishHungry(garden, t), garden.problems.some((p) => p.kind === 'dirty'), garden.problems.some((p) => p.kind === 'algae'));
   world.setProblems(garden.problems, (i) => heights[i] ?? 0);
@@ -624,7 +631,7 @@ function showPlot(i: number) {
     html += problemRows(probs);
     // only messages you haven't read yet (as of opening this card); read ones are kept on the message board
     const signs = garden.signs.filter((s) => s.plot === i && fresh.has(s.id)).slice(-3).reverse();
-    if (signs.length) html += `<div class="mini-signs">${signs.map((s) => `<div class="note"><b>${esc(nickOf(s.by))}</b> · ${ago(s.at)}<div>${esc(s.text)}</div></div>`).join('')}</div>`;
+    if (signs.length) html += `<div class="mini-signs">${signs.map((s) => signCard(s, '')).join('')}</div>`;
     return html;
   });
   if (!garden) return;
@@ -801,11 +808,107 @@ function claim(id: string) {
 
 function findNote(n: Note) {
   act([{ op: 'find', id: n.id }], undefined, sfx.paper).then((ok) => {
-    if (!ok) return;
+    if (!ok || !garden) return;
+    const found = garden.notes.find((x) => x.id === n.id);
     $('foundMeta').textContent = `${nickOf(n.by)} ${ago(n.at)}藏在${spotName(n.spot)}的纸条 · ✿ +5`;
-    $('foundText').textContent = garden?.notes.find(x => x.id === n.id)?.text ?? '';
+    $('foundText').textContent = found?.text ?? '';
+    paintFound(found);
     $('foundModal').hidden = false;
   });
+}
+
+const NOTE_STYLE_KINDS = ['paper', 'border', 'fold', 'stamp', 'signature'] as const;
+const STYLE_GROUP_LABEL: Record<MessageStyleKind, string> = {
+  sign: '木牌', paper: '纸张', border: '边框', fold: '折叠', stamp: '印章', signature: '落款',
+};
+let signChoice = '';
+const noteChoice: NoteStyleIds = {};
+
+function syncStyleChoices() {
+  signChoice = chosenId(garden?.messageStyles, me, 'sign');
+  for (const kind of NOTE_STYLE_KINDS) noteChoice[kind] = chosenId(garden?.messageStyles, me, kind);
+}
+
+function renderStyleChooser(host: HTMLElement, kinds: readonly MessageStyleKind[], selected: (kind: MessageStyleKind) => string) {
+  const groups = kinds.map((kind) => {
+    const looks = ownedLooks(garden?.messageStyles, me, kind);
+    if (looks.length < 2) return '';
+    const chips = looks.map((look) => `<button type="button" class="style-pick${selected(kind) === look.id ? ' on' : ''}" data-style-kind="${kind}" data-style-id="${esc(look.id)}" style="${signCss({ fill: look.fill, trim: look.trim, ink: look.ink, accent: look.accent, mark: look.mark })}">${esc(look.label || '样子')}</button>`).join('');
+    return `<div class="style-group"><span>${STYLE_GROUP_LABEL[kind]}</span><div class="style-picks">${chips}</div></div>`;
+  }).join('');
+  host.hidden = !groups;
+  host.innerHTML = groups;
+}
+
+function renderSignStyles() {
+  renderStyleChooser($('signStyles'), ['sign'], () => signChoice);
+  const preview = $('signPreview');
+  const looks = ownedLooks(garden?.messageStyles, me, 'sign');
+  if (looks.length < 2) { preview.hidden = true; return; }
+  const paint = paintSign(garden?.messageStyles, signChoice);
+  const label = looks.find((look) => look.id === signChoice)?.label || '普通木牌';
+  preview.hidden = false;
+  preview.style.background = paint.fill;
+  preview.style.color = paint.ink;
+  preview.style.borderColor = paint.trim;
+  preview.textContent = label;
+}
+
+function renderNoteStyles() {
+  renderStyleChooser($('noteStyles'), NOTE_STYLE_KINDS, (kind) => noteChoice[kind as Exclude<MessageStyleKind, 'sign'>] ?? '');
+  const preview = $('notePreview');
+  const any = NOTE_STYLE_KINDS.some((kind) => ownedLooks(garden?.messageStyles, me, kind).length > 1);
+  if (!any) { preview.hidden = true; return; }
+  const paint = paintNote(garden?.messageStyles, noteChoice);
+  preview.hidden = false;
+  preview.className = `style-preview note-preview ${noteFoldClass(paint)}`;
+  preview.style.background = paint.fill;
+  preview.style.color = paint.ink;
+  preview.style.borderColor = paint.trim;
+  preview.textContent = '纸条会用现在选的样子';
+}
+
+function chooseStyle(kind: MessageStyleKind, id: string) {
+  if (kind === 'sign') signChoice = id;
+  else noteChoice[kind] = id;
+  renderSignStyles();
+  renderNoteStyles();
+  void act([{ op: 'setMessageStyle', kind, styleId: id }]).then((ok) => {
+    if (!ok) syncStyleChoices();
+    renderSignStyles();
+    renderNoteStyles();
+  });
+}
+
+function signCard(s: { by: string; at: number; text: string; styleId?: string; readBy?: string[] }, extra: string, meta?: string) {
+  const paint = paintSign(garden?.messageStyles, s.styleId);
+  const fresh = s.readBy ? !s.readBy.includes(me) : false;
+  const head = meta ?? `<b>${esc(nickOf(s.by))}</b> · ${ago(s.at)}`;
+  return `<div class="note styled${fresh ? ' new' : ''} ${extra}" data-look="${esc(s.styleId ?? '')}" style="${signCss(paint)}">${head}<div class="text">${esc(s.text)}</div></div>`;
+}
+
+function paperCard(meta: string, text: string, styleIds: NoteStyleIds | undefined, by: string, extra = '') {
+  const paint = paintNote(garden?.messageStyles, styleIds);
+  const stamp = paint.accent ? `<i class="style-stamp" style="background:${paint.accent}"></i>` : '';
+  const signoff = paint.signoff ? `<div class="style-signoff" style="color:${paint.signoffInk}">${esc(nickOf(by))}</div>` : '';
+  return `<div class="note paperish styled ${noteFoldClass(paint)} ${extra}" style="${noteCss(paint)}">${stamp}<div class="meta">${meta}</div><div class="text">${esc(text)}</div>${signoff}</div>`;
+}
+
+function paintFound(note: Note | undefined) {
+  const sheet = $('foundSheet');
+  const paint = paintNote(garden?.messageStyles, note?.styleIds);
+  sheet.style.background = paint.fill;
+  sheet.style.border = `2px solid ${paint.trim}`;
+  sheet.style.color = paint.ink;
+  sheet.classList.toggle('fold-soft', paint.fold === 'soft');
+  sheet.classList.toggle('fold-pressed', paint.fold === 'pressed');
+  const stamp = $('foundStamp');
+  stamp.hidden = !paint.accent;
+  if (paint.accent) stamp.style.background = paint.accent;
+  const signoff = $('foundSignoff');
+  signoff.hidden = !paint.signoff;
+  signoff.textContent = paint.signoff && note ? nickOf(note.by) : '';
+  if (paint.signoff) signoff.style.color = paint.signoffInk;
 }
 
 let signPlot = -1, digPlot = -1, hideSpot = '';
@@ -827,6 +930,8 @@ function plotAction(i: number) {
       $('signWhere').textContent = p ? `插在这株${speciesOf(p.species).name}旁边` : `插在${plotName(i)}旁边`;
       ($('signText') as HTMLTextAreaElement).value = '';
       $('signCount').textContent = '0 / 80';
+      syncStyleChoices();
+      renderSignStyles();
       $('signModal').hidden = false;
       setTimeout(() => $('signText').focus(), 50);
       break;
@@ -846,6 +951,8 @@ function openHide(spot: string) {
   $('noteWhere').textContent = `藏在${spotName(spot)}`;
   ($('noteText') as HTMLTextAreaElement).value = '';
   ($('noteHint') as HTMLInputElement).value = '';
+  syncStyleChoices();
+  renderNoteStyles();
   $('noteModal').hidden = false;
   setTimeout(() => $('noteText').focus(), 50);
 }
@@ -853,8 +960,20 @@ $('noteOk').addEventListener('click', () => {
   const text = ($('noteText') as HTMLTextAreaElement).value.trim();
   if (!text) { toast('写点什么吧', 'bad'); return; }
   $('noteModal').hidden = true;
-  act([{ op: 'hide', id: uid(), spot: hideSpot, text, hint: ($('noteHint') as HTMLInputElement).value }], `藏好了，${spotName(hideSpot)}`, sfx.paper)
+  const styleIds: NoteStyleIds = {};
+  for (const kind of NOTE_STYLE_KINDS) styleIds[kind] = noteChoice[kind];
+  act([{ op: 'hide', id: uid(), spot: hideSpot, text, hint: ($('noteHint') as HTMLInputElement).value, styleIds }], `藏好了，${spotName(hideSpot)}`, sfx.paper)
     .then(() => { if (tool === 'sign') renderSignBar(); });
+});
+$('signStyles').addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-style-id]');
+  if (!btn?.dataset.styleKind || !btn.dataset.styleId) return;
+  chooseStyle(btn.dataset.styleKind as MessageStyleKind, btn.dataset.styleId);
+});
+$('noteStyles').addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-style-id]');
+  if (!btn?.dataset.styleKind || !btn.dataset.styleId) return;
+  chooseStyle(btn.dataset.styleKind as MessageStyleKind, btn.dataset.styleId);
 });
 
 // ---------- pointer on the island ----------
@@ -1118,7 +1237,7 @@ $('signOk').addEventListener('click', () => {
   const text = ($('signText') as HTMLTextAreaElement).value.trim();
   if (!text) { toast('写点什么吧', 'bad'); return; }
   $('signModal').hidden = true;
-  act([{ op: 'sign', plot: signPlot, text, id: uid() }], 'TA 下次打开就能看到', sfx.plant);
+  act([{ op: 'sign', plot: signPlot, text, id: uid(), styleId: signChoice || undefined }], 'TA 下次打开就能看到', sfx.plant);
 });
 
 function openBoard(focus?: string) {
@@ -1126,13 +1245,11 @@ function openBoard(focus?: string) {
   type Item = { at: number; html: string };
   const items: Item[] = garden.signs.map((s) => ({
     at: s.at,
-    html: `<div class="note${s.readBy.includes(me) ? '' : ' new'}${s.id === focus ? ' focus' : ''}">
-      <div class="meta"><b>${esc(nickOf(s.by))}</b> · ${ago(s.at)} · 木牌${signVisible(garden!, s) ? '' : '（已收起）'}</div>
-      <div class="text">${esc(s.text)}</div></div>`,
+    html: signCard(s, s.id === focus ? 'focus' : '', `<div class="meta"><b>${esc(nickOf(s.by))}</b> · ${ago(s.at)} · 木牌${signVisible(garden!, s) ? '' : '（已收起）'}</div>`),
   }));
   for (const n of garden.notes) {
-    if (n.foundAt) items.push({ at: n.foundAt, html: `<div class="note paperish"><div class="meta"><b>${esc(nickOf(n.by))}</b> 藏在${esc(spotName(n.spot))}的纸条 · ${nickOf(n.foundBy!)}${ago(n.foundAt)}找到</div><div class="text">${esc(n.text)}</div></div>` });
-    else if (n.by === me) items.push({ at: n.at, html: `<div class="note paperish pending"><div class="meta">你藏在${esc(spotName(n.spot))}的纸条 · ${ago(n.at)} · TA 还没找到</div><div class="text">${esc(n.text)}</div></div>` });
+    if (n.foundAt) items.push({ at: n.foundAt, html: paperCard(`<b>${esc(nickOf(n.by))}</b> 藏在${esc(spotName(n.spot))}的纸条 · ${esc(nickOf(n.foundBy!))}${ago(n.foundAt)}找到`, n.text, n.styleIds, n.by) });
+    else if (n.by === me) items.push({ at: n.at, html: paperCard(`你藏在${esc(spotName(n.spot))}的纸条 · ${ago(n.at)} · TA 还没找到`, n.text, n.styleIds, n.by, 'pending') });
   }
   items.sort((a, b) => b.at - a.at);
   $('boardList').innerHTML = items.length ? items.map((x) => x.html).join('')
