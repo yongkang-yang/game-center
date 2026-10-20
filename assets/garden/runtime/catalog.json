@@ -395,7 +395,7 @@
     "world": "industry",
     "file": "games/garden/public/models/island/airship_lv1.glb",
     "game_path": "games/garden/public/models/island/airship_lv1.glb",
-    "status": "candidate",
+    "status": "in-game",
     "license": "own-work",
     "source": "User-approved cleaned BD-227 model from codex/bd-227-volcano-island (b083897); route C reuse. No new concept generation.",
     "bytes": 1199848,
@@ -403,7 +403,9 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "preview_note": "Blender views and in-game review evidence stay in work/bd227 and Linear attachments; never committed. No editable Blender source supplied in this branch."
+    "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
+    "preview_url": "https://uploads.linear.app/b4812f42-7785-414c-b194-8ad4bb085788/01a9e8af-6ef6-4565-8ba5-3a92030dc215/7f758a12-b5af-4d66-975a-7ed2ea08dbfb",
+    "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-airship-lv2",
@@ -412,7 +414,7 @@
     "world": "industry",
     "file": "games/garden/public/models/island/airship_lv2.glb",
     "game_path": "games/garden/public/models/island/airship_lv2.glb",
-    "status": "candidate",
+    "status": "in-game",
     "license": "own-work",
     "source": "User-approved cleaned BD-227 model from codex/bd-227-volcano-island (b083897); route C reuse. No new concept generation.",
     "bytes": 1198872,
@@ -420,7 +422,9 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "preview_note": "Blender views and in-game review evidence stay in work/bd227 and Linear attachments; never committed. No editable Blender source supplied in this branch."
+    "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
+    "preview_url": "https://uploads.linear.app/b4812f42-7785-414c-b194-8ad4bb085788/01a9e8af-6ef6-4565-8ba5-3a92030dc215/7f758a12-b5af-4d66-975a-7ed2ea08dbfb",
+    "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-airship-lv3",
@@ -429,7 +433,7 @@
     "world": "industry",
     "file": "games/garden/public/models/island/airship_lv3.glb",
     "game_path": "games/garden/public/models/island/airship_lv3.glb",
-    "status": "candidate",
+    "status": "in-game",
     "license": "own-work",
     "source": "User-approved cleaned BD-227 model from codex/bd-227-volcano-island (b083897); route C reuse. No new concept generation.",
     "bytes": 1188144,
@@ -437,7 +441,9 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "preview_note": "Blender views and in-game review evidence stay in work/bd227 and Linear attachments; never committed. No editable Blender source supplied in this branch."
+    "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
+    "preview_url": "https://uploads.linear.app/b4812f42-7785-414c-b194-8ad4bb085788/01a9e8af-6ef6-4565-8ba5-3a92030dc215/7f758a12-b5af-4d66-975a-7ed2ea08dbfb",
+    "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-barrel-props",
@@ -446,7 +452,7 @@
     "world": "industry",
     "file": "games/garden/public/models/island/barrel_props.glb",
     "game_path": "games/garden/public/models/island/barrel_props.glb",
-    "status": "candidate",
+    "status": "in-game",
     "license": "own-work",
     "source": "User-approved cleaned BD-227 model from codex/bd-227-volcano-island (b083897); route C reuse. No new concept generation.",
     "bytes": 1199308,
@@ -454,7 +460,9 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "preview_note": "Blender views and in-game review evidence stay in work/bd227 and Linear attachments; never committed. No editable Blender source supplied in this branch."
+    "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
+    "preview_url": "https://uploads.linear.app/b4812f42-7785-414c-b194-8ad4bb085788/fc78e9e2-9584-486e-951a-6e63b38c5cd0/60a7e809-e5ce-4965-b8ba-8edf1ce16df8",
+    "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-island-base",
@@ -463,7 +471,7 @@
     "world": "industry",
     "file": "games/garden/public/models/island/island_base.glb",
     "game_path": "games/garden/public/models/island/island_base.glb",
-    "status": "candidate",
+    "status": "in-game",
     "license": "own-work",
     "source": "User-approved cleaned BD-227 model from codex/bd-227-volcano-island (b083897); route C reuse. No new concept generation.",
     "bytes": 1196392,
@@ -471,7 +479,9 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "preview_note": "Blender views and in-game review evidence stay in work/bd227 and Linear attachments; never committed. No editable Blender source supplied in this branch."
+    "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
+    "preview_url": "https://uploads.linear.app/b4812f42-7785-414c-b194-8ad4bb085788/fc78e9e2-9584-486e-951a-6e63b38c5cd0/60a7e809-e5ce-4965-b8ba-8edf1ce16df8",
+    "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-mooring-lv1",
@@ -480,7 +490,7 @@
     "world": "industry",
     "file": "games/garden/public/models/island/mooring_lv1.glb",
     "game_path": "games/garden/public/models/island/mooring_lv1.glb",
-    "status": "candidate",
+    "status": "in-game",
     "license": "own-work",
     "source": "User-approved cleaned BD-227 model from codex/bd-227-volcano-island (b083897); route C reuse. No new concept generation.",
     "bytes": 1198644,
@@ -488,7 +498,9 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "preview_note": "Blender views and in-game review evidence stay in work/bd227 and Linear attachments; never committed. No editable Blender source supplied in this branch."
+    "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
+    "preview_url": "https://uploads.linear.app/b4812f42-7785-414c-b194-8ad4bb085788/fc78e9e2-9584-486e-951a-6e63b38c5cd0/60a7e809-e5ce-4965-b8ba-8edf1ce16df8",
+    "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-mooring-lv2",
@@ -497,7 +509,7 @@
     "world": "industry",
     "file": "games/garden/public/models/island/mooring_lv2.glb",
     "game_path": "games/garden/public/models/island/mooring_lv2.glb",
-    "status": "candidate",
+    "status": "in-game",
     "license": "own-work",
     "source": "User-approved cleaned BD-227 model from codex/bd-227-volcano-island (b083897); route C reuse. No new concept generation.",
     "bytes": 1186852,
@@ -505,7 +517,9 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "preview_note": "Blender views and in-game review evidence stay in work/bd227 and Linear attachments; never committed. No editable Blender source supplied in this branch."
+    "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
+    "preview_url": "https://uploads.linear.app/b4812f42-7785-414c-b194-8ad4bb085788/b2591758-dcca-443d-8dd7-6da9f03c52e4/ac6c4098-4cc6-4688-ac07-0c36ebafb562",
+    "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-mooring-lv3",
@@ -514,7 +528,7 @@
     "world": "industry",
     "file": "games/garden/public/models/island/mooring_lv3.glb",
     "game_path": "games/garden/public/models/island/mooring_lv3.glb",
-    "status": "candidate",
+    "status": "in-game",
     "license": "own-work",
     "source": "User-approved cleaned BD-227 model from codex/bd-227-volcano-island (b083897); route C reuse. No new concept generation.",
     "bytes": 1177924,
@@ -522,7 +536,9 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "preview_note": "Blender views and in-game review evidence stay in work/bd227 and Linear attachments; never committed. No editable Blender source supplied in this branch."
+    "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
+    "preview_url": "https://uploads.linear.app/b4812f42-7785-414c-b194-8ad4bb085788/b2591758-dcca-443d-8dd7-6da9f03c52e4/ac6c4098-4cc6-4688-ac07-0c36ebafb562",
+    "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-oil-rig-v1",
@@ -531,7 +547,7 @@
     "world": "industry",
     "file": "games/garden/public/models/island/oil_rig_v1.glb",
     "game_path": "games/garden/public/models/island/oil_rig_v1.glb",
-    "status": "candidate",
+    "status": "in-game",
     "license": "own-work",
     "source": "User-approved cleaned BD-227 model from codex/bd-227-volcano-island (b083897); route C reuse. No new concept generation.",
     "bytes": 1196568,
@@ -539,7 +555,9 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "preview_note": "Blender views and in-game review evidence stay in work/bd227 and Linear attachments; never committed. No editable Blender source supplied in this branch."
+    "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
+    "preview_url": "https://uploads.linear.app/b4812f42-7785-414c-b194-8ad4bb085788/b2591758-dcca-443d-8dd7-6da9f03c52e4/ac6c4098-4cc6-4688-ac07-0c36ebafb562",
+    "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-oil-rig-v2",
@@ -548,7 +566,7 @@
     "world": "industry",
     "file": "games/garden/public/models/island/oil_rig_v2.glb",
     "game_path": "games/garden/public/models/island/oil_rig_v2.glb",
-    "status": "candidate",
+    "status": "in-game",
     "license": "own-work",
     "source": "User-approved cleaned BD-227 model from codex/bd-227-volcano-island (b083897); route C reuse. No new concept generation.",
     "bytes": 1186700,
@@ -556,7 +574,9 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "preview_note": "Blender views and in-game review evidence stay in work/bd227 and Linear attachments; never committed. No editable Blender source supplied in this branch."
+    "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
+    "preview_url": "https://uploads.linear.app/b4812f42-7785-414c-b194-8ad4bb085788/b2591758-dcca-443d-8dd7-6da9f03c52e4/ac6c4098-4cc6-4688-ac07-0c36ebafb562",
+    "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-oil-rig-v3",
@@ -565,7 +585,7 @@
     "world": "industry",
     "file": "games/garden/public/models/island/oil_rig_v3.glb",
     "game_path": "games/garden/public/models/island/oil_rig_v3.glb",
-    "status": "candidate",
+    "status": "in-game",
     "license": "own-work",
     "source": "User-approved cleaned BD-227 model from codex/bd-227-volcano-island (b083897); route C reuse. No new concept generation.",
     "bytes": 1170288,
@@ -573,7 +593,9 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "preview_note": "Blender views and in-game review evidence stay in work/bd227 and Linear attachments; never committed. No editable Blender source supplied in this branch."
+    "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
+    "preview_url": "https://uploads.linear.app/b4812f42-7785-414c-b194-8ad4bb085788/01a9e8af-6ef6-4565-8ba5-3a92030dc215/7f758a12-b5af-4d66-975a-7ed2ea08dbfb",
+    "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-volcano",
@@ -582,7 +604,7 @@
     "world": "industry",
     "file": "games/garden/public/models/island/volcano.glb",
     "game_path": "games/garden/public/models/island/volcano.glb",
-    "status": "candidate",
+    "status": "in-game",
     "license": "own-work",
     "source": "User-approved cleaned BD-227 model from codex/bd-227-volcano-island (b083897); route C reuse. No new concept generation.",
     "bytes": 1201220,
@@ -590,6 +612,8 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "preview_note": "Blender views and in-game review evidence stay in work/bd227 and Linear attachments; never committed. No editable Blender source supplied in this branch."
+    "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
+    "preview_url": "https://uploads.linear.app/b4812f42-7785-414c-b194-8ad4bb085788/fc78e9e2-9584-486e-951a-6e63b38c5cd0/60a7e809-e5ce-4965-b8ba-8edf1ce16df8",
+    "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   }
 ]

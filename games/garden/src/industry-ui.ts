@@ -14,9 +14,10 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
     if (!factoryBuilt(g, id)) return `<h3>${f.name}</h3><p>${factoryClosed(id) ? '这间工坊暂时还不能开工。' : '先到小黑板的「建设」栏放奠基石，可以自己选择先建哪一间。'}</p>`;
     const cards = f.recipes.map((r) => {
       const enough = Object.entries(r.inputs).every(([id, n]) => have(g.railway.enabled ? g.railway.depot : g.warehouse, id as never) >= n!);
-      const can = enough && queue.length < QUEUE_CAP;
+      const railReady = f.id !== 'refinery' || g.railway.enabled;
+      const can = enough && railReady && queue.length < QUEUE_CAP;
       return `<div class="industry-recipe"><b>${materialOf(r.output)!.icon} ${r.name}</b><p>${stockText(r.inputs)} → ${materialOf(r.output)!.name} ×${r.amount} · ${duration(r.minutes * 60_000)}</p>
-      <button class="primary small" data-industry="queue:${id}:${r.id}" ${can ? '' : 'disabled'}>${!enough ? '先收集原料' : queue.length >= QUEUE_CAP ? '先收取成品' : '加入队列'}</button></div>`;
+      <button class="primary small" data-industry="queue:${id}:${r.id}" ${can ? '' : 'disabled'}>${!railReady ? '先开启列车接货' : !enough ? '先收集原料' : queue.length >= QUEUE_CAP ? '先收取成品' : '加入队列'}</button></div>`;
     }).join('');
     const rows = queue.map((o) => {
       const ready = o.readyAt <= t, waiting = o.startedAt > t, inTransit = (o.inputsArriveAt ?? 0) > t, fits = orderFits(g, o);
@@ -30,7 +31,7 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
       const by = g.members.find((m) => m.id === e.by)?.nick ?? 'TA';
       return `<li>${esc(by)}${verb === 'queue' ? '下单制作' : verb === 'dispatch' ? '装车运送' : '收取了'} ${materialOf(material)?.name ?? ''} ×${amount}</li>`;
     }).join('');
-    return `<h3>${f.name}<small>队列 ${queue.length}/${QUEUE_CAP}</small></h3>${cards}<h4>订单队列</h4>${rows ? `<ol class="industry-queue">${rows}</ol>` : '<p class="muted">工厂正在休息，想做的时候再来。</p>'}
+    return `<h3>${f.name}<small>队列 ${queue.length}/${QUEUE_CAP}</small></h3>${id === 'refinery' && !g.railway.enabled ? '<p>原油已在工业港，开启列车接货后可下炼油订单。</p><button class="primary small" data-industry="rail-refinery">开启列车接货</button>' : ''}${cards}<h4>订单队列</h4>${rows ? `<ol class="industry-queue">${rows}</ol>` : '<p class="muted">工厂正在休息，想做的时候再来。</p>'}
       <p class="muted small-print">一次做一单，离线时也会继续。${g.railway.enabled ? '原料使用工厂站库存；成品由列车送回。满仓时留在工厂，材料不会丢失。' : '原料由主岛装车送来，成品留在输出缓冲，装车后约 1 分钟运抵主岛；满仓就安全等候。'}</p>${history ? `<h4>最近的生产记录</h4><ul class="industry-history">${history}</ul>` : ''}`;
   }
   function railwayHtml(g: Garden) {
@@ -65,6 +66,7 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
     const [kind, a, b] = id.split(':');
     if (kind === 'railway') { document.getElementById('shopModal')!.hidden=true; showRailway(); }
     else if (kind === 'ride') {ctx.hideInfo();ctx.followTrain();}
+    else if (kind === 'rail-refinery') { if(await ctx.act([{op:'enableRailway'}], '列车会来接精炼燃油',ctx.sfx.tap))showFactory('refinery'); }
     else if (kind === 'rail-enable') {if(await ctx.act([{op:'enableRailway'}], '铁路运输开始了',ctx.sfx.tap))showRailway();}
     else if (kind === 'rail-send') {if(await ctx.act([{op:'sendRailway',material:a,amount:Number(b)}], '原料在站台等车了',ctx.sfx.tap))showRailway();}
     else if (kind === 'rail-upgrade') {if(await ctx.act([{op:'upgradeRailway'}], '货运模块增加了',ctx.sfx.tap))showRailway();}

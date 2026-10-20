@@ -57,8 +57,10 @@ HTTP operator checks reject wrong tokens and non-test gardens before mutation,
 and the test matrix reconciles fixture changes with ledger account balances.
 
 The capture matrix includes the default manor before/after, volcano tiers 1–3,
-day/night, detail close-ups, desktop 1280x900 and mobile 390x844, panel access and
-return-home disposal. Blender inspect_and_preview.py produces four views of each
+day/night, detail close-ups, desktop 1280x900 and mobile 390x844, cargo props,
+panel access, port inventory and return-home disposal. The browser follows the
+refinery link, enables the train, queues fuel and verifies that one fuel reaches
+the manor while crude remains outside its warehouse. Blender inspect_and_preview.py produces four views of each
 source model. Images remain under ignored work/bd227 and Linear attachments;
 PR discussion contains only their link index. Software-rendered Chromium uses
 fixed manually drawn frames, skips asynchronous shader warm-up and disables shadow maps; it does not establish
