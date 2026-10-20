@@ -1,3 +1,4 @@
+import { AirportScene } from './airport-scene';
 import type { IslandPoint } from '../islands';
 import { RailwayScene } from './railway-scene';
 import { projectOf } from '../expansion';
@@ -443,6 +444,7 @@ export class World {
     this.sea = this.makeSea();
     this.buildDistant();
     this.railway = new RailwayScene(this.scene, this.lanternMat);
+    this.airport = new AirportScene(this.scene, SEASON);
     this.industry = new IndustryScene(() => this.islandGroup('factory'), this.groundMat, this.lanternMat, SEASON);
     this.resourceIsland = new ResourceIslandScene(this.scene, this.lanternMat);
     this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, SEASON, LEAVES_NOW);
@@ -1331,6 +1333,17 @@ export class World {
       // the main island fills the screen; a small island is seen a little closer, with its bridge in view
       target = i.id === HOME ? OVERVIEW_TARGET.clone() : new Vector3(d.x, d.y + 0.4, d.z);
       offset = OVERVIEW_DIR.clone().multiplyScalar(i.id === HOME ? this.overviewDist() * 0.9 : Math.max(12, d.r * 5.5));
+      if (i.region === 'airport') {
+        const centre = ISLAND_DESIGN['runway-2'].at;
+        const segments = this.islands.filter(x => x.theme === 'runway');
+        const xs = segments.map(x => x.at.x);
+        const min = xs.length ? Math.min(...xs) : centre.x, max = xs.length ? Math.max(...xs) : centre.x;
+        target = new Vector3((min + max) / 2, centre.y, centre.z);
+        const vfov = MathUtils.degToRad(this.camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
+        offset = new Vector3(4, 3.5, 6).normalize().multiplyScalar(Math.max(30, ((max - min) / 2 + 9) / Math.sin(Math.min(vfov, hfov) / 2)));
+        // Portrait: sit the runway in the lower half, clear of the left-hand care buttons.
+        if (aspect < 1) target.y += offset.length() * .1;
+      }
       if (i.region === 'industry') {
         const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * aspect);
         offset = OVERVIEW_DIR.clone().multiplyScalar(Math.max(24, d.r * 1.1 / Math.sin(hfov / 2)));
@@ -1344,7 +1357,7 @@ export class World {
       if (aspect < 1) direction.applyAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(15));
       offset = direction.normalize().multiplyScalar(this.overviewDist() * f.scale);
     }
-    if (view !== 'island:factory' && view !== 'island:resource-beach' && view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
+    if (!view.startsWith('island:runway-') && view !== 'island:factory' && view !== 'island:resource-beach' && view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
     const to = target.clone().add(offset);
     this.controls.maxDistance = Math.max(this.controls.maxDistance, offset.length() + 8); // a wider manor: let the overview pull back that far
     if (instant) { this.camera.position.copy(to); this.controls.target.copy(target); this.controls.update(); this.tween = null; return; }
@@ -1497,6 +1510,7 @@ export class World {
   // ---------- the manor's building plan and the farm (BD-211 / BD-201) ----------
   farm!: FarmScene;
   railway!: RailwayScene;
+  airport!: AirportScene;
   private trainRide: { t: number; from: Vector3; to: Vector3 } | null = null;
   followTrain() {
     this.stopFollowingDog(); if(this.insideHome)this.exitHome(); this.tween=null; this.spin=false;
@@ -1530,6 +1544,7 @@ export class World {
     this.resourceIsland.sync(g, now);
     this.lighthouse.sync(g.lighthouse, now);
     this.railway.sync(g, now);
+    this.airport.sync(g);
     this.cup.visible = cupForMe;
     // floating rocks drift away from where the farm (or its site) now stands
     const farmThere = building || g.islands.some((i) => i.id === FARM);
@@ -1558,7 +1573,7 @@ export class World {
     const targets: Object3D[] = [
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
       this.lighthouse.group, ...(this.lighthouseIsle ? [this.lighthouseIsle] : []),
-      ...this.resourceIsland.pickables, ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
+      ...this.airport.pickables, ...this.resourceIsland.pickables, ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
       ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, this.mailbox.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
@@ -1701,6 +1716,7 @@ export class World {
     this.debris.update(t, dt);
     this.farm.update(dt, t, Date.now() + this.farmClock);
     this.railway.update(dt,t,this.camera,this.controls.target,this.low,this.night);
+    this.airport.update(dt,t,this.camera,this.controls.target,this.low,this.night);
     if(this.trainRide) {
       this.trainRide.t+=dt;const k=Math.min(1,this.trainRide.t/1.8);
       const target=this.trainRide.from.clone().lerp(this.railway.headPosition,k);
@@ -1714,9 +1730,10 @@ export class World {
     // counts: panning across the main island's left or toward the lighthouse keeps everything.
     const factoryAt = ISLAND_DESIGN.factory.at;
     const industryFocus = Math.hypot(this.controls.target.x - factoryAt.x, this.controls.target.z - factoryAt.z) < FACTORY_R + 5;
-    if (this.backgroundIslets) this.backgroundIslets.visible = !industryFocus;
+    const distantFocus = industryFocus || this.airport.focused;
+    if (this.backgroundIslets) this.backgroundIslets.visible = !distantFocus;
     // The sunlight shadow map covers the manor only; avoid redrawing it for the far district.
-    this.renderer.shadowMap.autoUpdate = !industryFocus;
+    this.renderer.shadowMap.autoUpdate = !distantFocus;
     this.animateExtras(t, dt);
     this.animateTrees(t, dt);
     this.fireworks.update(dt, this.night);
