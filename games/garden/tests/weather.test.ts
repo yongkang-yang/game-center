@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { classify, weatherFrom, listStations, buienradarMeasurement } from '../src/weather';
+import { classify, playableWeather, forcedWeatherKind, weatherFrom, listStations, buienradarMeasurement, WEATHER_NAMES, WEATHER_ICONS } from '../src/weather';
 import { newGarden, join, apply, applyAll, applyWeather, needsWaterFrom, raining, isWet, waterHours, HOUR, petAge, petHungry, petGuards, GardenError, Weather, CRITTERS } from '../src/sim';
 
 assert.equal(buienradarMeasurement('2026-10-17T15:00:00'), '2026-10-17T13:00:00.000Z');
@@ -17,13 +17,38 @@ assert.equal(classify('Zwaar bewolkt met zware regen', '', 5), 'heavy');
 assert.equal(classify('Afwisselend bewolkt met lichte regen', '', 0.3), 'drizzle');
 assert.equal(classify('Zwaar bewolkt met regen', '', 1.2), 'rain');
 assert.equal(classify('Mist', '', 0), 'fog');
-assert.equal(classify('Zwaar bewolkt', '', 0), 'cloudy');
-assert.equal(classify('Mix van opklaringen en hoge bewolking', '', 0), 'partly');
+// BD-334: cloudy/partly are switched off and play as clear
+// assert.equal(classify('Zwaar bewolkt', '', 0), 'cloudy');
+assert.equal(classify('Zwaar bewolkt', '', 0), 'clear');
+// assert.equal(classify('Mix van opklaringen en hoge bewolking', '', 0), 'partly');
+assert.equal(classify('Mix van opklaringen en hoge bewolking', '', 0), 'clear');
 assert.equal(classify('Zonnig', '', 0), 'clear');
 assert.equal(classify('Helder', '', 0), 'clear');
 assert.equal(classify('Vrijwel onbewolkt (zonnig/helder)', '', 0), 'clear');
-assert.equal(classify('Afwisselend bewolkt met zonnige perioden', '', 0), 'partly');
-assert.equal(classify('Licht bewolkt', '', 0), 'partly');
+// assert.equal(classify('Afwisselend bewolkt met zonnige perioden', '', 0), 'partly');
+// assert.equal(classify('Licht bewolkt', '', 0), 'partly');
+assert.equal(classify('Afwisselend bewolkt met zonnige perioden', '', 0), 'clear');
+assert.equal(classify('Licht bewolkt', '', 0), 'clear');
+assert.equal(classify('', 'https://cdn.buienradar.nl/resources/images/icons/weather/30x30/c.png', null), 'clear');
+assert.equal(classify('', 'https://cdn.buienradar.nl/resources/images/icons/weather/30x30/b.png', null), 'clear');
+assert.equal(classify('', '', 0), 'clear');
+assert.equal(playableWeather('partly'), 'clear');
+assert.equal(playableWeather('cloudy'), 'clear');
+assert.equal(playableWeather('rain'), 'rain');
+
+// BD-334 review fixes: old saves can still carry partly/cloudy, and ?w= takes any string.
+// Every legacy kind must resolve to one the chip can render with a defined icon and name.
+for (const legacy of ['partly', 'cloudy'] as const) {
+  const k = playableWeather(legacy);
+  assert.ok(WEATHER_NAMES[k], `old-save ${legacy}: weather chip has a name for ${k}`);
+  assert.ok(WEATHER_ICONS[k], `old-save ${legacy}: weather chip has an icon for ${k}`);
+}
+assert.equal(forcedWeatherKind('snow'), 'snow', '?w=snow still previews snow');
+assert.equal(forcedWeatherKind('partly'), 'clear', '?w=partly plays as clear');
+assert.equal(forcedWeatherKind('cloudy'), 'clear', '?w=cloudy plays as clear');
+assert.equal(forcedWeatherKind('tornado'), null, 'unknown ?w= values are ignored instead of breaking the scene');
+assert.equal(forcedWeatherKind(''), null);
+assert.equal(forcedWeatherKind(null), null, 'no ?w= param means no forced weather');
 assert.equal(classify('', 'https://cdn.buienradar.nl/resources/images/icons/weather/30x30/q.png', null), 'heavy');
 assert.equal(classify('', '', 0.2), 'drizzle');
 
@@ -182,7 +207,7 @@ assert(fedRun.chases > 0, 'fed dog: chases them off');
 }
 
 // Watering and client nudges depend only on weather kind, never the numeric precipitation.
-for (const kind of ['rain', 'heavy', 'thunder', 'drizzle', 'snow', 'hail', 'sleet', 'clear', 'partly', 'cloudy', 'fog'] as const) {
+for (const kind of ['rain', 'heavy', 'thunder', 'drizzle', 'snow', 'hail', 'sleet', 'clear', /* 'partly', 'cloudy', (BD-334) */ 'fog'] as const) {
   const effective = kind === 'rain' || kind === 'heavy' || kind === 'thunder';
   for (const amount of [null, 0, 20]) {
     const g = newGarden('rain-kind', { id: 'a', nick: 'A' }, t0, 0);
