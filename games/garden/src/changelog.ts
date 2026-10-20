@@ -5,6 +5,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-20-auto-freight', date: '2026-10-20', title: '货运会自己接力了', items: [
+    '已开通的运输会按订单和安全库存自动备料；原料到齐才开工，成品自动接车，满仓时安全等候',
+    '运输面板能查看待运、在途和货场预留空间，安全库存目标也可以随时调整',
+  ] },
   { id: '2026-10-20-garden-companions', date: '2026-10-20', title: '花园里的新伙伴', items: [
     '宠物商店可以领养松鼠、兔子和橘猫了；点它们可以喂食、摸摸',
     '吃饱的宠物会帮忙赶鸟；发现找种子的小鸟时，也可以点标记赶走，护住刚播下的种子',

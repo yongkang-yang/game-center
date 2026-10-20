@@ -106,3 +106,105 @@ function make() {
   assert.throws(() => applyAll(g, [{ op: 'supplyFactory', factory: 'sawmill', recipe: 'plank' }], 'a', t), /小火车/);
 }
 console.log('railway: shared SP, keyed reservations, offline conservation and ledger ids, capacity pause, construction protection, upgrades');
+
+// BD-231: real order demand, not a manual dispatch; unpaid requests hold no ledger stock.
+{
+  const g = make(); enableRailway(g, t); g.warehouse.stock.wood = 10;
+  applyAll(g, [{ op: 'queueFactory', factory: 'sawmill', recipe: 'plank' }], 'a', t);
+  const order = ordersFor(g, 'sawmill')[0];
+  assert.deepEqual(order.awaitingInputs, { wood: 2 });
+  assert.equal(g.railway.trip?.cargo.wood, 2, 'partial train departs without waiting for a full load');
+  assert.equal(have(g.warehouse, 'wood'), 8, 'unrequested raw stock stays at the manor');
+  assert.equal(have(g.railway.depot, 'wood'), 0);
+  assert.equal(inboundOf(g.railway.depot, 'wood'), 2);
+  applyAll(g, [], 'a', t + LEG_MS - 1);
+  assert(order.awaitingInputs, 'in-transit materials cannot start production');
+  applyAll(g, [], 'a', t + LEG_MS);
+  assert(!order.awaitingInputs); assert.equal(order.startedAt, t + LEG_MS);
+  assert.equal(order.readyAt, t + LEG_MS + 5 * 60000);
+  applyAll(g, [], 'a', t + 2 * LEG_MS + 5 * 60000);
+  assert.equal(g.warehouse.stock.plank, 1);
+  assert.equal(g.railway.trip, null);
+}
+// Real production, reservations and complete ledger output agree for irregular polls and seven offline days.
+{
+  const base = make(); enableRailway(base, t); base.warehouse.level = 3; base.warehouse.stock.wood = 30;
+  applyAll(base, [
+    { op: 'setRailwaySafetyStock', material: 'wood', amount: 8 },
+    ...Array.from({ length: 4 }, () => ({ op: 'queueFactory' as const, factory: 'sawmill', recipe: 'plank' })),
+  ], 'a', t);
+  const runs = [structuredClone(base), structuredClone(base), structuredClone(base)];
+  const events: LedgerEvent[][] = [[], [], []];
+  for (const [i, g] of runs.entries()) withLedger((e) => events[i].push(e), () => {
+    if (i < 2) for (let at = t; at < t + 7 * 24 * HOUR; at += i === 0 ? 60000 : 1234567) applyAll(g, [], 'a', at);
+    applyAll(g, [], 'a', t + 7 * 24 * HOUR);
+  });
+  for (const g of runs.slice(1)) {
+    assert.deepEqual(g.railway, runs[0].railway); assert.deepEqual(g.industry, runs[0].industry);
+    assert.deepEqual(g.warehouse, runs[0].warehouse);
+  }
+  assert.deepEqual(events[1], events[0]); assert.deepEqual(events[2], events[0]);
+  assert.equal(new Set(events[0].map((e) => e.id)).size, events[0].length);
+  assert.equal(runs[0].railway.depot.stock.wood, 8, 'pipeline stock counts toward the target');
+  assert.equal(runs[0].warehouse.stock.wood, 14); assert.equal(runs[0].warehouse.stock.plank, 4);
+}
+// Construction reservations precede automatic supply; donated materials no longer need protection.
+{
+  const g = make(); enableRailway(g, t); g.warehouse.stock.wood = 10;
+  g.expansion.site = { project: 'brick_kiln', openedAt: t, stones: {}, delivered: {}, startedAt: null, readyAt: null };
+  applyAll(g, [{ op: 'setRailwaySafetyStock', material: 'wood', amount: 8 }], 'a', t);
+  assert.equal(g.warehouse.stock.wood, 8); assert.equal(g.railway.trip?.cargo.wood, 2);
+  g.expansion.site.delivered.wood = 8;
+  applyAll(g, [], 'a', t);
+  assert.equal(g.warehouse.stock.wood, 2); assert.equal(g.railway.outgoing.wood, 6);
+  assert.throws(() => applyAll(g, [{ op: 'setRailwaySafetyStock', material: 'souvenir', amount: 8 }], 'a', t));
+  assert.throws(() => applyAll(g, [{ op: 'setRailwaySafetyStock', material: 'wood', amount: 81 }], 'a', t));
+}
+// Port stock is independent. Construction needs come home only in a reserved train trip.
+{
+  const g = make(); enableRailway(g, t); g.railway.at = 'factory'; g.railway.depot.stock = { wood: 20 };
+  g.expansion.site = { project: 'brick_kiln', openedAt: t, stones: {}, delivered: {}, startedAt: null, readyAt: null };
+  applyAll(g, [], 'a', t);
+  assert.equal(g.railway.trip?.cargo.wood, 8); assert.equal(g.railway.depot.stock.wood, 12);
+  assert.equal(g.warehouse.stock.wood, undefined); assert.equal(inboundOf(g.warehouse, 'wood'), 8);
+  applyAll(g, [], 'a', t + LEG_MS);
+  assert.equal(g.warehouse.stock.wood, 8); assert.equal(g.railway.trip, null);
+}
+// Capacity changed while a mixed manifest was in flight: all residual cargo stays reserved.
+{
+  const g = make(); enableRailway(g, t); g.railway.depot.capacitySP = 4;
+  g.railway.trip = { id: 1, from: 'home', to: 'factory', departedAt: t, arrivesAt: t + LEG_MS, cargo: { wood: 4, stone: 2 } };
+  g.railway.nextTrip = 2; g.railway.depot.inbound = { 'rail-trip-1': { wood: 4, stone: 2 } };
+  settleRailway(g, t + LEG_MS);
+  assert.equal(g.railway.depot.stock.wood, 2); assert.deepEqual(g.railway.trip?.cargo, { wood: 2, stone: 2 });
+  assert.equal(inboundOf(g.railway.depot, 'wood'), 2); assert.equal(inboundOf(g.railway.depot, 'stone'), 2);
+  const before = structuredClone(g.railway); settleRailway(g, t + LEG_MS);
+  assert.deepEqual(g.railway, before);
+  g.railway.depot.capacitySP = 16; settleRailway(g, t + 2 * LEG_MS);
+  assert.deepEqual(g.railway.depot.stock, { wood: 4, stone: 2 }); assert.equal(g.railway.trip, null);
+}
+console.log('BD-231 railway: automatic demand, unpaid inputs, safety stock, construction, multi-day ledger equivalence and mixed partial unload');
+
+// Reconcile actual state observations with emitted movements/conversions; pending demand is not money.
+{
+  const { accountBalances } = await import('../../../lib/garden-ledger');
+  const g = make(); enableRailway(g, t); g.warehouse.stock.wood = 12;
+  const before = accountBalances(g), events: LedgerEvent[] = [];
+  withLedger((e) => events.push(e), () => {
+    applyAll(g, [
+      { op: 'queueFactory', factory: 'sawmill', recipe: 'plank' },
+      { op: 'setRailwaySafetyStock', material: 'wood', amount: 4 },
+    ], 'a', t);
+    applyAll(g, [], 'a', t + 2 * HOUR);
+  });
+  const expected = new Map(before.map((b) => [`${b.account}|${b.resource}`, b.amount]));
+  for (const e of events) for (const [account, delta] of [[e.from, -e.amount], [e.to, e.amount]] as const) {
+    if (account?.startsWith('shared:') || account?.startsWith('personal:')) {
+      const key = `${account}|${e.resource}`; expected.set(key, (expected.get(key) ?? 0) + delta);
+    }
+  }
+  const actual = new Map(accountBalances(g).map((b) => [`${b.account}|${b.resource}`, b.amount]));
+  for (const key of new Set([...actual.keys(), ...expected.keys()])) assert.equal(actual.get(key) ?? 0, expected.get(key) ?? 0, key);
+  assert.equal(events.filter((e) => e.kind === 'convert-out').length, 1);
+  assert.equal(events.filter((e) => e.kind === 'create').length, 0, 'transport never creates income');
+}
