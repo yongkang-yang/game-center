@@ -5,6 +5,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-20-gate-models', date: '2026-10-20', title: '门楼换了新模样', items: [
+    '铁路门楼添上了青绿屋檐、浅色石雕和金色细节，远远望去也能看清轮廓',
+  ] },
   { id: '2026-10-20-garden-companions', date: '2026-10-20', title: '花园里的新伙伴', items: [
     '宠物商店可以领养松鼠、兔子和橘猫了；点它们可以喂食、摸摸',
     '吃饱的宠物会帮忙赶鸟；发现找种子的小鸟时，也可以点标记赶走，护住刚播下的种子',
