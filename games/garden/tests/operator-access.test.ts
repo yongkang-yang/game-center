@@ -159,7 +159,9 @@ try {
   await cheat({ kind: 'advanceMinute' }); assert.equal(reservedSP(garden.warehouse), 0); assert.equal(have(garden.warehouse, 'wood'), 8);
   await cheat({ kind: 'advanceMinute' }); assert.equal(have(garden.warehouse, 'wood'), 8, 'no duplicate arrival');
 
-  for (let i = 0; i < 7; i++) await cheat({ kind: 'buildNext' });
+  // The expansion order now includes the runway segments; build until the sawmill exists (bounded).
+  for (let i = 0; i < 12 && !garden.expansion.built.some((b) => b.project === 'sawmill'); i++) await cheat({ kind: 'buildNext' });
+  assert(garden.expansion.built.some((b) => b.project === 'sawmill'), 'sawmill built');
   for (let i = 0; i < 2; i++) {
     await cheat({ kind: 'railway', state: 'load' }); assert.equal(garden.railway.trip!.cargo.wood, 8);
     const inFlight = structuredClone(garden), previousWrites = writes;
