@@ -161,8 +161,8 @@ export function setupManor(ctx: ManorContext) {
         const can = (Object.keys(left) as (MaterialId | 'petals')[]).some((id) => (id === 'petals' ? g.petals : have(g.warehouse, id as MaterialId)) > 0);
         if (can) out.push({ id: 'deliver', tone: '', priority: 35, text: `🧱 给${p.name}工地送材料（${Math.round(deliveredShare(s) * 100)}%）`, run: showPlan });
       } else if (s.readyAt) out.push({ id: 'building', tone: '', priority: 15, text: `🏗️ ${p.name}施工中 · 还要 ${hoursLeft(s.readyAt - t)}`, run: () => ctx.flyToIsland(p.island) });
-    } else if (availableProjects(g).length && !g.expansion.built.length) {
-      const p = availableProjects(g)[0];
+    } else if (availableProjects(g).length && (!g.expansion.built.length || availableProjects(g).some(p => p.id.startsWith('runway_')))) {
+      const p = availableProjects(g).find(p => p.id.startsWith('runway_')) ?? availableProjects(g)[0];
       const ready = (Object.entries(p.materials) as [MaterialId, number][]).every(([id, n]) => have(g.warehouse, id) >= n) && g.petals >= p.petals;
       if (ready) out.push({ id: 'plan', tone: 'gold', priority: 45, text: `🪧 材料够了，可以开始盖${p.name}`, run: showPlan });
     }

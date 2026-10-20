@@ -1,3 +1,4 @@
+import { setupAirport } from './airport-ui';
 import { setupWarehouse } from './warehouse-ui';
 import { setupIndustry } from './industry-ui';
 import { setupResourceIsland } from './resource-island-ui';
@@ -139,6 +140,10 @@ const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act:
   openInfo, hideInfo, toast, openShop, flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); }, sfx,
   followTrain: () => { world.followTrain(); $('btnReset').hidden = false; },
   collected: (id, material) => world.industry.collectFx(id, material),
+});
+const airportUI = setupAirport({ garden: () => garden, openInfo,
+  visit: () => { hideInfo(); setView(`island:${(garden && shownIslands(garden).find((i) => i.theme === 'runway')?.id) ?? 'runway-1'}`); },
+  replay: () => world.airport.replay(), construction: () => { hideInfo(); noticeCenter.open('construction'); },
 });
 const lighthouseUI = setupLighthouse({ garden: () => garden, now, act, openInfo,
   visit: () => { hideInfo(); setView('lighthouse'); },
@@ -1365,7 +1370,7 @@ function tap(x: number, y: number, pointer: string) {
       if (tool === 'look' || tool === 'dig') showLandscape(hit.id!);
       return;
     case 'gift': openGift(); return;
-    case 'industry': void industryUI.onPick(hit.id!); return;
+    case 'industry': if (hit.id === 'airport') { airportUI.show(); return; } void industryUI.onPick(hit.id!); return;
     case 'resource': void resourceUI.onPick(hit.id!); return;
     // the first tap flies over to the lighthouse island; a tap there opens its panel
     case 'lighthouse': if (world.view !== 'lighthouse') setView('lighthouse'); else lighthouseUI.show(); return;
@@ -2420,7 +2425,9 @@ for (const id of ['camSeg', 'islandSeg']) $(id).addEventListener('click', (e) =>
 const ISLAND_NAMES: Record<string, string> = { home: '主岛', 'flower-islet': '花圃小岛', farm: '农场岛', factory: '工厂岛', mine: '矿洞岛', runway: '跑道岛', 'resource-beach': '海滩山林岛' };
 let islandButtonsKey = '';
 function renderIslandButtons(list: Island[]) {
-  const places = list.map((i) => ({ view: `island:${i.id}`, name: ISLAND_NAMES[i.theme] ?? i.id }));
+  // the three runway segments share one button that frames the whole airport
+  const places = list.filter((i) => i.theme !== 'runway' || list.find((x) => x.theme === 'runway') === i)
+    .map((i) => ({ view: `island:${i.id}`, name: i.theme === 'runway' ? '云间跑道' : ISLAND_NAMES[i.theme] ?? i.id }));
   if (garden?.lighthouse) places.push({ view: 'lighthouse', name: '灯塔岛' });
   const key = places.map((p) => p.view).join(',');
   if (key === islandButtonsKey) return;

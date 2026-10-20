@@ -41,7 +41,7 @@ export function recordStorage(w: Warehouse, entry: Omit<StorageEntry, 'id'>) {
   if (c.history.length > HISTORY_TOTAL) c.history.splice(0, c.history.length - HISTORY_TOTAL);
 }
 /** Actions whose ledger events are emitted explicitly (transfers/conversions), not by diffing. */
-const EXPLICIT_LEDGER_OPS = new Set<string>(['warehouseDonate', 'warehouseUpgrade', 'warehouseDeposit',
+const EXPLICIT_LEDGER_OPS = new Set<string>(['deliver', 'warehouseDonate', 'warehouseUpgrade', 'warehouseDeposit',
   'supplyFactory', 'dispatchFactory', 'queueFactory', 'collectFactory', 'refuelLighthouse', 'sendRailway', 'emergencyPurchase', 'buildResourceFacility']);
 const DIFF_KIND: Partial<Record<string, LedgerKind>> = { deliver: 'donate' };
 /**

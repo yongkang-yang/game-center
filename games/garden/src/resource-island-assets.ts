@@ -1,3 +1,4 @@
+import { ISLAND_DESIGN, WORLD_PLAN } from './islands.js';
 // Stable BD-226 mounts. Populate URLs only after the separate GLB pipeline passes asset budgets.
 // Level pieces are additive by default; a whole-level GLB can explicitly replace earlier pieces.
 export interface ResourceAsset { file: string; url?: string; lodUrl?: string; replacesBase?: boolean }
@@ -13,4 +14,5 @@ export const RESOURCE_PADS = {
   sand: { x: -.8, y: .09, z: 3.3 }, port: { x: 3.1, y: .1, z: 4.1 },
   sailboat: { x: 3.8, y: .75, z: 6.3 },
 } as const;
-export const HOME_AIR_DOCK = { x: 0, y: -.05, z: 10.3 };
+/** The sailboat pier on the industrial port's outer rim (WORLD_PLAN.beach.dock), world metres at deck level. */
+export const PORT_SAILBOAT_PIER = { x: WORLD_PLAN.beach.dock.x, y: ISLAND_DESIGN.factory.at.y - .05, z: WORLD_PLAN.beach.dock.z };
