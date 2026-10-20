@@ -32,6 +32,7 @@ import { Debris } from './debris';
 import { treeModel, treeTop, TREE_MODEL_SCALE, seasonMaple } from './trees';
 import { cachedModel } from './model-cache';
 import { Blackboard, Fireworks } from './blackboard';
+import { Mailbox } from './mailbox';
 import { BOARD_AT, type Garden } from '../sim';
 import { FarmScene } from './farm-scene';
 
@@ -164,10 +165,11 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   return m;
 }
 
-export interface Pick { kind: 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'mailbox' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
-const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
+// BD-334: partly (0.22) and cloudy (0.62) are switched off; restore them here with the WeatherKind members.
+const OVERCAST: Record<WeatherKind, number> = { clear: 0, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
 const FOG: Partial<Record<WeatherKind, [number, number]>> = { fog: [10, 70], heavy: [40, 220], thunder: [45, 240], snow: [28, 190], sleet: [45, 240], rain: [70, 330], hail: [50, 260] };
 function weatherPal(p: Pal, o: number, night: boolean): Pal {
   if (o <= 0.001) return p;
@@ -392,7 +394,9 @@ export class World {
     { const [gx, gz] = cottagePoint(1.25, 3.4); this.giftObj.position.set(gx, 0, gz); }
     // the chalkboard by the door, angled toward the garden path
     { const [bx, bz] = cottagePoint(-0.92, 1.98); /* BOARD_AT, nudged clear of the new door jamb */ this.board.group.position.set(bx, PORCH_Y, bz); this.board.group.rotation.y = COTTAGE_AT.rot + 0.15; this.board.group.scale.setScalar(0.72); } // on the porch, lower than the door
-    this.scene.add(this.board.group, this.fireworks.group);
+    // Beside the porch, on the lawn left of the path; the door and slate stay clear.
+    { const [x, z] = cottagePoint(-1.55, 3.65); this.mailbox.group.position.set(x, .04, z); this.mailbox.group.rotation.y = COTTAGE_AT.rot; }
+    this.scene.add(this.board.group, this.mailbox.group, this.fireworks.group);
     this.buildIsland();
     this.scene.add(this.pond.group, this.problems, this.plotMarks, this.visitors, this.decor, this.spots, this.trees);
     this.pond.group.traverse((o) => { o.userData.pond = true; });
@@ -422,6 +426,7 @@ export class World {
   }
   private post: Post;
   board = new Blackboard();
+  mailbox = new Mailbox();
   fireworks = new Fireworks();
   private seasonFx!: SeasonFx;
   private grass!: import('three').InstancedMesh;
@@ -1486,6 +1491,16 @@ export class World {
   }
 
   pick(clientX: number, clientY: number): Pick | null {
+    const hit = this.pickScene(clientX, clientY);
+    // Preserve the real door, slate, plants and placed objects when their screen targets overlap.
+    if (this.insideHome || (hit && hit.kind !== 'landscape')) return hit;
+    if (this.mailbox.hitTest(this.ray, this.camera, this.renderer.domElement.getBoundingClientRect().height)) {
+      return { kind: 'mailbox', plot: -1 };
+    }
+    return hit;
+  }
+
+  private pickScene(clientX: number, clientY: number): Pick | null {
     this.setRay(clientX, clientY);
     const home = this.home.pick(this.ray,this.insideHome);
     if (this.insideHome) return home ? {kind:'home',plot:-1,id:home.id} : null;
@@ -1493,7 +1508,7 @@ export class World {
       ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
       this.lighthouse.group, ...(this.lighthouseIsle ? [this.lighthouseIsle] : []),
       ...this.resourceIsland.pickables, ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
-      ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
+      ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, this.mailbox.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
     if (home && (!hits.length || home.distance < hits[0].distance)) return {kind:'home',plot:-1,id:home.id};
@@ -1521,6 +1536,7 @@ export class World {
         if (u.decor) return { kind: 'decor', plot: -1, id: u.decor };
         if (u.tree) return { kind: 'tree', plot: -1, id: u.tree };
         if (u.chalk) return { kind: 'chalk', plot: -1 };
+        if (u.mailbox) return { kind: 'mailbox', plot: -1 };
         if (u.board) return { kind: 'board', plot: -1 };
         if (u.plot !== undefined) return { kind: 'plot', plot: u.plot };
         if (u.pond) return { kind: 'pond', plot: -1 };

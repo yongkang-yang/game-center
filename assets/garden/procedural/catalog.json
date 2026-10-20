@@ -1,0 +1,18 @@
+[
+  {
+    "id": "garden-wooden-mailbox",
+    "name": "Cedar arch-top mailbox",
+    "category": "prop",
+    "file": "games/garden/src/scene/mailbox.ts",
+    "game_path": "games/garden/src/scene/mailbox.ts",
+    "status": "candidate",
+    "license": "own-work",
+    "source": "Original procedural geometry authored for BD-335 using the existing artisan Geo toolkit. No external models, generated 3D, or textures. Integrated into the cottage lawn for draft PR review.",
+    "preview": null,
+    "preview_note": "Review captures are attached to the BD-335 pull request and are never committed.",
+    "world": "manor",
+    "geometry_budget_triangles": 5000,
+    "runtime_draw_calls": 3,
+    "animation": "Unread flag pose and wooden count sign; no skeletal animation."
+  }
+]
