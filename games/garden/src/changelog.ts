@@ -5,6 +5,11 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-20-two-blooms', date: '2026-10-20', title: '每株花最多开两茬',
+    items: [
+      '花圃里的花一生最多开两茬：第二茬收完，这株就谢了，地块空出来可以重新种',
+      '开着的花不收不会谢，想留多久就留多久；发光的小花不受影响，收完还会再开；花开了之后，信息里会写还能再开几次',
+    ] },
   { id: '2026-10-19-rain-water', date: '2026-10-19', title: '下雨时不用再浇水了',
     items: ['下雨、大雨或雷雨时，花圃会重新喝足一轮水，停雨后再慢慢变干；毛毛雨、雨夹雪、冰雹和雪不算浇水；发光的小花还是要自己浇'] },
   { id: '2026-10-18-transport-timing', date: '2026-10-18', title: '运输衔接更可靠了', items: [
