@@ -88,6 +88,42 @@
       "used_by": "games/garden/scripts/blender/passenger_from_ai.py",
       "linear": "BD-219",
       "drive_file_id": "private-id"
+    },
+    {
+      "path": "assets/garden/blender/pets/source/rabbit.glb",
+      "sha256": "d34e3925a6be44d88e09711901f30eea87d5136fada16a7a1e9007f09b7c26e9",
+      "bytes": 21921456,
+      "used_by": "games/garden/scripts/blender/clean_companions.py",
+      "linear": "BD-188 (2026-10-17 follow-up)",
+      "drive_file_id": "private-id",
+      "source": "User-supplied Hunyuan export; original download URL in the task conversation."
+    },
+    {
+      "path": "assets/garden/blender/pets/source/squirrel.glb",
+      "sha256": "a3d32ddaab3a9d4d14c5819825e78a3dc9c5401a309f3bbd995496deb19dd8f5",
+      "bytes": 26919904,
+      "used_by": "games/garden/scripts/blender/clean_companions.py",
+      "linear": "BD-188 (2026-10-17 follow-up)",
+      "drive_file_id": "private-id",
+      "source": "User-supplied Hunyuan export; original download URL in the task conversation."
+    },
+    {
+      "path": "assets/garden/blender/pets/source/orange-cat.glb",
+      "sha256": "c7a7b4351dc7cacc9f1c1e02745a70cabc00b98a51711a9fbddff8e398e55880",
+      "bytes": 25662140,
+      "used_by": "games/garden/scripts/blender/clean_companions.py",
+      "linear": "BD-188 (2026-10-17 follow-up)",
+      "drive_file_id": "private-id",
+      "source": "User-supplied Hunyuan export; original download URL in the task conversation."
+    },
+    {
+      "path": "assets/garden/blender/pets/source/bird.glb",
+      "sha256": "a9f331bcc91114db7dca8a224255b803cf4c21c040c7c12b4b866b144588fb5d",
+      "bytes": 32785196,
+      "used_by": "games/garden/scripts/blender/clean_companions.py",
+      "linear": "BD-188 (2026-10-17 follow-up)",
+      "drive_file_id": "private-id",
+      "source": "User-supplied Hunyuan export; original download URL in the task conversation."
     }
   ],
   "storage": {

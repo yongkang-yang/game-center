@@ -5,6 +5,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-20-garden-companions', date: '2026-10-20', title: '花园里的新伙伴', items: [
+    '宠物商店可以领养松鼠、兔子和橘猫了；点它们可以喂食、摸摸',
+    '吃饱的宠物会帮忙赶鸟；发现找种子的小鸟时，也可以点标记赶走，护住刚播下的种子',
+  ] },
   { id: '2026-10-20-note-style-preview', date: '2026-10-20', title: '纸条的样子选得更清楚了',
     items: ['折叠、印章和落款选中后会打勾，写纸条时就能看见效果。信纸保留原来的纸边设计。所有信纸和装饰选项都能看到；带锁的点一下可查看解锁条件，未解锁时不能使用。'] },
   { id: '2026-10-20-solar-daylight', date: '2026-10-20', title: '花园跟着真实的太阳走',

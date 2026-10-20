@@ -1,4 +1,5 @@
 import { checkAirportModels } from './check-airport-models.mjs';
+import { checkPetModels } from './check-pet-models.mjs';
 import { checkIndustryModels } from './check-industry-models.mjs';
 import { checkLighthouseModels } from './check-lighthouse-models.mjs';
 // Builds every game listed in games.json into dist/<slug>/ and renders the hub page into dist/.
@@ -89,6 +90,7 @@ for (const file of glbs) {
 }
 
 await checkAirportModels(resolve(dist, 'garden/models/airport'));
+await checkPetModels(resolve(dist, 'garden/models/pets'));
 await checkIndustryModels(resolve(dist, 'garden/models/industry'));
 await checkLighthouseModels(resolve(dist, 'garden/models/lighthouse'));
 
