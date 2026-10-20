@@ -57,8 +57,9 @@ with sync_playwright() as p:
   if LABEL=='after':
    page.evaluate("window.garden.openNotices('construction')")
    page.screenshot(path=str(OUT/f'{LABEL}-{device}-progress.png'),animations='disabled',timeout=180000)
-   page.evaluate("document.querySelectorAll('[id$=Modal]').forEach(e=>e.hidden=true);window.garden.world.flyTo('overview',true);window.reviewUpdate(0);window.reviewDraw()")
-   page.screenshot(path=str(OUT/f'{LABEL}-{device}-automatic-overview.png'),animations='disabled',timeout=180000)
+   for auto_hour in [12,0]:
+    page.evaluate("""(hour)=>{document.querySelectorAll('[id$=Modal]').forEach(e=>e.hidden=true);const w=window.garden.world;w.hourOverride=hour;w.applyTime(true);w.flyTo('overview',true);window.reviewUpdate(0);window.reviewDraw();}""",auto_hour)
+    page.screenshot(path=str(OUT/f'{LABEL}-{device}-automatic-overview-'+('day' if auto_hour else 'night')+'.png'),animations='disabled',timeout=180000)
   context.close()
  browser.close()
 (OUT/f'{LABEL}-report.json').write_text(json.dumps({'frames':frames,'errors':errors},indent=2))

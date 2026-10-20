@@ -1429,10 +1429,10 @@ export class World {
     const target = OVERVIEW_TARGET.clone().add(new Vector3(now.cx - was.cx, 0, now.cz - was.cz));
     let scale = Math.max(1, now.hx / was.hx, now.hz / was.hz) * 1.12;
     if (this.camera.aspect < 1) {
-      // portrait: the base view already crops the main island's sides, so growing it in proportion still leaves the new
-      // island cut off; pull back until the islands' width fits (up to 1.8×, so they don't get too small to read)
+      // Portrait must fit the whole manor, including an expanded home and the farm.
+      // A fixed distance cap cropped the pond and the far farm edge at 390px.
       const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * this.camera.aspect);
-      scale = Math.min(1.8, Math.max(scale, now.hx * 1.05 / Math.tan(hfov / 2) / this.overviewDist()));
+      scale = Math.max(scale, now.hx * 1.15 / Math.tan(hfov / 2) / this.overviewDist());
     }
     return { target, scale };
   }
