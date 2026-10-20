@@ -39,6 +39,9 @@ export class IndustryScene {
   private structures = new Group();
   private marks = new Group();
   private terrain = false;
+  // Reuse the BD-227 level-aware terrain adapter verbatim; no second expansion shell.
+  private terrainLevel = 0;
+  private terrainRoot = new Group();
   private harbor = new Group();
   private harborKey = '';
   private syncHarbor(g: Garden) {
@@ -65,7 +68,8 @@ export class IndustryScene {
     const visible = hasIndustry(g) || !!site;
     this.root.visible = visible;
     if (!visible) { this.pickables.length = 0; this.structuresKey = ''; this.marksKey = ''; return; }
-    if (!this.terrain) this.buildTerrain();
+    const level = g.islands.find(i => i.id === FACTORY)?.level ?? 1;
+    if (!this.terrain || this.terrainLevel !== level) { this.terrainLevel = level; this.buildTerrain(); }
     this.syncHarbor(g);
     const key = JSON.stringify([FACTORIES.map((f) => factoryBuilt(g, f.id)), site?.project, site?.startedAt, this.resolution]);
     if (key !== this.structuresKey) { this.structuresKey = key; this.buildStructures(g, site); this.marksKey = ''; }
@@ -84,10 +88,12 @@ export class IndustryScene {
     return o;
   }
   private buildTerrain() {
-    this.terrain = true; this.island().add(this.root); this.root.add(this.structures, this.marks);
+    this.terrain = true; this.island().add(this.root); this.root.add(this.structures, this.marks, this.terrainRoot);
+    this.clear(this.terrainRoot);
+    const outline = this.terrainLevel >= 2 ? (a: number) => 7.8 + .2 * Math.sin(a * 3) : factoryIslandOutline;
     const geo = new Geo();
     art.island(geo, outline, 0, 0, 0, 4.6, 216, this.season, { vines: 32, pillars: 12, stones: 25 });
-    const mesh = new Mesh(geo.geometry('all')!, this.ground); mesh.receiveShadow = true; mesh.castShadow = true; this.root.add(mesh);
+    const mesh = new Mesh(geo.geometry('all')!, this.ground); mesh.receiveShadow = true; mesh.castShadow = true; this.terrainRoot.add(mesh);
     const path = new Geo(), r = new Rand(2164);
     for (const [a, b] of walks) {
       const count = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .48);
@@ -96,7 +102,7 @@ export class IndustryScene {
         path.ell(x + r.uniform(-.05, .05), .045, z + r.uniform(-.05, .05), .34, .035, .28, r.choice([P.stone, P.stone2, '#c9c2aa']), 7, 3);
       }
     }
-    this.root.add(this.geometry(path));
+    this.terrainRoot.add(this.geometry(path));
     const planting = new Geo();
     // the island's three trees are tidy-able landscape items now (island-scenery.ts: factory-tree:0..2)
     // Low borders separate workshops without screening their entrances or waterwheel.
@@ -107,7 +113,7 @@ export class IndustryScene {
       pathDistance(x, z) < .55 ||
       (Math.abs(x - WAREHOUSE_AT.x) < 1.25 && Math.abs(z - WAREHOUSE_AT.z) < 1.2) ||
       FACTORIES.some((f) => Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9));
-    this.root.add(this.geometry(planting));
+    this.terrainRoot.add(this.geometry(planting));
   }
   private builds = 0;
   private buildStructures(g: Garden, site: Site | null) {

@@ -16,12 +16,12 @@ Each missing platform has three BD-211 projects (foundation stones, donated mate
 
 Legacy saves without platform projects retain their previous sailboat behavior. Once a pier is built, only future legs switch to its buffer; active voyages keep their destination, account and reservation. Port transfers use existing ledger and SP rules. A full destination pauses unloading; storage and in-flight cargo are retained. The train competes for the same port capacity, including outgoing allocation and cargo already heading to the factory.
 
-The factory has levels 1–3, radius 6.7 then 8 metres. The actual Lv2 terrain remains owned by #111. This PR adds Lv3 paving and small equipment without scaling or relocating existing workshops. Added geometry is created only after visiting the industrial region, disposed on rebuild, and never loads a new GLB or texture.
+The factory has levels 1–3, radius 6.7 then 8 metres. The existing #111 level-aware terrain adapter is reused here verbatim so the standalone draft renders the same ground; its project and gameplay remain owned by #111. This PR adds Lv3 paving and small equipment without scaling or relocating existing workshops. Added geometry is created only after visiting the industrial region, disposed on rebuild, and never loads a new GLB or texture.
 
 ## Reproduction
 
 Run `npm test`, `npm run typecheck`, `npm run build`, then `npm run dev:garden:local`.
-Run `PW_TEST_SCREENSHOT_NO_FONTS_READY=1 python3 games/garden/scripts/capture-harbor.py`.
+Run `PW_TEST_SCREENSHOT_NO_FONTS_READY=1 python3 games/garden/scripts/capture-harbor.py`. Add `--lv3 --port-only` for the final default/west-side/bridge matrix. The script waits for all four existing industry models before close-up captures.
 Screenshots are written to `work/harbor-matrix/`, uploaded to BD-330, and indexed in a PR comment; never commit PNGs.
 
 Use an operator-created test garden's **Industrial harbor Lv1/Lv2/Lv3** tools to inspect stages without waiting. Tools are behind the existing operator endpoint and strict `test === true` guard; repeated use does not downgrade levels or modify stock/in-flight cargo. `buildNext` still follows known project prerequisites. The isolated acceptance test supplies the external `factory_2` record as a dependency fixture.
@@ -31,3 +31,5 @@ The screenshot matrix covers default/industry cameras, day/night and 1280px desk
 ## Automated evidence
 
 `harbor.test.ts` covers construction and replay, unchanged vehicle capacity, independent buffers, full-yard pause/resume, transfer-only ledger events, repeated operator presets, old-save normalization, train return to the manor, offline/frequent settlement equivalence, route intersections and lighthouse/manor clearance. Real sailboat berth coordinates are shared with the renderer. Future cable/plane modules must consume the canonical lanes when they ship.
+
+Local HTTP acceptance also exercised foundation, three material donations, working state, completion and the resulting 30 SP independent buffer through `/api/garden` on the isolated memory server (all requests 200).
