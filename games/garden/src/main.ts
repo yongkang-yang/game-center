@@ -64,6 +64,10 @@ const dogFinds = setupDogFinds(world.dog, observationsUI);
 world.dog.onFindTime = (dt) => dogFinds.advance(dt);
 const q = new URLSearchParams(location.search);
 if (q.has('h')) { world.hourOverride = Number(q.get('h')); world.applyTime(true); }
+// ?lat=&lon= previews another place's sunrise/sunset; ?month= also previews that month's solar times
+const locPreview = q.has('lat') && q.has('lon');
+if (locPreview) world.setLocation(Number(q.get('lat')), Number(q.get('lon')));
+if (q.has('month')) { world.solarMonthOverride = Number(q.get('month')); world.applyTime(true); }
 let lastBark = 0;
 world.dog.observer = world.camera.position;
 world.dog.onBark = () => { if (performance.now() - lastBark > 900) { lastBark = performance.now(); sfx.bark(); } };
@@ -225,6 +229,7 @@ function render() {
   const w = garden.loc ? garden.weather : null;
   const kind = forcedWeather ?? (w && t - w.at < 3 * HOUR ? playableWeather(w.kind) : null);
   if (kind !== world.weather) world.setWeather(kind, forcedWeather ? (q.has('wind') ? Number(q.get('wind')) : 6) : w?.wind ?? 0);
+  if (!locPreview) world.setLocation(garden.loc?.lat ?? null, garden.loc?.lon ?? null);
   setRain(kind === 'heavy' || kind === 'thunder' ? 1 : kind === 'rain' || kind === 'hail' ? 0.7 : kind === 'drizzle' || kind === 'sleet' ? 0.4 : 0);
 
   // the dog

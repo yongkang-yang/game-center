@@ -7,6 +7,11 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 export const CHANGELOG: ChangeEntry[] = [
   { id: '2026-10-20-note-style-preview', date: '2026-10-20', title: '纸条的样子选得更清楚了',
     items: ['折叠、印章和落款选中后会打勾，写纸条时就能看见效果。信纸保留原来的纸边设计。所有信纸和装饰选项都能看到；带锁的点一下可查看解锁条件，未解锁时不能使用。'] },
+  { id: '2026-10-20-solar-daylight', date: '2026-10-20', title: '花园跟着真实的太阳走',
+    items: [
+      '晴天时整个下午都是透亮的蓝天，直到接近日落才染上晚霞；之前下午三点半以后天就提前发灰',
+      '白天、日落和夜晚的长度按花园所在地的真实日出日落时间变化，冬天黑得早、夏天黑得晚',
+    ] },
   { id: '2026-10-20-wooden-mailbox', date: '2026-10-20', title: '门口有木邮箱啦',
     items: ['草地上的木邮箱收好了花园消息，点它就能查看；红旗竖起时，还有新消息等你读'] },
   { id: '2026-10-20-no-overcast', date: '2026-10-20', title: '不再有多云和阴天', items: [
