@@ -14,6 +14,7 @@ import {
   MOUSE, TOUCH, ACESFilmicToneMapping, VSMShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
 } from 'three';
 import { pixelRatioFor, RES_STEP } from '../pacing';
+import { solarTimes } from '../solar';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { paint, jitter, place, merge, rng } from './lowpoly';
 import { ROWS, COLS, PLOTS, MAIN_PLOTS, DecorKind, ProblemKind, HappeningKind, FishKind, POND, ALL, COTTAGE_AT, cottagePoint } from '../sim';
@@ -122,10 +123,20 @@ const KEYS: [number, Pal][] = [
   [24, { skyTop: '#101834', skyHorizon: '#2e3666', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
 ];
 const ca = new Color(), cb = new Color();
-function palette(hour: number): Pal {
+/**
+ * The fixed keyframe looks retimed to the garden's real sun: dawn at sunrise, full day from two hours
+ * after sunrise until two hours before sunset, the sunset key at sunset, dusk ninety minutes later.
+ * Keyframe times stay strictly increasing inside (0, 24) however short or long the day is.
+ */
+function keysFor(sr: number, ss: number): [number, Pal][] {
+  const t = [0, sr - 1.5, sr, sr + 2, ss - 2, ss, ss + 1.5, ss + 3, 24];
+  for (let i = 1; i < t.length - 1; i++) t[i] = Math.min(Math.max(t[i], t[i - 1] + 0.05), 24 - (t.length - 1 - i) * 0.1);
+  return KEYS.map(([, p], i) => [t[i], p] as [number, Pal]);
+}
+function palette(hour: number, keys: [number, Pal][] = KEYS): Pal {
   let i = 0;
-  while (i < KEYS.length - 2 && KEYS[i + 1][0] <= hour) i++;
-  const [h0, a] = KEYS[i], [h1, b] = KEYS[i + 1];
+  while (i < keys.length - 2 && keys[i + 1][0] <= hour) i++;
+  const [h0, a] = keys[i], [h1, b] = keys[i + 1];
   const t = MathUtils.clamp((hour - h0) / (h1 - h0), 0, 1);
   const mix = (x: string, y: string) => '#' + ca.set(x).lerp(cb.set(y), t).getHexString();
   const num = (x: number, y: number) => x + (y - x) * t;
@@ -182,12 +193,13 @@ function weatherPal(p: Pal, o: number, night: boolean): Pal {
 }
 
 /**
- * BD-336: clear daytime only. 0 under any real overcast, 1 at full day (about 10:00 to 15:30, easing in from 8:00 and out by 17:30).
- * Weights the crisper clear-weather look so rain, fog, snow, dusk and night keep their palettes.
+ * BD-336: clear daytime only. 0 under any real overcast, 1 through the day (easing in after sunrise,
+ * easing out into sunset). Weights the crisper clear-weather look so rain, fog, snow, dusk and night
+ * keep their palettes. Anchors are the garden's real solar times when it has a location (BD-338).
  */
-function clearDay(hour: number, overcast: number): number {
+function clearDay(hour: number, overcast: number, sr: number, ss: number): number {
   const ramp = (a: number, b: number, x: number) => MathUtils.smoothstep(x, a, b);
-  const dayW = ramp(8, 10, hour) * (1 - ramp(15.5, 17.5, hour));
+  const dayW = ramp(sr + 0.75, sr + 2.25, hour) * (1 - ramp(ss - 1.5, ss + 0.5, hour));
   return dayW * Math.max(0, 1 - overcast / 0.2);
 }
 /** Crisper clear sky: more saturated blue sky and sea, a stronger warm sun over a cool fill (ref: duet_garden_refined). */
@@ -287,6 +299,11 @@ export class World {
   private lighthouseIsle: Group | null = null;
   private fx: { obj: Object3D; t: number; life: number; vy: number[] }[] = [];
   hourOverride: number | null = null;
+  /** `?month=` also previews that month's sunrise/sunset, matching the season preview. */
+  solarMonthOverride: number | null = null;
+  /** Garden weather location; sunrise/sunset drive the daylight when set (BD-338). */
+  private loc: { lat: number; lon: number } | null = null;
+  private locKey = '';
   /** Called when the player drags the view (to stop a slow spin etc.). */
   onUserMove: (() => void) | null = null;
   private giftObj = giftBox();
@@ -1413,7 +1430,23 @@ export class World {
 
   /** Local hour of day as shown (respects ?h= override). */
   get hour() { const d = new Date(); return this.hourOverride ?? d.getHours() + d.getMinutes() / 60; }
-  get night() { const h = this.hour; return h >= 20 || h < 6; }
+  /** Real sunrise/sunset for the garden's location and date, or fixed hours (06:30 / 18:00) without one. */
+  private solar() {
+    const now = new Date();
+    const m = this.solarMonthOverride;
+    const date = m && m >= 1 && m <= 12 ? new Date(now.getFullYear(), m - 1, 15, 12) : now;
+    const s = this.loc ? solarTimes(this.loc.lat, this.loc.lon, date) : null;
+    return { sr: s?.sunrise ?? 6.5, ss: s?.sunset ?? 18 };
+  }
+  setLocation(lat: number | null | undefined, lon: number | null | undefined) {
+    const ok = typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon);
+    const key = ok ? `${lat!.toFixed(2)},${lon!.toFixed(2)}` : '';
+    if (key === this.locKey) return;
+    this.locKey = key;
+    this.loc = ok ? { lat: lat!, lon: lon! } : null;
+    this.applyTime(true);
+  }
+  get night() { const { sr, ss } = this.solar(); const h = this.hour; return h >= ss + 1.5 || h < sr - 0.5; }
 
   /** Low-end mode: lower resolution, smaller shadows, cheaper sea. */
   setQuality(low: boolean) {
@@ -1591,23 +1624,24 @@ export class World {
     const hour = this.hourOverride ?? d.getHours() + d.getMinutes() / 60;
     if (!force && Math.abs(hour - this.lastPal) < 0.02) return;
     this.lastPal = hour;
-    const night = hour >= 20 || hour < 6;
-    const clear = night ? 0 : clearDay(hour, this.overcast);
-    const p = clearPal(weatherPal(palette(hour), this.overcast, night), clear);
+    const { sr, ss } = this.solar();
+    const night = hour >= ss + 1.5 || hour < sr - 0.5;
+    const clear = night ? 0 : clearDay(hour, this.overcast, sr, ss);
+    const p = clearPal(weatherPal(palette(hour, keysFor(sr, ss)), this.overcast, night), clear);
     const fog = this.weatherKind ? FOG[this.weatherKind] : undefined;
     // a soft haze always; on a clear day it sits much further out so island colours stay crisp
     const BASE: [number, number] = [45 + 40 * clear, 230 + 130 * clear];
     const fogTo: [number, number] = fog ? [Math.min(BASE[0], fog[0] + (BASE[0] - fog[0]) * (1 - this.overcast / Math.max(0.01, OVERCAST[this.weatherKind!]))), Math.min(BASE[1], fog[1])] : BASE;
     this.fogBase = fogTo;
-    this.post?.mood(night ? 1 : hour > 18.5 || hour < 7 ? 0.4 : 0, this.overcast, clear);
+    this.post?.mood(night ? 1 : hour > ss + 0.5 || hour < sr + 0.5 ? 0.4 : 0, this.overcast, clear);
     const wet = this.weatherKind && ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'].includes(this.weatherKind);
     this.groundMat.roughness = wet ? 0.62 : 0.92;
     this.skyMat.uniforms.top.value.set(p.skyTop);
     this.skyMat.uniforms.horizon.value.set(p.skyHorizon);
     (this.scene.fog as Fog).color.set(p.skyHorizon);
     // sun path: rises in the east (+x), sets in the west; at night the "sun" is the moon, high and cool
-    const day = hour >= 6 && hour <= 20;
-    const t = day ? (hour - 6) / 14 : ((hour + 4) % 24) / 10;
+    const day = hour >= sr && hour <= ss;
+    const t = day ? (hour - sr) / Math.max(0.1, ss - sr) : ((hour - ss + 24) % 24) / Math.max(0.1, 24 - (ss - sr));
     const elev = Math.sin(t * Math.PI) * (day ? 1.05 : 0.9) + 0.12;
     const az = (day ? 1 - t : t) * Math.PI - Math.PI / 2;
     const dir = new Vector3(Math.cos(az) * Math.cos(elev) * 0.9, Math.sin(elev), -0.55 + Math.sin(az) * 0.4).normalize();
