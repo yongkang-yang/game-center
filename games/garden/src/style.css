@@ -425,22 +425,151 @@ input, textarea, .loc-select { background: #fffdf7; border-color: var(--paper-li
 .sheet.wood .pill { background: rgba(255, 244, 226, .9); }
 
 /* 纸条: lined paper held by a strip of tape */
-.sheet.paper { background: var(--grain), #fdf6e3 repeating-linear-gradient(0deg, transparent 0 29px, #ecdcbc 29px 30px); }
+.sheet.paper:not(.paper-face) { background: var(--grain), #fdf6e3 repeating-linear-gradient(0deg, transparent 0 29px, #ecdcbc 29px 30px); }
 .sheet.paper::before { border-color: transparent; }
 .sheet.taped::after { content: ""; position: absolute; top: -10px; left: 50%; width: 96px; height: 24px; transform: translateX(-50%) rotate(-3deg); background: rgba(244, 226, 170, .78); border: 1px solid rgba(200, 170, 100, .35); box-shadow: 0 1px 3px rgba(80,60,20,.15); }
 .sheet.paper.taped { overflow: visible; }
 .sheet.paper textarea, .sheet.paper input { background: rgba(255,255,255,.7); }
 
-/* 留言板 / 许愿板: a cork board with wooden signs, paper notes and wish tags pinned on it */
-.board-sheet .board { background: var(--grain), radial-gradient(circle at 20% 30%, #d4ae7c 0 2px, transparent 3px) 0 0 / 23px 19px, radial-gradient(circle at 70% 60%, #b98f5c 0 1.5px, transparent 2.5px) 0 0 / 17px 21px, var(--cork);
-  border: 6px solid var(--wood); border-radius: 12px; padding: 12px 10px; box-shadow: inset 0 2px 6px rgba(60,30,10,.35); min-height: 80px; }
+/* 留言板 / 许愿板 / 反馈: a soft linen pinboard, so the paper notes and wish tags read as stationery on cloth */
+.board-sheet .board {
+  gap: 14px; padding: 16px 12px 14px; min-height: 80px;
+  background:
+    var(--grain),
+    repeating-linear-gradient(0deg, rgba(140, 112, 74, .045) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(140, 112, 74, .035) 0 1px, transparent 1px 4px),
+    radial-gradient(130% 90% at 50% 0%, #f6efe2, #ebe0cc);
+  border: 1px solid var(--paper-line); border-radius: 14px;
+  box-shadow: inset 0 1px 5px rgba(120, 90, 50, .12), inset 0 0 0 4px rgba(255, 251, 242, .55);
+}
 .board .note { position: relative; background: var(--woodgrain), linear-gradient(180deg, #e2b47c, #cf9c62); border: 2px solid var(--wood-d); border-radius: 8px; color: #6a4526; box-shadow: 0 3px 6px rgba(60,30,10,.25); padding: 10px 12px 9px; }
 .board .note div, .board .note .text { color: var(--wood-ink); font-weight: 700; }
 .board .note:nth-child(odd) { transform: rotate(-.6deg); }
 .board .note:nth-child(even) { transform: rotate(.5deg); }
 .board .note::before { content: ""; position: absolute; top: 5px; left: 50%; width: 9px; height: 9px; margin-left: -4px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff9a9a, #d9534f 60%, #a33a36); box-shadow: 0 1px 2px rgba(0,0,0,.35); }
 .board .note.new { border-color: var(--rose); box-shadow: 0 0 0 2px rgba(232, 96, 122, .35), 0 3px 6px rgba(60,30,10,.25); }
-.board .note.paperish { background: var(--grain), #fffaf0 repeating-linear-gradient(0deg, transparent 0 21px, #efe1c4 21px 22px); border: 1px solid #e6d3ae; border-radius: 3px; }
+.board .note.paperish:not(.paper-face) { background: var(--grain), #fffaf0 repeating-linear-gradient(0deg, transparent 0 21px, #efe1c4 21px 22px); border: 1px solid #e6d3ae; border-radius: 3px; }
+.note.styled, .note.styled div, .note.styled .text, .board .note.styled, .board .note.styled div, .board .note.styled .text { color: inherit; }
+/* Whole-sheet stationery. Decorations live in .paper-ornament; text lives in .paper-body, padded to the
+   frame's safe area (unitless percent of the sheet width, read through container query units). */
+.paper-face {
+  --paper-tex: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' seed='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .42  0 0 0 0 .36  0 0 0 0 .3  0 0 0 .06 0'/></filter><filter id='q'><feTurbulence type='fractalNoise' baseFrequency='.018 .05' numOctaves='2' seed='9' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .55  0 0 0 0 .5  0 0 0 0 .44  0 0 0 .05 0'/></filter><rect width='100%' height='100%' filter='url(%23q)'/><rect width='100%' height='100%' filter='url(%23p)'/></svg>");
+  position: relative;
+  background-color: var(--paper-fill, #fffdfb);
+  background-image: var(--paper-tex), radial-gradient(120% 90% at 50% 45%, transparent 62%, rgba(150, 120, 90, .06));
+  background-size: 220px 220px, 100% 100%;
+  color: var(--paper-ink, #3f342c);
+  border: 1px solid color-mix(in srgb, var(--paper-trim, #e6d3ae) 45%, transparent);
+  border-radius: 3px;
+}
+.letter { container-type: inline-size; padding: 0; }
+.paper-ornament { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.paper-face > :not(.paper-ornament) { position: relative; z-index: 1; }
+.paper-ornament .pm { position: absolute; display: block; height: auto; pointer-events: none; }
+.paper-ornament .pm-line { position: absolute; inset: calc(3.5 * var(--pm, 1cqw)); border: 1px solid; opacity: .75; border-radius: 1px; }
+.letter > .paper-body {
+  box-sizing: border-box;
+  padding: calc(var(--safe-top, 7) * var(--pm, 1cqw)) calc(var(--safe-right, 6) * var(--pm, 1cqw)) calc(var(--safe-bottom, 7) * var(--pm, 1cqw)) calc(var(--safe-left, 6) * var(--pm, 1cqw));
+}
+.paper-face .text, .paper-face .paper-text, .paper-face .meta, .paper-face textarea, .paper-ghost {
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; line-height: 1.75;
+}
+
+/* Note editor: the sheet takes the body of the dialog, the controls sit compactly below it. */
+#noteModal { padding: 10px; }
+.sheet.letter-desk { width: min(500px, 100%); max-height: none; height: min(96dvh, 900px); padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.letter-desk .letter-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.letter-desk h2 { margin: 0; font-size: 19px; }
+.letter-desk .letter-head p { margin: 0; font-size: 13px; }
+.letter-desk .small-print { margin: 0; font-size: 12px; }
+.letter-desk .row { margin-top: 0; }
+.letter-desk .style-groups { margin: 0; gap: 6px; }
+.paper-stack {
+  --peek: 16px;
+  position: relative; flex: 1 1 auto; min-height: 280px;
+  overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none;
+  padding-block: var(--peek); margin-inline: -6px; padding-inline: 6px;
+  outline: none;
+}
+.paper-stack::-webkit-scrollbar { display: none; }
+.paper-stack:focus-visible { box-shadow: inset 0 0 0 2px rgba(63, 127, 46, .45); border-radius: 8px; }
+.paper-stack.single { overflow: hidden; }
+.paper-slide {
+  position: relative; box-sizing: border-box;
+  height: 100%; aspect-ratio: 1 / 1.36; max-width: 100%; margin-inline: auto;
+  scroll-snap-align: center; scroll-snap-stop: always;
+}
+.paper-slide > .letter { position: absolute; inset: 0; transform-origin: 50% 50%; box-shadow: 0 8px 22px rgba(60, 40, 20, .16), 0 1px 3px rgba(60, 40, 20, .14); }
+.paper-slide:not(.active) { cursor: pointer; }
+.paper-slide:not(.active) > .letter { box-shadow: 0 2px 8px rgba(60, 40, 20, .14); }
+.paper-slide > .letter.lifted { box-shadow: 0 16px 34px rgba(60, 40, 20, .26), 0 2px 6px rgba(60, 40, 20, .16); }
+.paper-slide > .letter > .paper-ornament { opacity: var(--ornament, 1); }
+.paper-slide > .letter > .paper-body { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.paper-slide textarea, .paper-ghost {
+  flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none;
+  color: inherit; font: inherit; font-size: 16px; font-weight: 700; resize: none; overflow-y: auto;
+}
+.paper-slide textarea::placeholder, .paper-ghost.empty { color: color-mix(in srgb, var(--paper-ink, #3f342c) 38%, transparent); }
+.paper-slide.active .paper-ghost { display: none; }
+.paper-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.paper-pager .pill { padding: 2px 12px; min-width: 40px; line-height: 1.4; }
+.paper-pager > span { text-align: center; flex: 1; }
+
+/* Found sheet and history cards are whole sheets too; their height grows with the text. */
+#foundSheet.letter { width: min(420px, 100%); padding: 0; border-radius: 3px; overflow: visible; }
+#foundSheet.letter::before { display: none; }
+#foundSheet.letter > .paper-body { min-height: calc(var(--letter-ratio, 1.36) * 100cqw); display: flex; flex-direction: column; }
+#foundSheet .paper-text { font-size: 16px; font-weight: 700; }
+#foundSheet .row { margin-top: auto; padding-top: 10px; }
+.sheet.paper.letter,
+.board .note.paperish.letter {
+  padding: 0; border-radius: 3px;
+  background-color: var(--paper-fill, #fffdfb);
+  background-image: var(--paper-tex), radial-gradient(120% 90% at 50% 45%, transparent 62%, rgba(150, 120, 90, .06));
+  background-size: 220px 220px, 100% 100%;
+  border: 1px solid color-mix(in srgb, var(--paper-trim, #e6d3ae) 45%, transparent);
+  color: var(--paper-ink, #3f342c);
+}
+/* History cards are half a sheet: the frame keeps its pieces, scaled down so the writing area stays usable. */
+.board .note.paperish.letter { --pm: .72cqw; }
+.board .note.paperish.letter > .paper-body { min-height: calc(var(--letter-ratio, 1.36) * 50cqw); }
+.board .note.paperish.letter .meta { font-size: 12px; line-height: 1.5; margin-bottom: 2px; opacity: .8; }
+.board .note.paperish.letter::before { z-index: 3; }
+@media (max-width: 420px) {
+  #noteModal, #foundModal { padding: 8px; }
+  .sheet.letter-desk { padding: 10px 12px; }
+  .paper-stack { --peek: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paper-stack { scroll-behavior: auto; }
+  .paper-face, .paper-ornament { animation: none; transition: none; }
+}
+.style-groups { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 2px; }
+.style-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.style-group > span { font-size: 12px; font-weight: 800; min-width: 2.5em; }
+.sheet.wood .style-group > span { color: #fff1dc; }
+.style-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.style-pick { border: 2px solid transparent; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 800; line-height: 1.3; }
+.style-pick.on { outline: 2px solid #3f7f2e; outline-offset: 1px; }
+.style-pick.on::before { content: "✓ "; }
+/* Keep the editor decorations inside the safe writing area, below the growing text field. */
+.paper-extras { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; margin-top: 8px; }
+.paper-extras .style-stamp { float: none; flex: 0 0 16px; }
+.paper-extras .style-signoff { margin-left: auto; }
+/* Stack layout owns transforms, so show a crease without rotating the slide itself. */
+.paper-slide > .letter.fold-soft::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0; background: linear-gradient(180deg, transparent 49.3%, rgba(128, 98, 65, .13) 50%, rgba(255, 255, 255, .75) 50.4%, transparent 51%); }
+.style-preview { border: 2px solid transparent; border-radius: 10px; padding: 8px 10px; margin: 6px 0; font-weight: 800; }
+.style-stamp { position: relative; z-index: 2; float: right; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255,255,255,.75); }
+.style-signoff { text-align: right; font-size: 12px; font-weight: 800; }
+.sheet.paper.fold-soft { transform: rotate(-2.4deg); }
+.sheet.paper.fold-pressed { transform: rotate(0.4deg); box-shadow: inset 0 0 0 4px rgba(255,255,255,.55), var(--shadow); }
+.board .note.fold-soft { transform: rotate(-1.2deg); }
+.board .note.fold-pressed { box-shadow: inset 0 0 0 3px rgba(255,255,255,.62); }
+@media (max-width: 390px) {
+  .style-group > span { width: 100%; }
+  .style-pick { padding: 4px 8px; }
+  .sheet.small { padding: 16px; }
+}
 .board .note.paperish::before { width: 54px; height: 16px; top: -7px; margin-left: -27px; border-radius: 1px; background: rgba(244, 226, 170, .85); box-shadow: 0 1px 2px rgba(80,60,20,.15); }
 .board .wish { position: relative; background: var(--grain), #fffaf0; border: 1px solid #e6d3ae; border-radius: 4px 14px 4px 4px; box-shadow: 0 3px 6px rgba(60,30,10,.22); }
 .board .wish:nth-child(odd) { transform: rotate(-.5deg); }
@@ -628,16 +757,12 @@ body[data-dog-follow] .hint { display: none; }
 /* While following the dog its control panel sits where the narration usually goes. */
 body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-inset-bottom)); }
 
-/* Door slate access: paper stays small, its hit target stays comfortable on phones. */
+/* Native access for the slate and a focus-revealed mailbox control. */
 #boardAccess { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
-#boardRead, #boardNotice { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; min-width: 44px; min-height: 44px; cursor: pointer; }
-#boardRead { background: transparent; border: 0; border-radius: 8px; }
-#boardRead:focus-visible, #boardNotice:focus-visible { outline: 3px solid #9dc7b3; outline-offset: 3px; }
-#boardNotice { border: 0; background: transparent; color: #6f6653; font-size: 16px; }
-#boardNotice { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; }
-#boardNotice span { pointer-events: none; display: block; width: 60px; padding: 5px 6px; font-size: 12px; line-height: 1.4; transform: scale(var(--notice-scale, .6)) rotate(-5deg); }
-#boardNotice.unread span { background: #fff4cc; border: 1px solid #d7bf8f; border-radius: 2px 2px 7px 2px; box-shadow: 0 2px 5px #493e3726; color: #574a38; }
-#boardNotice:not(.unread) span { opacity: .45; }
+#boardRead { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; min-width: 44px; min-height: 44px; cursor: pointer; background: transparent; border: 0; border-radius: 8px; }
+#boardRead:focus-visible, #mailboxAccess:focus-visible { outline: 3px solid #9dc7b3; outline-offset: 3px; }
+#mailboxAccess { position: fixed; z-index: 5; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#mailboxAccess:focus-visible { width: auto; height: auto; min-height: 44px; padding: 8px 12px; overflow: visible; clip-path: none; transform: translate(-50%, -50%); }
 .notice-sheet { width: min(580px, 100%); }
 .notice-heading, .notice-pages { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .notice-heading span { color: var(--muted); font-size: 13px; }
@@ -654,10 +779,6 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
 #newsModal .need { flex-wrap: wrap; }
 @media (max-width: 480px) { #newsModal .sheet { padding: 18px 14px; } #newsTabs button { padding-inline: 12px; } }
 
-@media (max-width: 480px) {
-  #boardNotice.unread span { width: auto; min-width: 40px; padding: 5px; font-size: 0; line-height: 1; white-space: nowrap; transform: rotate(-5deg); }
-  #boardNotice.unread span::before { content: "✉ " attr(data-count); font-size: 13px; line-height: 1.3; }
-}
 /* Central warehouse: UI only; no additional scene assets. */
 #warehouseModal{padding:10px}
 .warehouse-panel{width:min(720px,100%);max-height:calc(100dvh - 36px);overflow:auto;padding:28px;position:relative;color:#554535}
@@ -802,18 +923,6 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
 .keep-group .mystery-item p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; }
 .keep-group .mystery-item small { font-size: 11.5px; }
 
-/* the paper on the door slate: a small envelope with a count, not a sentence */
-#boardNotice .board-env { position: relative; display: grid; place-items: center; width: 34px; height: 26px; border-radius: 6px; background: #fff7df; border: 1px solid #d7bf8f;
-  box-shadow: 0 2px 6px rgba(73, 62, 55, .28); transform: scale(var(--notice-scale, .8)) rotate(-6deg); transition: transform .2s; }
-#boardNotice .board-env svg { width: 22px; height: 22px; fill: none; stroke: #8a6a3e; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-#boardNotice .board-env i { position: absolute; top: -9px; right: -11px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 99px; background: var(--rose); color: #fff; font: 800 11px/19px "Nunito", sans-serif; font-style: normal; text-align: center; border: 2px solid #fff7df; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
-#boardNotice:hover .board-env { transform: scale(calc(var(--notice-scale, .8) * 1.08)) rotate(-3deg); }
-#boardNotice:not(.unread) .board-env { opacity: .55; box-shadow: none; }
-#boardNotice span:not(.board-env) { display: none; }
-@media (max-width: 480px) { #boardNotice.unread span.board-env { width: 34px; padding: 0; font-size: inherit; transform: scale(var(--notice-scale, .8)) rotate(-6deg); } #boardNotice.unread span.board-env::before { content: none; } }
-@media (prefers-reduced-motion: no-preference) { #boardNotice.unread .board-env { animation: envNudge 3.6s ease-in-out infinite; } }
-@keyframes envNudge { 0%, 86%, 100% { translate: 0 0; } 90% { translate: 0 -3px; } 94% { translate: 0 0; } }
-
 /* ---------- 仓库 in the same shell ---------- */
 #warehouseModal { padding: calc(70px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
 .warehouse-panel { width: min(440px, 100%); max-height: min(700px, 100%); padding: 0; overflow: hidden; color: var(--wood-ink); }
@@ -913,3 +1022,13 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
   body[data-tool="plant"] .reset-view { bottom: calc(200px + env(safe-area-inset-bottom)); }
   .seed small { white-space: nowrap; font-size: 10.5px; }
 }
+
+/* Locked sheets are browsable but never become the sending choice. */
+.paper-lock { position: absolute !important; z-index: 3 !important; top: 40%; left: 10%; width: 80%; border: 1px solid #d5c4a4; border-radius: 12px; padding: 12px 8px; color: #4a3424; background: #fff8eced; font-weight: 800; }
+#styleRequirementModal { z-index: 45; }
+.style-pick.locked { opacity: .72; }
+#noteOk:disabled { opacity: .45; cursor: not-allowed; }
+.paper-slide textarea[hidden] { display: none; }
+
+/* The existing vine and petal styles should read as shapes, not only palette swaps. */
+.style-stamp { border-radius: 0; clip-path: polygon(50% 0, 64% 28%, 95% 20%, 82% 50%, 100% 70%, 67% 74%, 50% 100%, 33% 74%, 0 70%, 18% 50%, 5% 20%, 36% 28%); }

@@ -20,15 +20,16 @@ import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/wor
 import { buildPlant } from './scene/plants';
 import {
   Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
+  bloomsLeftOf,
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
-  Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, WeatherKind, CRITTERS,
+  Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, treeVariants, spotAvailable,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS, type Wish,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
 } from './sim';
-import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
+import { WEATHER_NAMES, WEATHER_ICONS, playableWeather, forcedWeatherKind } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
 import { api, getPlayer, ApiError, BUILD, operator, operatorApi } from './net';
 import { setupNoticeCenter } from './notice-center';
@@ -36,6 +37,10 @@ import { loadProgress } from './loading';
 import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
+import {
+  PLAIN_STYLE, chosenId, noteCss, noteFoldClass, ownedLooks, paintNote, paintSign, paperMarkSvg, paperSafeArea, signCss, styleOptions,
+  type MessageStyleKind, type NotePaint, type NoteStyleIds, type StyleLook, type StyleOption,
+} from './message-styles';
 
 const observationsUI = setupObservations();
 const gardenObservations = setupGardenObservations(observationsUI);
@@ -60,11 +65,15 @@ const dogFinds = setupDogFinds(world.dog, observationsUI);
 world.dog.onFindTime = (dt) => dogFinds.advance(dt);
 const q = new URLSearchParams(location.search);
 if (q.has('h')) { world.hourOverride = Number(q.get('h')); world.applyTime(true); }
+// ?lat=&lon= previews another place's sunrise/sunset; ?month= also previews that month's solar times
+const locPreview = q.has('lat') && q.has('lon');
+if (locPreview) world.setLocation(Number(q.get('lat')), Number(q.get('lon')));
+if (q.has('month')) { world.solarMonthOverride = Number(q.get('month')); world.applyTime(true); }
 let lastBark = 0;
 world.dog.observer = world.camera.position;
 world.dog.onBark = () => { if (performance.now() - lastBark > 900) { lastBark = performance.now(); sfx.bark(); } };
 world.wfx.onThunder = (d) => sfx.thunder(d);
-const forcedWeather = q.get('w') as WeatherKind | null; // ?w=snow etc. for previewing effects
+const forcedWeather = forcedWeatherKind(q.get('w')); // ?w=snow etc. for previewing effects; legacy partly/cloudy play as clear, junk is ignored
 const nav = navigator as Navigator & { deviceMemory?: number };
 if (q.has('low') || (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 3) world.setQuality(true);
 
@@ -183,7 +192,11 @@ function render() {
   // a sign stands in the bed until you've read it (your own stays until TA has read it); the rest live on the message board
   const latest = new Map<number, Garden['signs'][number]>();
   for (const s of garden.signs) if (signVisible(garden, s) && (!s.readBy.includes(me) || s.by === me)) latest.set(s.plot, s);
-  world.setSigns([...latest.values()].slice(-12).map((s) => ({ id: s.id, plot: s.plot, text: s.text, unread: !s.readBy.includes(me) })));
+  const messageStyles = garden.messageStyles;
+  world.setSigns([...latest.values()].slice(-12).map((s) => {
+    const look = paintSign(messageStyles, s.styleId);
+    return { id: s.id, plot: s.plot, text: s.text, unread: !s.readBy.includes(me), fill: look.fill, trim: look.trim, ink: look.ink, accent: look.accent, mark: look.mark };
+  }));
 
   world.setFish(garden.fish, t, fishHungry(garden, t), garden.problems.some((p) => p.kind === 'dirty'), garden.problems.some((p) => p.kind === 'algae'));
   world.setProblems(garden.problems, (i) => heights[i] ?? 0);
@@ -219,8 +232,9 @@ function render() {
 
   // real weather from Buienradar (stored on the garden by the server)
   const w = garden.loc ? garden.weather : null;
-  const kind = forcedWeather ?? (w && t - w.at < 3 * HOUR ? w.kind : null);
+  const kind = forcedWeather ?? (w && t - w.at < 3 * HOUR ? playableWeather(w.kind) : null);
   if (kind !== world.weather) world.setWeather(kind, forcedWeather ? (q.has('wind') ? Number(q.get('wind')) : 6) : w?.wind ?? 0);
+  if (!locPreview) world.setLocation(garden.loc?.lat ?? null, garden.loc?.lon ?? null);
   setRain(kind === 'heavy' || kind === 'thunder' ? 1 : kind === 'rain' || kind === 'hail' ? 0.7 : kind === 'drizzle' || kind === 'sleet' ? 0.4 : 0);
 
   // the dog
@@ -271,7 +285,7 @@ function renderHud() {
 
   // weather chip
   const w = garden.loc ? garden.weather : null;
-  const wk = forcedWeather ?? w?.kind;
+  const wk = forcedWeather ?? playableWeather(w?.kind ?? null); // an old save can still say partly/cloudy
   $('weatherChip').hidden = !garden.loc && !forcedWeather;
   const wh = wk ? `${WEATHER_ICONS[wk]} <b>${WEATHER_NAMES[wk]}</b>${w?.temp != null ? ` ${Math.round(w.temp)}°` : ''} · ${esc(garden.loc?.name || w?.station || '')}`
     : `☁ 天气加载中 · ${esc(garden.loc?.name ?? '')}`;
@@ -610,11 +624,13 @@ function showPlot(i: number) {
       const wet = isWet(p, t);
       const rate = p.rate ?? 1;
       const left = (sp.hours - growthAt(p, t)) / Math.max(0.25, rate);
-      const status = pr.stage === 4 ? '开花了 ✿' : `${p.cut && pr.stage < 2 ? '修剪后再长' : STAGE_NAMES[pr.stage]} · ${Math.round(pr.t * 100)}%`;
+      const bloomsLeft = bloomsLeftOf(p);
+      const capped = bloomsLeft !== Infinity;
+      const status = pr.stage === 4 ? `开花了 ✿${capped && bloomsLeft <= 1 ? ' · 最后一茬' : ''}` : `${p.cut && pr.stage < 2 ? '修剪后再长' : STAGE_NAMES[pr.stage]} · ${Math.round(pr.t * 100)}%${p.cut && capped ? ` · 还能开 ${bloomsLeft} 次` : ''}`;
       const water = wet
         ? `土壤湿润，还能保持 <b>${Math.max(1, Math.round((p.wateredUntil - t) / HOUR))} 小时</b>`
         : `<span class="warn">口渴了</span>，${pr.stage === 4 ? '浇点水让花开得更精神' : '浇水后才会继续长'}`;
-      const eta = pr.stage === 4 ? `<p class="muted">可以收获 ✿ ${sp.yield} 片花瓣。收完会剪回一小丛，再浇 3 次水又会开。</p>`
+      const eta = pr.stage === 4 ? `<p class="muted">可以收获 ✿ ${sp.yield} 片花瓣。${!capped ? '收完会剪回一小丛，再浇 3 次水又会开。' : bloomsLeft <= 1 ? '这是最后一茬，收完这株就谢了，这块地又能重新种。' : `收完会剪回一小丛，再浇 3 次水又会开（还能再开 ${bloomsLeft - 1} 次）。`}</p>`
         : rate === 0 ? '<p class="warn">有麻烦没处理，现在不长了。</p>'
         : `<p class="muted">保持土壤湿润，大约还要 ${left < 1 ? `${Math.max(5, Math.round(left * 60))} 分钟` : `${left.toFixed(1)} 小时`}开花。</p>`;
       html = `<h3>${sp.name}<small>${status}</small></h3>
@@ -626,7 +642,7 @@ function showPlot(i: number) {
     html += problemRows(probs);
     // only messages you haven't read yet (as of opening this card); read ones are kept on the message board
     const signs = garden.signs.filter((s) => s.plot === i && fresh.has(s.id)).slice(-3).reverse();
-    if (signs.length) html += `<div class="mini-signs">${signs.map((s) => `<div class="note"><b>${esc(nickOf(s.by))}</b> · ${ago(s.at)}<div>${esc(s.text)}</div></div>`).join('')}</div>`;
+    if (signs.length) html += `<div class="mini-signs">${signs.map((s) => signCard(s, '')).join('')}</div>`;
     return html;
   });
   if (!garden) return;
@@ -753,7 +769,8 @@ function harvestPlots(list: number[]) {
     world.burst(world.plantTop(i), speciesOf(garden.plots[i]!.species).colors, 10, 0.45, 1.3);
     flyPetals(world.toScreen(world.plantTop(i)), Math.min(5, speciesOf(garden.plots[i]!.species).yield));
   }
-  act([{ op: 'harvest', plots: ready }], `收获了 ${ready.length} 株，✿ +${got}`, sfx.harvest);
+  const spent = ready.filter((i) => bloomsLeftOf(garden!.plots[i]!) <= 1).length;
+  act([{ op: 'harvest', plots: ready }], `收获了 ${ready.length} 株，✿ +${got}${spent ? `，其中 ${spent} 株开完这茬就谢了` : ''}`, sfx.harvest);
 }
 
 /** Little ✿ that fly from a point on screen into the petal counter, which then gives a small bounce. */
@@ -802,11 +819,295 @@ function claim(id: string) {
 
 function findNote(n: Note) {
   act([{ op: 'find', id: n.id }], undefined, sfx.paper).then((ok) => {
-    if (!ok) return;
+    if (!ok || !garden) return;
+    const found = garden.notes.find((x) => x.id === n.id);
     $('foundMeta').textContent = `${nickOf(n.by)} ${ago(n.at)}藏在${spotName(n.spot)}的纸条 · ✿ +5`;
-    $('foundText').textContent = garden?.notes.find(x => x.id === n.id)?.text ?? '';
+    $('foundText').textContent = found?.text ?? '';
+    paintFound(found);
     $('foundModal').hidden = false;
   });
+}
+
+const NOTE_STYLE_KINDS = ['paper', 'border', 'fold', 'stamp', 'signature'] as const;
+const STYLE_GROUP_LABEL: Record<MessageStyleKind, string> = {
+  sign: '木牌', paper: '纸张', border: '边框', fold: '折叠', stamp: '印章', signature: '落款',
+};
+let signChoice = '';
+const noteChoice: NoteStyleIds = {};
+
+function syncStyleChoices() {
+  signChoice = chosenId(garden?.messageStyles, me, 'sign');
+  for (const kind of NOTE_STYLE_KINDS) noteChoice[kind] = chosenId(garden?.messageStyles, me, kind);
+}
+
+function renderStyleChooser(host: HTMLElement, kinds: readonly MessageStyleKind[], selected: (kind: MessageStyleKind) => string) {
+  const groups = kinds.map((kind) => {
+    const options = styleOptions(garden?.messageStyles, me, kind);
+    const looks = options.map((option) => option.look);
+    if (looks.length < 2) return '';
+    const chips = options.map(({ look, owned, requirement }) => `<button type="button" class="style-pick${owned && selected(kind) === look.id ? ' on' : ''}${owned ? '' : ' locked'}" aria-pressed="${owned && selected(kind) === look.id}" data-locked="${!owned}" data-requirement="${esc(requirement)}" data-style-kind="${kind}" data-style-id="${esc(look.id)}" data-frame="${look.frame}" style="${signCss({ fill: look.fill, trim: look.trim, ink: look.ink, accent: look.accent, mark: look.mark })}">${owned ? '' : '🔒 '}${esc(look.label || '样子')}</button>`).join('');
+    return `<div class="style-group"><span>${STYLE_GROUP_LABEL[kind]}</span><div class="style-picks">${chips}</div></div>`;
+  }).join('');
+  host.hidden = !groups;
+  host.innerHTML = groups;
+}
+
+function renderSignStyles() {
+  renderStyleChooser($('signStyles'), ['sign'], () => signChoice);
+  const preview = $('signPreview');
+  const looks = ownedLooks(garden?.messageStyles, me, 'sign');
+  if (looks.length < 2) { preview.hidden = true; return; }
+  const paint = paintSign(garden?.messageStyles, signChoice);
+  const label = looks.find((look) => look.id === signChoice)?.label || '普通木牌';
+  preview.hidden = false;
+  preview.style.background = paint.fill;
+  preview.style.color = paint.ink;
+  preview.style.borderColor = paint.trim;
+  preview.textContent = label;
+}
+
+function safeCss(frame: string): string {
+  const safe = paperSafeArea(frame);
+  return `--safe-top:${safe.top};--safe-right:${safe.right};--safe-bottom:${safe.bottom};--safe-left:${safe.left}`;
+}
+
+function mountPaper(el: HTMLElement, paint: NotePaint) {
+  el.classList.add('paper-face', 'letter');
+  el.dataset.frame = paint.frame;
+  const safe = paperSafeArea(paint.frame);
+  el.style.setProperty('--safe-top', String(safe.top));
+  el.style.setProperty('--safe-right', String(safe.right));
+  el.style.setProperty('--safe-bottom', String(safe.bottom));
+  el.style.setProperty('--safe-left', String(safe.left));
+  el.style.setProperty('--paper-fill', paint.fill);
+  el.style.setProperty('--paper-trim', paint.trim);
+  el.style.setProperty('--paper-ink', paint.ink);
+  el.style.color = paint.ink;
+  el.style.background = '';
+  el.style.border = '';
+  el.classList.toggle('fold-soft', paint.fold === 'soft');
+  el.classList.toggle('fold-pressed', paint.fold === 'pressed');
+  let ornament = el.querySelector<HTMLElement>(':scope > .paper-ornament');
+  if (!ornament) {
+    ornament = document.createElement('span');
+    ornament.className = 'paper-ornament';
+    ornament.setAttribute('aria-hidden', 'true');
+    el.prepend(ornament);
+  }
+  ornament.innerHTML = paperMarkSvg(paint.frame);
+}
+
+// The note editor is a stack of whole sheets, one per paper this member owns. The centred sheet is the
+// one being written on; the next sheets wait underneath and slide up with a vertical swipe.
+const NOTE_LOOK_KINDS = ['fold', 'stamp', 'signature'] as const;
+const NOTE_PLACEHOLDER = '写给 TA 的悄悄话……';
+const noteText = $('noteText') as HTMLTextAreaElement;
+const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let paperLooks: StyleLook[] = [];
+let paperOptions: StyleOption[] = [];
+let paperIndex = 0;
+let stackFrame = 0;
+let stackSettle = 0;
+
+const stackSlides = () => [...$('paperStack').querySelectorAll<HTMLElement>(':scope > .paper-slide')];
+
+function buildPaperStack() {
+  const stack = $('paperStack');
+  const text = noteText;
+  const plainPaper = PLAIN_STYLE.paper;
+  paperOptions = styleOptions(garden?.messageStyles, me, 'paper').sort((x, y) => Number(y.look.id === plainPaper) - Number(x.look.id === plainPaper));
+  paperLooks = paperOptions.map((option) => option.look);
+  paperIndex = Math.max(0, paperLooks.findIndex((look) => look.id === noteChoice.paper));
+  text.remove();
+  stack.innerHTML = paperLooks.map((look, i) => `<div class="paper-slide" role="option" data-index="${i}" aria-label="${esc(look.label || '普通信纸')}">`
+    + '<div class="letter paper-face"><div class="paper-body"><div class="paper-ghost" aria-hidden="true"></div></div></div></div>').join('');
+  stack.classList.toggle('single', paperLooks.length < 2);
+  $('paperPager').hidden = paperLooks.length < 2;
+  paintPaperStack();
+  placeWriter();
+}
+
+function paintPaperStack() {
+  stackSlides().forEach((slide, i) => {
+    const face = slide.querySelector<HTMLElement>('.letter');
+    const look = paperLooks[i];
+    if (!face || !look) return;
+    const previewState = { ...garden!.messageStyles!, looks: { ...garden?.messageStyles?.looks, [look.id]: look } };
+    const paint = paintNote(previewState, { ...noteChoice, paper: look.id });
+    mountPaper(face, paint);
+    const option = paperOptions[i];
+    let lock = face.querySelector<HTMLButtonElement>(':scope > .paper-lock');
+    if (!option.owned && !lock) {
+      lock = document.createElement('button');
+      lock.type = 'button';
+      lock.className = 'paper-lock';
+      lock.textContent = '🔒 点此查看解锁条件';
+      face.append(lock);
+    }
+    if (option.owned) lock?.remove();
+    const body = face.querySelector<HTMLElement>('.paper-body');
+    if (!body) return;
+    let extras = body.querySelector<HTMLElement>(':scope > .paper-extras');
+    if (!extras) {
+      extras = document.createElement('div');
+      extras.className = 'paper-extras';
+      body.append(extras);
+    }
+    extras.hidden = !paint.accent && !paint.signoff;
+    extras.innerHTML = (paint.accent ? `<i class="style-stamp" aria-label="印章" style="background:${paint.accent}"></i>` : '')
+      + (paint.signoff ? `<div class="style-signoff" style="color:${paint.signoffInk}">${esc(garden?.members.find((m) => m.id === me)?.nick ?? '你')}</div>` : '');
+  });
+}
+
+function syncGhosts() {
+  const value = noteText.value;
+  for (const ghost of $('paperStack').querySelectorAll<HTMLElement>('.paper-ghost')) {
+    ghost.textContent = value || NOTE_PLACEHOLDER;
+    ghost.classList.toggle('empty', !value);
+  }
+}
+
+function placeWriter() {
+  const text = noteText;
+  const slides = stackSlides();
+  const body = slides[paperIndex]?.querySelector('.paper-body');
+  if (!body) return;
+  const locked = !paperOptions[paperIndex]?.owned;
+  text.hidden = locked;
+  ($('noteOk') as HTMLButtonElement).disabled = locked;
+  if (text.parentElement !== body) {
+    const focused = document.activeElement === text;
+    body.insertBefore(text, body.querySelector(':scope > .paper-extras'));
+    if (focused) text.focus({ preventScroll: true });
+  }
+  slides.forEach((slide, i) => {
+    slide.classList.toggle('active', i === paperIndex);
+    slide.setAttribute('aria-selected', String(i === paperIndex && !locked));
+  });
+  syncGhosts();
+  $('paperName').textContent = `${locked ? '🔒 ' : ''}${paperLooks[paperIndex]?.label || '普通信纸'}`;
+  $('paperCount').textContent = `${paperIndex + 1} / ${paperLooks.length}`;
+}
+
+/**
+ * Sheets above the centre scroll away untouched; sheets below tuck in behind it, a little smaller.
+ * Only the inner sheet moves: the slide box is the scroll-snap area and must stay where layout put it.
+ */
+function layoutStack() {
+  stackFrame = 0;
+  const stack = $('paperStack');
+  const mid = stack.scrollTop + stack.clientHeight / 2;
+  const peek = parseFloat(getComputedStyle(stack).paddingTop) || 14;
+  for (const slide of stackSlides()) {
+    const h = slide.offsetHeight || 1;
+    const centre = slide.offsetTop + h / 2;
+    const d = (centre - mid) / h;
+    const face = slide.firstElementChild as HTMLElement | null;
+    if (!face) continue;
+    const a = Math.min(Math.abs(d), 2);
+    // Neighbours show a plain sliver; their decoration fades in as they reach the centre.
+    face.style.setProperty('--ornament', Math.min(1, Math.max(0, (0.92 - a) / 0.4)).toFixed(2));
+    if (d <= 0) {
+      face.style.transform = a > 0.01 ? `scale(${(1 - Math.min(a, 1) * 0.03).toFixed(3)})` : '';
+      face.classList.toggle('lifted', a > 0.02 && a < 0.98);
+      slide.style.zIndex = '200';
+      continue;
+    }
+    face.classList.remove('lifted');
+    // Each sheet underneath sticks out a little further than the one above it: two visible slivers.
+    const scale = 1 - a * 0.045;
+    const reach = Math.min(a, 1) * peek * 0.5 + Math.max(0, a - 1) * peek * 0.42;
+    const offset = (h / 2) * (1 - scale) + reach;
+    face.style.transform = `translateY(${(offset - (centre - mid)).toFixed(1)}px) scale(${scale.toFixed(3)})`;
+    slide.style.zIndex = String(100 - Math.round(a * 20));
+  }
+}
+
+function nearestSlide(): number {
+  const stack = $('paperStack');
+  const mid = stack.scrollTop + stack.clientHeight / 2;
+  let best = paperIndex;
+  let gap = Infinity;
+  stackSlides().forEach((slide, i) => {
+    const dist = Math.abs(slide.offsetTop + slide.offsetHeight / 2 - mid);
+    if (dist < gap) { gap = dist; best = i; }
+  });
+  return best;
+}
+
+function settleStack() {
+  clearTimeout(stackSettle);
+  const i = nearestSlide();
+  if (i === paperIndex) return;
+  paperIndex = i;
+  placeWriter();
+  const id = paperLooks[i]?.id;
+  if (id && paperOptions[i]?.owned && id !== noteChoice.paper) chooseStyle('paper', id);
+}
+
+function scrollToPaper(i: number, smooth: boolean) {
+  const stack = $('paperStack');
+  const slide = stackSlides()[i];
+  if (!slide) return;
+  stack.scrollTo({ top: slide.offsetTop - (stack.clientHeight - slide.offsetHeight) / 2, behavior: smooth && !calmMotion.matches ? 'smooth' : 'auto' });
+  layoutStack();
+}
+
+function renderNoteStyles(repaint = true) {
+  renderStyleChooser($('noteStyles'), NOTE_LOOK_KINDS, (kind) => noteChoice[kind as Exclude<MessageStyleKind, 'sign'>] ?? '');
+  if (repaint) paintPaperStack();
+}
+
+function showStyleRequirement(requirement: string) {
+  $('styleRequirementText').textContent = requirement || '暂未开放';
+  $('styleRequirementModal').hidden = false;
+}
+
+function chooseStyle(kind: MessageStyleKind, id: string) {
+  const option = styleOptions(garden?.messageStyles, me, kind).find((option) => option.look.id === id);
+  if (!option?.owned) { showStyleRequirement(option?.requirement ?? '暂未开放'); return; }
+  if (kind === 'sign') signChoice = id;
+  else noteChoice[kind] = id;
+  renderSignStyles();
+  renderNoteStyles(kind !== 'paper');
+  void act([{ op: 'setMessageStyle', kind, styleId: id }]).then((ok) => {
+    if (!ok) {
+      syncStyleChoices();
+      if (kind === 'paper' && !$('noteModal').hidden) {
+        buildPaperStack();
+        scrollToPaper(paperIndex, false);
+      }
+    }
+    renderSignStyles();
+    renderNoteStyles(!ok || kind !== 'paper');
+  });
+}
+
+function signCard(s: { by: string; at: number; text: string; styleId?: string; readBy?: string[] }, extra: string, meta?: string) {
+  const paint = paintSign(garden?.messageStyles, s.styleId);
+  const fresh = s.readBy ? !s.readBy.includes(me) : false;
+  const head = meta ?? `<b>${esc(nickOf(s.by))}</b> · ${ago(s.at)}`;
+  return `<div class="note styled${fresh ? ' new' : ''} ${extra}" data-look="${esc(s.styleId ?? '')}" style="${signCss(paint)}">${head}<div class="text">${esc(s.text)}</div></div>`;
+}
+
+function paperCard(meta: string, text: string, styleIds: NoteStyleIds | undefined, by: string, extra = '') {
+  const paint = paintNote(garden?.messageStyles, styleIds);
+  const stamp = paint.accent ? `<i class="style-stamp" style="background:${paint.accent}"></i>` : '';
+  const signoff = paint.signoff ? `<div class="style-signoff" style="color:${paint.signoffInk}">${esc(nickOf(by))}</div>` : '';
+  return `<div class="note paperish styled letter paper-face ${noteFoldClass(paint)} ${extra}" data-frame="${paint.frame}" style="${noteCss(paint)};${safeCss(paint.frame)}"><span class="paper-ornament" aria-hidden="true">${paperMarkSvg(paint.frame)}</span><div class="paper-body">${stamp}<div class="meta">${meta}</div><div class="text">${esc(text)}</div>${signoff}</div></div>`;
+}
+
+function paintFound(note: Note | undefined) {
+  const sheet = $('foundSheet');
+  const paint = paintNote(garden?.messageStyles, note?.styleIds);
+  mountPaper(sheet, paint);
+  const stamp = $('foundStamp');
+  stamp.hidden = !paint.accent;
+  if (paint.accent) stamp.style.background = paint.accent;
+  const signoff = $('foundSignoff');
+  signoff.hidden = !paint.signoff;
+  signoff.textContent = paint.signoff && note ? nickOf(note.by) : '';
+  if (paint.signoff) signoff.style.color = paint.signoffInk;
 }
 
 let signPlot = -1, digPlot = -1, hideSpot = '';
@@ -828,6 +1129,8 @@ function plotAction(i: number) {
       $('signWhere').textContent = p ? `插在这株${speciesOf(p.species).name}旁边` : `插在${plotName(i)}旁边`;
       ($('signText') as HTMLTextAreaElement).value = '';
       $('signCount').textContent = '0 / 80';
+      syncStyleChoices();
+      renderSignStyles();
       $('signModal').hidden = false;
       setTimeout(() => $('signText').focus(), 50);
       break;
@@ -845,17 +1148,62 @@ function plotAction(i: number) {
 function openHide(spot: string) {
   hideSpot = spot;
   $('noteWhere').textContent = `藏在${spotName(spot)}`;
-  ($('noteText') as HTMLTextAreaElement).value = '';
+  noteText.value = '';
   ($('noteHint') as HTMLInputElement).value = '';
+  syncStyleChoices();
   $('noteModal').hidden = false;
-  setTimeout(() => $('noteText').focus(), 50);
+  buildPaperStack();
+  renderNoteStyles(false);
+  scrollToPaper(paperIndex, false);
+  setTimeout(() => noteText.focus({ preventScroll: true }), 50);
 }
+$('paperStack').addEventListener('scroll', () => {
+  if (!stackFrame) stackFrame = requestAnimationFrame(layoutStack);
+  clearTimeout(stackSettle);
+  stackSettle = window.setTimeout(settleStack, 140);
+}, { passive: true });
+$('paperStack').addEventListener('scrollend', settleStack);
+$('paperStack').addEventListener('click', (e) => {
+  const target = e.target as HTMLElement;
+  const slide = target.closest<HTMLElement>('.paper-slide');
+  const option = paperOptions[Number(slide?.dataset.index)];
+  if (slide?.classList.contains('active') && option && !option.owned) {
+    showStyleRequirement(option.requirement);
+    return;
+  }
+  if (slide && !slide.classList.contains('active')) scrollToPaper(Number(slide.dataset.index), true);
+});
+$('paperStack').addEventListener('keydown', (e) => {
+  if (e.target !== e.currentTarget || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+  e.preventDefault();
+  scrollToPaper(paperIndex + (e.key === 'ArrowDown' ? 1 : -1), true);
+});
+$('paperPrev').addEventListener('click', () => scrollToPaper(paperIndex - 1, true));
+$('paperNext').addEventListener('click', () => scrollToPaper(paperIndex + 1, true));
+noteText.addEventListener('input', syncGhosts);
+window.addEventListener('resize', () => {
+  if (!$('noteModal').hidden) scrollToPaper(paperIndex, false);
+});
 $('noteOk').addEventListener('click', () => {
-  const text = ($('noteText') as HTMLTextAreaElement).value.trim();
+  settleStack();
+  if (!paperOptions[paperIndex]?.owned) { showStyleRequirement(paperOptions[paperIndex]?.requirement ?? '暂未开放'); return; }
+  const text = noteText.value.trim();
   if (!text) { toast('写点什么吧', 'bad'); return; }
   $('noteModal').hidden = true;
-  act([{ op: 'hide', id: uid(), spot: hideSpot, text, hint: ($('noteHint') as HTMLInputElement).value }], `藏好了，${spotName(hideSpot)}`, sfx.paper)
+  const styleIds: NoteStyleIds = {};
+  for (const kind of NOTE_STYLE_KINDS) styleIds[kind] = noteChoice[kind];
+  act([{ op: 'hide', id: uid(), spot: hideSpot, text, hint: ($('noteHint') as HTMLInputElement).value, styleIds }], `藏好了，${spotName(hideSpot)}`, sfx.paper)
     .then(() => { if (tool === 'sign') renderSignBar(); });
+});
+$('signStyles').addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-style-id]');
+  if (!btn?.dataset.styleKind || !btn.dataset.styleId) return;
+  chooseStyle(btn.dataset.styleKind as MessageStyleKind, btn.dataset.styleId);
+});
+$('noteStyles').addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-style-id]');
+  if (!btn?.dataset.styleKind || !btn.dataset.styleId) return;
+  chooseStyle(btn.dataset.styleKind as MessageStyleKind, btn.dataset.styleId);
 });
 
 // ---------- pointer on the island ----------
@@ -1056,6 +1404,7 @@ function tap(x: number, y: number, pointer: string) {
     }
     case 'chalk': showBoardCard(); return;
     case 'board': showBoardCard(); return;
+    case 'mailbox': openMailbox(); return;
     case 'tree': {
       const tr = garden.trees.find((x) => x.id === hit.id);
       if (!tr) return;
@@ -1118,7 +1467,7 @@ $('signOk').addEventListener('click', () => {
   const text = ($('signText') as HTMLTextAreaElement).value.trim();
   if (!text) { toast('写点什么吧', 'bad'); return; }
   $('signModal').hidden = true;
-  act([{ op: 'sign', plot: signPlot, text, id: uid() }], 'TA 下次打开就能看到', sfx.plant);
+  act([{ op: 'sign', plot: signPlot, text, id: uid(), styleId: signChoice || undefined }], 'TA 下次打开就能看到', sfx.plant);
 });
 
 function openBoard(focus?: string) {
@@ -1126,13 +1475,11 @@ function openBoard(focus?: string) {
   type Item = { at: number; html: string };
   const items: Item[] = garden.signs.map((s) => ({
     at: s.at,
-    html: `<div class="note${s.readBy.includes(me) ? '' : ' new'}${s.id === focus ? ' focus' : ''}">
-      <div class="meta"><b>${esc(nickOf(s.by))}</b> · ${ago(s.at)} · 木牌${signVisible(garden!, s) ? '' : '（已收起）'}</div>
-      <div class="text">${esc(s.text)}</div></div>`,
+    html: signCard(s, s.id === focus ? 'focus' : '', `<div class="meta"><b>${esc(nickOf(s.by))}</b> · ${ago(s.at)} · 木牌${signVisible(garden!, s) ? '' : '（已收起）'}</div>`),
   }));
   for (const n of garden.notes) {
-    if (n.foundAt) items.push({ at: n.foundAt, html: `<div class="note paperish"><div class="meta"><b>${esc(nickOf(n.by))}</b> 藏在${esc(spotName(n.spot))}的纸条 · ${nickOf(n.foundBy!)}${ago(n.foundAt)}找到</div><div class="text">${esc(n.text)}</div></div>` });
-    else if (n.by === me) items.push({ at: n.at, html: `<div class="note paperish pending"><div class="meta">你藏在${esc(spotName(n.spot))}的纸条 · ${ago(n.at)} · TA 还没找到</div><div class="text">${esc(n.text)}</div></div>` });
+    if (n.foundAt) items.push({ at: n.foundAt, html: paperCard(`<b>${esc(nickOf(n.by))}</b> 藏在${esc(spotName(n.spot))}的纸条 · ${esc(nickOf(n.foundBy!))}${ago(n.foundAt)}找到`, n.text, n.styleIds, n.by) });
+    else if (n.by === me) items.push({ at: n.at, html: paperCard(`你藏在${esc(spotName(n.spot))}的纸条 · ${ago(n.at)} · TA 还没找到`, n.text, n.styleIds, n.by, 'pending') });
   }
   items.sort((a, b) => b.at - a.at);
   $('boardList').innerHTML = items.length ? items.map((x) => x.html).join('')
@@ -1474,7 +1821,7 @@ $('weatherChip').addEventListener('click', () => {
     if (!garden.loc) return `<h3>真实天气</h3><p>已关闭。</p><button class="pill small" data-loc="1">选一个气象站</button>`;
     if (!w) return `<h3>${esc(garden.loc.name)}</h3><p class="muted">正在从 Buienradar 读取天气……</p><button class="pill small" data-loc="1">换地点</button>`;
     const fmt = (v: number | null, unit: string) => (v == null ? '—' : `${Math.round(v * 10) / 10}${unit}`);
-    return `<h3>${WEATHER_ICONS[w.kind]} ${WEATHER_NAMES[w.kind]}<small>${esc(garden.loc.name)}</small></h3>
+    return `<h3>${WEATHER_ICONS[playableWeather(w.kind)]} ${WEATHER_NAMES[playableWeather(w.kind)]}<small>${esc(garden.loc.name)}</small></h3>
       <p>${esc(w.desc || '')}</p>
       <p class="muted">气温 ${fmt(w.temp, '°C')} · 风速 ${fmt(w.wind, ' m/s')}${w.gust ? `（阵风 ${fmt(w.gust, '')}）` : ''} · 降水 ${fmt(w.rain, ' mm/h')}</p>
       <p class="muted small-print">来自 Buienradar 气象站 ${esc(w.station)} · ${ago(w.at)}更新${garden.rainAt && now() - garden.rainAt < 6 * HOUR ? ` · ${ago(garden.rainAt)}的雨给花园浇过水` : ''}</p>
@@ -1939,26 +2286,35 @@ const noticeCenter = setupNoticeCenter({ garden: () => garden, me: () => me, hom
   constructionHtml: () => manorUI.planHtml() + industryUI.shopHtml(), albumHtml, act: a => act(a), chalk: openChalk,
   memos: () => { openSettings(); setTimeout(() => $('setMemos').scrollIntoView({ block: 'center' }), 120); },
   stale: () => stale,
+  unreadChanged: count => world.mailbox.setUnread(count),
 });
 function syncNewsDot() { noticeCenter.sync(); }
 $('btnNews').addEventListener('click', () => { hideInfo(); noticeCenter.open('messages'); });
 $('boardRead').addEventListener('click', showBoardCard);
-$('boardNotice').addEventListener('click', () => { hideInfo(); noticeCenter.open('unread'); });
+function openMailbox() { hideInfo(); noticeCenter.open('unread'); }
+$('mailboxAccess').addEventListener('click', openMailbox);
 $('boardAccess').addEventListener('pointerdown', e => e.stopPropagation());
-// Native buttons follow the actual board. Their 44px targets also work without ray picking.
+// The board keeps its native hit target; the mailbox button appears on keyboard focus.
 function positionBoardAccess() {
   const access = $('boardAccess');
-  access.hidden = !garden || world.insideHome || world.dogObservation.active || document.body.classList.contains('clean');
+  const hidden = !garden || world.insideHome || world.dogObservation.active || document.body.classList.contains('clean');
+  access.hidden = hidden;
+  const mailboxAccess = $('mailboxAccess');
+  mailboxAccess.hidden = hidden;
+  if (!hidden) {
+    const point = world.mailbox.group.localToWorld(new Vector3(0, 1.1, .35));
+    const clip = point.clone().project(world.camera);
+    mailboxAccess.hidden = clip.z < -1 || clip.z > 1 || Math.abs(clip.x) > 1 || Math.abs(clip.y) > 1;
+    const at = world.toScreen(point);
+    mailboxAccess.style.left = `${at.x}px`; mailboxAccess.style.top = `${at.y}px`;
+  }
   if (access.hidden) return;
   const board = world.board.group;
   const local = new Vector3(0, .96, .07), wp = board.localToWorld(local);
   const projected = wp.clone().project(world.camera);
   if (projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) { access.hidden = true; return; }
-  const pos = world.toScreen(wp), notePos = world.toScreen(board.localToWorld(new Vector3(.43, .58, .1)));
+  const pos = world.toScreen(wp);
   $('boardRead').style.left = `${pos.x}px`; $('boardRead').style.top = `${pos.y}px`;
-  $('boardNotice').style.left = `${notePos.x + 8}px`; $('boardNotice').style.top = `${notePos.y + 8}px`;
-  const corner = world.toScreen(board.localToWorld(new Vector3(-.43, .58, .1)));
-  $('boardNotice').style.setProperty('--notice-scale', String(Math.min(1.1, Math.max(.85, Math.hypot(notePos.x - corner.x, notePos.y - corner.y) / 72))));
 }
 syncNewsDot();
 
