@@ -8,6 +8,9 @@ const SEGMENTS: Record<string, [number, number, number, number]> = {
   d: [0, 0, .075, .014], e: [-.04, .035, .014, .06], f: [-.04, .105, .014, .06], g: [0, .07, .075, .014],
 };
 
+/** Garden-scale: the modelled box is ~1.5 tall; scaled so it tops out near hip height against the ~1.5 door. */
+export const MAILBOX_SCALE = .5;
+
 /** A small cedar mailbox. All parts, including pegs, hinges and the painted flag, are wood. */
 export class Mailbox {
   readonly group = new Group();
@@ -21,6 +24,7 @@ export class Mailbox {
   constructor() {
     this.group.name = 'garden-mailbox';
     this.group.userData.mailbox = true;
+    this.group.scale.setScalar(MAILBOX_SCALE);
     const g = new Geo();
     g.box(0, 0, 0, .15, .94, .15, P.wood);
     g.box(-.055, .06, .077, .025, .73, .008, P.woodmid);
