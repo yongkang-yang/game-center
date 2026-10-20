@@ -17,7 +17,8 @@ os.makedirs(out, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 bpy.context.view_layer.update()  # imported node rotations/parents must be evaluated before framing
-meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+# glTF armatures create hidden Icosphere controls; exclude them from both framing and model counts.
+meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH' and o.visible_get()]
 tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in meshes)
 textured = [m.name for m in bpy.data.materials if m.node_tree and any(n.type == 'TEX_IMAGE' for n in m.node_tree.nodes)]
 print(f'file: {os.path.basename(src)}  {os.path.getsize(src) / 1024:.0f} KB')
