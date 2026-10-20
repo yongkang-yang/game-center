@@ -12,6 +12,7 @@ import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from
 import { DogAnimation, DogClip, loadDog } from './dog-animation';
 import { DogLife, type DogStoryCue, type HabitStore } from './dog-life';
 import { PetNavigation } from './pet-navigation';
+import { shownIslands } from '../expansion';
 import { LANDSCAPE } from '../landscape';
 import { regrown } from '../regrow';
 
@@ -59,7 +60,7 @@ export class Dog {
   private bedGhost: Mesh | null = null;
   private aim: Line | null = null;
   private landing: Mesh | null = null;
-  private obstacles: Pick<Garden, 'decor' | 'trees' | 'cleared' | 'islands'> = { decor: [], trees: [], cleared: [], islands: defaultIslands() };
+  private obstacles: Pick<Garden, 'decor' | 'trees' | 'cleared' | 'islands'> & Partial<Pick<Garden, 'expansion'>> = { decor: [], trees: [], cleared: [], islands: defaultIslands() };
   private obstacleKey = '';
   private ball: Mesh;
   private ballTo = new Vector3();
@@ -326,16 +327,16 @@ export class Dog {
     this.interests = LANDSCAPE.filter(p => p.kind === 'mushroom' && (!g.cleared.includes(p.id) || grown.has(p.id)))
       .map(p => ({ id: p.id, point: new Vector3(p.x + .35, 0, p.z) }));
     this.interests.push({ id: 'door', point: DOOR_WAIT.clone() });
-    bridgePaths(g.islands ?? defaultIslands()).forEach((p, i) => this.interests.push({ id: `bridge:${i}`, point: new Vector3(p.x, 0, p.z) }));
+    bridgePaths(shownIslands(g)).forEach((p, i) => this.interests.push({ id: `bridge:${i}`, point: new Vector3(p.x, 0, p.z) }));
     for (const island of this.satellites()) {
       const point = islandRing(island.id)[0];
       if (point) this.interests.push({ id: `grass:${island.id}`, point: new Vector3(point.x, 0, point.z) });
     }
-    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.island, t.x, t.z]), g.cleared, (g.islands ?? []).map((i) => [i.id, i.level])]);
+    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.island, t.x, t.z]), g.cleared, g.expansion.built, (g.islands ?? []).map((i) => [i.id, i.level])]);
     if (key !== this.obstacleKey) {
       this.obstacleKey = key;
       if (this.lifeAction) { this.lifeAction = null; this.timer = 0; }
-      this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared], islands: structuredClone(g.islands ?? defaultIslands()) };
+      this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared], islands: structuredClone(shownIslands(g)), expansion: structuredClone(g.expansion) };
       this.navigation.reset();
       this.recoverGrass();
       if (this.path.length) this.goTo(this.target.clone());

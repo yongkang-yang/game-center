@@ -94,6 +94,7 @@ try {
   assert.equal((await post({ op: 'x', payload: 'a'.repeat(4001) })).status, 413);
 
   const actions: TestCheat[] = [
+    { kind: 'homeStage', state: 'land' }, { kind: 'homeStage', state: 'pond' }, { kind: 'homeStage', state: 'complete' },
     { kind: 'petals' }, { kind: 'materials' }, { kind: 'buildNext' }, { kind: 'finishSite' }, { kind: 'maxLevels' },
     { kind: 'skip', hours: 24 }, { kind: 'advanceMinute' }, { kind: 'weather', state: 'thunder' },
     { kind: 'lighthouseFuel', state: 'empty' }, { kind: 'freight', state: 'storm' }, { kind: 'freight', state: 'outage' },

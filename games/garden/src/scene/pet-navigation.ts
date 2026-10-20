@@ -2,7 +2,7 @@
 import { Vector3 } from 'three';
 import { petPathClear, petWalkable, bridgePaths, islandRing, type Garden } from '../sim';
 import { HOME, ISLAND_DESIGN, reachable } from '../islands';
-export type PetObstacles = Pick<Garden, 'decor' | 'trees' | 'cleared' | 'islands'>;
+export type PetObstacles = Pick<Garden, 'decor' | 'trees' | 'cleared' | 'islands'> & Partial<Pick<Garden, 'expansion'>>;
 export class PetNavigation {
   private grid: Vector3[] | null = null;
   reset() { this.grid = null; }
@@ -16,6 +16,11 @@ export class PetNavigation {
       // petWalkable already pads the pond and buildings. An extra .18 margin
       // on a .5 grid erased the real passage from the default bed past the pond.
       for (let x = -8; x <= 8; x += 0.25) for (let z = -7; z <= 7; z += 0.25) if (walkable(x, z)) points.push(new Vector3(x, 0, z));
+      const home = g.islands.find(i => i.id === HOME);
+      if (g.expansion?.built.some(b => b.project === 'home_land') || (home?.level ?? 1) >= 2) {
+        for (let x = -9.5; x <= 9.5; x += .5) for (let z = -8.5; z <= 8.5; z += .5)
+          if ((Math.abs(x) > 8 || Math.abs(z) > 7) && walkable(x,z)) points.push(new Vector3(x,0,z));
+      }
       // the narrow bridge decks and each reachable island's grass ring
       const ok = new Set(reachable(g.islands, HOME, 'bridge'));
       const sats = g.islands.filter((i) => i.id !== HOME && ok.has(i.id));

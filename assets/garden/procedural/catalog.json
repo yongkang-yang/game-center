@@ -14,5 +14,33 @@
     "geometry_budget_triangles": 5000,
     "runtime_draw_calls": 3,
     "animation": "Unread flag pose and wooden count sign; no skeletal animation."
+  },
+  {
+    "id": "manor/home-land-lv2",
+    "name": "Main-island outer lawn ring",
+    "category": "terrain",
+    "world": "manor",
+    "file": "games/garden/src/scene/world.ts",
+    "game_path": "games/garden/src/scene/world.ts",
+    "status": "candidate",
+    "license": "own-work",
+    "source": "Route A: level-parameterized homeOutline and existing artisan island geometry. Existing saved object transforms are unchanged.",
+    "integration": "games/garden/src/home-expansion.ts",
+    "preview": null,
+    "preview_note": "BD-212 Linear review attachments; screenshots are never committed."
+  },
+  {
+    "id": "manor/pond-lv2",
+    "name": "Expanded west and south pond banks",
+    "category": "terrain",
+    "world": "manor",
+    "file": "games/garden/src/scene/pond.ts",
+    "game_path": "games/garden/src/scene/pond.ts",
+    "status": "candidate",
+    "license": "own-work",
+    "source": "Route A: parameterized basin, stencil lid and water geometry. Pond centre and group scale remain unchanged.",
+    "integration": "games/garden/src/home-expansion.ts",
+    "preview": null,
+    "preview_note": "BD-212 Linear review attachments; cottage route D remains blocked on source delivery."
   }
 ]

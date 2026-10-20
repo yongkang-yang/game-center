@@ -5,6 +5,7 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-20-manor-project-progress', date: '2026-10-20', title: '建设进度更清楚了', items: ['建设页会保留每项工程的完成进度；子工程完工时有轻量提示，回来后也能在扩建纪念中查看。'] },
   { id: '2026-10-20-garden-companions', date: '2026-10-20', title: '花园里的新伙伴', items: [
     '宠物商店可以领养松鼠、兔子和橘猫了；点它们可以喂食、摸摸',
     '吃饱的宠物会帮忙赶鸟；发现找种子的小鸟时，也可以点标记赶走，护住刚播下的种子',
