@@ -6,6 +6,7 @@ import { RailwayScene } from './railway-scene';
 import { projectOf } from '../expansion';
 import { LighthouseScene } from './lighthouse-scene';
 import { IndustryScene } from './industry-scene';
+import { VolcanoIslandScene } from './volcano-island-scene';
 import { ResourceIslandScene } from './resource-island-scene';
 // The floating island: terrain, cottage, fence, lanterns, tree, sea, distant islets, sky and the
 // time-of-day lighting. Plants and signs are added by the caller through plot anchors.
@@ -179,7 +180,7 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   return m;
 }
 
-export interface Pick { kind: 'companion' | 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'mailbox' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'companion' | 'volcano' | 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'mailbox' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 // BD-334: partly (0.22) and cloudy (0.62) are switched off; restore them here with the WeatherKind members.
@@ -451,6 +452,7 @@ export class World {
     this.airport = new AirportScene(this.scene, SEASON);
     this.industry = new IndustryScene(() => this.islandGroup('factory'), this.groundMat, this.lanternMat, SEASON);
     this.resourceIsland = new ResourceIslandScene(this.scene, this.lanternMat);
+    this.volcanoIsland = new VolcanoIslandScene(this.scene, this.lanternMat);
     this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, SEASON, LEAVES_NOW);
     this.buildMilkCup();
     // No clouds (BD-294 follow-up): weather reads through the sky, fog, light and particles.
@@ -1354,9 +1356,10 @@ export class World {
         // Portrait: sit the runway in the lower half, clear of the left-hand care buttons.
         if (aspect < 1) target.y += offset.length() * .1;
       }
+      if (i.id === 'resource-volcano') target.y -= 3;
       if (i.region === 'industry') {
         const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * aspect);
-        offset = OVERVIEW_DIR.clone().multiplyScalar(Math.max(24, d.r * 1.1 / Math.sin(hfov / 2)));
+        offset = (i.id === 'resource-volcano' ? new Vector3(-.65, .65, .8).normalize() : OVERVIEW_DIR.clone()).multiplyScalar(Math.max(24, d.r * 1.1 / Math.sin(hfov / 2)));
       }
     } else {
       const f = this.overviewFrame(); target = f.target;
@@ -1367,7 +1370,7 @@ export class World {
       if (aspect < 1) direction.applyAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(15));
       offset = direction.normalize().multiplyScalar(this.overviewDist() * f.scale);
     }
-    if (!view.startsWith('island:runway-') && view !== 'island:factory' && view !== 'island:resource-beach' && view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
+    if (!view.startsWith('island:runway-') && view !== 'island:factory' && view !== 'island:resource-beach' && view !== 'island:resource-volcano' && view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
     const to = target.clone().add(offset);
     this.controls.maxDistance = Math.max(this.controls.maxDistance, offset.length() + 8); // a wider manor: let the overview pull back that far
     if (instant) { this.camera.position.copy(to); this.controls.target.copy(target); this.controls.update(); this.tween = null; return; }
@@ -1529,6 +1532,7 @@ export class World {
   }
   industry!: IndustryScene;
   resourceIsland!: ResourceIslandScene;
+  volcanoIsland!: VolcanoIslandScene;
   private cup = new Group();
   private farmClock = 0;
   /** The milk cup stays by the door; construction now opens from the anniversary slate. */
@@ -1552,6 +1556,7 @@ export class World {
     this.farm.sync(g, now);
     this.industry.sync(g, now);
     this.resourceIsland.sync(g, now);
+    this.volcanoIsland.sync(g, now);
     this.lighthouse.sync(g.lighthouse, now);
     this.railway.sync(g, now);
     this.airport.sync(g);
@@ -1586,7 +1591,7 @@ export class World {
     const targets: Object3D[] = [
       ...this.companions.group.children, ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
       this.lighthouse.group, ...(this.lighthouseIsle ? [this.lighthouseIsle] : []),
-      ...this.airport.pickables, ...this.resourceIsland.pickables, ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
+      ...this.airport.pickables, ...this.resourceIsland.pickables, ...this.volcanoIsland.pickables, ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
       ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, this.mailbox.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
@@ -1599,6 +1604,7 @@ export class World {
         const u = o.userData;
         if (u.lighthouse) return { kind: 'lighthouse', plot: -1 };
         if (u.industry) return { kind: 'industry', plot: -1, id: u.industry };
+        if (u.volcano) return { kind: 'volcano', plot: -1, id: u.volcano };
         if (u.resource) return { kind: 'resource', plot: -1, id: u.resource };
         if (u.farm) return { kind: 'farm', plot: -1, id: u.farm };
         if (u.landscape) return { kind: 'landscape', plot: -1, id: u.landscape };
@@ -1739,6 +1745,7 @@ export class World {
     }
     this.industry.update(dt, t, this.camera, this.controls.target, this.low, this.night, this.camera.aspect < 1);
     this.resourceIsland.update(t, this.camera.position, this.controls.target, this.low, this.night);
+    this.volcanoIsland.update(t, this.camera.position, this.controls.target, this.low || this.camera.aspect < .75, this.night);
     // The manor's decorative background islets can sit between this camera and the port; hide them while the
     // view is centred on the port itself. The port sits next to the manor now (layout D), so only a tight radius
     // counts: panning across the main island's left or toward the lighthouse keeps everything.

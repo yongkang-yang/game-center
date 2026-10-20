@@ -3,6 +3,7 @@
 import { GardenError, type Garden } from './sim.js';
 import { have, isMaterial, freeSP, SP, type MaterialId, type Stock } from './materials.js';
 import { nextRailwayEvent, settleRailwayAt } from './railway.js';
+import { nextVolcanoEvent, settleVolcano } from './volcano-island.js';
 import { nextResourceEvent, settleResourceIsland } from './resource-island.js';
 import { airFreight, departFreight, freightStorage, normalizeFreight, settleFreight,
   type FreightLeg, type FreightLine } from './lighthouse-freight.js';
@@ -70,6 +71,7 @@ export function advanceFreight(g: Garden, now: number) {
       changed = false;
       settleFreight(g, at);
       settleResourceIsland(g, at);
+      settleVolcano(g, at);
       // Stable tie order: arrivals/production, railway, then installed freight lines.
       // A train departure can reserve home space or unblock a waiting freight line.
       if (settleRailwayAt(g, at)) changed = true;
@@ -91,7 +93,7 @@ export function advanceFreight(g: Garden, now: number) {
       // A departure can free storage for another line at this same instant. Reach the same
       // stable state regardless of how often either member polls the garden.
     } while (changed);
-    let next = Math.min(nextResourceEvent(g, at, now), nextRailwayEvent(g, at, now));
+    let next = Math.min(nextResourceEvent(g, at, now), nextVolcanoEvent(g, at, now), nextRailwayEvent(g, at, now));
     for (const line of Object.values(g.freight.lines!)) {
       const arrival = line.voyage && g.freight.voyages.find((v) => v.id === line.voyage)?.arrivesAt;
       if (arrival && arrival > at) next = Math.min(next, arrival);

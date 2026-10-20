@@ -1,7 +1,7 @@
 import { TRAIN_SP, stockSP, DEPOT_SP } from './railway';
 import type { ManorContext } from './manor-ui';
 import { FACTORIES, QUEUE_CAP, factoryOf, factoryBuilt, factoryClosed, hasIndustry, ordersFor, readyOrders,
-  orderFits, orderProgress, type FactoryId } from './industry';
+  orderFits, orderProgress, factoryVisible, type FactoryId } from './industry';
 import { have, materialOf, stockText } from './materials';
 import type { Garden } from './sim';
 import { addNeeds, type Need } from './needs';
@@ -41,8 +41,8 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
       <div class="btns"><button class="pill" data-industry="ride">跟着火车</button><button class="pill" data-industry="visit">去工厂岛</button></div>
       ${!enabled?'<button class="primary" data-industry="rail-enable">开启铁路运输</button>':`
       <p>工厂原料：${stockText(r.depot.stock)||'空'}<br>主岛待运：${stockText(r.outgoing)||'空'}<br>待运区占用 ${stockSP(r.depot.stock)+stockSP(r.outgoing)+(t?.to==='factory'?stockSP(t.cargo):0)} / ${DEPOT_SP} SP</p>
-      <h4>分配原料</h4><p class="muted">只运你分配的数量；当前扩建需要的材料会先留下。每段约 30 分钟，离线也会继续。</p>
-      <div class="btns">${(['wood','stone','sand'] as const).filter(id=>id!=='sand'||have(g.warehouse,id)>0).map(id=>`<button class="pill" data-industry="rail-send:${id}:8" ${have(g.warehouse,id)<8?'disabled':''}>运 ${materialOf(id)!.name} ×8</button>`).join('')}</div>
+      <h4>分配原料</h4><p class="muted">去工厂只运你分配的数量；当前扩建材料会先留下。回主岛优先接成品，再带回港内矿料。每段约 30 分钟，离线也会继续。</p>
+      <div class="btns">${(['wood','stone','sand','crude'] as const).filter(id=>!['sand','crude'].includes(id)||have(g.warehouse,id)>0).map(id=>`<button class="pill" data-industry="rail-send:${id}:${id==='crude'?2:8}" ${have(g.warehouse,id)<(id==='crude'?2:8)?'disabled':''}>运 ${materialOf(id)!.name} ×${id==='crude'?2:8}</button>`).join('')}</div>
       ${r.level<3?`<button class="primary small" data-industry="rail-upgrade">增加货运模块 · ${r.level*80} 花瓣 → ${TRAIN_SP[Math.min(2,r.level)]} SP</button>`:'<p>货运模块已齐备</p>'}`}
       <p class="muted small-print">每条线一列车。仓库满了就等一等，不扣材料。</p>`;
   }
@@ -52,7 +52,7 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
     const g = ctx.garden(); if (!g || !hasIndustry(g)) return '';
     return `<h3 class="sec">工厂岛</h3><p class="muted">每间一次做一单，最多排 ${QUEUE_CAP} 单。先建哪间由你们选。</p>
       <div class="btns"><button class="pill" data-industry="railway">查看车站</button><button class="pill" data-industry="visit">去工厂岛</button></div>
-      ${FACTORIES.map((f) => `<div class="item"><div class="item-t"><b>${f.name}</b><small>${factoryBuilt(g, f.id) ? `${readyOrders(g, f.id, ctx.now()).length} 单可收 · 队列 ${ordersFor(g, f.id).length}/${QUEUE_CAP}` : factoryClosed(f.id) ? '暂时还不能开工' : '到小黑板的「建设」栏建造'}</small></div>
+      ${FACTORIES.filter(f => factoryVisible(g, f.id)).map((f) => `<div class="item"><div class="item-t"><b>${f.name}</b><small>${factoryBuilt(g, f.id) ? `${readyOrders(g, f.id, ctx.now()).length} 单可收 · 队列 ${ordersFor(g, f.id).length}/${QUEUE_CAP}` : factoryClosed(f.id) ? '暂时还不能开工' : '到小黑板的「建设」栏建造'}</small></div>
         ${factoryBuilt(g, f.id) ? `<button class="primary small" data-industry="factory:${f.id}">查看订单</button>` : ''}</div>`).join('')}`;
   };
   async function collect(id: FactoryId, orderId: string) {

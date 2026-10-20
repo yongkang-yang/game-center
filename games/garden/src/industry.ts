@@ -5,13 +5,15 @@ import { GardenError } from './sim.js';
 import { isBuilt, projectOf, type ProjectId } from './expansion.js';
 import { have, store, take, warehouseCap, type MaterialId, type Stock } from './materials.js';
 
-export type FactoryId = 'sawmill' | 'brick_kiln' | 'glass_workshop';
+export type FactoryId = 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'refinery';
 export interface FactoryInfo {
   id: FactoryId; name: string; x: number; z: number; height: number;
   recipes: Recipe[];
 }
 export interface Recipe { id: string; name: string; inputs: Stock; output: MaterialId; amount: number; minutes: number }
 export const FACTORIES: FactoryInfo[] = [
+  { id: 'refinery', name: '炼油设施', x: 2, z: -2.5, height: 2.4,
+    recipes: [{ id: 'fuel', name: '精炼燃油', inputs: { crude: 2 }, output: 'fuel', amount: 1, minutes: 30 }] },
   { id: 'sawmill', name: '锯木坊', x: -2.6, z: -1.8, height: 2.8,
     recipes: [{ id: 'plank', name: '锯一块木板', inputs: { wood: 2 }, output: 'plank', amount: 1, minutes: 5 }] },
   { id: 'brick_kiln', name: '砖窑', x: 2.0, z: -2.5, height: 3.0,
@@ -40,6 +42,7 @@ export function normalizeIndustry(g: Garden) {
   delete (g.industry as Industry & { sandDays?: Record<string, number> }).sandDays;
   g.industry.nextOrder ??= 1;
 }
+export const factoryVisible = (g: Garden, id: FactoryId) => id !== 'refinery' || isBuilt(g, 'factory_2');
 export const factoryOf = (id: string) => FACTORIES.find((f) => f.id === id);
 export const hasIndustry = (g: Garden) => isBuilt(g, 'factory');
 export const factoryBuilt = (g: Garden, id: FactoryId) => hasIndustry(g) && isBuilt(g, id as ProjectId);
@@ -54,6 +57,7 @@ export function queueFactory(g: Garden, factory: string, recipe: string, who: st
   const f = factoryOf(factory);
   if (!f) throw new GardenError('没有这间工厂');
   if (!factoryBuilt(g, f.id)) throw new GardenError('先在小黑板的「建设」栏建好这间工厂');
+  if (f.id === 'refinery' && !g.railway.enabled) throw new GardenError('先启用火车，精炼燃油需要列车返仓');
   const r = f.recipes.find((x) => x.id === recipe);
   if (!r) throw new GardenError('这间工厂不能做这个订单');
   const queue = ordersFor(g, f.id);

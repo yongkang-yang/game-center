@@ -7,7 +7,7 @@
 import { islandRadius } from './layout.js';
 
 export type IslandId = string;
-export type IslandTheme = 'home' | 'flower-islet' | 'farm' | 'factory' | 'mine' | 'runway' | 'resource-beach';
+export type IslandTheme = 'home' | 'flower-islet' | 'farm' | 'factory' | 'mine' | 'runway' | 'resource-beach' | 'resource-volcano';
 /** The manor (home and its satellites, close together) and the far-away industry district. */
 export type Region = 'manor' | 'industry' | 'airport';
 export interface Vec3 { x: number; y: number; z: number }
@@ -32,7 +32,7 @@ export const FACTORY: IslandId = 'factory';
 export const FARM: IslandId = 'farm';
 export const RUNWAYS = ['runway-1', 'runway-2', 'runway-3'] as const;
 /** The farm grows by projects: 1 the chicken coop, 2 the pig pen, 3 the cow barn. */
-export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 3, factory: 1, mine: 1, runway: 1, 'resource-beach': 1 };
+export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 3, factory: 2, mine: 1, runway: 1, 'resource-beach': 1, 'resource-volcano': 1 };
 
 /**
  * Planned anchors for islands that later work will add (layout D, BD-224 / BD-330 / BD-219), world metres.
@@ -56,6 +56,7 @@ export const ISLAND_DESIGN: Record<IslandId, Omit<Island, 'level'>> = {
   /** The airport's three runway segments (BD-219), east-west at WORLD_PLAN.airport, west to east. */
   ...Object.fromEntries(RUNWAYS.map((id, index) => [id, { id, theme: 'runway' as const, region: 'airport' as const, at: { x: AIRPORT_AT.x + (index - 1) * RUNWAY_LENGTH, y: AIRPORT_AT.y, z: AIRPORT_AT.z }, rot: 0 }])),
   /** The first resource island (BD-226), at its layout D anchor (WORLD_PLAN.beach). */
+  'resource-volcano': { id: 'resource-volcano', theme: 'resource-volcano', region: 'industry', at: { x: WORLD_PLAN.volcano.x, y: -.5, z: WORLD_PLAN.volcano.z }, rot: 0 },
   'resource-beach': { id: 'resource-beach', theme: 'resource-beach', region: 'industry', at: { x: -58, y: -.5, z: 2 }, rot: 0 },
   /** The industrial port (layout D, BD-224 / BD-330): off the main island's left, in front of the lighthouse (clear of the cottage in the default view); the resource
    *  islands dock here and one railway runs to the main island's 南天门. */
@@ -110,7 +111,7 @@ export const isletOutline = (a: number) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0
 /** Rough size of an island for framing the camera and picking: centre (world) and radius. */
 export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level'>) {
   const at = pose(i.id).at;
-  const r = i.theme === 'home' ? 9.6 * (1 + 0.16 * (i.level - 1)) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : i.theme === 'factory' ? FACTORY_R + .4 : i.theme === 'runway' ? 7 : 6;
+  const r = i.theme === 'home' ? 9.6 * (1 + 0.16 * (i.level - 1)) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : i.theme === 'factory' ? (i.level >= 2 ? 8.2 : FACTORY_R + .4) : i.theme === 'runway' ? 7 : i.theme === 'resource-volcano' ? 14 : 6;
   return { x: at.x, y: at.y, z: at.z, r };
 }
 
