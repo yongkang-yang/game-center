@@ -1031,6 +1031,4 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
 .paper-slide textarea[hidden] { display: none; }
 
 /* The existing vine and petal styles should read as shapes, not only palette swaps. */
-.paper-face.vine-edge { border: 2px dashed var(--paper-trim, #5f8f55); }
-.paper-face.vine-edge::before { content: "❧"; position: absolute; z-index: 2; left: 1%; top: 1%; color: var(--paper-trim); font-size: 18px; pointer-events: none; }
 .style-stamp { border-radius: 0; clip-path: polygon(50% 0, 64% 28%, 95% 20%, 82% 50%, 100% 70%, 67% 74%, 50% 100%, 33% 74%, 0 70%, 18% 50%, 5% 20%, 36% 28%); }
