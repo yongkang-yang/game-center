@@ -60,8 +60,11 @@ export const PLOTS = MAIN_PLOTS + ISLET_PLOTS;
  *  and it can only be watered again once the soil is (nearly) dry, so every bloom takes at least 3 waterings. */
 export const WATERINGS_PER_BLOOM = 3;
 /** A bed plant blooms at most this many times in its life; the last harvest clears the plot so it can be
- *  replanted (wish #91 / BD-331). A bloom left unpicked never withers on its own. */
+ *  replanted (wish #91 / BD-331). A bloom left unpicked never withers on its own.
+ *  The quest-only starlight story flower is exempt: it is never removed by harvesting. */
 export const MAX_BLOOMS = 2;
+/** Blooms a plant has left, never below 0 (old saves can have cut above the cap). Infinity for the starlight. */
+export const bloomsLeftOf = (p: Plant) => p.species === 'starlight' ? Infinity : Math.max(0, MAX_BLOOMS - (p.cut ?? 0));
 export const waterHours = (p: Plant, drought = false) => (speciesOf(p.species).hours / WATERINGS_PER_BLOOM) * (drought ? 0.5 : 1);
 /** Can this plant take water now? (dry, or less than a fifth of a watering left) */
 export const canWater = (p: Plant, now: number, drought = false) => p.wateredUntil - now <= waterHours(p, drought) * 0.2 * HOUR;
@@ -1276,7 +1279,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         const sp = speciesOf(p.species);
         advance(p, now);
         p.cut = (p.cut ?? 0) + 1;
-        if (p.cut >= MAX_BLOOMS) {
+        if (p.species !== 'starlight' && p.cut >= MAX_BLOOMS) {
           // last bloom picked: the plant is spent, clear the plot for replanting (same cleanup as 'clear')
           g.plots[i] = null;
           g.problems = g.problems.filter((pr) => pr.target !== i || pr.kind === 'weeds');
