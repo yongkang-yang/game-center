@@ -55,4 +55,11 @@ Review captures and Blender inspection previews stay under ignored `work/bd232/`
 and in the PR conversation, never in Git. Software-rendered Chromium captures
 use manually drawn frames with shadow maps disabled; they do not establish
 physical-device FPS or thermal behaviour. The source-model previews use
-`inspect_and_preview.py` for each of the three supplied full models.
+`inspect_and_preview.py` for all six supplied full and LOD models.
+
+Main-island save levels 2/3 are checked separately from gate tiers. The current
+renderer still uses `homeOutline(1)` in `world.ts`; these captures establish
+save-level compatibility, not acceptance of future expanded island geometry.
+Review the actual expanded terrain when that existing planned feature is built.
+Run captures sequentially in software-rendered environments; the script allows
+120 seconds per screenshot to accommodate high-quality AO.

@@ -1,7 +1,6 @@
-// Nantianmen (BD-232): the main island's one gateway, where the train from the industrial port runs in. A code-built
-// placeholder pailou until the authored GLB arrives: pale stone pillars, a jade-green roof with lifted eaves, a
-// little gold, two warm lanterns and cloud steps at its feet. The track passes straight through the opening.
-// Built in the gate's own frame (opening along +z, origin at the ground centre) and then placed on the rail.
+// Nantianmen (BD-232): three authored tiers share the fixed railway frame.
+// The procedural builder remains available while a model loads or after a network failure.
+// Opening along +Z, origin at the ground centre; only the body is replaced.
 import { CanvasTexture, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector3, type Object3D, type PerspectiveCamera } from 'three';
 import { Geo, P, type V3 } from './artisan';
 import { cachedModel } from './model-cache';
