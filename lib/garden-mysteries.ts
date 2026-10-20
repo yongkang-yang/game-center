@@ -248,6 +248,8 @@ export function memberView(g: Garden, who: string): Garden {
   view.log = view.log.filter(e => e.what !== 'quest-dig');
   view.notes = view.notes.map(n => n.by === who || n.foundBy === who ? n : { ...n, text: '' });
   view.stories = personalStories(g.stories, who);
+  // BD-281: tallies, credentials, unmet gates and the other member's progress stay on the server.
+  delete view.exploration;
   // BD-279: each member sees only their own read notices. BD-230: only their own personal bag,
   // and no item uses beyond their own knowledge stage.
   view.newsRead = { [who]: [...(g.newsRead?.[who] ?? [])] };
