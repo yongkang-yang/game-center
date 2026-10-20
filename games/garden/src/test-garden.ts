@@ -1,10 +1,14 @@
 // Operator test gardens: ordinary gardens flagged `test`, where an operator can skip the usual limits to try
 // features (including expansions players cannot open yet). Cheats only ever run on a test garden, and only
 // through the operator endpoint (api/garden/operator.ts); a player's garden is never touched by them.
-import { GardenError, type Garden } from './sim.js';
+import { GardenError, applyAll, applyWeather, type Garden } from './sim.js';
 import { PROJECTS, projectOf, isBuilt, settleExpansion, type ProjectId } from './expansion.js';
-import { MATERIALS, freeSP, SP, type MaterialId } from './materials.js';
+import { MATERIALS, freeSP, SP, store, have, type MaterialId } from './materials.js';
 import { MAX_LEVEL } from './islands.js';
+import { TANK_CAPACITY, settleLighthouse } from './lighthouse.js';
+import { departFreight, settleFreight, type FreightRoute } from './lighthouse-freight.js';
+import { hasIndustry, factoryBuilt, ordersFor } from './industry.js';
+import { LEG_MS } from './railway.js';
 
 export type TestCheat =
   | { kind: 'petals' }
@@ -12,6 +16,12 @@ export type TestCheat =
   | { kind: 'finishSite' }
   | { kind: 'buildNext' }
   | { kind: 'maxLevels' }
+  | { kind: 'lighthouseFuel'; state: 'full' | 'empty' | 'low' }
+  | { kind: 'weather'; state: 'clear' | 'thunder' }
+  | { kind: 'freight'; state: 'storm' | 'outage' }
+  | { kind: 'railway'; state: 'load' | 'produce' | 'advance' }
+  | { kind: 'warehouse'; state: 'full' | 'empty' | 'delivery' }
+  | { kind: 'advanceMinute' }
   | { kind: 'skip'; hours: number };
 
 export const TEST_PETALS = 99_999;
@@ -37,7 +47,8 @@ function finishSite(g: Garden, now: number) {
 }
 
 export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
-  if (!g.test) throw new GardenError('只有测试花园可以这样做');
+  if (g.test !== true) throw new GardenError('只有测试花园可以这样做');
+  validateTestCheat(cheat);
   switch (cheat.kind) {
     case 'petals':
       g.petals = TEST_PETALS;
@@ -75,6 +86,54 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
       if (g.railway) g.railway.level = 3;
       g.warehouse.level = 3;
       return '岛屿、仓库、铁路和灯塔都已升到最高级';
+    case 'lighthouseFuel':
+      settleLighthouse(g, now);
+      g.lighthouse.fuel = cheat.state === 'full' ? TANK_CAPACITY[g.lighthouse.tank] : cheat.state === 'low' ? 1 : 0;
+      return `灯塔燃油：${g.lighthouse.fuel}；可在灯塔面板测试补油与升级`;
+    case 'weather':
+      testWeather(g, cheat.state === 'thunder' ? 'thunder' : 'clear', now);
+      return '测试天气已设置，导航证据有效 10 分钟；可重复设置';
+    case 'freight':
+      return testFreight(g, cheat.state, now);
+    case 'railway': {
+      if (!hasIndustry(g) || !factoryBuilt(g, 'sawmill')) throw new GardenError('请先直接建成工厂岛和锯木坊');
+      const who = g.members[0].id;
+      if (cheat.state === 'advance') {
+        advance(g, now, LEG_MS);
+        return `已前进 30 分钟；车次 ${g.railway.trip?.id ?? '无'}，工厂原木 ${have(g.railway.depot, 'wood')}，累计到家木板 ${g.railway.delivered.plank ?? 0}`;
+      }
+      if (cheat.state === 'load') {
+        if (g.railway.trip || Object.values(g.railway.outgoing).some((n) => n! > 0)) throw new GardenError('已有车次或待运材料，请先推进车次');
+        if (freeSP(g.warehouse) < 16) throw new GardenError('请先腾空仓库，至少需要 16 SP');
+        store(g.warehouse, 'wood', 8);
+        applyAll(g, [{ op: 'enableRailway' }, { op: 'sendRailway', material: 'wood', amount: 8 }], who, now);
+        return `原木已装车；车次 ${g.railway.nextTrip - 1}，点击推进车次查看卸货`;
+      }
+      if (!g.railway.enabled || have(g.railway.depot, 'wood') < 2) throw new GardenError('请先装车并推进车次，把原木送到工厂');
+      if (ordersFor(g, 'sawmill').length) throw new GardenError('已有订单，请先推进车次');
+      applyAll(g, [{ op: 'queueFactory', factory: 'sawmill', recipe: 'plank' }], who, now);
+      return '锯木订单已创建；推进车次可观察制作、装车、预留及卸货';
+    }
+    case 'warehouse': {
+      if (cheat.state === 'full') {
+        store(g.warehouse, 'sand', freeSP(g.warehouse));
+        return '仓库剩余空间已填满；在途预留保持不变，可测试满仓拒绝';
+      }
+      if (cheat.state === 'empty') {
+        g.warehouse.stock = {};
+        return '普通材料已腾空；在途货物、预留、个人行囊和收藏保留';
+      }
+      const route = testRoute('storage', 'home');
+      const src = testDepot(g, route.from);
+      if (freeSP(g.warehouse) < 16) throw new GardenError('仓库至少需要 16 SP，可先腾空');
+      src.stock = { wood: 8 };
+      const v = departFreight(g, { ...route, lighthouseManaged: false }, { wood: 8 }, now);
+      if (!v) throw new GardenError('测试货物仍在途中，请先推进时间');
+      return `${v.id} 已装载 8 原木并预留 16 SP；时间 +1 分钟后卸货入库`;
+    }
+    case 'advanceMinute':
+      advance(g, now, 60_000);
+      return '测试时间已前进 1 分钟并结算运输';
     case 'skip': {
       const hours = Math.round(Number(cheat.hours));
       if (!Number.isFinite(hours) || hours < 1 || hours > 24 * 30) throw new GardenError('跳过的时间要在 1 小时到 30 天之间');
@@ -82,4 +141,58 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
       return `时间已前进 ${hours} 小时`;
     }
   }
+}
+
+/** Validate untrusted operator JSON before normalizing or otherwise changing a loaded row. */
+export function validateTestCheat(value: unknown): asserts value is TestCheat {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new GardenError('请选择测试操作');
+  const c = value as Record<string, unknown>;
+  const states: Record<string, readonly string[]> = {
+    lighthouseFuel: ['full', 'empty', 'low'], weather: ['clear', 'thunder'], freight: ['storm', 'outage'],
+    railway: ['load', 'produce', 'advance'], warehouse: ['full', 'empty', 'delivery'],
+  };
+  if (typeof c.kind !== 'string') throw new GardenError('未知测试操作');
+  if (Object.hasOwn(states, c.kind)) {
+    if (!states[c.kind].includes(c.state as string)) throw new GardenError('未知测试状态');
+  } else if (c.kind === 'skip') {
+    if (typeof c.hours !== 'number' || !Number.isInteger(c.hours) || c.hours < 1 || c.hours > 720) throw new GardenError('跳过的时间要在 1 小时到 30 天之间');
+  } else if (!['petals', 'materials', 'finishSite', 'buildNext', 'maxLevels', 'advanceMinute'].includes(c.kind)) throw new GardenError('未知测试操作');
+}
+
+function advance(g: Garden, now: number, milliseconds: number) {
+  g.testSkew = (g.testSkew ?? 0) + milliseconds;
+  applyAll(g, [], g.members[0].id, now + milliseconds);
+}
+function testWeather(g: Garden, kind: 'clear' | 'thunder', now: number) {
+  applyWeather(g, { kind, at: now, measured: new Date(now).toISOString(), station: 'operator-test',
+    desc: kind === 'clear' ? '测试晴天' : '测试雷雨', temp: 15, wind: 8, gust: 8, rain: kind === 'clear' ? 0 : 2 }, now);
+}
+function testRoute(id: string, to = `operator-test-${id}-destination`): FreightRoute {
+  return { id: `operator-test-${id}`, vehicle: 'flying-sailboat', from: `operator-test-${id}-source`, to,
+    milliseconds: 60_000, distance: 40, lighthouseManaged: true };
+}
+function testDepot(g: Garden, id: string) {
+  return g.freight.depots[id] ??= { level: 3, stock: {} };
+}
+function testFreight(g: Garden, state: 'storm' | 'outage', now: number) {
+  const route = testRoute(state), src = testDepot(g, route.from), dst = testDepot(g, route.to);
+  settleFreight(g, now);
+  if (g.freight.voyages.some((v) => v.route.id === route.id && (v.settledAt === undefined || Object.values(v.cargo).some((n) => n! > 0))))
+    throw new GardenError('测试航次尚未卸货，请先推进时间');
+  // Only these named fixture depots are reset. Monotonic voyage IDs and burn counters are never reset.
+  const attempts = state === 'storm' ? 64 : 1;
+  for (let i = 0; i < attempts; i++) {
+    src.stock = { wood: 40 }; dst.stock = {};
+    g.lighthouse.fuel = TANK_CAPACITY[g.lighthouse.tank];
+    testWeather(g, state === 'storm' ? 'thunder' : 'clear', now);
+    const v = departFreight(g, route, { wood: 40 }, now)!;
+    if (state === 'outage') {
+      g.lighthouse.fuel = 0;
+      if (departFreight(g, { ...route, id: route.id + '-blocked' }, {}, now)) throw new GardenError('断油停航校验失败');
+    }
+    advance(g, now, route.milliseconds); now += route.milliseconds;
+    if (state === 'outage') return `${v.id} 已在断油后到站，40 原木卸货；新航次被拒绝。补满燃油后可重复测试`;
+    if (v.accident) return `${v.id} 雷雨永久货损 ${v.accident.lost.wood} 原木，已卸货 ${v.unloaded.wood}；重复结算不会再扣货`;
+  }
+  return '已结算 64 次真实雷雨航次，本轮均安全到站；可再次执行（不修改货损概率）';
 }

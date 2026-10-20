@@ -391,28 +391,54 @@ function adopt(reply: { garden: Garden; now: number }) {
 /** In an operator's test garden: a small panel of shortcuts that skip the normal limits (server-checked). */
 let testPanel: HTMLElement | null = null;
 function testTools() {
-  const on = !!garden?.test && !operator.active;
+  const on = garden?.test === true && !operator.active;
   if (!on) { testPanel?.remove(); testPanel = null; return; }
   if (testPanel) return;
   testPanel = document.createElement('div');
   testPanel.className = 'test-tools';
   testPanel.style.cssText = 'position:fixed;right:12px;bottom:96px;z-index:40;display:flex;flex-direction:column;gap:6px;background:rgba(255,248,236,.95);border-radius:14px;padding:10px;box-shadow:0 4px 18px rgba(0,0,0,.18);font:600 12px/1.2 sans-serif;color:#3b2f25';
   testPanel.innerHTML = '<div>🧪 测试花园</div>';
+  testPanel.style.maxHeight = '65vh';
+  testPanel.style.overflowY = 'auto';
   const cheats: [string, import('./test-garden').TestCheat][] = [
     ['补满花瓣', { kind: 'petals' }], ['装满仓库', { kind: 'materials' }], ['直接建成下一个扩建', { kind: 'buildNext' }],
     ['当前工地完工', { kind: 'finishSite' }], ['全部升到最高级', { kind: 'maxLevels' }],
     ['时间 +6 小时', { kind: 'skip', hours: 6 }], ['时间 +1 天', { kind: 'skip', hours: 24 }],
+    ['灯塔：补满燃油', { kind: 'lighthouseFuel', state: 'full' }],
+    ['灯塔：低油量', { kind: 'lighthouseFuel', state: 'low' }],
+    ['灯塔：断油', { kind: 'lighthouseFuel', state: 'empty' }],
+    ['天气：晴天', { kind: 'weather', state: 'clear' }], ['天气：雷雨', { kind: 'weather', state: 'thunder' }],
+    ['货运：复现雷雨货损', { kind: 'freight', state: 'storm' }],
+    ['货运：验证断油停航', { kind: 'freight', state: 'outage' }],
+    ['铁路：原木装车', { kind: 'railway', state: 'load' }],
+    ['铁路：锯木订单', { kind: 'railway', state: 'produce' }],
+    ['铁路：推进车次 30 分钟', { kind: 'railway', state: 'advance' }],
+    ['仓储：填满剩余空间', { kind: 'warehouse', state: 'full' }],
+    ['仓储：腾空普通材料', { kind: 'warehouse', state: 'empty' }],
+    ['仓储：发出测试到货', { kind: 'warehouse', state: 'delivery' }],
+    ['运输：时间 +1 分钟并结算', { kind: 'advanceMinute' }],
   ];
+  const result = document.createElement('pre');
+  result.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;max-width:260px;font:inherit';
+  const run = async (button: HTMLButtonElement, action: () => Promise<string>) => {
+    button.disabled = true;
+    try { result.textContent = await action(); }
+    catch (e) { result.textContent = (e as Error).message; toast((e as Error).message, 'bad'); }
+    finally { button.disabled = false; }
+  };
   for (const [label, cheat] of cheats) {
     const b = document.createElement('button');
     b.textContent = label;
     b.style.cssText = 'padding:6px 10px;border-radius:9px;border:1px solid #d9c6a5;background:#fff;cursor:pointer;text-align:left';
-    b.onclick = async () => {
-      try { const { message } = await operatorApi.cheat(code, cheat); toast(message); await refresh(false); }
-      catch (e) { toast((e as Error).message, 'bad'); }
-    };
+    b.onclick = () => void run(b, async () => {
+      const { message } = await operatorApi.cheat(code, cheat); toast(message); await refresh(false); return message;
+    });
     testPanel.appendChild(b);
   }
+  const inspect = document.createElement('button');
+  inspect.textContent = '账本：查看测试花园余额与最近流水';
+  inspect.onclick = () => void run(inspect, async () => JSON.stringify(await operatorApi.inspectTest(code), null, 2));
+  testPanel.append(inspect, result);
   document.body.appendChild(testPanel);
 }
 

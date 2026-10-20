@@ -5,7 +5,8 @@
 //   /api/dev/growth?plot=0&t=1 (bloom fraction), POST /api/dev/js (body: JS run with (g, now) on every garden).
 import { applyStoryRequest } from '../lib/garden-stories.ts';
 import { memberView } from '../lib/garden-mysteries.ts';
-import { applyTestCheat } from '../games/garden/src/test-garden.ts';
+import { requireTestGarden, runTestCheat } from '../lib/garden-test-tools.ts';
+import { accountBalances } from '../lib/garden-ledger.ts';
 import http from 'node:http'; import { readFileSync, existsSync, statSync } from 'node:fs'; import { join as pjoin, extname } from 'node:path';
 import { newGarden, join, applyAll, normalize, Garden, applyWeather, speciesOf, recordOperatorView } from '../games/garden/src/sim.ts';
 import { weatherFrom, listStations } from '../games/garden/src/weather.ts';
@@ -61,8 +62,15 @@ http.createServer(async (req, res) => {
       if (b.op === 'createTest') { const c = Math.random().toString(36).slice(2, 8).toUpperCase(); const g = newGarden(b.name || '测试花园', { id, nick: b.nick || '测试' }, now); g.test = true; gardens.set(c, g); return send(res, 200, { code: c }); }
       if (b.op === 'cheat') {
         const g = gardens.get(String(b.code)); if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
-        try { normalize(g, now + (g.testSkew ?? 0)); return send(res, 200, { message: applyTestCheat(g, b.cheat, now + (g.testSkew ?? 0)) }); }
+        try { return send(res, 200, { message: runTestCheat(g, b.cheat, now + (g.testSkew ?? 0)) }); }
         catch (e) { return send(res, 403, { error: (e as Error).message }); }
+      }
+      if (b.op === 'inspectTest') {
+        const g = gardens.get(String(b.code)); if (!g) return send(res, 404, { error: '找不到这个花园' });
+        try {
+          requireTestGarden(g);
+          return send(res, 200, { balances: accountBalances(g), events: [], note: '本地环境仅显示内存余额；持久流水和差额请在已部署的测试花园查看' });
+        } catch (e) { return send(res, 403, { error: (e as Error).message }); }
       }
       return send(res, 400, { error: '未知操作' });
     }
