@@ -1055,6 +1055,7 @@ function tap(x: number, y: number, pointer: string) {
     }
     case 'chalk': showBoardCard(); return;
     case 'board': showBoardCard(); return;
+    case 'mailbox': openMailbox(); return;
     case 'tree': {
       const tr = garden.trees.find((x) => x.id === hit.id);
       if (!tr) return;
@@ -1938,26 +1939,35 @@ const noticeCenter = setupNoticeCenter({ garden: () => garden, me: () => me, hom
   constructionHtml: () => manorUI.planHtml() + industryUI.shopHtml(), albumHtml, act: a => act(a), chalk: openChalk,
   memos: () => { openSettings(); setTimeout(() => $('setMemos').scrollIntoView({ block: 'center' }), 120); },
   stale: () => stale,
+  unreadChanged: count => world.mailbox.setUnread(count),
 });
 function syncNewsDot() { noticeCenter.sync(); }
 $('btnNews').addEventListener('click', () => { hideInfo(); noticeCenter.open('messages'); });
 $('boardRead').addEventListener('click', showBoardCard);
-$('boardNotice').addEventListener('click', () => { hideInfo(); noticeCenter.open('unread'); });
+function openMailbox() { hideInfo(); noticeCenter.open('unread'); }
+$('mailboxAccess').addEventListener('click', openMailbox);
 $('boardAccess').addEventListener('pointerdown', e => e.stopPropagation());
-// Native buttons follow the actual board. Their 44px targets also work without ray picking.
+// The board keeps its native hit target; the mailbox button appears on keyboard focus.
 function positionBoardAccess() {
   const access = $('boardAccess');
-  access.hidden = !garden || world.insideHome || world.dogObservation.active || document.body.classList.contains('clean');
+  const hidden = !garden || world.insideHome || world.dogObservation.active || document.body.classList.contains('clean');
+  access.hidden = hidden;
+  const mailboxAccess = $('mailboxAccess');
+  mailboxAccess.hidden = hidden;
+  if (!hidden) {
+    const point = world.mailbox.group.localToWorld(new Vector3(0, 1.1, .35));
+    const clip = point.clone().project(world.camera);
+    mailboxAccess.hidden = clip.z < -1 || clip.z > 1 || Math.abs(clip.x) > 1 || Math.abs(clip.y) > 1;
+    const at = world.toScreen(point);
+    mailboxAccess.style.left = `${at.x}px`; mailboxAccess.style.top = `${at.y}px`;
+  }
   if (access.hidden) return;
   const board = world.board.group;
   const local = new Vector3(0, .96, .07), wp = board.localToWorld(local);
   const projected = wp.clone().project(world.camera);
   if (projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) { access.hidden = true; return; }
-  const pos = world.toScreen(wp), notePos = world.toScreen(board.localToWorld(new Vector3(.43, .58, .1)));
+  const pos = world.toScreen(wp);
   $('boardRead').style.left = `${pos.x}px`; $('boardRead').style.top = `${pos.y}px`;
-  $('boardNotice').style.left = `${notePos.x + 8}px`; $('boardNotice').style.top = `${notePos.y + 8}px`;
-  const corner = world.toScreen(board.localToWorld(new Vector3(-.43, .58, .1)));
-  $('boardNotice').style.setProperty('--notice-scale', String(Math.min(1.1, Math.max(.85, Math.hypot(notePos.x - corner.x, notePos.y - corner.y) / 72))));
 }
 syncNewsDot();
 
