@@ -27,6 +27,9 @@ function bladeGeometry() {
  * Grass blades scattered over the island top. `R` is the island outline, `blocked` keeps them off beds,
  * paths, the pond and the cottage.
  */
+/** Swaying blades drawn per five generated (see grassField). */
+const GRASS_KEEP_OF_5 = 2;
+
 export function grassField(R: (a: number) => number, blocked: (x: number, z: number) => boolean, count: number, colors: string[], seed = 7) {
   const mat = new MeshStandardMaterial({ side: DoubleSide, roughness: 0.95, flatShading: false });
   mat.onBeforeCompile = (sh) => {
@@ -48,10 +51,15 @@ export function grassField(R: (a: number) => number, blocked: (x: number, z: num
   const m = new Matrix4(), q = new Quaternion(), s = new Vector3(), p = new Vector3(), up = new Vector3(0, 1, 0), col = new Color();
   let n = 0;
   const patches: string[] = [];
+  let k = 0;
   for (const blade of grassBlades(R, blocked, count, seed)) {
+    // The lawn now carries its own texture (mottled cap, clumps, clover): keep only a light scattering of
+    // swaying blades, a little shorter, so the grass reads calm rather than busy. The full blade list (and so
+    // every grass patch ID) is unchanged; skipped blades are simply not drawn.
+    if (k++ % 5 >= GRASS_KEEP_OF_5) continue;
     p.set(blade.x, blade.y, blade.z);
     q.setFromAxisAngle(up, blade.angle);
-    s.set(blade.width, blade.height, blade.depth);
+    s.set(blade.width, blade.height * 0.8, blade.depth);
     m.compose(p, q, s);
     mesh.setMatrixAt(n, m);
     patches.push(grassPatchId(blade.x, blade.z));
@@ -85,7 +93,7 @@ export function setGrassCleared(mesh: InstancedMesh, ids: readonly string[], low
     mesh.instanceColor!.array.set(source.colors.subarray(i * 3, i * 3 + 3), n * 3);
     n++;
   });
-  mesh.count = low ? Math.floor(n * 0.35) : n;
+  mesh.count = low ? Math.floor(n * 0.6) : n;
   mesh.instanceMatrix.needsUpdate = true;
   mesh.instanceColor!.needsUpdate = true;
   return n;

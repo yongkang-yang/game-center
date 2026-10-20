@@ -13,8 +13,9 @@
 <div id="stage"></div>
 <div id="boardAccess" hidden>
   <button id="boardRead" aria-label="门口小黑板：打开公告中心首页" aria-haspopup="dialog"></button>
-  <button id="boardNotice" aria-label="小黑板纸条：打开未读消息" aria-haspopup="dialog">✉</button>
 </div>
+
+<button id="mailboxAccess" hidden aria-label="木制邮箱：打开未读消息" aria-haspopup="dialog">打开邮箱</button>
 
 <div id="hud" hidden>
   <header class="top">
@@ -29,14 +30,17 @@
     </div>
     <div class="spacer"></div>
     <div class="pills">
-      <button id="btnShop" class="gbtn petals" title="花瓣与商店"><span class="petal-ico">✿</span><b id="petals">0</b><span class="long">&nbsp;小店</span></button>
-      <button id="btnBoard" class="gbtn" title="留言板 · 许愿板">留言<b id="unread" class="badge" hidden>0</b></button>
-      <button id="btnQuests" class="gbtn icon" aria-label="探索任务" title="探索任务" aria-haspopup="dialog" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22V3m0 1c4-3 8 3 12 0v10c-4 3-8-3-12 0"/></svg><i id="questDot" class="news-dot on-btn" hidden></i></button>
-      <button id="btnMore" class="gbtn icon" title="更多" aria-label="更多" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><i id="moreDot" class="news-dot on-btn" hidden></i></button>
+      <nav class="topdock card" aria-label="花瓣、小店与更多">
+      <button id="btnShop" class="petals" title="花瓣与小店"><b class="petal-n"><span class="petal-ico">✿</span><span id="petals">0</span></b><span class="lbl">小店</span></button>
+      <span class="divider" aria-hidden="true"></span>
+      <button id="btnBoard" title="留言板 · 许愿板"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10H9l-5 4z"/></svg><span class="lbl">留言</span><b id="unread" class="badge on-btn" hidden>0</b></button>
+      <button id="btnQuests" aria-label="探索任务" title="探索任务" aria-haspopup="dialog" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 1c4-3 8 3 13 0v9c-5 3-9-3-13 0"/></svg><span class="lbl">探索</span><i id="questDot" class="news-dot on-btn" hidden></i></button>
+      <button id="btnMore" title="更多" aria-label="更多" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span class="lbl">更多</span><i id="moreDot" class="news-dot on-btn" hidden></i></button>
+      </nav>
       <div id="moreMenu" class="glass-menu" hidden>
         <button id="btnSettings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>花园设置</button>
-        <button id="btnNews"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.3 5.8.5-4.4 3.8 1.3 5.6L12 15.3 7.1 18.2l1.3-5.6L4 8.8l5.8-.5z"/></svg>最近更新<i id="newsDot" class="news-dot" hidden></i></button>
-        <button id="btnAlbum"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>图鉴</button>
+        <button id="btnNews"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.3 5.8.5-4.4 3.8 1.3 5.6L12 15.3 7.1 18.2l1.3-5.6L4 8.8l5.8-.5z"/></svg>消息与更新<i id="newsDot" class="news-dot" hidden></i></button>
+        <button id="btnAlbum"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>纪念册</button>
         <button id="btnCode"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>配对<span id="codeTag" class="tag mono"></span></button>
         <button id="btnLoc"><svg viewBox="0 0 24 24"><path d="M7 17h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 17z"/></svg>天气地点<span id="locTag" class="tag"></span></button>
         <button id="btnSound"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16.5 9a4 4 0 0 1 0 6"/></svg>声音<span id="soundTag" class="tag">开</span></button>
@@ -52,9 +56,7 @@
 
   <nav class="tools card" aria-label="工具">
     <button data-tool="look" class="on"><svg viewBox="0 0 24 24"><path d="M12 5c-5 0-9 5-9 7s4 7 9 7 9-5 9-7-4-7-9-7zm0 11a4 4 0 110-8 4 4 0 010 8z"/></svg><span>查看</span></button>
-    <button data-tool="plant"><svg viewBox="0 0 24 24"><path d="M12 21v-7m0 0c0-4 3-6 7-6 0 4-3 6-7 6zm0-2C12 8 9 6 5 6c0 4 3 6 7 6z"/></svg><span>种花</span></button>
-    <button data-tool="water"><svg viewBox="0 0 24 24"><path d="M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z"/></svg><span>浇水</span></button>
-    <button data-tool="harvest"><svg viewBox="0 0 24 24"><path d="M5 20c3-1 5-4 6-8M12 12c0-3 2-6 6-7-1 4-3 7-6 7zM12 12C9 12 6 10 5 6c4 0 7 2 7 6zM12 12c1 3 3 6 7 8"/></svg><span>收获</span></button>
+    <button data-tool="plant" title="种植：种下、浇水、收获"><svg viewBox="0 0 24 24"><path d="M12 21v-7m0 0c0-4 3-6 7-6 0 4-3 6-7 6zm0-2C12 8 9 6 5 6c0 4 3 6 7 6z"/><path d="M7 21h10"/></svg><span>种植</span></button>
     <button data-tool="sign"><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/></svg><span>留言</span></button>
     <button data-tool="feed"><svg viewBox="0 0 24 24"><path d="M3 12c3-4 7-5 11-3l4-3v12l-4-3c-4 2-8 1-11-3zM8 11.5h.01"/></svg><span>喂鱼</span></button>
     <button id="btnWarehouse" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.5-.8z"/></svg><span>仓库</span></button>
@@ -145,26 +147,44 @@
     <h2>留一块小木牌</h2>
     <p id="signWhere" class="muted"></p>
     <textarea id="signText" maxlength="80" rows="3" placeholder="写点什么给 TA……"></textarea>
+    <div id="signStyles" class="style-groups" hidden></div>
+    <div id="signPreview" class="style-preview" hidden></div>
     <div class="row end"><span id="signCount" class="muted">0 / 80</span><button class="pill" data-close>取消</button><button id="signOk" class="primary">插上木牌</button></div>
   </div>
 </div>
 
 <div class="modal" id="noteModal" hidden>
-  <div class="sheet small paper taped">
-    <h2>藏一张小纸条</h2>
-    <p id="noteWhere" class="muted"></p>
-    <textarea id="noteText" maxlength="120" rows="3" placeholder="写给 TA 的悄悄话……"></textarea>
+  <div class="sheet letter-desk">
+    <div class="letter-head"><h2>藏一张小纸条</h2><p id="noteWhere" class="muted"></p></div>
+    <div id="paperStack" class="paper-stack" role="listbox" aria-label="信纸" tabindex="0">
+      <textarea id="noteText" maxlength="120" placeholder="写给 TA 的悄悄话……"></textarea>
+    </div>
+    <div id="paperPager" class="paper-pager" hidden>
+      <button type="button" class="pill" id="paperPrev" aria-label="上一张信纸">︿</button>
+      <span><b id="paperName"></b> <span id="paperCount" class="muted"></span><span class="muted"> · 上下滑动换纸</span></span>
+      <button type="button" class="pill" id="paperNext" aria-label="下一张信纸">﹀</button>
+    </div>
     <input id="noteHint" maxlength="40" placeholder="给 TA 一点提示（可不填），比如：去看看会发光的地方">
+    <div id="noteStyles" class="style-groups" hidden></div>
     <p class="muted small-print">TA 打开花园时只会知道「有一张纸条」，要自己在岛上找到它。一天没找到会开始闪光。</p>
     <div class="row end"><button class="pill" data-close>取消</button><button id="noteOk" class="primary">藏好</button></div>
   </div>
 </div>
 
+<div class="modal" id="styleRequirementModal" hidden role="dialog" aria-modal="true" aria-labelledby="styleRequirementTitle">
+  <div class="sheet small"><h2 id="styleRequirementTitle">🔒 解锁条件</h2><p id="styleRequirementText"></p><div class="row end"><button class="primary" data-close>知道了</button></div></div>
+</div>
+
 <div class="modal" id="foundModal" hidden>
-  <div class="sheet small paper taped">
-    <div class="paper-meta" id="foundMeta"></div>
-    <div class="paper-text" id="foundText"></div>
-    <div class="row end"><button class="primary" data-close>收好</button></div>
+  <div class="sheet small paper letter paper-face" id="foundSheet">
+    <span class="paper-ornament" aria-hidden="true"></span>
+    <div class="paper-body">
+      <i id="foundStamp" class="style-stamp" hidden></i>
+      <div class="paper-meta" id="foundMeta"></div>
+      <div class="paper-text" id="foundText"></div>
+      <div id="foundSignoff" class="style-signoff" hidden></div>
+      <div class="row end"><button class="primary" data-close>收好</button></div>
+    </div>
   </div>
 </div>
 
@@ -220,39 +240,30 @@
   </div>
 </div>
 
-<div class="modal" id="newsModal" role="dialog" aria-modal="true" aria-labelledby="newsTitle" hidden>
-  <div class="sheet notice-sheet">
-    <h2 id="newsTitle" tabindex="-1">小黑板 · 公告中心</h2>
-    <div class="notice-heading"><button class="pill" id="noticeBack" data-notice="home">返回小黑板</button><span id="noticeCount" aria-live="polite"></span></div>
-    <nav class="tabs" id="newsTabs" aria-label="公告栏目"><button data-notice="messages">消息</button><button data-notice="construction">建设</button><button data-notice="memories">花园纪事</button></nav>
-    <div id="newsList" class="news"></div>
-    <div class="row end"><button class="pill" data-close>关闭</button></div>
+<div class="modal drawer" id="newsModal" role="dialog" aria-modal="true" aria-labelledby="newsTitle" hidden>
+  <div class="panel notice-panel">
+    <header class="panel-head"><div><small class="panel-eyebrow">门口的小黑板</small><h2 id="newsTitle" tabindex="-1">公告中心</h2></div><span id="noticeCount" class="panel-meta" aria-live="polite"></span><button class="panel-x" data-close aria-label="关闭公告中心">×</button></header>
+    <nav class="seg panel-tabs" id="newsTabs" aria-label="公告栏目"><button data-notice="home">黑板</button><button data-notice="messages">消息<i id="newsTabCount" class="tab-count" hidden></i></button><button data-notice="construction">建设</button><button data-notice="memories">纪事</button><button data-notice="album">纪念册</button></nav>
+    <div id="newsList" class="panel-body news"></div>
   </div>
 </div>
 
-<div class="modal" id="warehouseModal" role="dialog" aria-modal="true" aria-labelledby="warehouseTitle" hidden>
-  <div class="card warehouse-panel">
-    <button class="x" id="warehouseClose" aria-label="关闭仓库">×</button>
-    <div id="warehouseBody"></div>
+<div class="modal drawer" id="warehouseModal" role="dialog" aria-modal="true" aria-labelledby="warehouseTitle" hidden>
+  <div class="panel warehouse-panel">
+    <button class="panel-x" id="warehouseClose" aria-label="关闭仓库">×</button>
+    <div id="warehouseBody" class="panel-body"></div>
   </div>
 </div>
 <div class="modal" id="shopModal" hidden>
   <div class="sheet wide shop-sheet">
     <div class="shop-head"><h2>花园小店</h2><span class="pill petals static"><span class="petal-ico">✿</span><b id="shopPetals">0</b></span></div>
-    <p class="muted">花开了用<b>收获</b>工具采花瓣；处理小麻烦、找到纸条、每天的小惊喜也会给花瓣。</p>
+    <p class="muted">花开了用<b>种植</b>工具点一下就能采花瓣；处理小麻烦、找到纸条、每天的小惊喜也会给花瓣。</p>
     <div class="tabs six" id="shopTabs"><button class="on" data-shop="seeds">种子</button><button data-shop="fish">鱼</button><button data-shop="decor">装饰</button><button data-shop="tree">树</button><button data-shop="pet">宠物</button><button data-shop="land">扩建</button></div>
     <div id="shopList" class="shop"></div>
     <div class="row end"><button class="pill" data-close>关闭</button></div>
   </div>
 </div>
 
-<div class="modal" id="albumModal" hidden>
-  <div class="sheet wide">
-    <h2>花园图鉴</h2>
-    <div id="albumBody"></div>
-    <div class="row end"><button class="pill" data-close>关闭</button></div>
-  </div>
-</div>
 
 <div class="modal" id="boardModal" hidden>
   <div class="sheet board-sheet">

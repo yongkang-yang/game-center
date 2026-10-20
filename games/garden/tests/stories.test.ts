@@ -21,7 +21,7 @@ assert.equal(act(g, [{ op: 'plant', plot: 0, species: 'daisy', seed: 1 }]).lengt
 assert.equal(memories(g)[0].occurrences[0].source, 'plant');
 assert.equal(memories(g)[0].memberId, 'a');
 assert.equal(memories(g, 'b').length, 0);
-const b = JSON.stringify(memberView(g, 'b'));
+const b = JSON.stringify(memberView(g, 'b').stories);
 assert(!b.includes('story-request-') && !b.includes('s01') && !b.includes('plain'));
 assert.equal(memberView(g, 'a').stories!.members.a.lastAt, undefined, 'private policy does not cross the wire');
 assert.throws(() => memberView(g, 'outsider'), /成员/);

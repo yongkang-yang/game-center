@@ -1,6 +1,9 @@
 // SERVER ONLY. Never import this module from games/*/src: prose and future gates must not be bundled.
-import { applyAll, GardenError, HOUR, type Garden, type Action, type WeatherKind } from '../games/garden/src/sim.js';
+import { applyAll, GardenError, HOUR, normalize, type Garden, type Action, type WeatherKind } from '../games/garden/src/sim.js';
 import { applyRequest, mysteryPolicy } from './garden-mysteries.js';
+import { commitExploration, migrateExploration } from './garden-exploration.js';
+import { grantMessageStyles } from './garden-message-styles.js';
+import { collectCare, type CareDraft } from '../games/garden/src/exploration.js';
 import { HOME, FLOWER_ISLET } from '../games/garden/src/islands.js';
 import type { GardenFact, Observation, ObservationPlace, StorySource, WitnessMemory } from '../games/garden/src/stories.js';
 
@@ -102,20 +105,27 @@ export function applyStoryRequest(g: Garden, actions: Action[], who: string, req
   const validId = /^[a-zA-Z0-9-]{12,80}$/.test(requestId);
   const help = actions.filter(a => a.op === 'questHelp');
   if (help.length > 1 || (help.length && !validId)) throw new GardenError('请逐次选择提示');
-  if (actions.some((a) => ['warehouseDonate', 'warehouseUpgrade', 'warehouseDeposit', 'dispatchFactory', 'supplyFactory'].includes(a.op)) && !validId) throw new GardenError('请刷新页面后再使用仓库');
+  if (actions.some((a) => ['warehouseDonate', 'warehouseUpgrade', 'warehouseDeposit', 'dispatchFactory', 'supplyFactory', 'emergencyPurchase', 'buildResourceFacility'].includes(a.op)) && !validId) throw new GardenError('请刷新页面后再使用仓库');
   if (actions.some((a) => a.op === 'observe') && !validId) throw new GardenError('请刷新页面后再观察');
+  // Normalize first so migration reads the same fields the rules will. A thrown action discards this copy.
+  normalize(copy, now);
+  migrateExploration(copy, now);
+  grantMessageStyles(copy);
+  let drafts: CareDraft[] = [];
   applyRequest(copy, actions, who, requestId, now, (garden, batch, member, at) => {
     applied = true;
-    applyAll(garden, batch, member, at, (fact, index) => {
+    drafts = collectCare(() => applyAll(garden, batch, member, at, (fact, index) => {
       if (fact.source === 'observe') checkPlace(garden, fact);
       if (!validId) return;
       const observation = witness(garden, member, fact, `${requestId}:${index}`, at);
       if (observation) observations.push(observation);
-    }, mysteryPolicy);
+    }, mysteryPolicy)).drafts;
   });
   // A retry skips the original actions and observations, but remains a trusted clock read.
   // Arriving freight/fuel must settle even if this is the first request after days offline.
   if (!applied) applyAll(copy, [], who, now);
+  if (applied) commitExploration(copy, who, requestId, drafts, now);
+  grantMessageStyles(copy);
   Object.assign(g, copy);
   return observations;
 }

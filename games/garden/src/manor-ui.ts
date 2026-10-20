@@ -1,5 +1,5 @@
-// UI for building the manor (BD-211) and the farm (BD-201): the warehouse and building plan (in the shop's
-// 扩建 tab and in the cottage blackboard's notice center), the site, the animals' cards and the farm's chips in
+// UI for building the manor (BD-211) and the farm (BD-201): the building plan (the cottage blackboard's
+// 建设 page), the site, the animals' cards and the farm's chips in
 // 「花园需要你」. Everything goes through `act` like the rest of the garden.
 import {
   type Garden, type Action, type MaterialId, type AnimalKind, type Built, MATERIALS, materialOf, warehouseCap, have,
@@ -30,10 +30,6 @@ const nick = (g: Garden, id: string) => g.members.find((m) => m.id === id)?.nick
 
 export function setupManor(ctx: ManorContext) {
   // ---------- warehouse + building plan (shop tab and the notice board) ----------
-  function warehouseHtml(g: Garden) {
-    return `<h3 class="sec">主岛中央仓库 · 两个人一起用</h3><p class="muted">材料、装饰和收藏都在仓库里。</p><button class="pill" data-open-warehouse>打开仓库</button>`;
-  }
-
   function costLine(p: { petals: number; materials: Partial<Record<MaterialId, number>> }) {
     return [`✿ ${p.petals}`, ...Object.entries(p.materials).map(([id, n]) => `${icon(id as MaterialId)} ${n}`)].join(' · ');
   }
@@ -72,13 +68,14 @@ export function setupManor(ctx: ManorContext) {
         : '<p class="muted">目前没有可开始的建设，先享受花园吧 ✿</p>');
       parts.push('<p class="muted small-print">两个人各放一块奠基石才能动工；材料谁都可以送，一点一点送也行。</p>');
     }
-    if (g.expansion.built.length) parts.push(`<h3 class="sec">已完成</h3>${builtList(g.expansion.built)}`);
+    // finished projects are kept in 纪念册 › 扩建; here just a count
+    if (g.expansion.built.length) parts.push(`<p class="muted small-print">已经建成 ${g.expansion.built.length} 处，在「纪念册 · 扩建」里回看。</p>`);
     return parts.join('');
   }
   const builtList = (list: Built[]) => `<ul class="built">${list.map((b) => `<li><b>${esc(projectOf(b.project)?.name ?? b.project)}</b> · ${fmt(b.at)} · ${b.names.filter(Boolean).map(esc).join(' & ')}</li>`).join('')}</ul>`;
   const fmt = (t: number) => { const d = new Date(t); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
-  /** The shop's 扩建 tab: the building plan and the warehouse. */
-  const shopHtml = () => { const g = ctx.garden(); return g ? `<div class="plan">${planHtml(g, ctx.now())}</div>${warehouseHtml(g)}` : ''; };
+  /** The blackboard's 建设 page: the building site or the projects that can start, and what is built. */
+  const planPageHtml = () => { const g = ctx.garden(); return g ? `<div class="plan">${planHtml(g, ctx.now())}</div>` : ''; };
   const showPlan = () => ctx.openConstruction();
 
   // ---------- the farm's cards ----------
@@ -164,8 +161,8 @@ export function setupManor(ctx: ManorContext) {
         const can = (Object.keys(left) as (MaterialId | 'petals')[]).some((id) => (id === 'petals' ? g.petals : have(g.warehouse, id as MaterialId)) > 0);
         if (can) out.push({ id: 'deliver', tone: '', priority: 35, text: `🧱 给${p.name}工地送材料（${Math.round(deliveredShare(s) * 100)}%）`, run: showPlan });
       } else if (s.readyAt) out.push({ id: 'building', tone: '', priority: 15, text: `🏗️ ${p.name}施工中 · 还要 ${hoursLeft(s.readyAt - t)}`, run: () => ctx.flyToIsland(p.island) });
-    } else if (availableProjects(g).length && !g.expansion.built.length) {
-      const p = availableProjects(g)[0];
+    } else if (availableProjects(g).length && (!g.expansion.built.length || availableProjects(g).some(p => p.id.startsWith('runway_')))) {
+      const p = availableProjects(g).find(p => p.id.startsWith('runway_')) ?? availableProjects(g)[0];
       const ready = (Object.entries(p.materials) as [MaterialId, number][]).every(([id, n]) => have(g.warehouse, id) >= n) && g.petals >= p.petals;
       if (ready) out.push({ id: 'plan', tone: 'gold', priority: 45, text: `🪧 材料够了，可以开始盖${p.name}`, run: showPlan });
     }
@@ -183,5 +180,5 @@ export function setupManor(ctx: ManorContext) {
     return out;
   });
 
-  return { shopHtml, showPlan, onPick, builtList };
+  return { planHtml: planPageHtml, showPlan, onPick, builtList };
 }

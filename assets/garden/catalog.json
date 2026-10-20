@@ -13,10 +13,10 @@
     },
     {
       "id": "runtime-files",
-      "name": "Existing Garden runtime model inventory",
+      "name": "Garden runtime and procedural asset inventory",
       "status": "inventory",
       "catalog": "assets/garden/runtime/catalog.json",
-      "note": "25 GLBs found in public/models. Inventory status only: art approval pending. Decor/trees/farm are the user's own AI-generated models; dog/interior/industry provenance still requires audit."
+      "note": "Runtime GLBs and integrated procedural airport components. Historical inventory entries still await provenance/style audit; reviewed entries link to external evidence so review screenshots stay out of Git."
     },
     {
       "id": "stylized-nature-megakit",
@@ -25,6 +25,13 @@
       "catalog": null,
       "source_url": "https://quaternius.com/packs/stylizednaturemegakit.html",
       "note": "Proposed nature kit for trees, flowers, rocks and paths. Not imported; verify license, selected edition, formats and final art fit before adding files."
+    },
+    {
+      "id": "procedural",
+      "name": "Garden procedural props",
+      "status": "inventory",
+      "catalog": "assets/garden/procedural/catalog.json",
+      "note": "Original code-authored props. Candidate entries may be integrated for review; visual approval is recorded separately."
     },
     {
       "id": "hunyuan-companions",

@@ -39,6 +39,8 @@ class SoftAO extends GTAOPass {
   }
 }
 
+const VIG_NIGHT = new Color('#243348');
+
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
@@ -97,12 +99,15 @@ export class Post {
     this.composer.setSize(w, h);
     this.grade.uniforms.aspect.value = w / h;
   }
-  /** night 0..1: lamps bloom more at night; the warm grade eases off a little. */
-  mood(night: number, overcast: number) {
+  /** night 0..1: lamps bloom more at night; the warm grade eases off a little. clear 0..1 (BD-336): crisper, more saturated clear day. */
+  mood(night: number, overcast: number, clear = 0) {
     this.bloom.strength = 0.14 + 0.18 * night;
     this.bloom.threshold = 0.92 - 0.1 * night;
-    this.grade.uniforms.warmth.value = 1 - 0.35 * night - 0.25 * overcast;
-    this.grade.uniforms.vignette.value = 0.2 + 0.08 * night;
+    this.grade.uniforms.warmth.value = 1 - 0.35 * night - 0.25 * overcast - 0.3 * clear;
+    // Daylight keeps a light, warm vignette and full color; a dusky blue frame and softer color only at night.
+    this.grade.uniforms.vignette.value = 0.1 + 0.18 * night - 0.04 * clear;
+    this.grade.uniforms.vigColor.value.set('#5a4a3c').lerp(VIG_NIGHT, night);
+    this.grade.uniforms.saturation.value = 1.04 - 0.11 * night + 0.1 * clear;
   }
   render() { this.composer.render(); }
 }

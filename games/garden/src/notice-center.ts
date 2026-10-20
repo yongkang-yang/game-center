@@ -1,25 +1,29 @@
 import type { Action, Garden } from './sim';
 import { homeNews, unreadHomeNews, type HomeNewsEntry } from './home-news';
 
+type AlbumPage = 'overview' | 'flowers' | 'fish' | 'keepsakes' | 'built';
 interface Context {
   garden: () => Garden | null;
   me: () => string;
   homeHtml: () => string;
   constructionHtml: () => string;
+  albumHtml: (page: AlbumPage) => string;
   act: (a: Action[]) => Promise<boolean>;
   chalk: () => void;
   memos: () => void;
-  album: () => void;
   stale: () => boolean;
+  unreadChanged: (count: number) => void;
 }
-type View = 'home' | 'messages' | 'construction' | 'memories' | 'unread';
+/** The notice center's pages. 'unread' is kept as an entry point: it opens 消息 filtered to unread. */
+type View = 'home' | 'messages' | 'construction' | 'memories' | 'album';
+type OpenAs = View | 'unread';
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const $ = (id: string) => document.getElementById(id)!;
 const PAGE = 8;
 
 export function setupNoticeCenter(ctx: Context) {
   const modal = $('newsModal'), content = $('newsList'), tabs = $('newsTabs');
-  let view: View = 'home', page = 0, returnFocus: HTMLElement | null = null;
+  let view: View = 'home', page = 0, unreadOnly = false, album: AlbumPage = 'overview', returnFocus: HTMLElement | null = null;
   const expanded = new Set<string>();
   const pending = new Set<string>();
   let construction = '';
@@ -31,24 +35,18 @@ export function setupNoticeCenter(ctx: Context) {
     const read = new Set(ctx.garden()?.newsRead?.[ctx.me()] ?? []);
     // A request can finish after navigation replaced its details node. Sync the current DOM,
     // including partner-device updates and rollback, without stealing focus or collapsing rows.
-    content.querySelectorAll<HTMLDetailsElement>('details[data-news-id]').forEach(detail => {
-      const badge = detail.querySelector('.news-new');
-      if (read.has(detail.dataset.newsId!)) badge?.remove();
-      else if (!badge) {
-        const marker = document.createElement('small'); marker.className = 'news-new'; marker.textContent = ' 未读';
-        detail.querySelector('summary span')?.appendChild(marker);
-      }
-    });
+    content.querySelectorAll<HTMLDetailsElement>('details[data-news-id]').forEach(detail => detail.classList.toggle('unread', !read.has(detail.dataset.newsId!)));
     for (const id of ['newsDot', 'moreDot']) $(id).hidden = !count;
-    const note = $('boardNotice');
-    note.classList.toggle('unread', count > 0);
-    note.setAttribute('aria-label', count ? `小黑板纸条：有 ${count} 条新消息，打开未读消息` : '小黑板纸条：没有新消息，打开未读消息');
-    const label = count ? `有 ${count} 条新消息` : '没有新消息';
-    note.title = label;
-    let paper = note.querySelector('span');
-    if (!paper) { paper = document.createElement('span'); note.replaceChildren(paper); }
-    paper.textContent = count ? label : '✉';
-    paper.dataset.count = String(count);
+    const tabCount = $('newsTabCount');
+    tabCount.hidden = !count; tabCount.textContent = count > 99 ? '99+' : String(count);
+    const readAll = content.querySelector<HTMLButtonElement>('[data-read-all]');
+    if (readAll) readAll.disabled = !count;
+    ctx.unreadChanged(count);
+    const note = $('mailboxAccess');
+    note.setAttribute('aria-label', count ? `木制邮箱：有 ${count} 条新消息，打开未读消息` : '木制邮箱：没有新消息，打开消息');
+    note.title = count ? `有 ${count} 条新消息` : '没有新消息';
+    note.dataset.count = count > 99 ? '99+' : String(count);
+    note.textContent = count ? `打开邮箱 · ${note.dataset.count} 条未读` : '打开邮箱';
     $('noticeCount').textContent = count ? `${count} 条未读` : '都读过啦';
     if (!modal.hidden && view === 'construction') {
       const next = ctx.constructionHtml();
@@ -66,46 +64,66 @@ export function setupNoticeCenter(ctx: Context) {
   const entryHtml = (e: HomeNewsEntry) => {
     const read = ctx.garden()?.newsRead?.[ctx.me()]?.includes(e.id);
     const localAt = e.at + (e.category === 'memories' ? (ctx.garden()?.tz ?? 0) * 60_000 : 0);
-    const date = new Date(localAt).toLocaleString('zh-CN', { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric', ...(e.category === 'memories' ? { hour: '2-digit', minute: '2-digit' } as const : {}) });
-    return `<details class="news-item" data-news-id="${esc(e.id)}" ${expanded.has(e.id) ? 'open' : ''}><summary><span>${esc(e.title)}${read ? '' : ' <small class="news-new">未读</small>'}</span><time datetime="${new Date(e.at).toISOString()}">${esc(date)}</time></summary><ul>${e.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></details>`;
+    const date = new Date(localAt).toLocaleString('zh-CN', { timeZone: 'UTC', month: 'numeric', day: 'numeric', ...(e.category === 'memories' ? { year: 'numeric', hour: '2-digit', minute: '2-digit' } as const : {}) });
+    return `<details class="news-item${read ? '' : ' unread'}" data-news-id="${esc(e.id)}" ${expanded.has(e.id) ? 'open' : ''}><summary><i class="news-mark" aria-hidden="true"></i><span>${esc(e.title)}${read ? '' : '<small class="sr-only">（未读）</small>'}</span><time datetime="${new Date(e.at).toISOString()}">${esc(date)}</time></summary><ul>${e.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></details>`;
   };
+  function listHtml(entries: HomeNewsEntry[], label: string) {
+    const pages = Math.max(1, Math.ceil(entries.length / PAGE)); page = Math.min(page, pages - 1);
+    return (entries.length ? entries.slice(page * PAGE, (page + 1) * PAGE).map(entryHtml).join('') : `<p class="muted small-print news-empty">${unreadOnly && view === 'messages' ? '没有未读消息啦。' : '这里暂时没有内容，继续享受花园吧。'}</p>`)
+      + (pages > 1 ? `<nav class="notice-pages" aria-label="${label}分页"><button class="pill small" data-news-page="-1" ${page ? '' : 'disabled'}>上一页</button><span>${page + 1} / ${pages}</span><button class="pill small" data-news-page="1" ${page + 1 < pages ? '' : 'disabled'}>下一页</button></nav>` : '');
+  }
   function render() {
     tabs.querySelectorAll<HTMLButtonElement>('button').forEach(b => {
       const on = b.dataset.notice === view;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
     });
-    $('noticeBack').hidden = view === 'home';
-    if (view === 'home') {
-      content.innerHTML = ctx.homeHtml() + `<div class="notice-home"><button class="pill" data-notice="unread">查看未读消息（${unread().length}）</button><button class="pill" data-notice="construction">查看建设进度</button><button class="pill" data-notice="memories">回看花园纪事</button><button class="pill" data-notice-album>打开纪念册</button></div>`;
-    } else if (view === 'construction') {
-      construction = ctx.constructionHtml(); content.innerHTML = construction;
-    } else {
+    if (view === 'home') content.innerHTML = ctx.homeHtml();
+    else if (view === 'construction') { construction = ctx.constructionHtml(); content.innerHTML = construction; }
+    else if (view === 'album') content.innerHTML = ctx.albumHtml(album);
+    else if (view === 'messages') {
       // Keep this visit's unread list stable as entries are read, so paging never skips a row.
-      const entries = view === 'unread' ? all().filter(e => unreadIds.has(e.id)) : all().filter(e => e.category === view);
-      const pages = Math.max(1, Math.ceil(entries.length / PAGE)); page = Math.min(page, pages - 1);
-      content.innerHTML = `<h3 class="news-group-title">${view === 'unread' ? '未读消息 · 本次打开时' : view === 'memories' ? '花园纪事 · 已经发生' : '消息 · 更新与系统通知'}</h3>`
-        + (view === 'messages' && ctx.stale() ? '<section class="news-item"><h3>有新版本可以刷新</h3><p>保存好手边的事后刷新，就能看到最新消息。</p><button class="primary" data-notice-refresh>刷新花园</button></section>' : '')
-        + (entries.length ? entries.slice(page * PAGE, (page + 1) * PAGE).map(entryHtml).join('') : '<p class="muted">这里暂时没有消息，继续享受花园吧。</p>')
-        + `<nav class="notice-pages" aria-label="消息历史分页"><button class="pill" data-news-page="-1" ${page ? '' : 'disabled'}>上一页</button><span>第 ${page + 1} / ${pages} 页</span><button class="pill" data-news-page="1" ${page + 1 < pages ? '' : 'disabled'}>下一页</button></nav>`;
-    }
+      const entries = unreadOnly ? all().filter(e => unreadIds.has(e.id)) : all().filter(e => e.category === 'messages');
+      content.innerHTML = `<div class="news-filter"><div class="seg mini"><button data-unread="0" class="${unreadOnly ? '' : 'on'}" aria-pressed="${!unreadOnly}">全部更新</button><button data-unread="1" class="${unreadOnly ? 'on' : ''}" aria-pressed="${unreadOnly}">本次未读 ${unreadIds.size}</button></div><button class="pill small" data-read-all>全部标为已读</button></div>`
+        + (ctx.stale() ? '<section class="news-refresh"><b>有新版本可以刷新</b><span>保存好手边的事后刷新，就能看到最新消息。</span><button class="primary small" data-notice-refresh>刷新花园</button></section>' : '')
+        + listHtml(entries, '消息');
+    } else content.innerHTML = listHtml(all().filter(e => e.category === 'memories'), '花园纪事');
+    content.scrollTop = 0;
     sync();
   }
-  function open(next: View = 'home') {
+  function go(next: OpenAs) {
+    unreadOnly = next === 'unread';
+    view = next === 'unread' ? 'messages' : next;
+    page = 0; unreadIds = new Set(unread().map(e => e.id)); expanded.clear();
+  }
+  function open(next: OpenAs = 'home') {
     if (!ctx.garden()) return;
     if (modal.hidden) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    view = next; page = 0; unreadIds = new Set(unread().map(e => e.id)); expanded.clear(); modal.hidden = false; render(); $('newsTitle').focus();
+    go(next);
+    // Opening 消息 with unread entries shows those first; the filter switches back to everything.
+    if (view === 'messages' && next === 'messages' && unreadIds.size) unreadOnly = true;
+    modal.hidden = false; render(); $('newsTitle').focus();
   }
   function close() { modal.hidden = true; returnFocus?.focus(); }
+  async function readAll() {
+    const ids = unread().map(e => e.id).filter(id => !pending.has(id));
+    if (!ids.length) return;
+    ids.forEach(id => pending.add(id));
+    try { await ctx.act([{ op: 'readHomeNews', ids }]); } finally { ids.forEach(id => pending.delete(id)); sync(); }
+  }
   modal.addEventListener('click', e => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
-    if (e.target === modal || b?.hasAttribute('data-close')) { close(); return; }
+    const el = e.target as HTMLElement;
+    if (e.target === modal || el.closest('[data-close]')) { close(); return; }
+    const a = el.closest<HTMLElement>('[data-album]');
+    if (a) { album = a.dataset.album as AlbumPage; render(); return; }
+    const b = el.closest<HTMLButtonElement>('button');
     if (!b) return;
-    if (b.dataset.notice) { view = b.dataset.notice as View; page = 0; unreadIds = new Set(unread().map(e => e.id)); expanded.clear(); render(); }
+    if (b.dataset.notice) { go(b.dataset.notice as View); if (view === 'messages' && unreadIds.size) unreadOnly = true; render(); }
+    if (b.dataset.unread) { unreadOnly = b.dataset.unread === '1'; page = 0; expanded.clear(); render(); }
+    if (b.hasAttribute('data-read-all')) void readAll();
     if (b.dataset.newsPage) { page += Number(b.dataset.newsPage); expanded.clear(); render(); content.querySelector<HTMLElement>('summary')?.focus(); }
     if (b.hasAttribute('data-notice-refresh')) location.reload();
     if (b.dataset.chalk) { close(); ctx.chalk(); }
     if (b.dataset.memos) { close(); ctx.memos(); }
-    if (b.hasAttribute('data-notice-album')) { close(); ctx.album(); }
   });
   // Native details summaries provide keyboard, touch and screen-reader expansion.
   content.addEventListener('toggle', e => {
@@ -116,7 +134,7 @@ export function setupNoticeCenter(ctx: Context) {
     if (ctx.garden()?.newsRead?.[ctx.me()]?.includes(id) || pending.has(id)) return;
     pending.add(id);
     void ctx.act([{ op: 'readHomeNews', ids: [id] }]).then(ok => {
-      if (ok && detail.isConnected) detail.querySelector('.news-new')?.remove();
+      if (ok && detail.isConnected) detail.classList.remove('unread');
     }).finally(() => { pending.delete(id); sync(); });
   }, true);
   modal.addEventListener('keydown', e => {

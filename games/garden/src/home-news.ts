@@ -30,7 +30,7 @@ export function homeNews(g: Garden, who: string): HomeNewsEntry[] {
   const builds: HomeNewsEntry[] = g.expansion.built.flatMap((b) => {
     const p = projectOf(b.project);
     return p ? [{ id: `built:${b.project}:${b.at}`, category: 'memories' as const, at: b.at,
-      title: `扩建完成：${p.name}`, items: [`${b.names.filter(Boolean).join(' 和 ') || '你们'}一起盖好了${p.name}。`, p.blurb] }] : [];
+      title: b.project === 'runway_3' ? '跑道通航啦' : `扩建完成：${p.name}`, items: [`${b.names.filter(Boolean).join(' 和 ') || '你们'}一起盖好了${p.name}。`, p.blurb] }] : [];
   });
   const dates: HomeNewsEntry[] = (g.homeMemories ?? []).map((e) => ({ id: e.id, category: 'memories', at: e.at,
     title: e.title, items: [`${e.names.filter(Boolean).join(' 和 ') || '你们'}在花园留下了这一天的纪念。`] }));
