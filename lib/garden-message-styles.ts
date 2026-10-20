@@ -1,6 +1,6 @@
 // SERVER ONLY. Never import this module from games/*/src.
-// Personal message looks are granted from the exploration counters. Thresholds, unowned
-// names and the other member's defaults must not cross memberView.
+// Personal message looks are granted from the exploration counters. Thresholds and ownership
+// rules stay server-side. The catalog intentionally publishes requirements, never another member's defaults.
 import type { Garden } from '../games/garden/src/sim.js';
 import type { MemberExploration } from '../games/garden/src/exploration.js';
 import {
@@ -12,6 +12,7 @@ export const MESSAGE_STYLE_PRIVATE_MARKER = 'message-style-private-grant-table';
 interface StyleGrant {
   id: string;
   kind: MessageStyleKind;
+  requirement: string;
   when: (member: MemberExploration, garden: Garden, who: string) => boolean;
 }
 
@@ -145,26 +146,26 @@ const LOOKS: Record<string, StyleLook> = { ...PLAIN_LOOKS, ...SPECIAL_LOOKS };
 
 // Read the BD-300 counters. Owning a look does not spend it, and a later default never rewrites a sent snapshot.
 const GRANTS: readonly StyleGrant[] = [
-  { id: 'sign:moss', kind: 'sign', when: (member) => count(member, 'cleanup', 'operations') >= 1 },
-  { id: 'sign:rain', kind: 'sign', when: (member) => count(member, 'water', 'units', true) >= 2 },
-  { id: 'paper:petal', kind: 'paper', when: (member) => freshDays(member) >= 2 },
-  { id: 'paper:linen', kind: 'paper', when: (member) => member.veteran && freshOperations(member) >= 1 },
-  { id: 'paper:flower-language', kind: 'paper', when: (member) => varieties(member, 'harvest') >= 2 },
-  { id: 'paper:paw', kind: 'paper', when: (member) => count(member, 'feedPet', 'operations') >= 1 },
-  { id: 'paper:water', kind: 'paper', when: (member) => count(member, 'feedFish', 'operations') >= 1 },
-  { id: 'paper:cat', kind: 'paper', when: (member) => count(member, 'cat', 'operations') >= 1 },
-  { id: 'paper:folded-flower', kind: 'paper', when: (member) => count(member, 'hideNote', 'operations') >= 1 },
+  { id: 'sign:moss', requirement: '清理一次野花、石头或草丛就能解锁', kind: 'sign', when: (member) => count(member, 'cleanup', 'operations') >= 1 },
+  { id: 'sign:rain', requirement: '给需要浇水的花浇水，累计两株次就能解锁（从照料记录启用后计算）', kind: 'sign', when: (member) => count(member, 'water', 'units', true) >= 2 },
+  { id: 'paper:petal', requirement: '在两个不同的日子各照料一次花园（如种花、浇水或喂鱼）；从照料记录启用后开始计算', kind: 'paper', when: (member) => freshDays(member) >= 2 },
+  { id: 'paper:linen', requirement: '为更新前已有照料记录但无法完整归属的老花园成员保留；符合资格后，再完成一次有效照料就能解锁', kind: 'paper', when: (member) => member.veteran && freshOperations(member) >= 1 },
+  { id: 'paper:flower-language', requirement: '亲自收获两种不同的花就能解锁', kind: 'paper', when: (member) => varieties(member, 'harvest') >= 2 },
+  { id: 'paper:paw', requirement: '喂一次宠物就能解锁', kind: 'paper', when: (member) => count(member, 'feedPet', 'operations') >= 1 },
+  { id: 'paper:water', requirement: '喂一次鱼就能解锁', kind: 'paper', when: (member) => count(member, 'feedFish', 'operations') >= 1 },
+  { id: 'paper:cat', requirement: '摸一次来访的橘猫就能解锁', kind: 'paper', when: (member) => count(member, 'cat', 'operations') >= 1 },
+  { id: 'paper:folded-flower', requirement: '藏一张纸条就能解锁', kind: 'paper', when: (member) => count(member, 'hideNote', 'operations') >= 1 },
   // No third-star counter exists on the base. This follows the member's own opened starlight.
-  { id: 'paper:starlight', kind: 'paper', when: (_member, garden, who) => contributed(garden, who, 'two_stars', 'bloom') >= 1 },
+  { id: 'paper:starlight', requirement: '在双星任务中亲自完成一次开花步骤就能解锁', kind: 'paper', when: (_member, garden, who) => contributed(garden, who, 'two_stars', 'bloom') >= 1 },
   // The rain-pattern sheet waits until the lamp from that same effort is claimed, so it stays later than the star sheet.
-  { id: 'paper:raindrop', kind: 'paper', when: (_member, garden, who) => contributed(garden, who, 'two_stars', 'bloom') >= 1 && claimedItem(garden, 'twin_star_lamp') },
+  { id: 'paper:raindrop', requirement: '在双星任务中亲自完成一次开花步骤，并在花园领取双星灯后解锁', kind: 'paper', when: (_member, garden, who) => contributed(garden, who, 'two_stars', 'bloom') >= 1 && claimedItem(garden, 'twin_star_lamp') },
   // Crystal sheet follows a personal map fragment plus the claimed crystal tree. There is no separate upgrade counter.
-  { id: 'paper:crystal', kind: 'paper', when: (_member, garden, who) => contributed(garden, who, 'lost_map', 'map_fragment') >= 1 && claimedItem(garden, 'crystal_tree') },
-  { id: 'border:vine', kind: 'border', when: (member) => count(member, 'cleanup', 'operations') >= 1 },
-  { id: 'border:dew', kind: 'border', when: (member) => count(member, 'water', 'units', true) >= 2 },
-  { id: 'fold:soft', kind: 'fold', when: (member) => count(member, 'hideNote', 'operations') >= 1 },
-  { id: 'stamp:petal', kind: 'stamp', when: (member) => count(member, 'findNote', 'operations') >= 1 },
-  { id: 'signature:nick', kind: 'signature', when: (member) => count(member, 'sign', 'operations') >= 1 },
+  { id: 'paper:crystal', requirement: '在遗失地图任务中亲自找到一片地图碎片，并在花园领取水晶树后解锁', kind: 'paper', when: (_member, garden, who) => contributed(garden, who, 'lost_map', 'map_fragment') >= 1 && claimedItem(garden, 'crystal_tree') },
+  { id: 'border:vine', requirement: '清理一次野花、石头或草丛就能解锁', kind: 'border', when: (member) => count(member, 'cleanup', 'operations') >= 1 },
+  { id: 'border:dew', requirement: '给需要浇水的花浇水，累计两株次就能解锁（从照料记录启用后计算）', kind: 'border', when: (member) => count(member, 'water', 'units', true) >= 2 },
+  { id: 'fold:soft', requirement: '藏一张纸条就能解锁', kind: 'fold', when: (member) => count(member, 'hideNote', 'operations') >= 1 },
+  { id: 'stamp:petal', requirement: '找到一张对方藏的纸条就能解锁', kind: 'stamp', when: (member) => count(member, 'findNote', 'operations') >= 1 },
+  { id: 'signature:nick', requirement: '插一块留言木牌就能解锁', kind: 'signature', when: (member) => count(member, 'sign', 'operations') >= 1 },
 ];
 
 export const SPECIAL_STYLE_IDS: readonly string[] = GRANTS.map((grant) => grant.id);
@@ -232,5 +233,10 @@ export function projectMessageStyles(g: Garden, who: string): MessageStyleState 
     if (copy.frame === 'plain') delete (copy as { frame?: StyleLook['frame'] }).frame;
     looks[id] = copy;
   }
-  return { version: 1, members: { [who]: { owned, defaults } }, looks };
+  // Catalog visibility is intentional. Ownership and defaults remain member-private.
+  const catalog = Object.values(LOOKS).filter((look) => look.kind !== 'sign').map((look) => ({
+    look: { ...look }, owned: ownedSet.has(look.id),
+    requirement: GRANTS.find((grant) => grant.id === look.id)?.requirement ?? (look.id === 'paper:pressed' ? '暂未开放，还没有可完成的解锁任务' : ''),
+  }));
+  return { version: 1, members: { [who]: { owned, defaults } }, looks, catalog };
 }
