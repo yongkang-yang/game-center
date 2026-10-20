@@ -35,8 +35,9 @@ with sync_playwright() as p:
         page.evaluate("()=>document.getElementById('loading').classList.add('gone')")
         def capture(name, hour, view, close=False):
             page.evaluate('''async ({hour,view,close}) => {const w=window.garden.world;await window.garden.refresh(false);w.hourOverride=hour;w.applyTime(true);w.flyTo(view,true);if(close){w.controls.target.set(-57,1,-35);w.camera.position.set(-45,13,-15);w.controls.update();}window.volcanoUpdate(0);}''', {'hour': hour, 'view': view, 'close': close})
+            page.evaluate('(value)=>window.captureCargo=value',name.startswith('cargo'))
             if view == 'island:resource-volcano':
-                page.wait_for_function('''()=>{const w=window.garden.world;window.volcanoUpdate(0);return w.volcanoIsland.models.length>=4}''', timeout=120000)
+                page.wait_for_function('''()=>{const w=window.garden.world;window.volcanoUpdate(0);return w.volcanoIsland.models.length>=(window.captureCargo?5:4)}''', timeout=120000)
             page.wait_for_timeout(300)
             facts = page.evaluate('''()=>{const w=window.garden.world;window.volcanoUpdate(0);return {camera:w.camera.position.toArray(),target:w.controls.target.toArray(),models:w.volcanoIsland.models.length,shipModels:w.volcanoIsland.shipModels.length,detail:w.volcanoIsland.detail.visible,drawCalls:w.renderer.info.render.calls,triangles:w.renderer.info.render.triangles};}''')
             page.screenshot(path=str(OUT / f'{device}-{name}.png'), animations='disabled', timeout=120000)
@@ -54,7 +55,10 @@ with sync_playwright() as p:
             for hour, light in [(12, 'day'), (0, 'night')]:
                 capture(f'v{level}-{light}', hour, 'island:resource-volcano')
                 if level == 3: capture(f'v{level}-close-{light}', hour, 'island:resource-volcano', True)
-        # Exercise the discoverable panel and its four independent upgrade cards.
+        assert api.post(BASE+'/api/garden/operator',headers=operator,data={'op':'cheat','code':code,'cheat':{'kind':'skip','hours':2}}).ok
+        capture('cargo-day',12,'island:resource-volcano',True)
+        assert any('barrel_props' in url for url in requested)
+        # Exercise the discoverable panel and its five independent upgrade cards.
         page.evaluate("() => {document.querySelectorAll('[data-volcano]').forEach(x=>x.remove());window.garden.world.flyTo('island:resource-volcano',true);window.volcanoUpdate(0);}")
         page.locator('[data-need="volcano-island"]').click(timeout=30000)
         assert page.locator('[data-volcano="visit"]').is_visible()
@@ -67,6 +71,22 @@ with sync_playwright() as p:
         page.locator('[data-wh-tab="5"]').click()
         assert page.locator('[data-wh-refinery]').is_visible()
         page.screenshot(path=str(OUT/f'{device}-port-inventory.png'),timeout=120000)
+        page.locator('[data-wh-refinery]').click()
+        page.locator('[data-industry="rail-refinery"]').click()
+        with page.expect_response(lambda r: r.url.endswith('/api/garden') and r.request.method == 'POST' and 'queueFactory' in (r.request.post_data or '')) as queued:
+            page.locator('[data-industry="queue:refinery:fuel"]').click()
+        assert queued.value.ok
+        # Drain the client's serialized action queue beyond optimistic local state.
+        assert page.evaluate('async()=>await window.garden.act([])')
+        page.wait_for_function('()=>window.garden.state.industry.queues.refinery?.length===1 && document.querySelector(".industry-queue")')
+        assert api.post(BASE+'/api/garden/operator',headers=operator,data={'op':'cheat','code':code,'cheat':{'kind':'skip','hours':2}}).ok
+        page.evaluate('async()=>{await window.garden.refresh(false);document.getElementById("info").hidden=true;}')
+        assert page.evaluate('window.garden.state.warehouse.stock.fuel') == 1
+        assert not page.evaluate('window.garden.state.warehouse.stock.crude')
+        page.locator('#btnWarehouse').click()
+        page.locator('[data-wh-tab="1"]').click()
+        page.locator('[data-wh-item="fuel"]').click()
+        page.screenshot(path=str(OUT/f'{device}-refined-fuel.png'),timeout=120000)
         page.locator('#warehouseClose').click()
         capture('return-home',12,'overview')
         assert frames[-1]['models'] == 0, 'Island detail is disposed after leaving the region'

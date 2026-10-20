@@ -65,7 +65,7 @@ export class VolcanoIslandScene {
       const level = g.volcanoIsland.facilities.anchor.level;
       if (level) {
         const geo = new Geo(); geo.box(0, 0, 0, 3.2, .2, 3, P.woodmid);
-        for (const x of [-1.2, 1.2]) { geo.box(x, .7, -.8, .18, 1.6, .18, P.wood); geo.cyl([x, -1.1, .3], [x, -.1, -1.5], .12, P.stone2, 7); }
+        for (const x of [-1.2, 1.2]) { geo.box(x, .2, -.8, .18, 1.4, .18, P.wood); geo.cyl([x, -1.1, .3], [x, -.1, -1.5], .12, P.stone2, 7); }
         geo.box(0, 1.6, -.8, 2.6, .18, .18, P.woodlight);
         for (let k = 0; k < level; k++) barrel(geo, -.8 + k * .65, .1, .65, .55);
         this.anchor.add(geo.toGroup({ glow: this.glow, cast: true }));
@@ -80,7 +80,7 @@ export class VolcanoIslandScene {
       // Badge textures/materials belong to props.ts's shared cache.
     });
     for (const o of ship ? this.shipModels : this.models) disposeModel(o);
-    if (ship) { this.shipModels = []; this.shipRevision++; } else { this.models = []; this.revision++; }
+    if (ship) { this.shipModels = []; this.shipRevision++; } else { this.models = []; this.siteLamps = []; this.revision++; }
     root.clear();
   }
   private mount(file: string, parent: Group, low: boolean, width: number, ship = false, terrain = false) {
@@ -126,7 +126,7 @@ export class VolcanoIslandScene {
       const shape = new Group(); root.add(shape);
       if (f.level) {
         if (id === 'mine') {
-          for (const x of [-1, 1]) geo.box(x, .8, 0, .18, 1.8, .18, P.wood);
+          for (const x of [-1, 1]) geo.box(x, 0, 0, .18, 1.8, .18, P.wood);
           geo.box(0, 1.8, 0, 2.6, .2, 2.1, '#ab775d');
           for (let k = 0; k < f.level; k++) { geo.ell(-.8 + k * .7, .3, .8, .4, .35, .4, '#ae9291', 7, 3); geo.box(1.3, .5 + k * .35, -.7, .16, 1, .16, P.tin2); }
         } else { geo.box(0, .6, 0, 1.8, 1.2, 1.5, '#8e7165'); barrel(geo, 1, .05, 1, .7); }
