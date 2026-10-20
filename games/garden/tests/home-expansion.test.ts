@@ -98,3 +98,18 @@ try {
   runTestCheat(g,{kind:'homeStage',state:'pond'},at); assert.equal(g.expansion.built.length,count);
 }
 console.log('home expansion: formal orders, prices, global site, offline replay, ledger, bridges, pond and test access passed');
+
+// Named art slots preserve existing protected roots and do not promise a GLB.
+const { HOME_MODEL_SLOTS, inHomeModelSlotCore } = await import('../src/home-model-slots');
+const { COTTAGE_AT } = await import('../src/layout');
+assert.equal(new Set(HOME_MODEL_SLOTS.map(s => s.id)).size, 4);
+for (const slot of HOME_MODEL_SLOTS) {
+  assert.ok(inHomeModelSlotCore(slot.x, slot.z));
+  assert.equal(decorSpotOk(slot.x, slot.z, make()), false);
+  assert.equal(petBedSpotOk(make(), slot.x, slot.z), false);
+  assert.equal('url' in slot, false, 'unavailable models must not trigger speculative downloads');
+  if (slot.kind === 'cottage') {
+    assert.deepEqual([slot.x, slot.z, slot.rotationY], [COTTAGE_AT.x, COTTAGE_AT.z, COTTAGE_AT.rot]);
+  } else assert.deepEqual([slot.x, slot.z, slot.rotationY], [-4.7, 3.7, 0]);
+}
+assert.equal(inHomeModelSlotCore(100, 100), false);
