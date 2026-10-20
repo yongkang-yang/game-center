@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { classify, playableWeather, weatherFrom, listStations, buienradarMeasurement } from '../src/weather';
+import { classify, playableWeather, forcedWeatherKind, weatherFrom, listStations, buienradarMeasurement, WEATHER_NAMES, WEATHER_ICONS } from '../src/weather';
 import { newGarden, join, apply, applyAll, applyWeather, needsWaterFrom, raining, isWet, waterHours, HOUR, petAge, petHungry, petGuards, GardenError, Weather, CRITTERS } from '../src/sim';
 
 assert.equal(buienradarMeasurement('2026-10-17T15:00:00'), '2026-10-17T13:00:00.000Z');
@@ -35,6 +35,20 @@ assert.equal(classify('', '', 0), 'clear');
 assert.equal(playableWeather('partly'), 'clear');
 assert.equal(playableWeather('cloudy'), 'clear');
 assert.equal(playableWeather('rain'), 'rain');
+
+// BD-334 review fixes: old saves can still carry partly/cloudy, and ?w= takes any string.
+// Every legacy kind must resolve to one the chip can render with a defined icon and name.
+for (const legacy of ['partly', 'cloudy'] as const) {
+  const k = playableWeather(legacy);
+  assert.ok(WEATHER_NAMES[k], `old-save ${legacy}: weather chip has a name for ${k}`);
+  assert.ok(WEATHER_ICONS[k], `old-save ${legacy}: weather chip has an icon for ${k}`);
+}
+assert.equal(forcedWeatherKind('snow'), 'snow', '?w=snow still previews snow');
+assert.equal(forcedWeatherKind('partly'), 'clear', '?w=partly plays as clear');
+assert.equal(forcedWeatherKind('cloudy'), 'clear', '?w=cloudy plays as clear');
+assert.equal(forcedWeatherKind('tornado'), null, 'unknown ?w= values are ignored instead of breaking the scene');
+assert.equal(forcedWeatherKind(''), null);
+assert.equal(forcedWeatherKind(null), null, 'no ?w= param means no forced weather');
 assert.equal(classify('', 'https://cdn.buienradar.nl/resources/images/icons/weather/30x30/q.png', null), 'heavy');
 assert.equal(classify('', '', 0.2), 'drizzle');
 

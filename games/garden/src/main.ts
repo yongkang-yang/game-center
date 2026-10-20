@@ -22,13 +22,13 @@ import {
   bloomsLeftOf,
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
-  Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, WeatherKind, CRITTERS,
+  Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, treeVariants, spotAvailable,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS, type Wish,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
 } from './sim';
-import { WEATHER_NAMES, WEATHER_ICONS, playableWeather } from './weather';
+import { WEATHER_NAMES, WEATHER_ICONS, playableWeather, forcedWeatherKind } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
 import { api, getPlayer, ApiError, BUILD, operator, operatorApi } from './net';
 import { setupNoticeCenter } from './notice-center';
@@ -64,7 +64,7 @@ let lastBark = 0;
 world.dog.observer = world.camera.position;
 world.dog.onBark = () => { if (performance.now() - lastBark > 900) { lastBark = performance.now(); sfx.bark(); } };
 world.wfx.onThunder = (d) => sfx.thunder(d);
-const forcedWeather = q.get('w') as WeatherKind | null; // ?w=snow etc. for previewing effects
+const forcedWeather = forcedWeatherKind(q.get('w')); // ?w=snow etc. for previewing effects; legacy partly/cloudy play as clear, junk is ignored
 const nav = navigator as Navigator & { deviceMemory?: number };
 if (q.has('low') || (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 3) world.setQuality(true);
 
@@ -267,7 +267,7 @@ function renderHud() {
 
   // weather chip
   const w = garden.loc ? garden.weather : null;
-  const wk = forcedWeather ?? w?.kind;
+  const wk = forcedWeather ?? playableWeather(w?.kind ?? null); // an old save can still say partly/cloudy
   $('weatherChip').hidden = !garden.loc && !forcedWeather;
   const wh = wk ? `${WEATHER_ICONS[wk]} <b>${WEATHER_NAMES[wk]}</b>${w?.temp != null ? ` ${Math.round(w.temp)}°` : ''} · ${esc(garden.loc?.name || w?.station || '')}`
     : `☁ 天气加载中 · ${esc(garden.loc?.name ?? '')}`;
