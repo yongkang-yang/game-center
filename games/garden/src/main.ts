@@ -19,6 +19,7 @@ import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/wor
 import { buildPlant } from './scene/plants';
 import {
   Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
+  bloomsLeftOf,
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, WeatherKind, CRITTERS,
@@ -605,11 +606,13 @@ function showPlot(i: number) {
       const wet = isWet(p, t);
       const rate = p.rate ?? 1;
       const left = (sp.hours - growthAt(p, t)) / Math.max(0.25, rate);
-      const status = pr.stage === 4 ? '开花了 ✿' : `${p.cut && pr.stage < 2 ? '修剪后再长' : STAGE_NAMES[pr.stage]} · ${Math.round(pr.t * 100)}%`;
+      const bloomsLeft = bloomsLeftOf(p);
+      const capped = bloomsLeft !== Infinity;
+      const status = pr.stage === 4 ? `开花了 ✿${capped && bloomsLeft <= 1 ? ' · 最后一茬' : ''}` : `${p.cut && pr.stage < 2 ? '修剪后再长' : STAGE_NAMES[pr.stage]} · ${Math.round(pr.t * 100)}%${p.cut && capped ? ` · 还能开 ${bloomsLeft} 次` : ''}`;
       const water = wet
         ? `土壤湿润，还能保持 <b>${Math.max(1, Math.round((p.wateredUntil - t) / HOUR))} 小时</b>`
         : `<span class="warn">口渴了</span>，${pr.stage === 4 ? '浇点水让花开得更精神' : '浇水后才会继续长'}`;
-      const eta = pr.stage === 4 ? `<p class="muted">可以收获 ✿ ${sp.yield} 片花瓣。收完会剪回一小丛，再浇 3 次水又会开。</p>`
+      const eta = pr.stage === 4 ? `<p class="muted">可以收获 ✿ ${sp.yield} 片花瓣。${!capped ? '收完会剪回一小丛，再浇 3 次水又会开。' : bloomsLeft <= 1 ? '这是最后一茬，收完这株就谢了，这块地又能重新种。' : `收完会剪回一小丛，再浇 3 次水又会开（还能再开 ${bloomsLeft - 1} 次）。`}</p>`
         : rate === 0 ? '<p class="warn">有麻烦没处理，现在不长了。</p>'
         : `<p class="muted">保持土壤湿润，大约还要 ${left < 1 ? `${Math.max(5, Math.round(left * 60))} 分钟` : `${left.toFixed(1)} 小时`}开花。</p>`;
       html = `<h3>${sp.name}<small>${status}</small></h3>
@@ -748,7 +751,8 @@ function harvestPlots(list: number[]) {
     world.burst(world.plantTop(i), speciesOf(garden.plots[i]!.species).colors, 10, 0.45, 1.3);
     flyPetals(world.toScreen(world.plantTop(i)), Math.min(5, speciesOf(garden.plots[i]!.species).yield));
   }
-  act([{ op: 'harvest', plots: ready }], `收获了 ${ready.length} 株，✿ +${got}`, sfx.harvest);
+  const spent = ready.filter((i) => bloomsLeftOf(garden!.plots[i]!) <= 1).length;
+  act([{ op: 'harvest', plots: ready }], `收获了 ${ready.length} 株，✿ +${got}${spent ? `，其中 ${spent} 株开完这茬就谢了` : ''}`, sfx.harvest);
 }
 
 /** Little ✿ that fly from a point on screen into the petal counter, which then gives a small bounce. */
