@@ -4,13 +4,14 @@
 import { GardenError, applyAll, applyWeather, type Garden } from './sim.js';
 import { PROJECTS, projectOf, isBuilt, settleExpansion, type ProjectId } from './expansion.js';
 import { MATERIALS, freeSP, SP, store, have, type MaterialId } from './materials.js';
-import { MAX_LEVEL } from './islands.js';
+import { ISLAND_DESIGN, MAX_LEVEL } from './islands.js';
 import { TANK_CAPACITY, settleLighthouse } from './lighthouse.js';
 import { departFreight, settleFreight, type FreightRoute } from './lighthouse-freight.js';
 import { hasIndustry, factoryBuilt, ordersFor } from './industry.js';
 import { LEG_MS } from './railway.js';
 
 export type TestCheat =
+  | { kind: 'harbor'; state: 'lv1' | 'lv2' | 'lv3' }
   | { kind: 'petals' }
   | { kind: 'materials' }
   | { kind: 'finishSite' }
@@ -50,6 +51,16 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
   if (g.test !== true) throw new GardenError('只有测试花园可以这样做');
   validateTestCheat(cheat);
   switch (cheat.kind) {
+    case 'harbor': {
+      const level = Number(cheat.state.slice(-1));
+      const ids: ProjectId[] = ['factory', 'sawmill', 'brick_kiln', 'glass_workshop', 'sailboat_platform_1'];
+      if (level >= 2) ids.push('factory_2', 'cable_platform_1', 'sailboat_platform_2', 'cable_platform_2');
+      if (level >= 3) ids.push('factory_3', 'runway_1', 'runway_2', 'runway_3', 'sailboat_platform_3', 'cable_platform_3', 'airport_platform_1', 'airport_platform_2', 'airport_platform_3');
+      for (const project of ids) if (!isBuilt(g, project)) g.expansion.built.push({ project, at: now, by: [g.members[0].id], names: [g.members[0].nick] });
+      const island = g.islands.find(i => i.id === 'factory');
+      if (island) island.level = Math.max(island.level, level); else g.islands.push({ ...ISLAND_DESIGN.factory, level });
+      return '工业港测试场景已准备好，未修改库存或正在运输的货物';
+    }
     case 'petals':
       g.petals = TEST_PETALS;
       return '花瓣已补满';
@@ -148,6 +159,7 @@ export function validateTestCheat(value: unknown): asserts value is TestCheat {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new GardenError('请选择测试操作');
   const c = value as Record<string, unknown>;
   const states: Record<string, readonly string[]> = {
+    harbor: ['lv1', 'lv2', 'lv3'],
     lighthouseFuel: ['full', 'empty', 'low'], weather: ['clear', 'thunder'], freight: ['storm', 'outage'],
     railway: ['load', 'produce', 'advance'], warehouse: ['full', 'empty', 'delivery'],
   };

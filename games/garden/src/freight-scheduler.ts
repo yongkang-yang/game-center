@@ -1,5 +1,7 @@
 // Trusted automatic shuttle scheduling. Region modules install lines after unlocking real depots.
 // No region/production is fabricated here, and there is deliberately no client dispatch action.
+import { rememberHarborDeliveries } from './harbor-progress.js';
+import { settleHarbor, nextHarborEvent } from './harbor.js';
 import { GardenError, type Garden } from './sim.js';
 import { have, isMaterial, freeSP, SP, type MaterialId, type Stock } from './materials.js';
 import { nextRailwayEvent, settleRailwayAt } from './railway.js';
@@ -69,7 +71,9 @@ export function advanceFreight(g: Garden, now: number) {
     do {
       changed = false;
       settleFreight(g, at);
+      rememberHarborDeliveries(g);
       settleResourceIsland(g, at);
+      settleHarbor(g, at);
       // Stable tie order: arrivals/production, railway, then installed freight lines.
       // A train departure can reserve home space or unblock a waiting freight line.
       if (settleRailwayAt(g, at)) changed = true;
@@ -91,7 +95,7 @@ export function advanceFreight(g: Garden, now: number) {
       // A departure can free storage for another line at this same instant. Reach the same
       // stable state regardless of how often either member polls the garden.
     } while (changed);
-    let next = Math.min(nextResourceEvent(g, at, now), nextRailwayEvent(g, at, now));
+    let next = Math.min(nextResourceEvent(g, at, now), nextRailwayEvent(g, at, now), nextHarborEvent(g, at, now));
     for (const line of Object.values(g.freight.lines!)) {
       const arrival = line.voyage && g.freight.voyages.find((v) => v.id === line.voyage)?.arrivesAt;
       if (arrival && arrival > at) next = Math.min(next, arrival);

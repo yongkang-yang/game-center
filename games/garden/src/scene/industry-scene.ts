@@ -1,6 +1,7 @@
 // Factory island: code terrain/icons and the user's cleaned AI warehouse/workshops.
 // Model requests start only after the camera moves into the industry region. Main and
 // LOD are cached separately; returning home swaps to LOD without a startup dependency.
+import { harborGeometry, disposeHarbor } from './harbor';
 import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, MathUtils, Ray, type Material, type PerspectiveCamera } from 'three';
 import type { Garden } from '../sim';
 import { FACTORY, FACTORY_R, ISLAND_DESIGN } from '../islands';
@@ -38,6 +39,14 @@ export class IndustryScene {
   private structures = new Group();
   private marks = new Group();
   private terrain = false;
+  private harbor = new Group();
+  private harborKey = '';
+  private syncHarbor(g: Garden) {
+    const key = this.resolution === 'none' ? '' : JSON.stringify([g.expansion.built, g.islands.find(i => i.id === FACTORY)?.level]);
+    if (key === this.harborKey) return;
+    this.harborKey = key; disposeHarbor(this.harbor); this.root.remove(this.harbor);
+    this.harbor = key ? harborGeometry(g, this.glow) : new Group(); this.root.add(this.harbor);
+  }
   private structuresKey = '';
   private marksKey = '';
   private garden: Garden | null = null;
@@ -57,11 +66,12 @@ export class IndustryScene {
     this.root.visible = visible;
     if (!visible) { this.pickables.length = 0; this.structuresKey = ''; this.marksKey = ''; return; }
     if (!this.terrain) this.buildTerrain();
+    this.syncHarbor(g);
     const key = JSON.stringify([FACTORIES.map((f) => factoryBuilt(g, f.id)), site?.project, site?.startedAt, this.resolution]);
     if (key !== this.structuresKey) { this.structuresKey = key; this.buildStructures(g, site); this.marksKey = ''; }
     const mk = JSON.stringify(FACTORIES.map((f) => [f.id, ordersFor(g, f.id).length, readyOrders(g, f.id, now).map((o) => o.id)]));
     if (mk !== this.marksKey) { this.marksKey = mk; this.buildMarks(g, now); }
-    this.pickables.splice(0, this.pickables.length, this.structures, this.marks);
+    this.pickables.splice(0, this.pickables.length, this.structures, this.marks, this.harbor);
   }
   private clear(group: Group) {
     for (const c of [...group.children]) { group.remove(c); c.traverse((o) => {

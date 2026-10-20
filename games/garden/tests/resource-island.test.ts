@@ -39,6 +39,8 @@ function totals(g: Garden) {
   assert.equal(Object.keys(g.freight.depots).length, 0); assert.equal(Object.keys(g.freight.lines!).length, 0);
   assert.throws(() => applyAll(g, [{ op: 'buildResourceFacility', facility: 'logging', expected: 0 }], 'a', t0), /先完成/);
   g.expansion.built.push({ project: 'factory', at: t0, by: ['a'], names: ['甲'] });
+  assert(!availableProjects(g).some((p) => p.id === RESOURCE_ISLAND));
+  g.expansion.built.push({ project: 'sailboat_platform_1', at: t0, by: ['a'], names: ['A'] });
   assert(availableProjects(g).some((p) => p.id === RESOURCE_ISLAND));
   assert(!availableProjects(g).some((p) => p.id === 'glass_workshop'));
 }

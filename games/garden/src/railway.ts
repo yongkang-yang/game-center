@@ -56,7 +56,7 @@ function homeLoad(g: Garden): Stock {
 }
 
 /** Finished orders the next train from the factory takes: fits the train and the manor's free SP. */
-function factoryLoad(g: Garden, at: number): { stock: Stock; orders: { f: (typeof FACTORIES)[number]; o: FactoryOrder }[] } {
+function factoryLoad(g: Garden, at: number): { stock: Stock; orders: { f: (typeof FACTORIES)[number]; o: FactoryOrder }[]; harbor: Stock } {
   const stock: Stock = {}, orders: { f: (typeof FACTORIES)[number]; o: FactoryOrder }[] = [];
   let room = capacity(g), home = freeSP(g.warehouse);
   for (const { f, o } of outputOrders(g)) {
@@ -66,7 +66,15 @@ function factoryLoad(g: Garden, at: number): { stock: Stock; orders: { f: (typeo
     room -= sp; home -= sp;
     orders.push({ f, o });
   }
-  return { stock, orders };
+  // Compatibility until BD-231 lands: only cargo received through a built industrial platform.
+  // BD-231 replaces this with its demand/safety-stock-aware return manifest, using the same depot.
+  const harbor: Stock = {};
+  if (g.harbor?.handled) for (const [id, amount] of Object.entries(g.railway.depot.stock) as [MaterialId, number][]) {
+    const safety: Stock = { wood: 8, stone: 8, sand: 9 };
+    const n = Math.min(Math.max(0, amount - (safety[id] ?? 0)), Math.floor(Math.min(room, home) / SP[id]));
+    if (n > 0) { harbor[id] = n; stock[id] = (stock[id] ?? 0) + n; room -= n * SP[id]; home -= n * SP[id]; }
+  }
+  return { stock, orders, harbor };
 }
 const empty = (s: Stock) => !Object.keys(s).length;
 
@@ -89,6 +97,8 @@ function depart(g: Garden, at: number) {
       ledgerTransfer({ [o.output]: o.amount }, `shared:factory:${f.id}`, tripAccount(trip), `${tripKey(trip)}:load:${o.id}`, at, null, 'rail-load', { trip: tripKey(trip), order: o.id });
       g.industry.queues[f.id] = (g.industry.queues[f.id] ?? []).filter((x) => x.id !== o.id);
     }
+    for (const [id, amount] of Object.entries(load.harbor) as [MaterialId, number][]) take(r.depot, id, amount);
+    ledgerTransfer(load.harbor, FACTORY_STATION, tripAccount(trip), `${tripKey(trip)}:harbor-load`, at, null, 'rail-load', { trip: tripKey(trip) });
     reserveInbound(g.warehouse, tripKey(trip), trip.cargo);
   }
   r.trip = trip; r.cursor = at;
