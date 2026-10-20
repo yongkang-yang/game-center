@@ -167,7 +167,8 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
 export interface Pick { kind: 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
-const OVERCAST: Record<WeatherKind, number> = { clear: 0, partly: 0.22, cloudy: 0.62, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
+// BD-334: partly (0.22) and cloudy (0.62) are switched off; restore them here with the WeatherKind members.
+const OVERCAST: Record<WeatherKind, number> = { clear: 0, fog: 0.55, drizzle: 0.6, rain: 0.72, heavy: 0.85, thunder: 0.95, snow: 0.6, sleet: 0.75, hail: 0.8 };
 const FOG: Partial<Record<WeatherKind, [number, number]>> = { fog: [10, 70], heavy: [40, 220], thunder: [45, 240], snow: [28, 190], sleet: [45, 240], rain: [70, 330], hail: [50, 260] };
 function weatherPal(p: Pal, o: number, night: boolean): Pal {
   if (o <= 0.001) return p;

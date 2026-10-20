@@ -375,7 +375,10 @@ export const petHungry = (g: Garden, now: number) => !!g.pet && now > g.pet.fedU
 export const petGuards = (g: Garden, now: number) => !!g.pet && now <= g.pet.fedUntil;
 
 // ---------- real weather (written by the server from Buienradar) ----------
-export type WeatherKind = 'clear' | 'partly' | 'cloudy' | 'fog' | 'drizzle' | 'rain' | 'heavy' | 'thunder' | 'snow' | 'sleet' | 'hail';
+// BD-334: 'partly' (多云) and 'cloudy' (阴) are switched off - real weather that would be either plays as 'clear'.
+// To bring them back, restore the commented line below (and the other BD-334 comments).
+// export type WeatherKind = 'clear' | 'partly' | 'cloudy' | 'fog' | 'drizzle' | 'rain' | 'heavy' | 'thunder' | 'snow' | 'sleet' | 'hail';
+export type WeatherKind = 'clear' | 'fog' | 'drizzle' | 'rain' | 'heavy' | 'thunder' | 'snow' | 'sleet' | 'hail';
 export interface Weather { kind: WeatherKind; desc: string; temp: number | null; wind: number | null; gust: number | null; rain: number | null; station: string; at: number; measured: string }
 export interface Loc { lat: number; lon: number; name: string }
 export const DEFAULT_LOC: Loc = { lat: 51.92, lon: 4.48, name: 'Rotterdam' };

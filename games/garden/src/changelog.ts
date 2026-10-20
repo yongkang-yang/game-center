@@ -5,6 +5,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-20-no-overcast', date: '2026-10-20', title: '不再有多云和阴天', items: [
+    '实际天气是多云或阴天时，花园里现在显示为晴天',
+  ] },
   { id: '2026-10-20-two-blooms', date: '2026-10-20', title: '每株花最多开两茬',
     items: [
       '花圃里的花一生最多开两茬：第二茬收完，这株就谢了，地块空出来可以重新种',
