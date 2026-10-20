@@ -60,6 +60,12 @@ export const PLOTS = MAIN_PLOTS + ISLET_PLOTS;
 /** One watering (or rain) keeps a plant's soil wet for a third of its bloom time (half that in a heat wave),
  *  and it can only be watered again once the soil is (nearly) dry, so every bloom takes at least 3 waterings. */
 export const WATERINGS_PER_BLOOM = 3;
+/** A bed plant blooms at most this many times in its life; the last harvest clears the plot so it can be
+ *  replanted (wish #91 / BD-331). A bloom left unpicked never withers on its own.
+ *  The quest-only starlight story flower is exempt: it is never removed by harvesting. */
+export const MAX_BLOOMS = 2;
+/** Blooms a plant has left, never below 0 (old saves can have cut above the cap). Infinity for the starlight. */
+export const bloomsLeftOf = (p: Plant) => p.species === 'starlight' ? Infinity : Math.max(0, MAX_BLOOMS - (p.cut ?? 0));
 export const waterHours = (p: Plant, drought = false) => (speciesOf(p.species).hours / WATERINGS_PER_BLOOM) * (drought ? 0.5 : 1);
 /** Can this plant take water now? (dry, or less than a fifth of a watering left) */
 export const canWater = (p: Plant, now: number, drought = false) => p.wateredUntil - now <= waterHours(p, drought) * 0.2 * HOUR;
@@ -370,7 +376,10 @@ export const petHungry = (g: Garden, now: number) => !!g.pet && now > g.pet.fedU
 export const petGuards = (g: Garden, now: number) => !!g.pet && now <= g.pet.fedUntil;
 
 // ---------- real weather (written by the server from Buienradar) ----------
-export type WeatherKind = 'clear' | 'partly' | 'cloudy' | 'fog' | 'drizzle' | 'rain' | 'heavy' | 'thunder' | 'snow' | 'sleet' | 'hail';
+// BD-334: 'partly' (多云) and 'cloudy' (阴) are switched off - real weather that would be either plays as 'clear'.
+// To bring them back, restore the commented line below (and the other BD-334 comments).
+// export type WeatherKind = 'clear' | 'partly' | 'cloudy' | 'fog' | 'drizzle' | 'rain' | 'heavy' | 'thunder' | 'snow' | 'sleet' | 'hail';
+export type WeatherKind = 'clear' | 'fog' | 'drizzle' | 'rain' | 'heavy' | 'thunder' | 'snow' | 'sleet' | 'hail';
 export interface Weather { kind: WeatherKind; desc: string; temp: number | null; wind: number | null; gust: number | null; rain: number | null; station: string; at: number; measured: string }
 export interface Loc { lat: number; lon: number; name: string }
 export const DEFAULT_LOC: Loc = { lat: 51.92, lon: 4.48, name: 'Rotterdam' };
@@ -1276,7 +1285,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       break;
     }
     case 'harvest': {
-      let got = 0;
+      let got = 0, spent = 0;
       const done: { plot: number; cut: number; species: SpeciesId }[] = [];
       for (const i of a.plots.slice(0, PLOTS)) {
         checkPlot(g, i);
@@ -1285,10 +1294,17 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         const sp = speciesOf(p.species);
         advance(p, now);
         done.push({ plot: i, cut: p.cut ?? 0, species: p.species });
-        p.growth = 0; // cut back to a short leafy clump; the next bloom takes another 3 waterings
         p.cut = (p.cut ?? 0) + 1;
-        p.bloomed = false;
-        p.fertilized = false;
+        if (p.species !== 'starlight' && p.cut >= MAX_BLOOMS) {
+          // last bloom picked: the plant is spent, clear the plot for replanting (same cleanup as 'clear')
+          g.plots[i] = null;
+          g.problems = g.problems.filter((pr) => pr.target !== i || pr.kind === 'weeds');
+          spent++;
+        } else {
+          p.growth = 0; // cut back to a short leafy clump; the next bloom takes another 3 waterings
+          p.bloomed = false;
+          p.fertilized = false;
+        }
         got += sp.yield;
       }
       const n = done.length;
@@ -1299,7 +1315,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       fact?.({ source: 'harvest', place: 'beds' });
       const parts = done.map((d) => `${d.plot}:${d.cut}`).sort();
       care('harvest', `harvest:${parts.join(',')}`, n, [...new Set(done.map((d) => d.species))], done.map((d) => String(d.plot)));
-      pushLog(g, { by: who, kind: 'harvest', at: now, what: `${n}:${got}` });
+      pushLog(g, { by: who, kind: 'harvest', at: now, what: `${n}:${got}${spent ? `:${spent}` : ''}` });
       break;
     }
     case 'sign': {

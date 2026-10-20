@@ -19,15 +19,16 @@ import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/wor
 import { buildPlant } from './scene/plants';
 import {
   Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
+  bloomsLeftOf,
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
-  Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, WeatherKind, CRITTERS,
+  Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, treeVariants, spotAvailable,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS, type Wish,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
 } from './sim';
-import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
+import { WEATHER_NAMES, WEATHER_ICONS, playableWeather, forcedWeatherKind } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
 import { api, getPlayer, ApiError, BUILD, operator, operatorApi } from './net';
 import { setupNoticeCenter } from './notice-center';
@@ -63,7 +64,7 @@ let lastBark = 0;
 world.dog.observer = world.camera.position;
 world.dog.onBark = () => { if (performance.now() - lastBark > 900) { lastBark = performance.now(); sfx.bark(); } };
 world.wfx.onThunder = (d) => sfx.thunder(d);
-const forcedWeather = q.get('w') as WeatherKind | null; // ?w=snow etc. for previewing effects
+const forcedWeather = forcedWeatherKind(q.get('w')); // ?w=snow etc. for previewing effects; legacy partly/cloudy play as clear, junk is ignored
 const nav = navigator as Navigator & { deviceMemory?: number };
 if (q.has('low') || (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 3) world.setQuality(true);
 
@@ -214,7 +215,7 @@ function render() {
 
   // real weather from Buienradar (stored on the garden by the server)
   const w = garden.loc ? garden.weather : null;
-  const kind = forcedWeather ?? (w && t - w.at < 3 * HOUR ? w.kind : null);
+  const kind = forcedWeather ?? (w && t - w.at < 3 * HOUR ? playableWeather(w.kind) : null);
   if (kind !== world.weather) world.setWeather(kind, forcedWeather ? (q.has('wind') ? Number(q.get('wind')) : 6) : w?.wind ?? 0);
   setRain(kind === 'heavy' || kind === 'thunder' ? 1 : kind === 'rain' || kind === 'hail' ? 0.7 : kind === 'drizzle' || kind === 'sleet' ? 0.4 : 0);
 
@@ -266,7 +267,7 @@ function renderHud() {
 
   // weather chip
   const w = garden.loc ? garden.weather : null;
-  const wk = forcedWeather ?? w?.kind;
+  const wk = forcedWeather ?? playableWeather(w?.kind ?? null); // an old save can still say partly/cloudy
   $('weatherChip').hidden = !garden.loc && !forcedWeather;
   const wh = wk ? `${WEATHER_ICONS[wk]} <b>${WEATHER_NAMES[wk]}</b>${w?.temp != null ? ` ${Math.round(w.temp)}°` : ''} · ${esc(garden.loc?.name || w?.station || '')}`
     : `☁ 天气加载中 · ${esc(garden.loc?.name ?? '')}`;
@@ -605,11 +606,13 @@ function showPlot(i: number) {
       const wet = isWet(p, t);
       const rate = p.rate ?? 1;
       const left = (sp.hours - growthAt(p, t)) / Math.max(0.25, rate);
-      const status = pr.stage === 4 ? '开花了 ✿' : `${p.cut && pr.stage < 2 ? '修剪后再长' : STAGE_NAMES[pr.stage]} · ${Math.round(pr.t * 100)}%`;
+      const bloomsLeft = bloomsLeftOf(p);
+      const capped = bloomsLeft !== Infinity;
+      const status = pr.stage === 4 ? `开花了 ✿${capped && bloomsLeft <= 1 ? ' · 最后一茬' : ''}` : `${p.cut && pr.stage < 2 ? '修剪后再长' : STAGE_NAMES[pr.stage]} · ${Math.round(pr.t * 100)}%${p.cut && capped ? ` · 还能开 ${bloomsLeft} 次` : ''}`;
       const water = wet
         ? `土壤湿润，还能保持 <b>${Math.max(1, Math.round((p.wateredUntil - t) / HOUR))} 小时</b>`
         : `<span class="warn">口渴了</span>，${pr.stage === 4 ? '浇点水让花开得更精神' : '浇水后才会继续长'}`;
-      const eta = pr.stage === 4 ? `<p class="muted">可以收获 ✿ ${sp.yield} 片花瓣。收完会剪回一小丛，再浇 3 次水又会开。</p>`
+      const eta = pr.stage === 4 ? `<p class="muted">可以收获 ✿ ${sp.yield} 片花瓣。${!capped ? '收完会剪回一小丛，再浇 3 次水又会开。' : bloomsLeft <= 1 ? '这是最后一茬，收完这株就谢了，这块地又能重新种。' : `收完会剪回一小丛，再浇 3 次水又会开（还能再开 ${bloomsLeft - 1} 次）。`}</p>`
         : rate === 0 ? '<p class="warn">有麻烦没处理，现在不长了。</p>'
         : `<p class="muted">保持土壤湿润，大约还要 ${left < 1 ? `${Math.max(5, Math.round(left * 60))} 分钟` : `${left.toFixed(1)} 小时`}开花。</p>`;
       html = `<h3>${sp.name}<small>${status}</small></h3>
@@ -748,7 +751,8 @@ function harvestPlots(list: number[]) {
     world.burst(world.plantTop(i), speciesOf(garden.plots[i]!.species).colors, 10, 0.45, 1.3);
     flyPetals(world.toScreen(world.plantTop(i)), Math.min(5, speciesOf(garden.plots[i]!.species).yield));
   }
-  act([{ op: 'harvest', plots: ready }], `收获了 ${ready.length} 株，✿ +${got}`, sfx.harvest);
+  const spent = ready.filter((i) => bloomsLeftOf(garden!.plots[i]!) <= 1).length;
+  act([{ op: 'harvest', plots: ready }], `收获了 ${ready.length} 株，✿ +${got}${spent ? `，其中 ${spent} 株开完这茬就谢了` : ''}`, sfx.harvest);
 }
 
 /** Little ✿ that fly from a point on screen into the petal counter, which then gives a small bounce. */
@@ -1051,6 +1055,7 @@ function tap(x: number, y: number, pointer: string) {
     }
     case 'chalk': showBoardCard(); return;
     case 'board': showBoardCard(); return;
+    case 'mailbox': openMailbox(); return;
     case 'tree': {
       const tr = garden.trees.find((x) => x.id === hit.id);
       if (!tr) return;
@@ -1469,7 +1474,7 @@ $('weatherChip').addEventListener('click', () => {
     if (!garden.loc) return `<h3>真实天气</h3><p>已关闭。</p><button class="pill small" data-loc="1">选一个气象站</button>`;
     if (!w) return `<h3>${esc(garden.loc.name)}</h3><p class="muted">正在从 Buienradar 读取天气……</p><button class="pill small" data-loc="1">换地点</button>`;
     const fmt = (v: number | null, unit: string) => (v == null ? '—' : `${Math.round(v * 10) / 10}${unit}`);
-    return `<h3>${WEATHER_ICONS[w.kind]} ${WEATHER_NAMES[w.kind]}<small>${esc(garden.loc.name)}</small></h3>
+    return `<h3>${WEATHER_ICONS[playableWeather(w.kind)]} ${WEATHER_NAMES[playableWeather(w.kind)]}<small>${esc(garden.loc.name)}</small></h3>
       <p>${esc(w.desc || '')}</p>
       <p class="muted">气温 ${fmt(w.temp, '°C')} · 风速 ${fmt(w.wind, ' m/s')}${w.gust ? `（阵风 ${fmt(w.gust, '')}）` : ''} · 降水 ${fmt(w.rain, ' mm/h')}</p>
       <p class="muted small-print">来自 Buienradar 气象站 ${esc(w.station)} · ${ago(w.at)}更新${garden.rainAt && now() - garden.rainAt < 6 * HOUR ? ` · ${ago(garden.rainAt)}的雨给花园浇过水` : ''}</p>
@@ -1934,26 +1939,35 @@ const noticeCenter = setupNoticeCenter({ garden: () => garden, me: () => me, hom
   constructionHtml: () => manorUI.planHtml() + industryUI.shopHtml(), albumHtml, act: a => act(a), chalk: openChalk,
   memos: () => { openSettings(); setTimeout(() => $('setMemos').scrollIntoView({ block: 'center' }), 120); },
   stale: () => stale,
+  unreadChanged: count => world.mailbox.setUnread(count),
 });
 function syncNewsDot() { noticeCenter.sync(); }
 $('btnNews').addEventListener('click', () => { hideInfo(); noticeCenter.open('messages'); });
 $('boardRead').addEventListener('click', showBoardCard);
-$('boardNotice').addEventListener('click', () => { hideInfo(); noticeCenter.open('unread'); });
+function openMailbox() { hideInfo(); noticeCenter.open('unread'); }
+$('mailboxAccess').addEventListener('click', openMailbox);
 $('boardAccess').addEventListener('pointerdown', e => e.stopPropagation());
-// Native buttons follow the actual board. Their 44px targets also work without ray picking.
+// The board keeps its native hit target; the mailbox button appears on keyboard focus.
 function positionBoardAccess() {
   const access = $('boardAccess');
-  access.hidden = !garden || world.insideHome || world.dogObservation.active || document.body.classList.contains('clean');
+  const hidden = !garden || world.insideHome || world.dogObservation.active || document.body.classList.contains('clean');
+  access.hidden = hidden;
+  const mailboxAccess = $('mailboxAccess');
+  mailboxAccess.hidden = hidden;
+  if (!hidden) {
+    const point = world.mailbox.group.localToWorld(new Vector3(0, 1.1, .35));
+    const clip = point.clone().project(world.camera);
+    mailboxAccess.hidden = clip.z < -1 || clip.z > 1 || Math.abs(clip.x) > 1 || Math.abs(clip.y) > 1;
+    const at = world.toScreen(point);
+    mailboxAccess.style.left = `${at.x}px`; mailboxAccess.style.top = `${at.y}px`;
+  }
   if (access.hidden) return;
   const board = world.board.group;
   const local = new Vector3(0, .96, .07), wp = board.localToWorld(local);
   const projected = wp.clone().project(world.camera);
   if (projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) { access.hidden = true; return; }
-  const pos = world.toScreen(wp), notePos = world.toScreen(board.localToWorld(new Vector3(.43, .58, .1)));
+  const pos = world.toScreen(wp);
   $('boardRead').style.left = `${pos.x}px`; $('boardRead').style.top = `${pos.y}px`;
-  $('boardNotice').style.left = `${notePos.x + 8}px`; $('boardNotice').style.top = `${notePos.y + 8}px`;
-  const corner = world.toScreen(board.localToWorld(new Vector3(-.43, .58, .1)));
-  $('boardNotice').style.setProperty('--notice-scale', String(Math.min(1.1, Math.max(.85, Math.hypot(notePos.x - corner.x, notePos.y - corner.y) / 72))));
 }
 syncNewsDot();
 
