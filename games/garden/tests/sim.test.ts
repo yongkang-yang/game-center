@@ -57,6 +57,21 @@ assert.equal(progress(p, now).stage, 0, 'cut back after the harvest');
 assert.equal(p.cut, 1);
 assert.throws(() => apply(g, { op: 'harvest', plots: [0] }, 'b', now), GardenError);
 
+// Second bloom is the last one: harvesting it removes the plant and frees the plot (wish #91 / BD-331).
+for (let d = 0; d < 3; d++) { apply(g, { op: 'water', plots: [0] }, 'a', now); now += 24 * HOUR; }
+assert.equal(progress(g.plots[0]!, now).stage, 4, 'the tulip blooms a second time');
+const before2 = g.petals;
+apply(g, { op: 'harvest', plots: [0] }, 'b', now);
+assert.equal(g.petals, before2 + speciesOf('tulip').yield, 'the last bloom still pays out');
+assert.equal(g.plots[0], null, 'the spent plant is cleared for replanting');
+assert(!g.problems.some((pr) => pr.target === 0 && pr.kind !== 'weeds'), 'its problems go with it');
+
+// An unpicked bloom never withers: a fresh plant stays in bloom indefinitely.
+apply(g, { op: 'plant', plot: 0, species: 'daisy', seed: 9 }, 'a', now);
+for (let d = 0; d < 3; d++) { apply(g, { op: 'water', plots: [0] }, 'a', now); now += 24 * HOUR; }
+assert.equal(progress(g.plots[0]!, now).stage, 4, 'daisy in bloom');
+assert.equal(progress(g.plots[0]!, now + 30 * 24 * HOUR).stage, 4, 'still in bloom a month later');
+
 // Shop: unlock, fish, decor, islet.
 g.petals = 500;
 apply(g, { op: 'unlock', species: 'bluerose' }, 'a', now);
