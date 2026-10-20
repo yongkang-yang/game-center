@@ -180,6 +180,24 @@ function weatherPal(p: Pal, o: number, night: boolean): Pal {
     stars: p.stars * (1 - o), exposure: p.exposure * (1 - 0.06 * o), glow: Math.max(p.glow, o > 0.7 && !night ? 0.25 : 0) };
 }
 
+/**
+ * BD-336: clear daytime only. 0 under any real overcast, 1 at full day (about 10:00 to 15:30, easing in from 8:00 and out by 17:30).
+ * Weights the crisper clear-weather look so rain, fog, snow, dusk and night keep their palettes.
+ */
+function clearDay(hour: number, overcast: number): number {
+  const ramp = (a: number, b: number, x: number) => MathUtils.smoothstep(x, a, b);
+  const dayW = ramp(8, 10, hour) * (1 - ramp(15.5, 17.5, hour));
+  return dayW * Math.max(0, 1 - overcast / 0.2);
+}
+/** Crisper clear sky: more saturated blue sky and sea, a stronger warm sun over a cool fill (ref: duet_garden_refined). */
+function clearPal(p: Pal, k: number): Pal {
+  if (k <= 0.001) return p;
+  const mix = (a: string, b: string, t: number) => '#' + new Color(a).lerp(new Color(b), t).getHexString();
+  return { ...p, skyTop: mix(p.skyTop, '#2f74d6', k * 0.75), skyHorizon: mix(p.skyHorizon, '#aacdf0', k * 0.7),
+    sun: mix(p.sun, '#ffd9a8', k * 0.5), sunI: p.sunI * (1 + 0.16 * k), hemiSky: mix(p.hemiSky, '#c4dcff', k * 0.6),
+    hemiI: p.hemiI * (1 - 0.04 * k), sea: mix(p.sea, '#3f78b0', k * 0.65), exposure: p.exposure + 0.06 * k };
+}
+
 function giftBox(): Group {
   const g = new Group();
   const box = new Mesh(new BoxGeometry(0.42, 0.34, 0.42), new MeshStandardMaterial({ color: '#e8607a', flatShading: true, roughness: 0.6 }));
@@ -1547,12 +1565,14 @@ export class World {
     if (!force && Math.abs(hour - this.lastPal) < 0.02) return;
     this.lastPal = hour;
     const night = hour >= 20 || hour < 6;
-    const p = weatherPal(palette(hour), this.overcast, night);
+    const clear = night ? 0 : clearDay(hour, this.overcast);
+    const p = clearPal(weatherPal(palette(hour), this.overcast, night), clear);
     const fog = this.weatherKind ? FOG[this.weatherKind] : undefined;
-    const BASE: [number, number] = [45, 230]; // a soft haze always, kept far enough that island colours stay clear
+    // a soft haze always; on a clear day it sits much further out so island colours stay crisp
+    const BASE: [number, number] = [45 + 40 * clear, 230 + 130 * clear];
     const fogTo: [number, number] = fog ? [Math.min(BASE[0], fog[0] + (BASE[0] - fog[0]) * (1 - this.overcast / Math.max(0.01, OVERCAST[this.weatherKind!]))), Math.min(BASE[1], fog[1])] : BASE;
     this.fogBase = fogTo;
-    this.post?.mood(night ? 1 : hour > 18.5 || hour < 7 ? 0.4 : 0, this.overcast);
+    this.post?.mood(night ? 1 : hour > 18.5 || hour < 7 ? 0.4 : 0, this.overcast, clear);
     const wet = this.weatherKind && ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'].includes(this.weatherKind);
     this.groundMat.roughness = wet ? 0.62 : 0.92;
     this.skyMat.uniforms.top.value.set(p.skyTop);
