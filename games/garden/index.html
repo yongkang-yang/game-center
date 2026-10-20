@@ -13,8 +13,9 @@
 <div id="stage"></div>
 <div id="boardAccess" hidden>
   <button id="boardRead" aria-label="门口小黑板：打开公告中心首页" aria-haspopup="dialog"></button>
-  <button id="boardNotice" aria-label="小黑板纸条：打开未读消息" aria-haspopup="dialog">✉</button>
 </div>
+
+<button id="mailboxAccess" hidden aria-label="木制邮箱：打开未读消息" aria-haspopup="dialog">打开邮箱</button>
 
 <div id="hud" hidden>
   <header class="top">
@@ -146,26 +147,44 @@
     <h2>留一块小木牌</h2>
     <p id="signWhere" class="muted"></p>
     <textarea id="signText" maxlength="80" rows="3" placeholder="写点什么给 TA……"></textarea>
+    <div id="signStyles" class="style-groups" hidden></div>
+    <div id="signPreview" class="style-preview" hidden></div>
     <div class="row end"><span id="signCount" class="muted">0 / 80</span><button class="pill" data-close>取消</button><button id="signOk" class="primary">插上木牌</button></div>
   </div>
 </div>
 
 <div class="modal" id="noteModal" hidden>
-  <div class="sheet small paper taped">
-    <h2>藏一张小纸条</h2>
-    <p id="noteWhere" class="muted"></p>
-    <textarea id="noteText" maxlength="120" rows="3" placeholder="写给 TA 的悄悄话……"></textarea>
+  <div class="sheet letter-desk">
+    <div class="letter-head"><h2>藏一张小纸条</h2><p id="noteWhere" class="muted"></p></div>
+    <div id="paperStack" class="paper-stack" role="listbox" aria-label="信纸" tabindex="0">
+      <textarea id="noteText" maxlength="120" placeholder="写给 TA 的悄悄话……"></textarea>
+    </div>
+    <div id="paperPager" class="paper-pager" hidden>
+      <button type="button" class="pill" id="paperPrev" aria-label="上一张信纸">︿</button>
+      <span><b id="paperName"></b> <span id="paperCount" class="muted"></span><span class="muted"> · 上下滑动换纸</span></span>
+      <button type="button" class="pill" id="paperNext" aria-label="下一张信纸">﹀</button>
+    </div>
     <input id="noteHint" maxlength="40" placeholder="给 TA 一点提示（可不填），比如：去看看会发光的地方">
+    <div id="noteStyles" class="style-groups" hidden></div>
     <p class="muted small-print">TA 打开花园时只会知道「有一张纸条」，要自己在岛上找到它。一天没找到会开始闪光。</p>
     <div class="row end"><button class="pill" data-close>取消</button><button id="noteOk" class="primary">藏好</button></div>
   </div>
 </div>
 
+<div class="modal" id="styleRequirementModal" hidden role="dialog" aria-modal="true" aria-labelledby="styleRequirementTitle">
+  <div class="sheet small"><h2 id="styleRequirementTitle">🔒 解锁条件</h2><p id="styleRequirementText"></p><div class="row end"><button class="primary" data-close>知道了</button></div></div>
+</div>
+
 <div class="modal" id="foundModal" hidden>
-  <div class="sheet small paper taped">
-    <div class="paper-meta" id="foundMeta"></div>
-    <div class="paper-text" id="foundText"></div>
-    <div class="row end"><button class="primary" data-close>收好</button></div>
+  <div class="sheet small paper letter paper-face" id="foundSheet">
+    <span class="paper-ornament" aria-hidden="true"></span>
+    <div class="paper-body">
+      <i id="foundStamp" class="style-stamp" hidden></i>
+      <div class="paper-meta" id="foundMeta"></div>
+      <div class="paper-text" id="foundText"></div>
+      <div id="foundSignoff" class="style-signoff" hidden></div>
+      <div class="row end"><button class="primary" data-close>收好</button></div>
+    </div>
   </div>
 </div>
 
