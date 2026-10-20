@@ -95,6 +95,7 @@ export const operatorApi = {
   createTest: (name: string, nick: string) => operatorCall<{ code: string }>('', { op: 'createTest', name, nick }),
   /** Skip a limit in a test garden (refused for any other garden). */
   cheat: (code: string, cheat: import('./test-garden').TestCheat) => operatorCall<{ message: string }>('', { op: 'cheat', code, cheat }),
+  inspectTest: (code: string) => operatorCall<{ balances: unknown[]; events: unknown[] }>('', { op: 'inspectTest', code }),
   /** Opens a garden (recorded and shown to its members) and keeps the snapshot as the local sandbox. */
   open: async (code: string, reason: string) => {
     const r = await operatorCall<Reply & { viewAs: string }>(`?code=${encodeURIComponent(code)}&reason=${encodeURIComponent(reason)}`);

@@ -71,6 +71,13 @@ export function withLedger<T>(target: LedgerSink, fn: () => T): T {
 
 export const ledgerActive = () => sink !== null;
 
+/** Observe a synchronous fixture operation while preserving the enclosing persistence sink. */
+export function observeLedger<T>(observe: LedgerSink, fn: () => T): T {
+  const previous = sink;
+  sink = (event) => { previous?.(event); observe(event); };
+  try { return fn(); } finally { sink = previous; }
+}
+
 /** Emits one event. Zero/invalid amounts are ignored; no sink means no-op (client, previews). */
 export function ledger(event: LedgerEvent) {
   if (!sink || !Number.isSafeInteger(event.amount) || event.amount <= 0) return;
