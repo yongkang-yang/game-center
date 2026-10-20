@@ -78,3 +78,18 @@ independent visual acceptance.
   Its factory upgrade must stay separate from this derived home terrain level.
   This branch adds no physical main-island warehouse or airport and does not
   include distant industry/airport islands in manor overview bounds.
+
+
+## Pending replacement art sockets (October 20)
+
+The scene exposes `world.homeModelSlots` with four empty, named groups:
+`home-cottage-lv2`, `home-cottage-lv3`, `home-pond-lv2`, `home-pond-lv3`.
+`src/home-model-slots.ts` records their asset IDs and world transforms. Both
+cottage tiers keep COTTAGE_AT; both pond tiers keep POND_CENTER. These are
+alternative replacement slots, not four additional buildings. Existing
+procedural/fallback geometry, fish, picking and interior entry remain unchanged.
+The current core exclusion zones already reject new decor and pet beds. No saved
+objects are removed or moved. Any wider future model footprint must be measured
+against actual delivered art and receive a clearance/migration review; the
+concept painting is not a collision envelope. No missing GLB paths are fetched.
+The cottage project stays closed pending art; the pond remains placeholder art.

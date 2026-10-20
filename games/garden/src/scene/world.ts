@@ -1,4 +1,5 @@
 import { Companions } from './companions';
+import { HOME_MODEL_SLOTS } from '../home-model-slots';
 import { petModel } from './pet-model';
 import { AirportScene } from './airport-scene';
 import type { IslandPoint } from '../islands';
@@ -266,6 +267,8 @@ export class World {
   private sea: Mesh;
   private soil: Mesh[] = [];
   pond = new Pond();
+  /** Empty replacement sockets. Existing cottage and pond remain the fallback. */
+  readonly homeModelSlots = new Group();
   private problems = new Group();
   /** Floating hints over beds: needs water, ready to pick. Tap one to do it. */
   private plotMarks = new Group();
@@ -606,6 +609,16 @@ export class World {
     hg.position.set(COTTAGE_AT.x, 0, COTTAGE_AT.z);
     hg.rotation.y = COTTAGE_AT.rot;
     this.scene.add(hg);
+    this.homeModelSlots.name = 'home-model-slots';
+    for (const slot of HOME_MODEL_SLOTS) {
+      const anchor = new Group();
+      anchor.name = slot.id;
+      anchor.position.set(slot.x, slot.y, slot.z);
+      anchor.rotation.y = slot.rotationY;
+      anchor.userData = { assetId: slot.asset, tier: slot.level, kind: slot.kind, status: 'awaiting-model' };
+      this.homeModelSlots.add(anchor);
+    }
+    this.scene.add(this.homeModelSlots);
     // the front wall's little touches: name sign, lanterns, wreath, herb shelf, ivy, doormat
     this.facade = porchFacade(this.windowMat);
     hg.add(this.facade.group);
