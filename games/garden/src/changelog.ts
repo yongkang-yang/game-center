@@ -5,6 +5,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-20-no-overcast', date: '2026-10-20', title: '不再有多云和阴天', items: [
+    '实际天气是多云或阴天时，花园里现在显示为晴天',
+  ] },
   { id: '2026-10-19-rain-water', date: '2026-10-19', title: '下雨时不用再浇水了',
     items: ['下雨、大雨或雷雨时，花圃会重新喝足一轮水，停雨后再慢慢变干；毛毛雨、雨夹雪、冰雹和雪不算浇水；发光的小花还是要自己浇'] },
   { id: '2026-10-18-transport-timing', date: '2026-10-18', title: '运输衔接更可靠了', items: [

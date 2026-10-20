@@ -27,7 +27,7 @@ import {
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
 } from './sim';
-import { WEATHER_NAMES, WEATHER_ICONS } from './weather';
+import { WEATHER_NAMES, WEATHER_ICONS, playableWeather } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
 import { api, getPlayer, ApiError, BUILD, operator, operatorApi } from './net';
 import { setupNoticeCenter } from './notice-center';
@@ -214,7 +214,7 @@ function render() {
 
   // real weather from Buienradar (stored on the garden by the server)
   const w = garden.loc ? garden.weather : null;
-  const kind = forcedWeather ?? (w && t - w.at < 3 * HOUR ? w.kind : null);
+  const kind = forcedWeather ?? (w && t - w.at < 3 * HOUR ? playableWeather(w.kind) : null);
   if (kind !== world.weather) world.setWeather(kind, forcedWeather ? (q.has('wind') ? Number(q.get('wind')) : 6) : w?.wind ?? 0);
   setRain(kind === 'heavy' || kind === 'thunder' ? 1 : kind === 'rain' || kind === 'hail' ? 0.7 : kind === 'drizzle' || kind === 'sleet' ? 0.4 : 0);
 
@@ -1469,7 +1469,7 @@ $('weatherChip').addEventListener('click', () => {
     if (!garden.loc) return `<h3>真实天气</h3><p>已关闭。</p><button class="pill small" data-loc="1">选一个气象站</button>`;
     if (!w) return `<h3>${esc(garden.loc.name)}</h3><p class="muted">正在从 Buienradar 读取天气……</p><button class="pill small" data-loc="1">换地点</button>`;
     const fmt = (v: number | null, unit: string) => (v == null ? '—' : `${Math.round(v * 10) / 10}${unit}`);
-    return `<h3>${WEATHER_ICONS[w.kind]} ${WEATHER_NAMES[w.kind]}<small>${esc(garden.loc.name)}</small></h3>
+    return `<h3>${WEATHER_ICONS[playableWeather(w.kind)]} ${WEATHER_NAMES[playableWeather(w.kind)]}<small>${esc(garden.loc.name)}</small></h3>
       <p>${esc(w.desc || '')}</p>
       <p class="muted">气温 ${fmt(w.temp, '°C')} · 风速 ${fmt(w.wind, ' m/s')}${w.gust ? `（阵风 ${fmt(w.gust, '')}）` : ''} · 降水 ${fmt(w.rain, ' mm/h')}</p>
       <p class="muted small-print">来自 Buienradar 气象站 ${esc(w.station)} · ${ago(w.at)}更新${garden.rainAt && now() - garden.rainAt < 6 * HOUR ? ` · ${ago(garden.rainAt)}的雨给花园浇过水` : ''}</p>

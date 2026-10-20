@@ -53,8 +53,12 @@ export function buienradarMeasurement(value: string): string {
  * g/s thunder · i/u/t snow · v sleet · w winter mix · m light rain.
  */
 const ICONS: Record<string, WeatherKind> = {
-  a: 'clear', aa: 'clear', b: 'partly', bb: 'partly', j: 'partly', jj: 'partly', o: 'partly', oo: 'partly', r: 'partly', rr: 'partly',
-  c: 'cloudy', cc: 'cloudy', p: 'cloudy', pp: 'cloudy', d: 'fog', dd: 'fog', n: 'fog', nn: 'fog',
+  // BD-334: partly/cloudy icons play as clear.
+  // a: 'clear', aa: 'clear', b: 'partly', bb: 'partly', j: 'partly', jj: 'partly', o: 'partly', oo: 'partly', r: 'partly', rr: 'partly',
+  // c: 'cloudy', cc: 'cloudy', p: 'cloudy', pp: 'cloudy',
+  a: 'clear', aa: 'clear', b: 'clear', bb: 'clear', j: 'clear', jj: 'clear', o: 'clear', oo: 'clear', r: 'clear', rr: 'clear',
+  c: 'clear', cc: 'clear', p: 'clear', pp: 'clear',
+  d: 'fog', dd: 'fog', n: 'fog', nn: 'fog',
   f: 'drizzle', ff: 'drizzle', h: 'drizzle', hh: 'drizzle', k: 'drizzle', kk: 'drizzle', m: 'rain', mm: 'rain',
   l: 'rain', ll: 'rain', q: 'heavy', qq: 'heavy', g: 'thunder', gg: 'thunder', s: 'thunder', ss: 'thunder',
   i: 'snow', ii: 'snow', u: 'snow', uu: 'snow', t: 'snow', tt: 'snow', v: 'sleet', vv: 'sleet', w: 'sleet', ww: 'sleet',
@@ -72,15 +76,19 @@ export function classify(desc: string, icon: string, rain: number | null): Weath
   if (/regen|bui/.test(d)) return 'rain';
   if (/mist|nevel/.test(d)) return 'fog';
   // careful: "onbewolkt" (cloudless) contains "bewolkt" (cloudy)
-  if (/opklaring|half bewolkt|licht bewolkt|afwisselend|wolkenvelden|perioden/.test(d)) return 'partly';
+  // BD-334: partly/cloudy are switched off, so those descriptions play as clear.
+  // if (/opklaring|half bewolkt|licht bewolkt|afwisselend|wolkenvelden|perioden/.test(d)) return 'partly';
+  if (/opklaring|half bewolkt|licht bewolkt|afwisselend|wolkenvelden|perioden/.test(d)) return 'clear';
   if (/onbewolkt|wolkenloos|zonnig|helder/.test(d)) return 'clear';
-  if (/zwaar bewolkt|geheel bewolkt|betrokken|bewolkt/.test(d)) return 'cloudy';
+  // if (/zwaar bewolkt|geheel bewolkt|betrokken|bewolkt/.test(d)) return 'cloudy';
+  if (/zwaar bewolkt|geheel bewolkt|betrokken|bewolkt/.test(d)) return 'clear';
   if (/zon/.test(d)) return 'clear';
   const letter = /\/([a-z]{1,2})\.png/i.exec(icon)?.[1]?.toLowerCase() ?? '';
   const k = ICONS[letter];
   if (k) return k;
   if (rain !== null && rain > 0) return rain > 4 ? 'heavy' : rain > 0.6 ? 'rain' : 'drizzle';
-  return 'partly';
+  // return 'partly';
+  return 'clear';
 }
 
 /** The measurement of the station nearest to (lat, lon), as the garden's Weather. */
@@ -108,9 +116,15 @@ export function weatherFrom(feed: unknown, lat: number, lon: number, now: number
 }
 
 export const WEATHER_NAMES: Record<WeatherKind, string> = {
-  clear: '晴', partly: '多云', cloudy: '阴', fog: '雾', drizzle: '小雨', rain: '雨', heavy: '大雨',
+  // BD-334: partly: '多云', cloudy: '阴' are switched off.
+  clear: '晴', fog: '雾', drizzle: '小雨', rain: '雨', heavy: '大雨',
   thunder: '雷暴', snow: '雪', sleet: '雨夹雪', hail: '冰雹',
 };
 export const WEATHER_ICONS: Record<WeatherKind, string> = {
-  clear: '☀', partly: '⛅', cloudy: '☁', fog: '🌫', drizzle: '🌦', rain: '🌧', heavy: '🌧', thunder: '⛈', snow: '❄', sleet: '🌨', hail: '🌨',
+  // BD-334: partly: '⛅', cloudy: '☁' are switched off.
+  clear: '☀', fog: '🌫', drizzle: '🌦', rain: '🌧', heavy: '🌧', thunder: '⛈', snow: '❄', sleet: '🌨', hail: '🌨',
 };
+
+/** Weather saved before BD-334 can still say 'partly' or 'cloudy'; those two now play as clear. */
+export const playableWeather = <K extends string | null>(kind: K): K | 'clear' =>
+  (kind as string) === 'partly' || (kind as string) === 'cloudy' ? 'clear' : kind;
