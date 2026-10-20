@@ -154,25 +154,33 @@
 </div>
 
 <div class="modal" id="noteModal" hidden>
-  <div class="sheet small paper taped">
-    <h2>藏一张小纸条</h2>
-    <p id="noteWhere" class="muted"></p>
-    <textarea id="noteText" maxlength="120" rows="3" placeholder="写给 TA 的悄悄话……"></textarea>
+  <div class="sheet letter-desk">
+    <div class="letter-head"><h2>藏一张小纸条</h2><p id="noteWhere" class="muted"></p></div>
+    <div id="paperStack" class="paper-stack" role="listbox" aria-label="信纸" tabindex="0">
+      <textarea id="noteText" maxlength="120" placeholder="写给 TA 的悄悄话……"></textarea>
+    </div>
+    <div id="paperPager" class="paper-pager" hidden>
+      <button type="button" class="pill" id="paperPrev" aria-label="上一张信纸">︿</button>
+      <span><b id="paperName"></b> <span id="paperCount" class="muted"></span><span class="muted"> · 上下滑动换纸</span></span>
+      <button type="button" class="pill" id="paperNext" aria-label="下一张信纸">﹀</button>
+    </div>
     <input id="noteHint" maxlength="40" placeholder="给 TA 一点提示（可不填），比如：去看看会发光的地方">
     <div id="noteStyles" class="style-groups" hidden></div>
-    <div id="notePreview" class="style-preview note-preview" hidden></div>
     <p class="muted small-print">TA 打开花园时只会知道「有一张纸条」，要自己在岛上找到它。一天没找到会开始闪光。</p>
     <div class="row end"><button class="pill" data-close>取消</button><button id="noteOk" class="primary">藏好</button></div>
   </div>
 </div>
 
 <div class="modal" id="foundModal" hidden>
-  <div class="sheet small paper taped" id="foundSheet">
-    <i id="foundStamp" class="style-stamp" hidden></i>
-    <div class="paper-meta" id="foundMeta"></div>
-    <div class="paper-text" id="foundText"></div>
-    <div id="foundSignoff" class="style-signoff" hidden></div>
-    <div class="row end"><button class="primary" data-close>收好</button></div>
+  <div class="sheet small paper letter paper-face" id="foundSheet">
+    <span class="paper-ornament" aria-hidden="true"></span>
+    <div class="paper-body">
+      <i id="foundStamp" class="style-stamp" hidden></i>
+      <div class="paper-meta" id="foundMeta"></div>
+      <div class="paper-text" id="foundText"></div>
+      <div id="foundSignoff" class="style-signoff" hidden></div>
+      <div class="row end"><button class="primary" data-close>收好</button></div>
+    </div>
   </div>
 </div>
 

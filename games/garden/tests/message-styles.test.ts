@@ -3,10 +3,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join as pathJoin } from 'node:path';
 import { applyAll, HOUR, join, newGarden, signVisible, type Action, type Garden } from '../src/sim';
 import { CHANGELOG } from '../src/changelog';
-import { PLAIN_STYLE, ownedLooks, paintNote, paintSign, plainLook } from '../src/message-styles';
+import { LETTER_RATIO, PLAIN_STYLE, ownedLooks, paintNote, paintSign, paperMarkSvg, paperPieces, paperSafeArea, plainLook } from '../src/message-styles';
+import { emptyMysteries } from '../src/mysteries';
 import { applyStoryRequest } from '../../../lib/garden-stories';
 import { memberView } from '../../../lib/garden-mysteries';
-import { MESSAGE_STYLE_PRIVATE_MARKER, SPECIAL_STYLE_IDS } from '../../../lib/garden-message-styles';
+import { MESSAGE_STYLE_PRIVATE_MARKER, SPECIAL_STYLE_IDS, styleFrame } from '../../../lib/garden-message-styles';
 
 const now = Date.UTC(2026, 9, 16, 12);
 const day = 24 * HOUR;
@@ -21,7 +22,7 @@ const rid = () => `style-request-${String(++sequence).padStart(4, '0')}`;
 const act = (g: Garden, actions: Action[], who = 'a', at = now, requestId = rid()) => applyStoryRequest(g, actions, who, requestId, at);
 const owned = (g: Garden, who: string) => g.messageStyles?.version === 1 ? g.messageStyles.members[who]?.owned ?? [] : [];
 const plant = (plot: number): Action => ({ op: 'plant', plot, species: 'daisy', seed: plot + 1 });
-const secretLabels = ['青苔木牌', '雨痕木牌', '花瓣信纸', '亚麻信纸', '藤蔓边', '露珠边', '轻折', '花瓣印', '手写落款'];
+const secretLabels = ['青苔木牌', '雨痕木牌', '花瓣信纸', '亚麻信纸', '花语信纸', '爪印信纸', '水纹信纸', '猫爪信纸', '花边信纸', '星光信纸', '雨滴信纸', '晶露信纸', '压花信纸', '藤蔓边', '露珠边', '轻折', '花瓣印', '手写落款'];
 
 // Optimistic play never grants a look, and a missing snapshot stays the ordinary board.
 const preview = make();
@@ -192,6 +193,130 @@ assert.ok(owned(days, 'a').includes('paper:linen'));
 assert.ok(!owned(days, 'b').includes('paper:petal'));
 assert.ok(!owned(days, 'b').includes('paper:linen'));
 assert.equal(memberView(days, 'b').messageStyles!.looks!['paper:petal'], undefined);
+assert.equal(memberView(days, 'a').messageStyles!.looks!['paper:petal'].frame, 'petal');
+assert.equal(paintNote(undefined, undefined).frame, 'plain');
+const dropped = memberView(days, 'a');
+delete (dropped.messageStyles!.looks!['paper:petal'] as { frame?: string }).frame;
+assert.equal(paintNote(dropped.messageStyles, { paper: 'paper:petal' }).frame, 'plain');
+
+// Reward papers stay personal. Seeing one does not add it to the other member's choices.
+const rewardStat = { operations: 1, units: 1, days: [1], varieties: ['daisy'] as string[] };
+const papers = make();
+papers.exploration = { version: 1, cohort: true, members: {
+  a: { veteran: false, stats: {
+    harvest: { operations: 2, units: 2, days: [1], varieties: ['daisy', 'rose'] },
+    feedPet: rewardStat, feedFish: { ...rewardStat, varieties: ['ryukin'] }, cat: { ...rewardStat, varieties: ['cat'] },
+    hideNote: { ...rewardStat, varieties: ['note'] },
+  }, fresh: {}, credentials: [], keys: [], triggers: [] },
+  b: { veteran: false, stats: {}, fresh: {}, credentials: [], keys: [], triggers: [] },
+} };
+act(papers, [{ op: 'observe', place: 'meadow' }], 'a');
+for (const id of ['paper:flower-language', 'paper:paw', 'paper:water', 'paper:cat', 'paper:folded-flower']) {
+  assert.ok(owned(papers, 'a').includes(id), id);
+  assert.equal(owned(papers, 'b').includes(id), false, id);
+}
+assert.equal(owned(papers, 'a').includes('paper:pressed'), false);
+assert.equal(owned(papers, 'a').includes('paper:starlight'), false);
+assert.equal(styleFrame('paper:petal'), 'petal');
+assert.equal(styleFrame('paper:pressed'), 'pressed');
+assert.notEqual(styleFrame('paper:petal'), styleFrame('paper:pressed'));
+assert.equal(SPECIAL_STYLE_IDS.includes('paper:pressed'), false);
+act(papers, [{ op: 'setMessageStyle', kind: 'paper', styleId: 'paper:paw' }], 'a');
+act(papers, [{ op: 'hide', id: 'paw-note', spot: 'fence', text: '爪印旁边的一句\n第二行还在', hint: '篱笆' }], 'a');
+assert.equal(papers.notes.find((n) => n.id === 'paw-note')?.styleIds?.paper, 'paper:paw');
+act(papers, [{ op: 'setMessageStyle', kind: 'paper', styleId: PLAIN_STYLE.paper }], 'a');
+act(papers, [{ op: 'hide', id: 'plain-note', spot: 'lantern', text: '换回普通纸', hint: '' }], 'a');
+assert.equal(papers.notes.find((n) => n.id === 'paw-note')?.styleIds?.paper, 'paper:paw');
+assert.equal(papers.notes.find((n) => n.id === 'plain-note')?.styleIds?.paper, PLAIN_STYLE.paper);
+act(papers, [{ op: 'find', id: 'paw-note' }], 'b');
+const pawView = memberView(papers, 'b');
+assert.equal(pawView.notes.find((n) => n.id === 'paw-note')?.styleIds?.paper, 'paper:paw');
+assert.equal(pawView.messageStyles!.looks!['paper:paw'].label, '');
+assert.equal(pawView.messageStyles!.looks!['paper:paw'].frame, 'paw');
+assert.equal(pawView.messageStyles!.members.b.owned.includes('paper:paw'), false);
+assert.equal(ownedLooks(pawView.messageStyles, 'b', 'paper').some((look) => look.id === 'paper:paw'), false);
+assert.equal(paintNote(pawView.messageStyles, pawView.notes.find((n) => n.id === 'paw-note')?.styleIds).frame, 'paw');
+assert.throws(() => act(papers, [{ op: 'setMessageStyle', kind: 'paper', styleId: 'paper:paw' }], 'b'), /还没有这种样子/);
+assert.throws(() => act(papers, [{ op: 'hide', id: 'borrowed-paper', spot: 'pot', text: '借来的纸', hint: '', styleIds: { paper: 'paper:paw' } }], 'b'), /还没有这种样子/);
+
+const frames = ['petal', 'language', 'paw', 'ripple', 'cat', 'lace', 'star', 'rain', 'crystal', 'pressed'];
+const marks = frames.map((frame) => paperMarkSvg(frame));
+assert.equal(new Set(marks).size, frames.length);
+assert.equal(paperMarkSvg('plain'), '');
+assert.equal(paperMarkSvg('missing'), '');
+assert.ok(paperMarkSvg('petal').includes('data-mark="sakura"'));
+assert.ok(paperMarkSvg('petal').includes('data-mark="bird"'));
+assert.equal(paperMarkSvg('petal').includes('pressed-bloom'), false);
+assert.equal(paperMarkSvg('petal').includes('data-mark="vein"'), false);
+assert.ok(paperMarkSvg('pressed').includes('data-mark="pressed-bloom"'));
+assert.ok(paperMarkSvg('pressed').includes('data-mark="vein"'));
+assert.equal(paperMarkSvg('pressed').includes('sakura'), false);
+assert.equal(paperMarkSvg('pressed').includes('data-mark="bird"'), false);
+for (const mark of marks) assert.equal(mark.includes('paper:'), false);
+assert.equal(marks.some((mark) => /https?:|<image|href=/.test(mark)), false);
+// Every render gets its own filter ids, so a hidden copy of the same sheet never owns the defs.
+const ids = (mark: string) => [...mark.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+assert.equal(ids(paperMarkSvg('petal')).some((id) => ids(paperMarkSvg('petal')).includes(id)), false);
+
+// Whole-sheet layout: pieces sit in edges and corners, never over the writing area, under 15% of the sheet.
+for (const frame of ['plain', ...frames]) {
+  const safe = paperSafeArea(frame);
+  for (const height of [LETTER_RATIO * 100, 180]) {
+    const write = { x0: safe.left, x1: 100 - safe.right, y0: safe.top, y1: height - safe.bottom };
+    assert.ok(write.x1 - write.x0 >= 80, `${frame} keeps a full writing line`);
+    assert.ok(write.y1 - write.y0 >= height * 0.5, `${frame} keeps most of the sheet for writing`);
+    let area = 0;
+    for (const piece of paperPieces(frame)) {
+      const h = (piece.w * piece.box[1]) / piece.box[0];
+      area += piece.w * h;
+      const left = piece.at === 'tl' || piece.at === 'bl' || piece.at === 'l';
+      const x0 = left ? piece.x : 100 - piece.x - piece.w;
+      const y0 = piece.at === 'l' || piece.at === 'r' ? (piece.y / 100) * height : piece.at[0] === 't' ? piece.y : height - piece.y - h;
+      const box = { x0, x1: x0 + piece.w, y0, y1: y0 + h };
+      assert.ok(box.x0 >= 0 && box.x1 <= 100 && box.y0 >= 0 && box.y1 <= height, `${frame} ${piece.at} stays on the sheet`);
+      const overlaps = box.x0 < write.x1 && box.x1 > write.x0 && box.y0 < write.y1 && box.y1 > write.y0;
+      assert.equal(overlaps, false, `${frame} ${piece.at} piece covers the writing area`);
+    }
+    assert.ok(area <= 0.15 * 100 * height, `${frame} decorations ${(area / height).toFixed(1)}% of the sheet`);
+  }
+}
+assert.deepEqual(paperPieces('missing'), []);
+assert.deepEqual(paperSafeArea('missing'), paperSafeArea('plain'));
+
+const stars = make();
+stars.mysteries = emptyMysteries();
+stars.mysteries.instances.push({
+  id: 'two_stars:garden', questId: 'two_stars', version: 2, scope: 'shared', ownerMemberId: null, status: 'active',
+  progress: { bloomA: { memberId: 'a', eventId: 'bloom-a', at: now } }, participants: ['a', 'b'], createdAt: now, updatedAt: now,
+});
+act(stars, [{ op: 'observe', place: 'meadow' }], 'a');
+assert.ok(owned(stars, 'a').includes('paper:starlight'));
+assert.equal(owned(stars, 'b').includes('paper:starlight'), false);
+assert.equal(owned(stars, 'a').includes('paper:raindrop'), false);
+assert.equal(memberView(stars, 'b').messageStyles!.looks!['paper:starlight'], undefined);
+stars.mysteries!.grants.push({
+  grantId: 'lamp', itemId: 'twin_star_lamp', scope: 'shared', ownerMemberId: null, sourceInstanceId: 'two_stars:garden',
+  sourceQuest: 'two_stars', claimedAt: now, placedAt: null, placement: null,
+});
+act(stars, [plant(0)], 'a');
+assert.ok(owned(stars, 'a').includes('paper:raindrop'));
+assert.equal(owned(stars, 'b').includes('paper:raindrop'), false);
+
+const crystal = make();
+crystal.mysteries = emptyMysteries();
+crystal.mysteries.instances.push({
+  id: 'lost_map:a', questId: 'lost_map', version: 2, scope: 'personal', ownerMemberId: 'a', status: 'active',
+  progress: { map_fragment_1: { memberId: 'a', eventId: 'map-1', at: now } }, participants: ['a'], createdAt: now, updatedAt: now,
+});
+crystal.mysteries.grants.push(
+  { grantId: 'tree', itemId: 'crystal_tree', scope: 'shared', ownerMemberId: null, sourceInstanceId: 'lost_map:a', sourceQuest: 'lost_map', claimedAt: now, placedAt: null, placement: null },
+  { grantId: 'chest', itemId: 'ancient_chest', scope: 'shared', ownerMemberId: null, sourceInstanceId: 'stone_secret:a', sourceQuest: 'stone_secret', claimedAt: now, placedAt: null, placement: null },
+);
+act(crystal, [{ op: 'observe', place: 'meadow' }], 'a');
+assert.ok(owned(crystal, 'a').includes('paper:crystal'));
+assert.equal(owned(crystal, 'b').includes('paper:crystal'), false);
+assert.equal(owned(crystal, 'a').includes('paper:pressed'), false);
+assert.equal(memberView(crystal, 'b').messageStyles!.looks!['paper:crystal'], undefined);
 
 // The ordinary client never receives grant names, and the public note does not list them.
 function filesUnder(dir: string): string[] {
@@ -206,6 +331,7 @@ for (const file of clientFiles) {
   assert.equal(source.includes('garden-message-styles'), false, file);
   assert.equal(source.includes(MESSAGE_STYLE_PRIVATE_MARKER), false, file);
   for (const id of SPECIAL_STYLE_IDS) assert.equal(source.includes(id), false, `${id} in ${file}`);
+  assert.equal(source.includes('paper:pressed'), false, file);
   for (const label of secretLabels) assert.equal(source.includes(label), false, `${label} in ${file}`);
 }
 for (const entry of CHANGELOG) {
