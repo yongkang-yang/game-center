@@ -88,6 +88,15 @@ assert.deepEqual(stat(harvest, 'harvest')?.varieties, ['daisy', 'tulip']);
 assert.throws(() => act(harvest, [{ op: 'harvest', plots: [0] }]), /没有开好/);
 assert.equal(stat(harvest, 'harvest')?.operations, 1);
 
+// Bloom cap (main): the second cut clears the plot and still counts as one effective harvest per cut.
+const ripen = (plot: number) => { const p = harvest.plots[plot]!; p.growth = speciesOf(p.species).hours; p.updatedAt = now; };
+ripen(0); ripen(1);
+act(harvest, [{ op: 'harvest', plots: [0, 1] }]);
+assert.equal(harvest.plots[0], null, 'second bloom clears the plot');
+assert.equal(harvest.plots[1], null);
+assert.equal(stat(harvest, 'harvest')?.operations, 2, 'each harvest click counts once, including the clearing cut');
+assert.equal(stat(harvest, 'harvest')?.units, 4);
+
 // Replay, a cleared receipt, and two racing requests cannot double-count.
 const retry = make();
 const watering: Action[] = [plant(0), plant(1)];

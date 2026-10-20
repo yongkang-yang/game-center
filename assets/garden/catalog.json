@@ -25,6 +25,13 @@
       "catalog": null,
       "source_url": "https://quaternius.com/packs/stylizednaturemegakit.html",
       "note": "Proposed nature kit for trees, flowers, rocks and paths. Not imported; verify license, selected edition, formats and final art fit before adding files."
+    },
+    {
+      "id": "procedural",
+      "name": "Garden procedural props",
+      "status": "inventory",
+      "catalog": "assets/garden/procedural/catalog.json",
+      "note": "Original code-authored props. Candidate entries may be integrated for review; visual approval is recorded separately."
     }
   ]
 }
