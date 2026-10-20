@@ -12,6 +12,7 @@ interface Context {
   chalk: () => void;
   memos: () => void;
   stale: () => boolean;
+  unreadChanged: (count: number) => void;
 }
 /** The notice center's pages. 'unread' is kept as an entry point: it opens 消息 filtered to unread. */
 type View = 'home' | 'messages' | 'construction' | 'memories' | 'album';
@@ -19,7 +20,6 @@ type OpenAs = View | 'unread';
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const $ = (id: string) => document.getElementById(id)!;
 const PAGE = 8;
-const ENVELOPE = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="17" height="12.5" rx="2"/><path d="m4.5 7.5 7.5 6 7.5-6"/></svg>';
 
 export function setupNoticeCenter(ctx: Context) {
   const modal = $('newsModal'), content = $('newsList'), tabs = $('newsTabs');
@@ -41,15 +41,12 @@ export function setupNoticeCenter(ctx: Context) {
     tabCount.hidden = !count; tabCount.textContent = count > 99 ? '99+' : String(count);
     const readAll = content.querySelector<HTMLButtonElement>('[data-read-all]');
     if (readAll) readAll.disabled = !count;
-    const note = $('boardNotice');
-    note.classList.toggle('unread', count > 0);
-    note.setAttribute('aria-label', count ? `小黑板：有 ${count} 条新消息，打开未读消息` : '小黑板：没有新消息，打开消息');
+    ctx.unreadChanged(count);
+    const note = $('mailboxAccess');
+    note.setAttribute('aria-label', count ? `木制邮箱：有 ${count} 条新消息，打开未读消息` : '木制邮箱：没有新消息，打开消息');
     note.title = count ? `有 ${count} 条新消息` : '没有新消息';
-    const key = count > 99 ? '99+' : String(count);
-    if (note.dataset.count !== key) {
-      note.dataset.count = key;
-      note.innerHTML = `<span class="board-env">${ENVELOPE}${count ? `<i>${key}</i>` : ''}</span>`;
-    }
+    note.dataset.count = count > 99 ? '99+' : String(count);
+    note.textContent = count ? `打开邮箱 · ${note.dataset.count} 条未读` : '打开邮箱';
     $('noticeCount').textContent = count ? `${count} 条未读` : '都读过啦';
     if (!modal.hidden && view === 'construction') {
       const next = ctx.constructionHtml();

@@ -4,10 +4,11 @@
 // browser's preview and the server agree on the moment.
 import type { Garden } from './sim.js';
 import { GardenError } from './sim.js';
+import { ledger } from './economy.js';
 import { HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
 import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
 
-export type ProjectId = 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop';
+export type ProjectId = 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'runway_1' | 'runway_2' | 'runway_3';
 export interface ProjectInfo {
   id: ProjectId;
   name: string;
@@ -21,18 +22,24 @@ export interface ProjectInfo {
   requires: ProjectId[];
   /** Not offered yet: hidden from the plan board and refused by layStone (a built one keeps working). */
   closed?: true;
+  /** First airport segment waits for actual tier-three supply; no fabricated production source. */
+  airportStart?: true;
 }
 /** Each step takes roughly one to two weeks of the two of you playing normally (see tests/expansion.test.ts). */
 export const PROJECTS: ProjectInfo[] = [
+  ...([1, 2, 3] as const).map((n): ProjectInfo => ({
+    id: `runway_${n}`, name: `跑道第 ${n} 段`, blurb: n === 3 ? '把最后一段接好，让云间跑道连成一线' : '在远处的云间铺设一段跑道，保留未来航站楼与机库的位置',
+    island: `runway-${n}`, level: 1, petals: 300, materials: { cement: 24, asphalt: 18, steel: 12 }, hours: 24,
+    requires: n === 1 ? ['factory', 'barn'] : [n === 2 ? 'runway_1' : 'runway_2'], ...(n === 1 ? { airportStart: true } : {}),
+  })),
   { id: 'farm', name: '农场岛', blurb: '吊桥那头的一座小岛，先盖一间鸡舍，养三只母鸡', island: 'farm', level: 1, petals: 150, materials: { wood: 24, stone: 18 }, hours: 12, requires: [] },
   { id: 'pigsty', name: '猪圈', blurb: '农场上的猪圈和泥坑，住进两只小猪', island: 'farm', level: 2, petals: 120, materials: { wood: 20, stone: 10, egg: 6 }, hours: 12, requires: ['farm'] },
   { id: 'barn', name: '牛棚', blurb: '一座小红牛棚和一头奶牛，晚上可以喝到新鲜牛奶', island: 'farm', level: 3, petals: 180, materials: { wood: 30, stone: 16, egg: 8, fertilizer: 6 }, hours: 24, requires: ['pigsty'] },
   { id: 'factory', name: '工厂岛', blurb: '云那头的工业小岛，有工厂装卸缓冲，可以自己选先建哪间工厂', island: 'factory', level: 1, petals: 220, materials: { wood: 36, stone: 28, fertilizer: 8 }, hours: 24, requires: ['barn'] },
   { id: 'sawmill', name: '锯木坊', blurb: '木头慢慢锯成木板，五分钟做好一块', island: 'factory', level: 1, petals: 80, materials: { wood: 12, stone: 8 }, hours: 12, requires: ['factory'] },
+  { id: 'resource-beach', name: '海滩山林岛', blurb: '远方的山林与沙滩，预留采集点和港口的位置', island: 'resource-beach', level: 1, petals: 200, materials: { wood: 24, stone: 20 }, hours: 12, requires: ['factory'] },
   { id: 'brick_kiln', name: '砖窑', blurb: '把石头烧成暖红色的砖块', island: 'factory', level: 1, petals: 80, materials: { wood: 8, stone: 12 }, hours: 12, requires: ['factory'] },
-  { id: 'glass_workshop', name: '玻璃坊', blurb: '把仓库里的沙子在炉火里熔成玻璃', island: 'factory', level: 1, petals: 80, materials: { wood: 10, stone: 10 }, hours: 12, requires: ['factory'],
-    // glass needs sand, which has no source until BD-223's resource island
-    closed: true },
+  { id: 'glass_workshop', name: '玻璃坊', blurb: '把仓库里的沙子在炉火里熔成玻璃', island: 'factory', level: 1, petals: 80, materials: { wood: 10, stone: 10 }, hours: 12, requires: ['factory', 'resource-beach'] },
 ];
 export const projectOf = (id: string) => PROJECTS.find((p) => p.id === id);
 
@@ -53,8 +60,18 @@ export const emptyExpansion = (): Expansion => ({ site: null, built: [] });
 
 export const isBuilt = (g: Pick<Garden, 'expansion'>, id: ProjectId) => g.expansion.built.some((b) => b.project === id);
 /** Projects that can be started now (their prerequisites are done and nothing else is being built). */
-export function availableProjects(g: Pick<Garden, 'expansion'>) {
-  return PROJECTS.filter((p) => !p.closed && !isBuilt(g, p.id) && p.requires.every((r) => isBuilt(g, r)));
+export function availableProjects(g: Pick<Garden, 'expansion'> & Partial<Pick<Garden, 'islands' | 'warehouse'>>) {
+  return PROJECTS.filter((p) => !p.closed && !isBuilt(g, p.id) && p.requires.every((r) => isBuilt(g, r)) && (!p.airportStart || airportSupplyReady(g)));
+}
+/** Two working satellites and a real first delivery from the tier-three economy. */
+export function airportSupplyReady(g: Partial<Pick<Garden, 'islands' | 'warehouse'>>) {
+  return (g.islands?.filter(i => ['farm', 'factory', 'mine'].includes(i.theme)).length ?? 0) >= 2
+    && !!g.warehouse && (['cement', 'steel', 'asphalt'] as const).every(id => have(g.warehouse!, id) > 0);
+}
+/** Completion is the only authority for the inaugural flight and its durable date. */
+export function airportOpened(g: Pick<Garden, 'expansion'>): Built | undefined {
+  if (!(['runway_1', 'runway_2', 'runway_3'] as const).every(id => isBuilt(g, id))) return;
+  return g.expansion.built.find(b => b.project === 'runway_3');
 }
 /** What a site still needs: petals and materials, by kind. */
 export function remaining(site: Site) {
@@ -121,13 +138,14 @@ export function layStone(g: Garden, who: string, project: ProjectId, now: number
 }
 
 /** Bring petals or materials from the warehouse to the site (as much as is still needed and you have). */
-export function deliver(g: Garden, what: MaterialId | 'petals', n: number, now: number) {
+export function deliver(g: Garden, what: MaterialId | 'petals', n: number, now: number, who: string | null = null) {
   const s = g.expansion.site;
   if (!s) throw new GardenError('现在没有在盖的东西');
   if (s.startedAt) throw new GardenError('材料都送齐了，正在施工');
   const need = remaining(s)[what] ?? 0;
   if (!need) throw new GardenError('这样已经够了');
   if (!Number.isInteger(n) || n <= 0) throw new GardenError('要送多少？');
+  const previous = s.delivered[what] ?? 0;
   if (what === 'petals') {
     const k = Math.min(n, need, g.petals);
     if (!k) throw new GardenError('花瓣不够了');
@@ -140,6 +158,11 @@ export function deliver(g: Garden, what: MaterialId | 'petals', n: number, now: 
     take(g.warehouse, what, k);
     s.delivered[what] = (s.delivered[what] ?? 0) + k;
   }
+  const total = s.delivered[what] ?? 0;
+  const amount = total - previous;
+  ledger({ id: `construction:${s.project}:deliver:${what}:${total}`, at: now, kind: 'donate', resource: what,
+    amount, from: what === 'petals' ? 'shared:petals' : 'shared:warehouse', to: `sink:construction:${s.project}`,
+    actor: who, reason: 'deliver', ref: { project: s.project } });
   maybeStart(g, now);
 }
 
