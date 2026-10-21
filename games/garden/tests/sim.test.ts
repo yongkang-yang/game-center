@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   newGarden, join, apply, applyAll, progress, HOUR, isThirsty, isWet, partnerSummary, GardenError, speciesOf, tick, normalize,
-  signVisible, PLOTS, ISLET_PRICE, Garden, PROBLEMS, petHealth, petSick, petLonely, petWaiting, PLAY_HEALTH, VET_PRICE, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
+  signVisible, fishFeedsLeft, PLOTS, ISLET_PRICE, Garden, PROBLEMS, petHealth, petSick, petLonely, petWaiting, PLAY_HEALTH, VET_PRICE, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
   bloomsLeftOf, wxz, DEFAULT_PET_BED, PET_DOOR, petWalkable, STARTER_DECOR, treeSpotOk,
 } from '../src/sim';
 
@@ -474,4 +474,26 @@ console.log('blackboard tests passed');
   assert(!s.petBedSpotOk(g, ring.x, ring.z), 'the bed stays on the main island');
   assert(s.petGround(ring.x, ring.z) < -0.5 && Math.abs(s.petGround(0, -5)) < 1e-9, 'ground heights');
   console.log('islet dog tests passed');
+}
+
+// #35: a fish feed lasts 12 h and each of you can feed once a local day.
+{
+  const d = newGarden('池塘', { id: 'a', nick: '小松果' }, t0, 120); // local time is t0 + 2 h, i.e. 10:00
+  join(d, { id: 'b', nick: '小橡树' }, t0 + 1);
+  d.fedUntil = t0 - 1;
+  apply(d, { op: 'feed' }, 'a', t0);
+  assert.equal(d.fedUntil, t0 + 12 * HOUR, 'one feed fills the fish for 12 h');
+  assert.equal(fishFeedsLeft(d, 'a', t0), 0);
+  assert.equal(fishFeedsLeft(d, 'b', t0), 1);
+  assert.throws(() => apply(d, { op: 'feed' }, 'a', t0 + HOUR), /今天已经喂过/);
+  apply(d, { op: 'feed' }, 'b', t0 + HOUR);
+  assert.equal(d.fedUntil, t0 + 24 * HOUR, 'both feeds together cover the whole day');
+  assert.throws(() => apply(d, { op: 'feed' }, 'b', t0 + 2 * HOUR), GardenError);
+  // Local midnight is t0 + 14 h: a new day, so each of you can feed again.
+  assert.throws(() => apply(d, { op: 'feed' }, 'a', t0 + 13 * HOUR), /今天已经喂过/);
+  assert.equal(fishFeedsLeft(d, 'a', t0 + 15 * HOUR), 1);
+  apply(d, { op: 'feed' }, 'a', t0 + 15 * HOUR);
+  assert.equal(d.fedUntil, t0 + 36 * HOUR);
+  assert.throws(() => apply(d, { op: 'feed' }, 'b', t0 + 16 * HOUR), /饱着/, 'never more than 24 h ahead');
+  console.log('fish feeding tests passed');
 }
