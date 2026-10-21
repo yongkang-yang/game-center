@@ -398,10 +398,10 @@
     "license": "own-work",
     "bytes": 2700696,
     "source": "User-generated Hunyuan draft BD-339; verified split SHA in source-manifest.json; cleaned vertex colors, flat shading, no textures. Integrated and visually reviewed in draft PR #112; see its review comments.",
-    "preview": "https://drive.google.com/file/d/1rtC8fqM8S7CiR18FO_Cx_o1QJ1to7HHf/view?usp=drivesdk&authuser=ykyang.research%40gmail.com",
     "source_file": "assets/garden/blender/manor/cottage-lv2.blend",
     "lod": "games/garden/public/models/manor/cottage-lv2.lod.glb",
-    "review_url": "https://github.com/yongkang-yang/game-center/pull/112"
+    "review_url": "https://github.com/yongkang-yang/game-center/pull/112",
+    "preview_url": "https://drive.google.com/file/d/1rtC8fqM8S7CiR18FO_Cx_o1QJ1to7HHf/view?usp=drivesdk&authuser=ykyang.research%40gmail.com"
   },
   {
     "id": "manor/pond-lv2",
@@ -413,10 +413,10 @@
     "license": "own-work",
     "bytes": 1516404,
     "source": "User-generated Hunyuan draft BD-340; verified split SHA in source-manifest.json; cleaned vertex colors, flat shading, no textures. Integrated and visually reviewed in draft PR #112; see its review comments.",
-    "preview": "https://drive.google.com/file/d/1TiswiX0eBv-RcnkMhECW3SuQBKGBqi2Y/view?usp=drivesdk&authuser=ykyang.research%40gmail.com",
     "source_file": "assets/garden/blender/manor/pond-lv2.blend",
     "lod": "games/garden/public/models/manor/pond-lv2.lod.glb",
-    "review_url": "https://github.com/yongkang-yang/game-center/pull/112"
+    "review_url": "https://github.com/yongkang-yang/game-center/pull/112",
+    "preview_url": "https://drive.google.com/file/d/1TiswiX0eBv-RcnkMhECW3SuQBKGBqi2Y/view?usp=drivesdk&authuser=ykyang.research%40gmail.com"
   },
   {
     "id": "manor/pond-bridge",
@@ -428,9 +428,9 @@
     "license": "own-work",
     "bytes": 570620,
     "source": "User-generated Hunyuan draft BD-341; verified split SHA in source-manifest.json; cleaned vertex colors, flat shading, no textures. Integrated and visually reviewed in draft PR #112; see its review comments.",
-    "preview": "https://drive.google.com/file/d/1TiswiX0eBv-RcnkMhECW3SuQBKGBqi2Y/view?usp=drivesdk&authuser=ykyang.research%40gmail.com",
     "source_file": "assets/garden/blender/manor/pond-bridge.blend",
     "lod": "games/garden/public/models/manor/pond-bridge.lod.glb",
-    "review_url": "https://github.com/yongkang-yang/game-center/pull/112"
+    "review_url": "https://github.com/yongkang-yang/game-center/pull/112",
+    "preview_url": "https://drive.google.com/file/d/1TiswiX0eBv-RcnkMhECW3SuQBKGBqi2Y/view?usp=drivesdk&authuser=ykyang.research%40gmail.com"
   }
 ]
