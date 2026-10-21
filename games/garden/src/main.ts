@@ -347,8 +347,7 @@ addNeeds(() => {
       out.push({ id: 'regrow', tone: '', priority: 12, text: `🌿 又长出了 ${back.length} 处杂草和石头 · 去整理`, run: () => showLandscape(big) });
     }
   }
-  const fishNeed = fishFeedNeed(garden, me, t);
-  if (fishNeed) out.push({ id: 'fish', tone: fishNeed === 'hungry' ? 'warn' : 'water', priority: fishNeed === 'hungry' ? 85 : 65, text: `🐟 ${fishNeed === 'hungry' ? '鱼饿了' : '鱼快饿了'} · 一键喂`, run: () => feedFish() });
+  if (fishFeedNeed(garden, me, t)) out.push({ id: 'fish', tone: 'warn', priority: 85, text: '🐟 鱼饿了 · 一键喂', run: () => feedFish() });
   if (garden.mysteries?.instances.some((q) => q.status === 'claimable')) out.push({ id: 'quest', tone: 'gold', priority: 55, text: '🏴 探索奖励可以领了', run: () => $('btnQuests').click() });
   const nudge = nextQuestStep(garden, me);
   if (nudge) out.push({ id: `quest-next:${nudge.questId}`, tone: '', priority: 30, text: nudge.text, run: () => {
@@ -363,8 +362,8 @@ addNeeds(() => {
 /** The floating hints over beds (drop = needs water, flower = ready to pick); tapping one does it. */
 function plotMarks(): { plot: number; kind: PlotMark }[] {
   if (!garden) return [];
-  const t = now(), fishNeed = fishFeedNeed(garden, me, t);
-  const pond = fishNeed && !problemsAt(garden, POND).length ? [{ plot: POND, kind: (fishNeed === 'hungry' ? 'hungry' : 'feed') as PlotMark }] : [];
+  const t = now();
+  const pond = fishFeedNeed(garden, me, t) && !problemsAt(garden, POND).length ? [{ plot: POND, kind: 'hungry' as PlotMark }] : [];
   return pond.concat(garden.plots.flatMap((p, i): { plot: number; kind: PlotMark }[] => {
     if (!p || !plotOpen(garden!, i) || problemsAt(garden!, i).length) return [];
     if (progress(p, t).stage === 4) return [{ plot: i, kind: 'harvest' as const }];
@@ -1439,7 +1438,7 @@ function tap(x: number, y: number, pointer: string) {
       if (tool === 'look') showDecor(hit.id!);
       return;
     case 'mark':
-      if (hit.id === 'feed' || hit.id === 'hungry') feedFish(); else if (hit.id === 'harvest') harvestPlots([hit.plot]); else waterPlots([hit.plot]);
+      if (hit.id === 'hungry') feedFish(); else if (hit.id === 'harvest') harvestPlots([hit.plot]); else waterPlots([hit.plot]);
       return;
     case 'questChest': {
       const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me);
