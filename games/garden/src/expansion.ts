@@ -9,7 +9,7 @@ import { ledger } from './economy.js';
 import { HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
 import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
 
-export type ProjectId = 'home_land' | 'home_cottage' | 'home_pond' | 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'runway_1' | 'runway_2' | 'runway_3';
+export type ProjectId = 'home_final_land' | 'home_landscape' | 'home_land' | 'home_cottage' | 'home_pond' | 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'runway_1' | 'runway_2' | 'runway_3';
 export interface ProjectInfo {
   id: ProjectId;
   name: string;
@@ -31,6 +31,8 @@ export const PROJECTS: ProjectInfo[] = [
   // BD-212 first-pass test prices; final balance remains subject to BD-295 evidence.
   { id: 'home_land', name: '主岛地皮外扩', blurb: '沿旧花园外缘长出一圈草地，原来的家与花圃留在原地', island: HOME, level: 1, petals: 120, materials: { wood: 20, stone: 14 }, hours: 18, requires: ['farm'] },
   // Route D requires the user's expanded cottage in the existing Blender source before opening this step.
+  { id: 'home_final_land', name: '最后一圈地皮', blurb: '保留原有布置，为庄园留出最后一圈草坪', island: HOME, level: 2, petals: 400, materials: { plank: 10, brick: 8, stone: 12 }, hours: 24, requires: ['home_land','home_cottage','home_pond','factory','sawmill','brick_kiln'], closed: true },
+  { id: 'home_landscape', name: '庄园景观整理', blurb: '完善沿岸栈道与庭院景观，保留开阔草坪', island: HOME, level: 3, petals: 400, materials: { plank: 10, brick: 7, stone: 8 }, hours: 24, requires: ['home_final_land'], closed: true },
   { id: 'home_cottage', name: '小屋扩建', blurb: '升级钟楼小屋外观，保留熟悉的入口与室内', island: HOME, level: 1, petals: 160, materials: { wood: 26, stone: 10 }, hours: 24, requires: ['home_land'] },
   { id: 'home_pond', name: '池塘扩建', blurb: '向外圈延展水岸，让鱼儿有更宽的活动空间', island: HOME, level: 1, petals: 110, materials: { wood: 10, stone: 20 }, hours: 12, requires: ['home_land'] },
   ...([1, 2, 3] as const).map((n): ProjectInfo => ({
@@ -104,7 +106,7 @@ export function buildProgress(site: Site, now: number) {
   return Math.max(0, Math.min(1, (now - site.startedAt) / (site.readyAt - site.startedAt)));
 }
 
-export const homeSubproject = (id: string) => id === 'home_cottage' || id === 'home_pond';
+export const homeSubproject = (id: string) => id === 'home_cottage' || id === 'home_pond' || id === 'home_landscape';
 
 /** Work starts the moment the last stone is laid and the last delivery is in. */
 function maybeStart(g: Garden, now: number) {
@@ -124,7 +126,7 @@ export function settleExpansion(g: Garden, now: number) {
   g.expansion.built.push(built);
   g.expansion.site = null;
   const island = g.islands.find((i) => i.id === p.island);
-  if (island) island.level = homeProject(p.id) ? (homeComplete(g) ? Math.max(2, island.level) : island.level) : Math.max(island.level, p.level);
+  if (island) island.level = homeProject(p.id) ? (homeDone(g,'home_landscape') ? 3 : homeComplete(g) ? Math.max(2, island.level) : island.level) : Math.max(island.level, p.level);
   else if (ISLAND_DESIGN[p.island]) g.islands.push({ ...ISLAND_DESIGN[p.island], at: { ...ISLAND_DESIGN[p.island].at }, level: p.level });
   return built;
 }
@@ -184,7 +186,7 @@ export const siteIsland = (site: Pick<Site, 'project'>) => projectOf(site.projec
  */
 export function shownIslands(g: Pick<Garden, 'islands' | 'expansion'>): Island[] {
   const site = g.expansion.site, id = site ? projectOf(site.project)?.island : undefined;
-  const islands = g.islands.map(i => i.id === HOME && homeDone(g, 'home_land') ? { ...i, terrainLevel: Math.max(i.level, 2) } : i);
+  const islands = g.islands.map(i => i.id === HOME && homeDone(g, 'home_land') ? { ...i, terrainLevel: Math.max(i.level, homeDone(g,'home_final_land') ? 3 : 2) } : i);
   if (!id || islands.some((i) => i.id === id) || !ISLAND_DESIGN[id]) return islands;
   return [...islands, { ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: 0 }];
 }

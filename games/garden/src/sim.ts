@@ -474,7 +474,7 @@ export function boardToday(g: Garden, now: number): BoardToday {
   const built = (g.expansion?.built ?? []).filter((b) => localDate(g, b.at).day === today.day).at(-1);
   if (built && !events.length) {
     const p = projectOf(built.project);
-    if (homeProject(built.project)) return { small: homeFinalCompletion(g, built.project) ? '庄园扩建完成' : '二级扩建中', big: homeFinalCompletion(g, built.project) ? '主岛二级竣工啦' : p?.name ?? '子工程完工', sub: built.names.filter(Boolean).join(' & '), theme: 'build', fireworks: homeFinalCompletion(g, built.project), together, events };
+    if (homeProject(built.project)) return { small: homeFinalCompletion(g, built.project) ? '庄园扩建完成' : (built.project.startsWith('home_final') || built.project === 'home_landscape' ? '三级扩建中' : '二级扩建中'), big: homeFinalCompletion(g, built.project) ? (built.project === 'home_landscape' ? '主岛三级竣工啦' : '主岛二级竣工啦') : p?.name ?? '子工程完工', sub: built.names.filter(Boolean).join(' & '), theme: 'build', fireworks: homeFinalCompletion(g, built.project), together, events };
     if (built.project === 'runway_3') return { small: '云间的纪念日', big: '跑道通航啦', sub: built.names.filter(Boolean).join(' & '), theme: 'flight', fireworks: true, together, events };
     return { small: '庄园扩建完成', big: p?.name ?? '新地方', sub: built.names.filter(Boolean).join(' & ') + (countLine ? ` · ${countLine}` : ''), theme: 'build', fireworks: true, together, events };
   }

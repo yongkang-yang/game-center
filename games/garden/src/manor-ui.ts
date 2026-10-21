@@ -62,7 +62,7 @@ export function setupManor(ctx: ManorContext) {
   }
   function planHtml(g: Garden, t: number) {
     const parts: string[] = [];
-    if (homeDone(g, 'home_land')) parts.push(`<p><b>${homeComplete(g) ? '主岛 Lv.2' : '二级扩建中'}</b> · 地皮 ${homeDone(g, 'home_land') ? '✓' : '○'} · 小屋 ${homeDone(g, 'home_cottage') ? '✓' : '○'} · 池塘 ${homeDone(g, 'home_pond') ? '✓' : '○'}</p>`);
+    if (homeDone(g, 'home_land')) parts.push(`<p><b>${homeDone(g,'home_landscape') ? '主岛 Lv.3' : homeDone(g,'home_final_land') ? '三级扩建中' : homeComplete(g) ? '主岛 Lv.2' : '二级扩建中'}</b> · 地皮 ${homeDone(g, 'home_land') ? '✓' : '○'} · 小屋 ${homeDone(g, 'home_cottage') ? '✓' : '○'} · 池塘 ${homeDone(g, 'home_pond') ? '✓' : '○'}</p>`);
     if (g.expansion.site) parts.push(siteHtml(g, t));
     else {
       const next = availableProjects(g);

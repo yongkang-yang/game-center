@@ -658,7 +658,7 @@ export class World {
     const level = homeTerrainLevel(g), pondLevel = homePondLevel(g);
     this.pond.onArtChanged = loaded => this.landscape.setPondArt(loaded);
     this.pond.setLevel(pondLevel);
-    this.home.setExteriorLevel(homeDone(g, 'home_cottage') ? 2 : 1);
+    this.home.setExteriorLevel(homeDone(g, 'home_landscape') ? 3 : homeDone(g, 'home_cottage') ? 2 : 1);
     this.landscape.setHomeLevels(level, pondLevel);
     if (level === this.homeTerrainLevel) return;
     this.homeTerrainLevel = level;
