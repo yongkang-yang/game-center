@@ -76,7 +76,7 @@ export class CottageHome {
   onExteriorChanged: (() => void) | null = null;
 
   setExteriorLevel(level: number) {
-    const next = level >= 2 ? 2 : 1;
+    const next = Math.min(3, Math.max(1, level));
     if (next === this.exteriorLevel) return;
     this.exteriorLevel = next; this.shellPending = null;
     void this.ensureShell();
@@ -111,7 +111,7 @@ export class CottageHome {
     this.shellGlow = [];
     const revision = ++this.shellRevision, upgraded = this.exteriorLevel >= 2;
     this.shellPending = (async () => {
-      const gltf = await loadModel(upgraded ? './models/manor/cottage-lv2.glb' : './models/interior/cottage-shell.glb', 'cottage');
+      const gltf = await loadModel(upgraded ? `./models/manor/cottage-lv${this.exteriorLevel}.glb` : './models/interior/cottage-shell.glb', 'cottage');
       if (revision !== this.shellRevision) return;
       const shell = gltf.scene;
       shell.name = 'cottage_shell';
@@ -125,7 +125,7 @@ export class CottageHome {
       });
       // The porch as measured by cottage_shell_from_ai.py (door plane, porch floor). Taps never test the
       // 150k-triangle mesh: a cheap invisible collider stands for the house and a box for the door.
-      const info: ShellInfo | null = upgraded ? { porch: { door: { x: 0, z: 1.29, width: .66, height: 1.15 }, floorY: .17 } } : await fetch('./models/interior/cottage-shell.json').then(r => r.ok ? r.json() : null).catch(() => null);
+      const info: ShellInfo | null = upgraded ? { porch: { door: { x: this.exteriorLevel >= 3 ? .07 : 0, z: 1.29, width: .66, height: 1.15 }, floorY: .17 } } : await fetch('./models/interior/cottage-shell.json').then(r => r.ok ? r.json() : null).catch(() => null);
       if (revision !== this.shellRevision) return;
       shell.updateMatrixWorld(true);
       const box = new Box3().setFromObject(shell);
