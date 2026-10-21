@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   newGarden, join, apply, applyAll, progress, HOUR, isThirsty, isWet, partnerSummary, GardenError, speciesOf, tick, normalize,
-  signVisible, fishFeedsLeft, PLOTS, ISLET_PRICE, Garden, PROBLEMS, petHealth, petSick, petLonely, petWaiting, PLAY_HEALTH, VET_PRICE, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
+  signVisible, fishFeedsLeft, fishFeedNeed, PLOTS, ISLET_PRICE, Garden, PROBLEMS, petHealth, petSick, petLonely, petWaiting, PLAY_HEALTH, VET_PRICE, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
   bloomsLeftOf, wxz, DEFAULT_PET_BED, PET_DOOR, petWalkable, STARTER_DECOR, treeSpotOk,
 } from '../src/sim';
 
@@ -481,17 +481,24 @@ console.log('blackboard tests passed');
   const d = newGarden('池塘', { id: 'a', nick: '阿杨' }, t0, 120); // local time is t0 + 2 h, i.e. 10:00
   join(d, { id: 'b', nick: '小鱼' }, t0 + 1);
   d.fedUntil = t0 - 1;
+  assert.equal(fishFeedNeed(d, 'a', t0), 'hungry');
   apply(d, { op: 'feed' }, 'a', t0);
+  assert.equal(fishFeedNeed(d, 'a', t0 + 11 * HOUR), null, 'no nudge once you have fed today');
+  assert.equal(fishFeedNeed(d, 'b', t0 + 8 * HOUR), null, 'no nudge while the fish are fine');
+  assert.equal(fishFeedNeed(d, 'b', t0 + 9 * HOUR), 'soon', 'a nudge in the last 3 h');
+  assert.equal(fishFeedNeed(d, 'b', t0 + 12 * HOUR + 1), 'hungry');
   assert.equal(d.fedUntil, t0 + 12 * HOUR, 'one feed fills the fish for 12 h');
   assert.equal(fishFeedsLeft(d, 'a', t0), 0);
   assert.equal(fishFeedsLeft(d, 'b', t0), 1);
   assert.throws(() => apply(d, { op: 'feed' }, 'a', t0 + HOUR), /今天已经喂过/);
   apply(d, { op: 'feed' }, 'b', t0 + HOUR);
   assert.equal(d.fedUntil, t0 + 24 * HOUR, 'both feeds together cover the whole day');
+  assert.equal(fishFeedNeed(d, 'a', t0 + 10 * HOUR), null, 'both have fed today');
   assert.throws(() => apply(d, { op: 'feed' }, 'b', t0 + 2 * HOUR), GardenError);
   // Local midnight is t0 + 14 h: a new day, so each of you can feed again.
   assert.throws(() => apply(d, { op: 'feed' }, 'a', t0 + 13 * HOUR), /今天已经喂过/);
   assert.equal(fishFeedsLeft(d, 'a', t0 + 15 * HOUR), 1);
+  assert.equal(fishFeedNeed(d, 'a', t0 + 21 * HOUR), 'soon', 'the next day, the nudge comes back');
   apply(d, { op: 'feed' }, 'a', t0 + 15 * HOUR);
   assert.equal(d.fedUntil, t0 + 36 * HOUR);
   assert.throws(() => apply(d, { op: 'feed' }, 'b', t0 + 16 * HOUR), /饱着/, 'never more than 24 h ahead');
