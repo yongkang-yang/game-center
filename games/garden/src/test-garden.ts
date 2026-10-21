@@ -58,7 +58,7 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
         g.expansion.site = { project: id, openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
         finishSite(g, now);
       }
-      return cheat.state === 'complete' ? '三工程规则测试已完成；小屋扩建素材待接入，当前仍显示原模型' : '主岛子工程测试状态已准备好';
+      return cheat.state === 'complete' ? '主岛二级全部完工，已启用新小屋外壳' : '主岛子工程测试状态已准备好';
     }
     case 'petals':
       g.petals = TEST_PETALS;
