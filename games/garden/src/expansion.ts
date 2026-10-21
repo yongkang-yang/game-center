@@ -31,7 +31,7 @@ export const PROJECTS: ProjectInfo[] = [
   // BD-212 first-pass test prices; final balance remains subject to BD-295 evidence.
   { id: 'home_land', name: '主岛地皮外扩', blurb: '沿旧花园外缘长出一圈草地，原来的家与花圃留在原地', island: HOME, level: 1, petals: 120, materials: { wood: 20, stone: 14 }, hours: 18, requires: ['farm'] },
   // Route D requires the user's expanded cottage in the existing Blender source before opening this step.
-  { id: 'home_cottage', name: '小屋扩建', blurb: '保留原来的入口与室内，添一处新的居家空间', island: HOME, level: 1, petals: 160, materials: { wood: 26, stone: 10 }, hours: 24, requires: ['home_land'], closed: true },
+  { id: 'home_cottage', name: '小屋扩建', blurb: '升级钟楼小屋外观，保留熟悉的入口与室内', island: HOME, level: 1, petals: 160, materials: { wood: 26, stone: 10 }, hours: 24, requires: ['home_land'] },
   { id: 'home_pond', name: '池塘扩建', blurb: '向外圈延展水岸，让鱼儿有更宽的活动空间', island: HOME, level: 1, petals: 110, materials: { wood: 10, stone: 20 }, hours: 12, requires: ['home_land'] },
   ...([1, 2, 3] as const).map((n): ProjectInfo => ({
     id: `runway_${n}`, name: `跑道第 ${n} 段`, blurb: n === 3 ? '把最后一段接好，让云间跑道连成一线' : '在远处的云间铺设一段跑道，保留未来航站楼与机库的位置',

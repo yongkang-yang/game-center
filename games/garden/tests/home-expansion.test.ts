@@ -20,7 +20,7 @@ function finish(g: ReturnType<typeof make>, id: ProjectId, now: number) {
   return ready;
 }
 const cottage = projectOf('home_cottage')!;
-assert.equal(cottage.closed, true, 'route D art must not be advertised as complete before delivery');
+assert.equal(cottage.closed, undefined, 'delivered Lv2 shell unlocks the cottage project');
 const costs = ['home_land', 'home_cottage', 'home_pond'].map(id => projectOf(id)!);
 assert.deepEqual(costs.map(p => [p.petals, p.materials.wood, p.materials.stone, p.hours]), [[120,20,14,18],[160,26,10,24],[110,10,20,12]]);
 // Exercise both formal orders without bypassing any other production prerequisite.
@@ -113,3 +113,16 @@ for (const slot of HOME_MODEL_SLOTS) {
   } else assert.deepEqual([slot.x, slot.z, slot.rotationY], [-4.7, 3.7, 0]);
 }
 assert.equal(inHomeModelSlotCore(100, 100), false);
+
+// Delivered asset files have no textures and remain inside existing collision roots.
+const { readFileSync, statSync } = await import('node:fs');
+for (const name of ['cottage-lv2', 'pond-lv2', 'pond-bridge']) {
+  for (const suffix of ['', '.lod']) {
+    const file = `games/garden/public/models/manor/${name}${suffix}.glb`;
+    const bytes = readFileSync(file); const data = JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)).toString());
+    assert.equal(data.images?.length ?? 0, 0, 'runtime manor models use no textures');
+    assert.ok(statSync(file).size < 5_000_000);
+    const tris = data.meshes.reduce((n: number,m: {primitives: {indices:number}[]}) => n+m.primitives.reduce((t,p)=>t+data.accessors[p.indices].count/3,0),0);
+    assert.ok(tris <= (suffix ? 10000 : name === 'pond-bridge' ? 20000 : 50000));
+  }
+}

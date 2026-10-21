@@ -22,7 +22,9 @@ export class Landscape {
   private onIsland = (id: string) => this.islands.has(landscapeItem(id)?.island ?? 'home');
   private homeLevel = 1;
   private pondLevel = 1;
-  private shown = (id: string) => (landscapeItem(id)?.minHomeLevel ?? 1) <= this.homeLevel
+  private pondArt = false;
+  setPondArt(loaded: boolean) { if (this.pondArt === loaded) return; this.pondArt = loaded; this.key = ''; this.refill(); }
+  private shown = (id: string) => !(this.pondArt && id.startsWith('pond-stone:')) && (landscapeItem(id)?.minHomeLevel ?? 1) <= this.homeLevel
     && !(this.pondLevel >= 2 && !id.startsWith('pond-stone:') && inPond(landscapeItem(id)!.x, landscapeItem(id)!.z, 2, .08)) && this.onIsland(id) && (!this.cleared.has(id) || this.back.has(id));
   private scaleOf = (id: string) => this.cleared.has(id) ? this.back.get(id) ?? 0 : 1;
   private key = '';

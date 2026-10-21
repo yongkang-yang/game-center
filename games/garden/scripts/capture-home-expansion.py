@@ -18,14 +18,14 @@ baseline_path=OUT/'before-report.json'
 baseline=json.loads(baseline_path.read_text())['frames'] if LABEL=='after' and baseline_path.exists() else []
 frames=[]; errors=[]
 with sync_playwright() as p:
- browser=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+ browser=p.chromium.launch(executable_path='/opt/google/chrome/chrome',args=['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
  api=p.request.new_context()
  player={'id':str(uuid.uuid4()),'secret':uuid.uuid4().hex+uuid.uuid4().hex[:16]}
  headers={'x-player-id':player['id'],'x-player-secret':player['secret']}
  r=api.post(BASE+'/api/garden',headers=headers,data={'op':'create','name':'云边的家','nick':'甲'});assert r.ok,r.text();code=r.json()['code']
  partner={'x-player-id':str(uuid.uuid4()),'x-player-secret':uuid.uuid4().hex+uuid.uuid4().hex[:16]}
  assert api.post(BASE+'/api/garden',headers=partner,data={'op':'join','code':code,'nick':'乙'}).ok
- projects=['farm'] if LABEL=='before' else ['farm','home_land','home_pond']
+ projects=['farm'] if LABEL=='before' else ['farm','home_land','home_pond','home_cottage']
  assert api.post(BASE+'/api/dev/js',data=FIXTURE.replace('PROJECTS',json.dumps(projects))).ok
  for device,width,height in [('desktop',1280,900),('mobile',390,844)]:
   context=browser.new_context(viewport={'width':width,'height':height},timezone_id='Europe/Amsterdam')
@@ -40,6 +40,7 @@ with sync_playwright() as p:
   page.goto(BASE+'/garden/?h=12&w=clear&low=1',timeout=180000);page.locator('#loading.gone').wait_for(state='attached',timeout=180000)
   page.evaluate("""()=>{const w=window.garden.world;w.renderer.shadowMap.enabled=false;w.setQuality(true);w.tween=null;}""")
   page.wait_for_timeout(4000)
+  if LABEL=='after':page.wait_for_function("window.garden.world.pond.hasManorArt && window.garden.world.home.shell?.name === 'cottage_shell'",timeout=90000)
   if LABEL=='after':page.wait_for_function("window.garden.world.pond.fish.every(f=>!f.fallback.visible)",timeout=90000)
   for hour in [12,0]:
    for view in ['overview','cottage','pond']:

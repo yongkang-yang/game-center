@@ -4,7 +4,7 @@ import { petModel } from './pet-model';
 import { AirportScene } from './airport-scene';
 import type { IslandPoint } from '../islands';
 import { RailwayScene } from './railway-scene';
-import { homeTerrainLevel, homePondLevel, pondPoint } from '../home-expansion';
+import { homeTerrainLevel, homePondLevel, homeDone, pondPoint } from '../home-expansion';
 import { projectOf, shownIslands } from '../expansion';
 import { LighthouseScene } from './lighthouse-scene';
 import { IndustryScene } from './industry-scene';
@@ -615,13 +615,14 @@ export class World {
       anchor.name = slot.id;
       anchor.position.set(slot.x, slot.y, slot.z);
       anchor.rotation.y = slot.rotationY;
-      anchor.userData = { assetId: slot.asset, tier: slot.level, kind: slot.kind, status: 'awaiting-model' };
+      anchor.userData = { assetId: slot.asset, tier: slot.level, kind: slot.kind, status: slot.level === 2 ? 'delivered' : 'awaiting-model' };
       this.homeModelSlots.add(anchor);
     }
     this.scene.add(this.homeModelSlots);
     // the front wall's little touches: name sign, lanterns, wreath, herb shelf, ivy, doormat
     this.facade = porchFacade(this.windowMat);
     hg.add(this.facade.group);
+    this.home.onExteriorChanged = () => this.fitPorch();
     void this.home.ensureShell().then(() => { this.fitPorch(); return this.home.ensureLoaded(); })
       // the furniture follows a moment after the first screen (it's only seen inside)
       .then(() => new Promise((r) => setTimeout(r, 2500))).then(() => this.home.ensureFurnished())
@@ -655,7 +656,9 @@ export class World {
   /** Rebuild only terrain geometry; saved objects, cottage and navigation origins are untouched. */
   setHomeExpansion(g: Garden) {
     const level = homeTerrainLevel(g), pondLevel = homePondLevel(g);
+    this.pond.onArtChanged = loaded => this.landscape.setPondArt(loaded);
     this.pond.setLevel(pondLevel);
+    this.home.setExteriorLevel(homeDone(g, 'home_cottage') ? 2 : 1);
     this.landscape.setHomeLevels(level, pondLevel);
     if (level === this.homeTerrainLevel) return;
     this.homeTerrainLevel = level;

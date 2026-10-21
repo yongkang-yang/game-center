@@ -30,30 +30,37 @@ PRs #109, #110 and #111 are not included.
   Subprojects do not launch fireworks. The final completion can play a short live
   celebration; offline returners retain the memory without restarting it.
 
-## Route D blocker
+## Delivered Lv2 exterior assets (October 21)
 
-The expanded cottage has not been supplied. Existing sources are
-`assets/garden/blender/cottage-home.blend` and `cottage-shell.blend`; neither is
-represented here as an expanded cottage. The production `home_cottage` project
-remains closed until the user supplies their manually authored extension in the
-existing Blender source, with the required reference approval and model review.
-Do not merge this draft as a completed BD-212 feature.
+BD-339/340/341 Hunyuan sources are reconstructed from Drive parts and verified
+against their SHA-256 manifests. The reproducible `manor_from_ai.py` pipeline
+bakes vertex colors, removes textures, fits existing roots, removes the pond's
+solid inner floor, and exports flat-shaded detail/LOD files plus small cleaned
+Blender sources. Raw 29-44 MB GLBs remain outside Git. The source manifest records
+part IDs rather than inventing a single-file ID.
 
-No substitute procedural wing or generated cottage GLB is included. The existing
-BD-178 entrance, room layout, furniture split and exterior remain unchanged. After
-source delivery, validate the expanded shell against 150k triangles / 1.5 MB and
-keep new-room furniture in the delayed furniture file.
+The cottage project is now available. This is an exterior upgrade, NOT new rooms:
+BD-178 interior layout, entry flow and delayed furniture remain in use. A cheap
+entry collider is aligned to the new porch. Tier changes replace the shell only.
+The pond retains the live stencil basin, water, fish, feeding and notes; the
+shore replaces temporary rim art after successful load. Failed loads retain the
+original fallback. The bridge and central blossom tree are scenery, not a new
+walkable pet route. Saved objects and the protected gameplay footprint do not move.
+
+Compressed build sizes: cottage 772192 B; shore 452428 B; bridge 173544 B.
+LOD: 126312 / 124572 / 64592 B. Detail triangles: 22500 / <15000 / 5000;
+LOD <=3500 / 3500 / 1750. All fit AGENTS.md class budgets. These are source-level
+and software-render checks, not a physical mobile FPS certification.
 
 ## Reproduction
 
 Run `npm test`, `npm run typecheck`, `npm run build`, then
 `npm run dev:garden:local`. Create an operator test garden and use the named
-main-island land/pond fixtures. The complete fixture tests the three-project state
-machine only and explicitly states that the original cottage remains visible.
+main-island land/pond fixtures. The complete fixture tests all three completed projects and the delivered cottage shell.
 These actions share the operator HTTP guard and strict test-garden flag.
 
 `capture-home-expansion.py http://127.0.0.1:4321 after` writes the modified
-land-plus-pond matrix to ignored `work/bd212/screenshots/`. Run the same script
+completed Lv2 matrix to ignored `work/bd212/screenshots/`. Run the same script
 with a separately built main server at port 4322 and label `before` for baseline
 captures. Both use identical fixed cameras, clear weather, noon/midnight,
 1280x900 desktop and 390x844 mobile. Automatic overview and progress are additional
@@ -62,8 +69,7 @@ quality on software Chromium; they do not establish physical-device frame rate,
 thermal behaviour, high-quality shadows or full cottage acceptance.
 
 Review screenshots and reports belong in Linear attachments with a PR comment
-index, never Git. The issue owns the remaining source-art blocker and final
-independent visual acceptance.
+index, never Git. The issue tracks final visual review.
 
 ## Merge overlaps
 
@@ -80,16 +86,9 @@ independent visual acceptance.
   include distant industry/airport islands in manor overview bounds.
 
 
-## Pending replacement art sockets (October 20)
+## Replacement art anchors
 
-The scene exposes `world.homeModelSlots` with four empty, named groups:
-`home-cottage-lv2`, `home-cottage-lv3`, `home-pond-lv2`, `home-pond-lv3`.
-`src/home-model-slots.ts` records their asset IDs and world transforms. Both
-cottage tiers keep COTTAGE_AT; both pond tiers keep POND_CENTER. These are
-alternative replacement slots, not four additional buildings. Existing
-procedural/fallback geometry, fish, picking and interior entry remain unchanged.
-The current core exclusion zones already reject new decor and pet beds. No saved
-objects are removed or moved. Any wider future model footprint must be measured
-against actual delivered art and receive a clearance/migration review; the
-concept painting is not a collision envelope. No missing GLB paths are fetched.
-The cottage project stays closed pending art; the pond remains placeholder art.
+The scene exposes `world.homeModelSlots` as named tier anchors. Cottage and pond
+roots remain COTTAGE_AT and POND_CENTER. Lv2 now has delivered files under
+`public/models/manor/`; Lv3 remains reserved for BD-214. These are replacement
+variants, never four extra buildings. No saved object is removed or moved.
