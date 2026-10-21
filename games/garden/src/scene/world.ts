@@ -154,10 +154,10 @@ function palette(hour: number, keys: [number, Pal][] = KEYS): Pal {
 // ---------- the world ----------
 /** Preset views; `island:<id>` flies to one island (the camera panel has a button per island). */
 export type CamView = 'overview' | 'garden' | 'cottage' | 'lighthouse' | `island:${string}`;
-export type PlotMark = 'water' | 'thirsty' | 'harvest' | 'feed' | 'hungry';
+export type PlotMark = 'water' | 'thirsty' | 'harvest' | 'hungry';
 const markCache = new Map<PlotMark, SpriteMaterial>();
 /** A round cream badge with a drawn icon: a water drop (blue; orange ring when it's been dry a while), a flower,
- *  or a fish over the pond (blue ring when it's nearly feeding time; orange once the fish are hungry). */
+ *  or a fish over the pond (orange ring: the fish are hungry). */
 function markMaterial(kind: PlotMark): SpriteMaterial {
   let m = markCache.get(kind);
   if (m) return m;
@@ -165,11 +165,11 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   const g = c.getContext('2d')!;
   g.fillStyle = 'rgba(40,30,20,.22)'; g.beginPath(); g.arc(64, 70, 50, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#fff8ec'; g.beginPath(); g.arc(64, 64, 50, 0, Math.PI * 2); g.fill();
-  g.lineWidth = 7; g.strokeStyle = kind === 'thirsty' || kind === 'hungry' ? '#e0893a' : kind === 'water' || kind === 'feed' ? '#7fb6dc' : '#e8a33a'; g.stroke();
+  g.lineWidth = 7; g.strokeStyle = kind === 'thirsty' || kind === 'hungry' ? '#e0893a' : kind === 'water' ? '#7fb6dc' : '#e8a33a'; g.stroke();
   if (kind === 'harvest') {
     for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5 - Math.PI / 2; g.fillStyle = '#f49ba0'; g.beginPath(); g.ellipse(64 + Math.cos(a) * 18, 64 + Math.sin(a) * 18, 15, 10, a, 0, Math.PI * 2); g.fill(); }
     g.fillStyle = '#ffd25e'; g.beginPath(); g.arc(64, 64, 10, 0, Math.PI * 2); g.fill();
-  } else if (kind === 'feed' || kind === 'hungry') {
+  } else if (kind === 'hungry') {
     g.fillStyle = '#f08a4b';
     g.beginPath(); g.ellipse(58, 64, 24, 15, 0, 0, Math.PI * 2); g.fill();
     g.beginPath(); g.moveTo(78, 64); g.lineTo(98, 48); g.lineTo(98, 80); g.closePath(); g.fill();

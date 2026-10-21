@@ -115,7 +115,7 @@ export const fishOf = (k: string) => FISH.find((f) => f.kind === k)!;
 export const MAX_FISH = 10;
 /** #35: a feed fills the fish for 12 h (up to 24 h ahead) and each of you can feed once a local day,
  *  so the two of you together keep them fed all day. */
-export const FISH_FEED_HOURS = 12, FISH_FEEDS_PER_DAY = 1, FISH_SOON_HOURS = 3;
+export const FISH_FEED_HOURS = 12, FISH_FEEDS_PER_DAY = 1;
 
 export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom' | 'barrel' | 'can' | 'wheelbarrow' | 'ancient_chest' | 'twin_star_lamp' | 'crystal_tree';
 export interface DecorInfo { kind: DecorKind; name: string; price: number; blurb: string; questOnly?: boolean }
@@ -821,11 +821,9 @@ export const needsWaterFrom = (p: Plant, who: string, now: number, rain = false)
 export const fishHungry = (g: Garden, now: number) => now > g.fedUntil;
 /** Fish feeds left for this member today (one each per local day). */
 export const fishFeedsLeft = (g: Garden, who: string, now: number) => FISH_FEEDS_PER_DAY - todayCount(g.fishFed, who, dayOf(g, now));
-/** Should this member be nudged to feed? 'soon' in the last few hours, 'hungry' once they are; never once
- *  you have fed today or while the fish are too full to take food. */
-export const fishFeedNeed = (g: Garden, who: string, now: number): 'soon' | 'hungry' | null =>
-  !g.fish.length || fishFeedsLeft(g, who, now) <= 0 || g.fedUntil > now + 12 * HOUR ? null
-    : fishHungry(g, now) ? 'hungry' : g.fedUntil - now <= FISH_SOON_HOURS * HOUR ? 'soon' : null;
+/** Should this member be nudged to feed? Only once the fish are hungry, and never once you have fed today. */
+export const fishFeedNeed = (g: Garden, who: string, now: number) =>
+  g.fish.length > 0 && fishHungry(g, now) && fishFeedsLeft(g, who, now) > 0;
 export const plotOpen = (g: Garden, i: number) => i < MAIN_PLOTS || g.isletOpen;
 export const problemsAt = (g: Garden, plot: number) => g.problems.filter((p) => p.target === plot || (p.target === ALL && plot >= 0));
 
