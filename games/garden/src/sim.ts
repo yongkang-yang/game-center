@@ -1,3 +1,5 @@
+import { AMENITIES, builtAmenities, amenityClear } from './manor-amenities.js';
+import { have, take } from './materials.js';
 import { readHomeNews, type HomeMemory } from './home-news.js';
 import { normalizeIndustry, queueFactory, collectFactory, factoryOf, type Industry } from './industry.js';
 import { normalizeWarehouse, settleDeliveries, warehouseAction, recordStockChange, ledgerSnapshot, recordOverflow, ledgerProduction, ledgerTransfer, type WarehouseAction } from './warehouse.js';
@@ -648,6 +650,7 @@ export type Action =
   | { op: 'unlock'; species: SpeciesId }
   | { op: 'buyFish'; kind: FishKind; id: string }
   | { op: 'buyDecor'; kind: DecorKind }
+  | { op: 'craftPlanter' }
   | { op: 'place'; id: string; kind: DecorKind; x: number; z: number; rot: number }
   | { op: 'pickup'; id: string }
   | { op: 'buyTree'; kind: TreeKind }
@@ -1132,6 +1135,7 @@ export function petWalkable(g: NavState, x: number, z: number) {
   }
   if (!insideIsland(HOME_ISLAND(islands), x, z)) return false;
   if (Math.abs(x) < 3.12 && Math.abs(z - 0.7) < 3.12) return false;
+  if (!amenityClear(g, x, z, .1)) return false;
   if (inCottage(x, z, 0.05)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.75) return false;
   if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 0.8) return false;
@@ -1178,6 +1182,7 @@ export function petPathClear(g: NavState, a: {x:number;z:number}, b: {x:number;z
   const local=(p:{x:number;z:number})=>[(p.x-COTTAGE_AT.x)*c-(p.z-COTTAGE_AT.z)*s,(p.x-COTTAGE_AT.x)*s+(p.z-COTTAGE_AT.z)*c];
   const aa=local(a),bb=local(b);
   if(rectangle(aa[0],aa[1],bb[0],bb[1],-COTTAGE_AT.halfW-.05,COTTAGE_AT.halfW+.05,COTTAGE_AT.back-.05,COTTAGE_AT.front+.05))return false;
+  if(builtAmenities(g).some(k => circle(AMENITIES[k].x,AMENITIES[k].z,AMENITIES[k].radius+.1)))return false;
   if(circle(BOARD_AT[0],BOARD_AT[1],.75))return false;
   const pondSamples = Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.06);
   for(let k=0;k<=pondSamples;k++) if(inPond(a.x+(b.x-a.x)*k/(pondSamples||1),a.z+(b.z-a.z)*k/(pondSamples||1),pondLevelOf(g),.3))return false;
@@ -1243,6 +1248,7 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState & Partial<Pi
   const ring = g.islands && g.expansion && homeDone(g as Garden, 'home_land') ? 1.5 : 0;
   if ((x / (7.9 + ring)) ** 2 + (z / (6.9 + ring)) ** 2 > 1) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
+  if (!amenityClear(g, x, z, .7)) return false;
   if (inCottage(x, z, 0.3)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.9) return false; // the blackboard
   if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
@@ -1496,6 +1502,13 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       g.fish.push({ id: String(a.id).slice(0, 24), kind: f.kind, at: now, by: who });
       if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
       pushLog(g, { by: who, kind: 'buy', at: now, what: f.name });
+      break;
+    }
+    case 'craftPlanter': {
+      if(!g.expansion.built.some(b=>b.project==='manor_woodshop')) throw new GardenError('木工作坊还没建好');
+      if(have(g.warehouse,'wood')<2)throw new GardenError('需要2份木头');
+      take(g.warehouse,'wood',2);g.inventory.pot=(g.inventory.pot??0)+1;
+      pushLog(g, { by: who, kind: 'decor', at: now, what: '木工花盆' });
       break;
     }
     case 'buyDecor': {

@@ -507,5 +507,35 @@
     "source_file": "assets/garden/blender/manor/cottage-guest.blend",
     "lod": "games/garden/public/models/manor/cottage-guest.lod.glb",
     "preview_url": "https://private-link.invalid"
+  },
+  {
+    "id": "manor/fountain",
+    "name": "fountain",
+    "category": "manor",
+    "file": "games/garden/public/models/manor/fountain.glb",
+    "game_path": "games/garden/public/models/manor/fountain.glb",
+    "status": "candidate",
+    "license": "own-work",
+    "bytes": 571192,
+    "source": "User-generated Hunyuan asset; source SHA verified; vertex colors, flat shading, no textures; optional closed BD-213 draft project.",
+    "source_file": "assets/garden/blender/manor/fountain.blend",
+    "lod": "games/garden/public/models/manor/fountain.lod.glb",
+    "preview": null,
+    "preview_url": "https://private-link.invalid"
+  },
+  {
+    "id": "manor/woodshop",
+    "name": "woodshop",
+    "category": "manor",
+    "file": "games/garden/public/models/manor/woodshop.glb",
+    "game_path": "games/garden/public/models/manor/woodshop.glb",
+    "status": "candidate",
+    "license": "own-work",
+    "bytes": 1426120,
+    "source": "User-generated Hunyuan asset; source SHA verified; vertex colors, flat shading, no textures; optional closed BD-213 draft project.",
+    "source_file": "assets/garden/blender/manor/woodshop.blend",
+    "lod": "games/garden/public/models/manor/woodshop.lod.glb",
+    "preview": null,
+    "preview_url": "https://private-link.invalid"
   }
 ]

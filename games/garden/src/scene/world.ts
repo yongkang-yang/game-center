@@ -1,3 +1,4 @@
+import { ManorAmenities } from './manor-amenities';
 import { Companions } from './companions';
 import { HOME_MODEL_SLOTS } from '../home-model-slots';
 import { petModel } from './pet-model';
@@ -181,7 +182,7 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   return m;
 }
 
-export interface Pick { kind: 'companion' | 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'mailbox' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'amenity' | 'companion' | 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'mailbox' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 // BD-334: partly (0.22) and cloudy (0.62) are switched off; restore them here with the WeatherKind members.
@@ -267,6 +268,7 @@ export class World {
   private sea: Mesh;
   private soil: Mesh[] = [];
   pond = new Pond();
+  readonly amenities = new ManorAmenities();
   /** Empty replacement sockets. Existing cottage and pond remain the fallback. */
   readonly homeModelSlots = new Group();
   private problems = new Group();
@@ -442,7 +444,7 @@ export class World {
     { const [x, z] = cottagePoint(-1.55, 3.65); this.mailbox.group.position.set(x, .04, z); this.mailbox.group.rotation.y = COTTAGE_AT.rot; }
     this.scene.add(this.board.group, this.mailbox.group, this.fireworks.group);
     this.buildIsland();
-    this.scene.add(this.pond.group, this.problems, this.plotMarks, this.visitors, this.decor, this.spots, this.trees);
+    this.scene.add(this.amenities.group,this.pond.group, this.problems, this.plotMarks, this.visitors, this.decor, this.spots, this.trees);
     this.pond.group.traverse((o) => { o.userData.pond = true; });
     this.isletBadge.position.set(ISLET_C.x, ISLET_C.y + 1.6, ISLET_C.z);
     this.isletBadge.userData.islet = true;
@@ -655,6 +657,7 @@ export class World {
 
   /** Rebuild only terrain geometry; saved objects, cottage and navigation origins are untouched. */
   setHomeExpansion(g: Garden) {
+    this.amenities.sync(g);
     const level = homeTerrainLevel(g), pondLevel = homePondLevel(g);
     this.pond.onArtChanged = loaded => this.landscape.setPondArt(loaded);
     this.pond.setLevel(pondLevel);
@@ -1623,7 +1626,7 @@ export class World {
     const home = this.home.pick(this.ray,this.insideHome);
     if (this.insideHome) return home ? {kind:'home',plot:-1,id:home.id} : null;
     const targets: Object3D[] = [
-      ...this.companions.group.children, ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
+      ...this.amenities.group.children,...this.companions.group.children, ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
       this.lighthouse.group, ...(this.lighthouseIsle ? [this.lighthouseIsle] : []),
       ...this.airport.pickables, ...this.resourceIsland.pickables, ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
       ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, this.mailbox.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
@@ -1636,6 +1639,7 @@ export class World {
       let o: Object3D | null = h.object;
       while (o) {
         const u = o.userData;
+        if(u.amenity) return {kind:'amenity',plot:-1,id:u.amenity};
         if (u.lighthouse) return { kind: 'lighthouse', plot: -1 };
         if (u.industry) return { kind: 'industry', plot: -1, id: u.industry };
         if (u.resource) return { kind: 'resource', plot: -1, id: u.resource };

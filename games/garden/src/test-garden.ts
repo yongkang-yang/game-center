@@ -1,3 +1,5 @@
+import { LANDSCAPE } from './landscape.js';
+import { amenityClear } from './manor-amenities.js';
 // Operator test gardens: ordinary gardens flagged `test`, where an operator can skip the usual limits to try
 // features (including expansions players cannot open yet). Cheats only ever run on a test garden, and only
 // through the operator endpoint (api/garden/operator.ts); a player's garden is never touched by them.
@@ -11,7 +13,7 @@ import { hasIndustry, factoryBuilt, ordersFor } from './industry.js';
 import { LEG_MS } from './railway.js';
 
 export type TestCheat =
-  | { kind: 'homeStage'; state: 'land' | 'pond' | 'complete' | 'lv3land' | 'lv3complete' }
+  | { kind: 'homeStage'; state: 'land' | 'pond' | 'complete' | 'lv3land' | 'lv3complete' | 'lv3amenities' }
   | { kind: 'petals' }
   | { kind: 'materials' }
   | { kind: 'finishSite' }
@@ -53,13 +55,15 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
   switch (cheat.kind) {
     case 'homeStage': {
       if (g.expansion.site) throw new GardenError('请先完成当前工地');
-      const ids: ProjectId[] = ['farm', 'home_land', ...(cheat.state === 'land' ? [] : ['home_pond'] as ProjectId[]), ...(['complete','lv3land','lv3complete'].includes(cheat.state) ? ['home_cottage'] as ProjectId[] : [])];
+      const ids: ProjectId[] = ['farm', 'home_land', ...(cheat.state === 'land' ? [] : ['home_pond'] as ProjectId[]), ...(['complete','lv3land','lv3complete','lv3amenities'].includes(cheat.state) ? ['home_cottage'] as ProjectId[] : [])];
       if (cheat.state.startsWith('lv3')) ids.push('pigsty','barn','factory','sawmill','brick_kiln','home_final_land');
-      if (cheat.state === 'lv3complete') ids.push('home_landscape');
+      if (cheat.state === 'lv3complete' || cheat.state === 'lv3amenities') ids.push('home_landscape');
+      if (cheat.state === 'lv3amenities') ids.push('manor_fountain','manor_woodshop');
       for (const id of ids) if (!isBuilt(g, id)) {
         g.expansion.site = { project: id, openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
         finishSite(g, now);
       }
+      if(cheat.state==='lv3amenities') for(const item of LANDSCAPE) if(item.island==='home' && !amenityClear(g,item.x,item.z,item.radius) && !g.cleared.includes(item.id))g.cleared.push(item.id);
       return cheat.state.startsWith('lv3') ? '主岛三级测试状态已准备好；普通花园尚未开放候选工程' : cheat.state === 'complete' ? '主岛二级全部完工，已启用新小屋外壳' : '主岛子工程测试状态已准备好';
     }
     case 'petals':
@@ -161,7 +165,7 @@ export function validateTestCheat(value: unknown): asserts value is TestCheat {
   const c = value as Record<string, unknown>;
   const states: Record<string, readonly string[]> = {
     lighthouseFuel: ['full', 'empty', 'low'], weather: ['clear', 'thunder'], freight: ['storm', 'outage'],
-    railway: ['load', 'produce', 'advance'], warehouse: ['full', 'empty', 'delivery'], homeStage: ['land', 'pond', 'complete', 'lv3land', 'lv3complete'],
+    railway: ['load', 'produce', 'advance'], warehouse: ['full', 'empty', 'delivery'], homeStage: ['land', 'pond', 'complete', 'lv3land', 'lv3complete', 'lv3amenities'],
   };
   if (typeof c.kind !== 'string') throw new GardenError('未知测试操作');
   if (Object.hasOwn(states, c.kind)) {

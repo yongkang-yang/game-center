@@ -294,6 +294,44 @@
           "id": "private-id"
         }
       ]
+    },
+    {
+      "path": "assets/garden/blender/manor/source/BD346-source.glb",
+      "sha256": "ab4a1f0e537ee3b072240d3ea1794a221120c581668e319607d4e076ae2354a8",
+      "bytes": 32610844,
+      "used_by": "games/garden/scripts/blender/amenities_from_ai.py",
+      "linear": "BD-346",
+      "drive_parts": [
+        {
+          "name": "BD346_fountain_lv3_hunyuan_50k_v1.glb.part00",
+          "size_bytes": 16305422,
+          "id": "private-id"
+        },
+        {
+          "name": "BD346_fountain_lv3_hunyuan_50k_v1.glb.part01",
+          "size_bytes": 16305422,
+          "id": "private-id"
+        }
+      ]
+    },
+    {
+      "path": "assets/garden/blender/manor/source/BD348-source.glb",
+      "sha256": "db57fcb107af00515d4295ce6959b540ead05df9e94cbbf6181992fd2dd2d686",
+      "bytes": 35108232,
+      "used_by": "games/garden/scripts/blender/amenities_from_ai.py",
+      "linear": "BD-348",
+      "drive_parts": [
+        {
+          "name": "BD348_woodshop_lv3_hunyuan_50k_v1.glb.part00",
+          "size_bytes": 17554116,
+          "id": "private-id"
+        },
+        {
+          "name": "BD348_woodshop_lv3_hunyuan_50k_v1.glb.part01",
+          "size_bytes": 17554116,
+          "id": "private-id"
+        }
+      ]
     }
   ],
   "storage": {
