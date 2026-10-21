@@ -5,6 +5,8 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-21-site-icon', date: '2026-10-21', title: '花园有了自己的小图标',
+    items: ['浏览器标签页上的黑白小地球换成了浮岛上的小屋，开着很多页面时也能一眼找到花园；添加到手机主屏幕时也会用这个图标'] },
   { id: '2026-10-20-garden-companions', date: '2026-10-20', title: '花园里的新伙伴', items: [
     '宠物商店可以领养松鼠、兔子和橘猫了；点它们可以喂食、摸摸',
     '吃饱的宠物会帮忙赶鸟；发现找种子的小鸟时，也可以点标记赶走，护住刚播下的种子',
