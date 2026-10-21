@@ -1,10 +1,10 @@
 import { COTTAGE_AT, inCottage } from './layout.js';
 import { POND_CENTER, inPond } from './home-expansion.js';
 
-/** Pending user-supplied art. Tier variants replace one another, never coexist.
+/** Level-aware user-supplied art anchors. Tier variants replace one another, never coexist.
  * Keep the existing roots and gameplay exclusion footprints; concept images do
  * not authorize moving saved objects or inventing larger collision envelopes.
- * No model URL is registered until the actual GLB is delivered and inspected.
+ * Lv2 files are delivered; Lv3 remains reserved until its expansion PR.
  */
 export const HOME_MODEL_SLOTS = [
   { id: 'home-cottage-lv2', asset: 'BD212_cottage_Lv2', kind: 'cottage', level: 2,

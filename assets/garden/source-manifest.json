@@ -124,6 +124,73 @@
       "linear": "BD-188 (2026-10-17 follow-up)",
       "drive_file_id": "private-id",
       "source": "User-supplied Hunyuan export; original download URL in the task conversation."
+    },
+    {
+      "path": "assets/garden/blender/manor/source/BD339-source.glb",
+      "sha256": "f210e1ffb08efc01494109aa7208e5df9cef16b22b910eb0ab900848bcbcdc1a",
+      "bytes": 44115044,
+      "used_by": "games/garden/scripts/blender/manor_from_ai.py",
+      "linear": "BD-339",
+      "drive_parts": [
+        {
+          "name": "BD339_cottage_lv2_hunyuan_50k_v1.glb.part00",
+          "id": "private-id",
+          "url": "https://private-link.invalid",
+          "size": 24000000,
+          "sha256": "4913bbca9b737834edf214ddfcb53243b47ffc927f195da0ec63de359f419c23"
+        },
+        {
+          "name": "BD339_cottage_lv2_hunyuan_50k_v1.glb.part01",
+          "id": "private-id",
+          "url": "https://private-link.invalid",
+          "size": 20115044,
+          "sha256": "4ba4c88f6e28073549cfa9ca5a2e95ce619662bb063c2e222dffac72769a971a"
+        }
+      ]
+    },
+    {
+      "path": "assets/garden/blender/manor/source/BD340-source.glb",
+      "sha256": "d404ead1e079500a2644d23c37f85044575a2978dd502d3017d1d4d2e27799c1",
+      "bytes": 37401100,
+      "used_by": "games/garden/scripts/blender/manor_from_ai.py",
+      "linear": "BD-340",
+      "drive_parts": [
+        {
+          "name": "BD340_pond_lv2_hunyuan_50k_v1.glb.part00",
+          "id": "private-id",
+          "url": "https://private-link.invalid",
+          "bytes": 24000000,
+          "sha256": "4f2474d91df2ad1f087f26463ebd036a7b99334859e077b31434f0eee1e5758a"
+        },
+        {
+          "name": "BD340_pond_lv2_hunyuan_50k_v1.glb.part01",
+          "id": "private-id",
+          "url": "https://private-link.invalid",
+          "bytes": 13401100,
+          "sha256": "fbcb42e8610288f103e85763ba0b096e8bc6e8aa44795f2f12c6fb8090f09840"
+        }
+      ]
+    },
+    {
+      "path": "assets/garden/blender/manor/source/BD341-source.glb",
+      "sha256": "a5151dd4a75f11d1dee2adacf54e22932e8f76c6792326ab0888903a30bca715",
+      "bytes": 29002680,
+      "used_by": "games/garden/scripts/blender/manor_from_ai.py",
+      "linear": "BD-341",
+      "drive_parts": [
+        {
+          "name": "BD341_bridge_lv2_hunyuan_50k_v1.glb.part00",
+          "id": "private-id",
+          "bytes": 24000000,
+          "sha256": "d4dd43732720f56530c48f55dae105f9d197e274b7e270967d034313084b4457"
+        },
+        {
+          "name": "BD341_bridge_lv2_hunyuan_50k_v1.glb.part01",
+          "id": "private-id",
+          "bytes": 5002680,
+          "sha256": "2cbd2327abee272439ff4faa8e760622d7512c011c942235b6cb0d7782281446"
+        }
+      ]
     }
   ],
   "storage": {

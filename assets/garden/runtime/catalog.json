@@ -387,5 +387,50 @@
     "preview": null,
     "review": "Independent review passed against DESIGN.md, four model views, desktop and 390px day/night/default/close/landing evidence. Permanent image links are in the BD-219 PR comments; screenshots are not committed.",
     "preview_url": "https://private-link.invalid"
+  },
+  {
+    "id": "manor/cottage-lv2",
+    "name": "cottage-lv2",
+    "category": "manor",
+    "file": "games/garden/public/models/manor/cottage-lv2.glb",
+    "game_path": "games/garden/public/models/manor/cottage-lv2.glb",
+    "status": "in-game",
+    "license": "own-work",
+    "bytes": 2700696,
+    "source": "User-generated Hunyuan draft BD-339; verified split SHA in source-manifest.json; cleaned vertex colors, flat shading, no textures. Integrated and visually reviewed in draft PR #112; see its review comments.",
+    "preview": "https://private-link.invalid",
+    "source_file": "assets/garden/blender/manor/cottage-lv2.blend",
+    "lod": "games/garden/public/models/manor/cottage-lv2.lod.glb",
+    "review_url": "https://github.com/yongkang-yang/game-center/pull/112"
+  },
+  {
+    "id": "manor/pond-lv2",
+    "name": "pond-lv2",
+    "category": "manor",
+    "file": "games/garden/public/models/manor/pond-lv2.glb",
+    "game_path": "games/garden/public/models/manor/pond-lv2.glb",
+    "status": "in-game",
+    "license": "own-work",
+    "bytes": 1516404,
+    "source": "User-generated Hunyuan draft BD-340; verified split SHA in source-manifest.json; cleaned vertex colors, flat shading, no textures. Integrated and visually reviewed in draft PR #112; see its review comments.",
+    "preview": "https://private-link.invalid",
+    "source_file": "assets/garden/blender/manor/pond-lv2.blend",
+    "lod": "games/garden/public/models/manor/pond-lv2.lod.glb",
+    "review_url": "https://github.com/yongkang-yang/game-center/pull/112"
+  },
+  {
+    "id": "manor/pond-bridge",
+    "name": "pond-bridge",
+    "category": "manor",
+    "file": "games/garden/public/models/manor/pond-bridge.glb",
+    "game_path": "games/garden/public/models/manor/pond-bridge.glb",
+    "status": "in-game",
+    "license": "own-work",
+    "bytes": 570620,
+    "source": "User-generated Hunyuan draft BD-341; verified split SHA in source-manifest.json; cleaned vertex colors, flat shading, no textures. Integrated and visually reviewed in draft PR #112; see its review comments.",
+    "preview": "https://private-link.invalid",
+    "source_file": "assets/garden/blender/manor/pond-bridge.blend",
+    "lod": "games/garden/public/models/manor/pond-bridge.lod.glb",
+    "review_url": "https://github.com/yongkang-yang/game-center/pull/112"
   }
 ]

@@ -15,3 +15,7 @@ games/woodslide/scripts/out
 __pycache__/
 /assets/garden/blender/passenger-plane-ai.glb
 /assets/garden/blender/pets/source/*.glb
+
+/assets/garden/blender/manor/source/
+/assets/garden/blender/manor/*.blend1
+/.blender-venv

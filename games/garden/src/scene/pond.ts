@@ -4,13 +4,15 @@
 // The island cap is one coarse mesh, so the hole is cut with the stencil buffer instead of geometry: an
 // invisible lid at ground level marks the opening (only where nothing nearer covers it), then the basin's
 // inside faces draw there ignoring the ground's depth, then fish, reeds and food draw normally inside.
+import { Geo, Rand } from './artisan';
+import { tree } from './scenery';
 import { pondPoint, pondRadii } from '../home-expansion';
 import { loadModel } from '../loading';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { AnimationMixer, Box3, Object3D } from 'three';
 import { gpuPond } from './grass';
 import {
-  Group, Mesh, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute, CylinderGeometry, SphereGeometry, ConeGeometry,
+  Group, Mesh, MeshStandardMaterial, BoxGeometry, BufferGeometry, Float32BufferAttribute, CylinderGeometry, SphereGeometry, ConeGeometry,
   OctahedronGeometry, Color, Vector3, DoubleSide, BackSide, RingGeometry, MeshBasicMaterial,
   AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, AlwaysDepth,
 } from 'three';
@@ -99,6 +101,30 @@ export class Pond {
   private fishMat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, side: DoubleSide });
 
   private level = 1;
+  private manorArt = new Group();
+  private artGeneration = 0;
+  private cascade: Mesh | null = null;
+  onArtChanged: ((loaded: boolean) => void) | null = null;
+  get hasManorArt() { return this.manorArt.children.length > 0; }
+
+  private async loadManorArt() {
+    const generation = ++this.artGeneration;
+    if (this.level < 2) return;
+    try {
+      const [shore, bridge] = await Promise.all([loadModel('./models/manor/pond-lv2.glb'), loadModel('./models/manor/pond-bridge.glb')]);
+      if (generation !== this.artGeneration || this.level < 2) return;
+      const bank = shore.scene.clone(true), crossing = bridge.scene.clone(true);
+      crossing.position.set(-1.12,.20,.05); crossing.rotation.y = Math.PI / 2;
+      this.manorArt.add(bank, crossing);
+      const islandTree = new Geo(); tree(islandTree, new Rand(341), 0, 0, .31, ['#f2b8c6','#f6c9d3','#eaa3b6','#f9dbe1'], false);
+      const blossom = islandTree.toGroup(); blossom.position.y = .28; this.manorArt.add(blossom);
+      this.manorArt.traverse(o => { o.userData.pond = true; if (o instanceof Mesh) { o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone(); o.geometry = o.geometry.clone(); o.castShadow = true; o.receiveShadow = true; o.renderOrder = 1.4; } });
+      this.onArtChanged?.(true);
+      // Animated water ribbon from the high back ledge into the existing live basin.
+      const ribbon = new Mesh(new BoxGeometry(.15,.25,.035), new MeshStandardMaterial({color:'#8ed7e5',transparent:true,opacity:.75,roughness:.2}));
+      ribbon.position.set(-.08,.38,-1.01); this.manorArt.add(ribbon); this.cascade = ribbon;
+    } catch { /* Preserve the functional basin and removable stones on load failure. */ }
+  }
   get currentLevel() { return this.level; }
   constructor(level = 1) {
     this.level = level;
@@ -143,6 +169,8 @@ export class Pond {
     this.foam.renderOrder = 3;
     this.group.add(this.water, this.algae, this.foam);
     this.group.position.copy(POND_C);
+    this.group.add(this.manorArt);
+    void this.loadManorArt();
   }
 
   private shape(geometry: BufferGeometry) {
@@ -157,7 +185,7 @@ export class Pond {
   setLevel(level: number) {
     if (level === this.level) return;
     // Keep the public group and all fish objects. Replace the basin, lid and surface only.
-    this.level = level;
+    this.level = level; this.artGeneration++; this.onArtChanged?.(false);
     const replacement = new Pond(level);
     for (const child of [...this.group.children]) {
       if (this.fish.some(f => f.mesh === child)) continue;
@@ -167,6 +195,8 @@ export class Pond {
     this.group.add(...[...replacement.group.children]);
     replacement.fishMat.dispose(); replacement.rippleMat.dispose();
     this.water = replacement.water; this.waterMat = replacement.waterMat;
+    replacement.artGeneration++; this.manorArt = replacement.manorArt; this.cascade = null;
+    void this.loadManorArt();
     this.algae = replacement.algae; this.foam = replacement.foam; this.foamMat = replacement.foamMat;
     this.food = []; this.ripples = [];
     this.group.traverse(o => { o.userData.pond = true; });
@@ -277,11 +307,12 @@ export class Pond {
 
   private newTarget(f: Swimmer) {
     const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.72; // the walls slope in, keep clear of them
-    const point = pondPoint(this.level, a); f.tx = point.x * d; f.tz = point.z * d;
+    const point = pondPoint(this.level, a); f.tx = point.x * Math.max(this.level >= 2 ? .37 : 0, d); f.tz = point.z * Math.max(this.level >= 2 ? .37 : 0, d);
   }
 
   update(dt: number) {
     this.t += dt;
+    if (this.cascade) this.cascade.scale.x = .92 + Math.sin(this.t * 7) * .08;
     const lazy = this.hungry || this.dirty;
     this.water.position.y = SURFACE + Math.sin(this.t * 1.3) * 0.004;
     this.foamMat.opacity = 0.32 + Math.sin(this.t * 0.9) * 0.1;
@@ -325,6 +356,7 @@ export class Pond {
       // stay inside the ellipse
       const { rx, rz } = pondRadii(this.level, f.x, f.z);
       const e = (f.x / (rx * .78)) ** 2 + (f.z / (rz * .78)) ** 2;
+      if (this.level >= 2 && Math.hypot(f.x,f.z) < .38) { const a = Math.atan2(f.z,f.x); f.x = Math.cos(a)*.39; f.z = Math.sin(a)*.39; this.newTarget(f); }
       if (e > 1) { f.x /= Math.sqrt(e); f.z /= Math.sqrt(e); this.newTarget(f); }
       if (Math.hypot(tx - f.x, tz - f.z) < 0.1 && !this.food.length) this.newTarget(f);
       const wig = Math.sin(this.t * (lazy ? 3 : 9) + f.phase) * (lazy ? 0.08 : 0.25);
