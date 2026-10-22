@@ -340,13 +340,6 @@ addNeeds(() => {
   if (garden.pet && petHungry(garden, t)) out.push({ id: 'dog', tone: 'warn', priority: 80, text: `🐕 ${garden.pet.name}饿了`, run: () => showPet() });
   if (garden.pet && petSick(garden.pet, t)) out.push({ id: 'dogSick', tone: 'warn', priority: 78, text: `🤒 ${garden.pet.name}有点感冒`, run: () => showPet() });
   else if (garden.pet && petLonely(garden.pet, t)) out.push({ id: 'dogLonely', tone: 'love', priority: 60, text: `🥺 ${garden.pet.name}想要摸摸`, run: () => showPet() });
-  { // tidied scenery that grew back: a quiet reminder once a few pieces are back
-    const back = [...regrown(garden, t)].filter(([id]) => landscapeItem(id)!.kind !== 'grass');
-    if (back.length >= 5) {
-      const big = back.sort((a, b) => landscapeItem(b[0])!.size * b[1] - landscapeItem(a[0])!.size * a[1])[0][0];
-      out.push({ id: 'regrow', tone: '', priority: 12, text: `🌿 又长出了 ${back.length} 处杂草和石头 · 去整理`, run: () => showLandscape(big) });
-    }
-  }
   if (fishFeedNeed(garden, me, t)) out.push({ id: 'fish', tone: 'warn', priority: 85, text: '🐟 鱼饿了 · 一键喂', run: () => feedFish() });
   if (garden.mysteries?.instances.some((q) => q.status === 'claimable')) out.push({ id: 'quest', tone: 'gold', priority: 55, text: '🏴 探索奖励可以领了', run: () => $('btnQuests').click() });
   const nudge = nextQuestStep(garden, me);

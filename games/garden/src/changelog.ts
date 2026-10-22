@@ -5,6 +5,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-22-no-regrow-chip', date: '2026-10-22', title: '整理花园的提示不再常驻', items: [
+    '首页左上角不再反复出现「去整理」的提示了；想整理时，用「铲除」点野花、草丛、碎石就好，奖励不变',
+  ] },
   { id: '2026-10-21-fish-feeding', date: '2026-10-21', title: '喂鱼改成两人各喂一次', items: [
     '喂一次鱼能饱 12 小时，每人每天能喂一次；两个人都喂过，鱼就能饱一整天',
     '池塘面板会显示你和对方今天有没有喂过',
