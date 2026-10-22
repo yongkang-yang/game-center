@@ -5,6 +5,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-22-no-regrow-chip', date: '2026-10-22', title: '整理花园的提示不再常驻', items: [
+    '首页左上角不再反复出现「去整理」的提示了；想整理时，用「铲除」点野花、草丛、碎石就好，奖励不变',
+  ] },
   { id: '2026-10-20-garden-companions', date: '2026-10-20', title: '花园里的新伙伴', items: [
     '宠物商店可以领养松鼠、兔子和橘猫了；点它们可以喂食、摸摸',
     '吃饱的宠物会帮忙赶鸟；发现找种子的小鸟时，也可以点标记赶走，护住刚播下的种子',
