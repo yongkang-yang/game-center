@@ -21,7 +21,7 @@ import { buildPlant } from './scene/plants';
 import {
   COMPANIONS, companionOf, type CompanionKind, Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
   bloomsLeftOf,
-  partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
+  partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, fishFeedsLeft, fishFeedNeed, FISH_FEED_HOURS, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, MAX_FISH, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, treeVariants, spotAvailable,
@@ -340,7 +340,7 @@ addNeeds(() => {
   if (garden.pet && petHungry(garden, t)) out.push({ id: 'dog', tone: 'warn', priority: 80, text: `🐕 ${garden.pet.name}饿了`, run: () => showPet() });
   if (garden.pet && petSick(garden.pet, t)) out.push({ id: 'dogSick', tone: 'warn', priority: 78, text: `🤒 ${garden.pet.name}有点感冒`, run: () => showPet() });
   else if (garden.pet && petLonely(garden.pet, t)) out.push({ id: 'dogLonely', tone: 'love', priority: 60, text: `🥺 ${garden.pet.name}想要摸摸`, run: () => showPet() });
-  if (garden.fish.length && fishHungry(garden, t)) out.push({ id: 'fish', tone: '', priority: 50, text: '🐟 鱼饿了', run: () => setTool('feed') });
+  if (fishFeedNeed(garden, me, t)) out.push({ id: 'fish', tone: 'warn', priority: 85, text: '🐟 鱼饿了 · 一键喂', run: () => feedFish() });
   if (garden.mysteries?.instances.some((q) => q.status === 'claimable')) out.push({ id: 'quest', tone: 'gold', priority: 55, text: '🏴 探索奖励可以领了', run: () => $('btnQuests').click() });
   const nudge = nextQuestStep(garden, me);
   if (nudge) out.push({ id: `quest-next:${nudge.questId}`, tone: '', priority: 30, text: nudge.text, run: () => {
@@ -356,12 +356,13 @@ addNeeds(() => {
 function plotMarks(): { plot: number; kind: PlotMark }[] {
   if (!garden) return [];
   const t = now();
-  return garden.plots.flatMap((p, i): { plot: number; kind: PlotMark }[] => {
+  const pond = fishFeedNeed(garden, me, t) && !problemsAt(garden, POND).length ? [{ plot: POND, kind: 'hungry' as PlotMark }] : [];
+  return pond.concat(garden.plots.flatMap((p, i): { plot: number; kind: PlotMark }[] => {
     if (!p || !plotOpen(garden!, i) || problemsAt(garden!, i).length) return [];
     if (progress(p, t).stage === 4) return [{ plot: i, kind: 'harvest' as const }];
     if (needsWater(p, t)) return [{ plot: i, kind: (isThirsty(p, t) ? 'thirsty' : 'water') as 'thirsty' | 'water' }];
     return [];
-  });
+  }));
 }
 
 // ---------- server sync ----------
@@ -688,10 +689,13 @@ function showPond() {
     const counts = new Map<string, number>();
     for (const f of garden.fish) counts.set(f.kind, (counts.get(f.kind) ?? 0) + 1);
     const fed = hungry ? '<span class="warn">鱼饿了</span>，都沉在水底不动' : `刚喂过，还能饱 <b>${Math.max(1, Math.round((garden.fedUntil - t) / HOUR))} 小时</b>`;
+    const mine = fishFeedsLeft(garden, me, t) > 0, other = partner();
+    const today = `${mine ? '你今天还能喂 1 次' : '你今天已经喂过了'}${other ? ` · ${esc(other.nick)}${fishFeedsLeft(garden, other.id, t) > 0 ? '今天还没喂' : '今天喂过了'}` : ''}`;
     return `<h3>小池塘<small>${garden.fish.length} / ${MAX_FISH} 条</small></h3>
       <p>${fed}</p>
+      <p class="muted">${today} · 每人每天喂一次，一次饱 ${FISH_FEED_HOURS} 小时</p>
       <p class="muted">${[...counts].map(([k, n]) => `${fishOf(k).name}${n > 1 ? ` ×${n}` : ''}`).join('、') || '还没有鱼'}</p>
-      <div class="btns">${garden.fedUntil <= t + 12 * HOUR && garden.fish.length ? '<button class="primary small" data-feed="1">喂鱼</button>' : ''}<button class="pill small" data-shopfish="1">买鱼</button></div>
+      <div class="btns">${garden.fedUntil <= t + 12 * HOUR && garden.fish.length && mine ? '<button class="primary small" data-feed="1">喂鱼</button>' : ''}<button class="pill small" data-shopfish="1">买鱼</button></div>
       ${problemRows(garden.problems.filter((p) => p.target === POND))}`;
   });
 }
@@ -1427,7 +1431,7 @@ function tap(x: number, y: number, pointer: string) {
       if (tool === 'look') showDecor(hit.id!);
       return;
     case 'mark':
-      if (hit.id === 'harvest') harvestPlots([hit.plot]); else waterPlots([hit.plot]);
+      if (hit.id === 'hungry') feedFish(); else if (hit.id === 'harvest') harvestPlots([hit.plot]); else waterPlots([hit.plot]);
       return;
     case 'questChest': {
       const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me);
