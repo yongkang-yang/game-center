@@ -13,8 +13,7 @@ import { ledger } from './economy.js';
 import { HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
 import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
 
-export type ProjectId = import('./harbor-projects.js').HarborProjectId | 'manor_fountain' | 'manor_woodshop' | 'home_final_land' | 'home_landscape' | 'home_land' | 'home_cottage' | 'home_pond' | 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'resource-volcano' | 'refinery' | 'factory_2' | 'volcano_anchor' | 'runway_1' | 'runway_2' | 'runway_3';
-export interface ProjectInfo {
+export type ProjectId = import('./harbor-projects.js').HarborProjectId | 'manor_fountain' | 'manor_woodshop' | 'home_final_land' | 'home_landscape' | 'home_land' | 'home_cottage' | 'home_pond' | 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'resource-volcano' | 'refinery' | 'factory_2' | 'volcano_anchor' | 'runway_1' | 'runway_2' | 'runway_3';export interface ProjectInfo {
   id: ProjectId;
   name: string;
   blurb: string;
