@@ -8,10 +8,12 @@ import { ISLAND_DESIGN, MAX_LEVEL } from './islands.js';
 import { TANK_CAPACITY, settleLighthouse } from './lighthouse.js';
 import { departFreight, settleFreight, type FreightRoute } from './lighthouse-freight.js';
 import { hasIndustry, factoryBuilt, ordersFor } from './industry.js';
+import { FACILITIES as VOLCANO_FACILITIES, VOLCANO, settleVolcano } from './volcano-island.js';
 import { LEG_MS } from './railway.js';
 
 export type TestCheat =
   | { kind: 'harbor'; state: 'lv1' | 'lv2' | 'lv3' }
+  | { kind: 'volcano'; level: 1 | 2 | 3 }
   | { kind: 'petals' }
   | { kind: 'materials' }
   | { kind: 'finishSite' }
@@ -60,6 +62,22 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
       const island = g.islands.find(i => i.id === 'factory');
       if (island) island.level = Math.max(island.level, level); else g.islands.push({ ...ISLAND_DESIGN.factory, level });
       return '工业港测试场景已准备好，未修改库存或正在运输的货物';
+    }
+    case 'volcano': {
+      for (const id of ['factory', 'brick_kiln', 'factory_2', 'volcano_anchor', 'resource-beach', VOLCANO, 'refinery'] as const) {
+        if (!isBuilt(g, id)) g.expansion.built.push({ project: id, at: now, by: [g.members[0].id], names: [g.members[0].nick] });
+      }
+      for (const id of ['factory', VOLCANO]) if (!g.islands.some(i => i.id === id)) g.islands.push({ ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: id === 'factory' ? 2 : 1 });
+      g.islands.find(i => i.id === 'factory')!.level = 2;
+      g.railway.depot.capacitySP ??= 160;
+      for (const id of VOLCANO_FACILITIES) {
+        const f = g.volcanoIsland.facilities[id];
+        if (f.level >= cheat.level) continue;
+        f.construction = { target: cheat.level, startedAt: now, readyAt: now, by: g.members[0].id };
+      }
+      settleVolcano(g, now);
+      g.petals = TEST_PETALS; g.lighthouse.tank = 3; g.lighthouse.fuel = TANK_CAPACITY[3];
+      return `火山岛设施至少 V${cheat.level}；本地库存、在途及生产序号保留，可推进时间查看物流`;
     }
     case 'petals':
       g.petals = TEST_PETALS;
@@ -166,6 +184,8 @@ export function validateTestCheat(value: unknown): asserts value is TestCheat {
   if (typeof c.kind !== 'string') throw new GardenError('未知测试操作');
   if (Object.hasOwn(states, c.kind)) {
     if (!states[c.kind].includes(c.state as string)) throw new GardenError('未知测试状态');
+  } else if (c.kind === 'volcano') {
+    if (![1, 2, 3].includes(c.level as number)) throw new GardenError('请选择 V1–V3');
   } else if (c.kind === 'skip') {
     if (typeof c.hours !== 'number' || !Number.isInteger(c.hours) || c.hours < 1 || c.hours > 720) throw new GardenError('跳过的时间要在 1 小时到 30 天之间');
   } else if (!['petals', 'materials', 'finishSite', 'buildNext', 'maxLevels', 'advanceMinute'].includes(c.kind)) throw new GardenError('未知测试操作');

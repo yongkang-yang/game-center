@@ -5,7 +5,6 @@ import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, PointLight, Texture, 
 import type { Garden } from '../sim';
 import { FACTORY, ISLAND_DESIGN } from '../islands';
 import { FACILITIES, POINTS, RESOURCE_ISLAND, RESOURCE_LINE, PORT_DEPOT, pointDepot, hasResourceIsland } from '../resource-island';
-import { intoWarehouse } from '../lighthouse-freight';
 import { stockSP, type Stock } from '../materials';
 import { PORT_SAILBOAT_BERTH, PORT_SAILBOAT_PIER, RESOURCE_ASSETS, RESOURCE_PADS } from '../resource-island-assets';
 import { loadModel } from '../loading';
@@ -245,7 +244,7 @@ export class ResourceIslandScene {
     const beach = new Vector3(at.x + pad.x, at.y + pad.y, at.z + pad.z), port = MOORING;
     if (v) {
       const k = Math.max(0, Math.min(1, (Date.now() + this.clock - v.departedAt) / (v.arrivesAt - v.departedAt)));
-      const from = v.route.from === PORT_DEPOT ? beach : port, to = v.route.to !== PORT_DEPOT ? port : beach;
+      const from = v.route.from === PORT_DEPOT ? beach : port, to = v.route.to === PORT_DEPOT ? beach : port;
       this.boat.position.lerpVectors(from, to, k); this.boat.position.y += Math.sin(k * Math.PI) * 4;
       this.boat.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
     } else if (line?.leg === 1) { this.boat.position.copy(port); this.boat.rotation.y = MOORED_HEADING; }
