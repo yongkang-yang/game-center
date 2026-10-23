@@ -5,6 +5,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-23-gathering-models', date: '2026-10-23', title: '采集设施的样子更清楚了', items: [
+    '已开放的采集设施会随等级更换外观，远景和手机画面也保留各级轮廓',
+  ] },
   { id: '2026-10-22-no-regrow-chip', date: '2026-10-22', title: '整理花园的提示不再常驻', items: [
     '首页左上角不再反复出现「去整理」的提示了；想整理时，用「铲除」点野花、草丛、碎石就好，奖励不变',
   ] },
@@ -12,6 +15,10 @@ export const CHANGELOG: ChangeEntry[] = [
     '喂一次鱼能饱 12 小时，每人每天能喂一次；两个人都喂过，鱼就能饱一整天',
     '池塘面板会显示你和对方今天有没有喂过',
     '鱼饿了的时候，池塘上方会出现小鱼标记，提醒栏也会提示，点一下就能喂；今天已经喂过的人不会收到提醒',
+  ] },
+  { id: '2026-10-20-resource-handling', date: '2026-10-20', title: '采集与运输各有成长', items: [
+    '已开放地点的采集、暂存和载重可以分别升级，面板会显示各处库存和等待原因',
+    '库存满时生产会暂停，腾出空间后继续；运输和应急采购都能查看入库来源',
   ] },
   { id: '2026-10-20-auto-freight', date: '2026-10-20', title: '货运会自己接力了', items: [
     '已开通的运输会按订单和安全库存自动备料；原料到齐才开工，成品自动接车，满仓时安全等候',

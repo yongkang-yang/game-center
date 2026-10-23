@@ -105,7 +105,7 @@ export function applyStoryRequest(g: Garden, actions: Action[], who: string, req
   const validId = /^[a-zA-Z0-9-]{12,80}$/.test(requestId);
   const help = actions.filter(a => a.op === 'questHelp');
   if (help.length > 1 || (help.length && !validId)) throw new GardenError('请逐次选择提示');
-  if (actions.some((a) => ['warehouseDonate', 'warehouseUpgrade', 'warehouseDeposit', 'dispatchFactory', 'supplyFactory', 'emergencyPurchase', 'buildResourceFacility'].includes(a.op)) && !validId) throw new GardenError('请刷新页面后再使用仓库');
+  if (actions.some((a) => ['warehouseDonate', 'warehouseUpgrade', 'warehouseDeposit', 'dispatchFactory', 'supplyFactory', 'emergencyPurchase', 'buildResourceFacility', 'buildVolcanoFacility'].includes(a.op)) && !validId) throw new GardenError('请刷新页面后再使用仓库');
   if (actions.some((a) => a.op === 'observe') && !validId) throw new GardenError('请刷新页面后再观察');
   // Normalize first so migration reads the same fields the rules will. A thrown action discards this copy.
   normalize(copy, now);

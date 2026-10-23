@@ -66,7 +66,7 @@ function homeLoad(g: Garden): Stock {
 
 /** Finished orders the next train from the factory takes: fits the train and the manor's free SP. */
 function factoryLoad(g: Garden, at: number): { stock: Stock; raw: Stock; orders: { f: (typeof FACTORIES)[number]; o: FactoryOrder }[] } {
-  const stock: Stock = {}, orders: { f: (typeof FACTORIES)[number]; o: FactoryOrder }[] = [];
+  const stock: Stock = {}, raw: Stock = {}, orders: { f: (typeof FACTORIES)[number]; o: FactoryOrder }[] = [];
   let room = capacity(g), home = freeSP(g.warehouse);
   for (const { f, o } of outputOrders(g)) {
     const sp = o.amount * SP[o.output];
@@ -77,12 +77,18 @@ function factoryLoad(g: Garden, at: number): { stock: Stock; raw: Stock; orders:
   }
   // Only construction demand comes home as raw cargo. Keep enough at the port for real
   // factory orders and explicit safety targets; donated construction materials are already excluded.
-  const raw: Stock = {}, demand = g.expansion.site ? remaining(g.expansion.site) : {}, needed = factoryDemand(g);
+  const demand = g.expansion.site ? remaining(g.expansion.site) : {}, needed = factoryDemand(g);
   for (const [id, target] of Object.entries(demand) as [MaterialId, number][]) {
     if (!isMaterial(id)) continue;
     const n = Math.min(Math.max(0, target - have(g.warehouse, id) - inboundOf(g.warehouse, id)),
       Math.max(0, have(g.railway.depot, id) - (needed[id] ?? 0)), Math.floor(Math.min(room, home) / SP[id]));
     if (n > 0) { raw[id] = n; stock[id] = (stock[id] ?? 0) + n; room -= n * SP[id]; home -= n * SP[id]; }
+  }
+  // Renewable volcanic minerals have no consuming recipe yet. Return surplus on the same
+  // automatic train after finished orders, so they cannot permanently crowd out refining.
+  for (const id of ['ore', 'obsidian', 'sulfur'] as const) {
+    const n = Math.min(Math.max(0, have(g.railway.depot, id) - (needed[id] ?? 0)), Math.floor(Math.min(room, home) / SP[id]));
+    if (!n) continue; raw[id] = (raw[id] ?? 0) + n; stock[id] = (stock[id] ?? 0) + n; room -= n * SP[id]; home -= n * SP[id];
   }
   return { stock, raw, orders };
 }
@@ -250,7 +256,7 @@ export function enableRailway(g: Garden, now: number) {
 export function sendRailway(g: Garden, id: string, amount: number, now: number, who: string | null = null) {
   const r = g.railway;
   if (!r.enabled || !hasIndustry(g)) throw new GardenError('先在车站开启运输');
-  if (!isMaterial(id) || !['wood', 'stone', 'sand', 'fuel'].includes(id) || !Number.isSafeInteger(amount) || amount <= 0)
+  if (!isMaterial(id) || !['wood', 'stone', 'sand', 'fuel', 'crude', 'ore', 'obsidian', 'sulfur'].includes(id) || !Number.isSafeInteger(amount) || amount <= 0)
     throw new GardenError('请选择有效的原料数量');
   const protectedCount = g.expansion.site ? (remaining(g.expansion.site)[id] ?? 0) : 0;
   if (have(g.warehouse, id) - protectedCount < amount) throw new GardenError('先留够当前扩建所需的材料');
