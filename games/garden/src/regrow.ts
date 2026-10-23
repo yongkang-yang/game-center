@@ -1,3 +1,4 @@
+import { secondaryCottageBlocks } from './secondary-cottage.js';
 import { LANDSCAPE, type LandscapeItem, type LandscapeKind } from './landscape.js';
 import { HOME, type IslandId } from './islands.js';
 import type { Stock } from './materials.js';
@@ -22,6 +23,8 @@ const TIMING: Record<LandscapeKind, { delay: number; grow: number }> = {
 export const REGROW_MAX = 24, REGROW_MAX_GRASS = 10;
 
 export interface RegrowState {
+  expansion?: { built: readonly { project: string }[] };
+  pet?: { bed?: { x: number; z: number; island?: IslandId } | null } | null;
   createdAt: number;
   cleared: readonly string[];
   landscapeEvents?: readonly { itemId: string; at: number }[];
@@ -37,6 +40,7 @@ const hash = (a: number, b: number) => {
 };
 /** Something the players put down (a decoration, their own tree) keeps the spot: nothing grows back under it. */
 function covered(g: RegrowState, item: LandscapeItem) {
+  if(item.island === HOME && secondaryCottageBlocks(g,item.x,item.z,item.radius))return true;
   const near = (o: { island?: IslandId; x: number; z: number }, r: number) => (o.island ?? HOME) === item.island && Math.hypot(o.x - item.lx, o.z - item.lz) < r;
   return (g.decor ?? []).some((d) => near(d, item.radius + 0.3)) || (g.trees ?? []).some((t) => near(t, item.radius + 0.5));
 }

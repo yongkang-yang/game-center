@@ -414,7 +414,7 @@ function testTools() {
   testPanel.style.overflowY = 'auto';
   const cheats: [string, import('./test-garden').TestCheat][] = [
     ['补满花瓣', { kind: 'petals' }], ['装满仓库', { kind: 'materials' }], ['直接建成下一个扩建', { kind: 'buildNext' }],
-    ['主岛：地皮完成', { kind: 'homeStage', state: 'land' }], ['主岛：池塘完成', { kind: 'homeStage', state: 'pond' }], ['主岛：主岛二级全部完工', { kind: 'homeStage', state: 'complete' }],
+    ['主岛：地皮完成', { kind: 'homeStage', state: 'land' }], ['主岛：池塘完成', { kind: 'homeStage', state: 'pond' }], ['主岛：二级全部完工', { kind: 'homeStage', state: 'complete' }], ['主岛三级：最终地皮', { kind: 'homeStage', state: 'lv3land' }], ['主岛三级：景观完工', { kind: 'homeStage', state: 'lv3complete' }],
     ['当前工地完工', { kind: 'finishSite' }], ['全部升到最高级', { kind: 'maxLevels' }],
     ['时间 +6 小时', { kind: 'skip', hours: 6 }], ['时间 +1 天', { kind: 'skip', hours: 24 }],
     ['工业港：一级码头', { kind: 'harbor', state: 'lv1' }],

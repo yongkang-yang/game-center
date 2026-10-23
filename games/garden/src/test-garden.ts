@@ -12,7 +12,7 @@ import { FACILITIES as VOLCANO_FACILITIES, VOLCANO, settleVolcano } from './volc
 import { LEG_MS } from './railway.js';
 
 export type TestCheat =
-  | { kind: 'homeStage'; state: 'land' | 'pond' | 'complete' }
+  | { kind: 'homeStage'; state: 'land' | 'pond' | 'complete' | 'lv3land' | 'lv3complete' }
   | { kind: 'harbor'; state: 'lv1' | 'lv2' | 'lv3' }
   | { kind: 'volcano'; level: 1 | 2 | 3 }
   | { kind: 'petals' }
@@ -56,12 +56,14 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
   switch (cheat.kind) {
     case 'homeStage': {
       if (g.expansion.site) throw new GardenError('请先完成当前工地');
-      const ids: ProjectId[] = ['farm', 'home_land', ...(cheat.state === 'land' ? [] : ['home_pond'] as ProjectId[]), ...(cheat.state === 'complete' ? ['home_cottage'] as ProjectId[] : [])];
+      const ids: ProjectId[] = ['farm', 'home_land', ...(cheat.state === 'land' ? [] : ['home_pond'] as ProjectId[]), ...(['complete','lv3land','lv3complete'].includes(cheat.state) ? ['home_cottage'] as ProjectId[] : [])];
+      if (cheat.state.startsWith('lv3')) ids.push('pigsty','barn','factory','sawmill','brick_kiln','home_final_land');
+      if (cheat.state === 'lv3complete') ids.push('home_landscape');
       for (const id of ids) if (!isBuilt(g, id)) {
         g.expansion.site = { project: id, openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
         finishSite(g, now);
       }
-      return cheat.state === 'complete' ? '主岛二级全部完工，已启用新小屋外壳' : '主岛子工程测试状态已准备好';
+      return cheat.state.startsWith('lv3') ? '主岛三级测试状态已准备好；普通花园尚未开放候选工程' : cheat.state === 'complete' ? '主岛二级全部完工，已启用新小屋外壳' : '主岛子工程测试状态已准备好';
     }
     case 'harbor': {
       const level = Number(cheat.state.slice(-1));
@@ -189,7 +191,7 @@ export function validateTestCheat(value: unknown): asserts value is TestCheat {
   const states: Record<string, readonly string[]> = {
     harbor: ['lv1', 'lv2', 'lv3'],
     lighthouseFuel: ['full', 'empty', 'low'], weather: ['clear', 'thunder'], freight: ['storm', 'outage'],
-    railway: ['load', 'produce', 'advance'], warehouse: ['full', 'empty', 'delivery'], homeStage: ['land', 'pond', 'complete'],
+    railway: ['load', 'produce', 'advance'], warehouse: ['full', 'empty', 'delivery'], homeStage: ['land', 'pond', 'complete', 'lv3land', 'lv3complete'],
   };
   if (typeof c.kind !== 'string') throw new GardenError('未知测试操作');
   if (Object.hasOwn(states, c.kind)) {

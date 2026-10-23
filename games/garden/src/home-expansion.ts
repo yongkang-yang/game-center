@@ -1,18 +1,20 @@
 import type { Garden } from './sim.js';
 
-export const HOME_PROJECTS = ['home_land', 'home_cottage', 'home_pond'] as const;
+export const HOME_PROJECTS = ['home_land', 'home_cottage', 'home_pond', 'home_final_land', 'home_landscape'] as const;
 export type HomeProject = typeof HOME_PROJECTS[number];
 type State = Pick<Garden, 'expansion' | 'islands'>;
 export const homeProject = (id: string): id is HomeProject => (HOME_PROJECTS as readonly string[]).includes(id);
 export const homeDone = (g: State, id: HomeProject) => g.expansion.built.some(b => b.project === id);
-export const homeTerrainLevel = (g: State) => Math.max(g.islands.find(i => i.id === 'home')?.level ?? 1, homeDone(g, 'home_land') ? 2 : 1);
-export const homePondLevel = (g: State) => homeDone(g, 'home_pond') ? 2 : 1;
-export const homeComplete = (g: State) => HOME_PROJECTS.every(id => homeDone(g, id));
-export const fishCapacity = (g: State) => homePondLevel(g) === 2 ? 16 : 10;
+export const homeTerrainLevel = (g: State) => Math.min(3, Math.max(g.islands.find(i => i.id === 'home')?.level ?? 1, homeDone(g, 'home_final_land') ? 3 : homeDone(g, 'home_land') ? 2 : 1));
+export const homePondLevel = (g: State) => homeDone(g, 'home_landscape') ? 3 : homeDone(g, 'home_pond') ? 2 : 1;
+export const homeComplete = (g: State) => ['home_land','home_cottage','home_pond'].every(id => homeDone(g, id as HomeProject));
+export const fishCapacity = (g: State) => homePondLevel(g) >= 2 ? 16 : 10;
 /** Only the last subproject celebrates the whole tier, regardless of the chosen order. */
 export function homeFinalCompletion(g: State, id: string) {
-  if (!homeProject(id) || !homeComplete(g)) return false;
-  return g.expansion.built.filter(b => homeProject(b.project)).at(-1)?.project === id;
+  if (!homeProject(id)) return false;
+  if (id === 'home_landscape') return homeDone(g, 'home_final_land') && homeDone(g, 'home_landscape');
+  if (id === 'home_final_land' || !homeComplete(g)) return false;
+  return g.expansion.built.filter(b => ['home_land','home_cottage','home_pond'].includes(b.project)).at(-1)?.project === id;
 }
 
 export const POND_CENTER = { x: -4.7, z: 3.7 };
