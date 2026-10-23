@@ -8,7 +8,7 @@ import { join } from 'node:path';
 export async function prepareVolcanoModels(dir) {
   await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
-  const files = ['island_base', 'volcano', 'barrel_props', ...[1, 2, 3].flatMap(n => [`airship_lv${n}`, `mooring_lv${n}`, `oil_rig_v${n}`])].map(name => `${name}.glb`);
+  const files = ['island_base', 'volcano', 'barrel_props', ...[1, 2, 3].flatMap(n => [`mine_lv${n}`, `airship_lv${n}`, `mooring_lv${n}`, `oil_rig_v${n}`])].map(name => `${name}.glb`);
   for (const file of files) {
     for (const lod of [false, true]) {
       const doc = await io.read(join(dir, file));

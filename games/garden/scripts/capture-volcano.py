@@ -34,10 +34,10 @@ with sync_playwright() as p:
         page.add_style_tag(content='.test-tools{display:none!important}')
         page.evaluate("()=>document.getElementById('loading').classList.add('gone')")
         def capture(name, hour, view, close=False):
-            page.evaluate('''async ({hour,view,close}) => {const w=window.garden.world;await window.garden.refresh(false);w.hourOverride=hour;w.applyTime(true);w.flyTo(view,true);if(close){w.controls.target.set(-57,1,-35);w.camera.position.set(-45,13,-15);w.controls.update();}window.volcanoUpdate(0);}''', {'hour': hour, 'view': view, 'close': close})
+            page.evaluate('''async ({hour,view,close,mineClose}) => {const w=window.garden.world;await window.garden.refresh(false);w.hourOverride=hour;w.applyTime(true);w.flyTo(view,true);if(close){if(mineClose){w.controls.target.set(-64,1.35,-37);w.camera.position.set(-57,7,-25);}else{w.controls.target.set(-57,1,-35);w.camera.position.set(-45,13,-15);}w.controls.update();}window.volcanoUpdate(0);}''', {'hour': hour, 'view': view, 'close': close, 'mineClose': close and name.startswith('v')})
             page.evaluate('(value)=>window.captureCargo=value',name.startswith('cargo'))
             if view == 'island:resource-volcano':
-                page.wait_for_function('''()=>{const w=window.garden.world;window.volcanoUpdate(0);return w.volcanoIsland.models.length>=(window.captureCargo?5:4)}''', timeout=120000)
+                page.wait_for_function('''()=>{const w=window.garden.world;window.volcanoUpdate(0);return w.volcanoIsland.models.length>=(window.captureCargo?6:5)}''', timeout=120000)
             page.wait_for_timeout(300)
             facts = page.evaluate('''()=>{const w=window.garden.world;window.volcanoUpdate(0);return {camera:w.camera.position.toArray(),target:w.controls.target.toArray(),models:w.volcanoIsland.models.length,shipModels:w.volcanoIsland.shipModels.length,detail:w.volcanoIsland.detail.visible,drawCalls:w.renderer.info.render.calls,triangles:w.renderer.info.render.triangles};}''')
             page.screenshot(path=str(OUT / f'{device}-{name}.png'), animations='disabled', timeout=120000)
@@ -54,7 +54,7 @@ with sync_playwright() as p:
                 assert not requested, 'No volcano GLBs enter the manor first screen'
             for hour, light in [(12, 'day'), (0, 'night')]:
                 capture(f'v{level}-{light}', hour, 'island:resource-volcano')
-                if level == 3: capture(f'v{level}-close-{light}', hour, 'island:resource-volcano', True)
+                capture(f'v{level}-close-{light}', hour, 'island:resource-volcano', True)
         assert api.post(BASE+'/api/garden/operator',headers=operator,data={'op':'cheat','code':code,'cheat':{'kind':'skip','hours':2}}).ok
         capture('cargo-day',12,'island:resource-volcano',True)
         assert any('barrel_props' in url for url in requested)
