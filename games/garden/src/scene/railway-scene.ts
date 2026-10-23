@@ -13,8 +13,9 @@ export const STATIONS=[
   {name:'工厂站',x:-26.7,y:.53,z:-1.3,toward:-1}, // the track lies on its -z side
 ] as const;
 import { railPoint, railWheel, trainPoses, railRunProgress, RAIL_LENGTH, RAIL_CURVE, GATE_S, homePark, GAUGE, COUPLER_Y, COUPLER_Z, type RailModel } from './rail-path';
-import { buildNanTianMen, nanTianMenPlaque } from './nantianmen';
+import { NanTianMenScene } from './nantianmen';
 export class RailwayScene {
+  readonly gate: NanTianMenScene;
   readonly root=new Group(); readonly pickables:Object3D[]=[];
   readonly cars=new Group(); private staticRoot=new Group(); private stations=new Group();
   private g:Garden|null=null;private models:RailModel[]=[];private park=GATE_S;private clock=0;private built=false;private key='';private visited=false;
@@ -26,9 +27,10 @@ export class RailwayScene {
   previewCargo:string|null=null;
   readonly headPosition=new Vector3();
   constructor(scene:Group|import('three').Scene,private glow:MeshStandardMaterial) {
-    scene.add(this.root);this.root.add(this.staticRoot,this.stations,this.cars,this.smoke);this.root.visible=false;
+    this.gate = new NanTianMenScene(glow);
+    scene.add(this.root);this.root.add(this.gate.group,this.staticRoot,this.stations,this.cars,this.smoke);this.root.visible=false;
   }
-  sync(g:Garden,now:number) {this.g=g;this.clock=now-Date.now();this.root.visible=hasIndustry(g);if(this.root.visible&&!this.built)this.build();}
+  sync(g:Garden,now:number) {this.g=g;this.gate.sync(g);this.clock=now-Date.now();this.root.visible=hasIndustry(g);if(this.root.visible&&!this.built)this.build();}
   private mesh(geo:Geo) {return geo.toGroup({glow:this.glow,cast:true,receive:true});}
   private build() {
     this.built=true;const geo=new Geo();
@@ -62,7 +64,6 @@ export class RailwayScene {
       // a short stone apron under the gate and along the track inside it
       const m=geo.mark();
       geo.box(0,-.14,0,3.4,.14,2.1,P.stone);geo.box(0,-.04,0,3.1,.06,1.8,P.stone2);
-      buildNanTianMen(geo,1);
       const c=Math.cos(yaw),s=Math.sin(yaw);
       // the end of the line: a timber buffer stop just behind the gate
       const back=GATE_S+.25;
@@ -70,7 +71,7 @@ export class RailwayScene {
       geo.box(0,.14,-back+.07,.36,.07,.03,'#c4523f');
       geo.transformSince(m,([x,y,z])=>[at.x+x*c+z*s,at.y+y,at.z-x*s+z*c]);
       const lamp=new PointLight('#ffca86',0,5,1.5);lamp.position.set(at.x,at.y+1.8,at.z);this.root.add(lamp);this.stationLights.push(lamp);
-      const plaque=nanTianMenPlaque();plaque.position.copy(at);plaque.rotation.y=yaw;this.staticRoot.add(plaque);
+      this.gate.group.position.copy(at);this.gate.group.rotation.y=yaw;
     }
     this.staticRoot.add(this.mesh(geo));
     const smokeGeo=new Geo();smokeGeo.ell(0,0,0,.13,.13,.13,'#e7dfd3',6,3);
@@ -127,11 +128,12 @@ export class RailwayScene {
       if(model){const station=model.clone(true);station.position.set(x,y,z-st.toward*.05);station.rotation.y=st.toward>0?Math.PI:0;station.traverse(o=>o.userData.industry='railway');this.stations.add(station);}
       else {const geo=new Geo();geo.box(x,y,z-st.toward*.2,2.5,.8,.8,P.walls);geo.box(x,y+.8,z-st.toward*.2,2.8,.15,1.1,P.roof2);this.stations.add(this.mesh(geo));}
     }
-    this.pickables.splice(0,this.pickables.length,this.staticRoot,this.cars,this.stations);
+    this.pickables.splice(0,this.pickables.length,this.staticRoot,this.cars,this.stations,this.gate.group);
     this.models=this.cars.children.map(c=>c.userData.model as RailModel);this.park=homePark(this.models);
   }
   update(dt:number,time:number,camera:PerspectiveCamera,target:Vector3,low:boolean,night:boolean) {
     if(!this.root.visible||!this.g)return;
+    this.gate.update(camera,target,low);
     const close=(camera.position.distanceTo(this.headPosition)<24&&target.distanceTo(this.headPosition)<12)||target.distanceTo(railPoint(RAIL_LENGTH-4))<16;this.visited ||=close;
     const lod=low||camera.position.distanceTo(this.headPosition)>30;
     const key=`${this.visited}:${lod}:${this.g.railway.level}`;

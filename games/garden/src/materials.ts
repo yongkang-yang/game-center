@@ -5,6 +5,7 @@ import { freeSP, SP, type StorageState } from './warehouse-capacity.js';
 export { capacity, usedSP, reservedSP, freeSP, stockSP, SP, reserveInbound, releaseInbound, inboundOf } from './warehouse-capacity.js';
 
 export type MaterialId =
+  | 'obsidian' | 'sulfur' | 'crude'
   | 'wood' | 'stone' | 'sand' | 'ore' | 'seed' | 'ice' | 'milk' | 'egg' | 'fertilizer' // tier 1
   | 'plank' | 'brick' | 'glass' | 'metal'                      // tier 2: workshop products
   | 'cement' | 'steel' | 'asphalt' | 'fuel';                   // tier 3: heavy materials (later)
@@ -13,7 +14,10 @@ export const MATERIALS: MaterialInfo[] = [
   { id: 'wood', name: '原木', icon: '🪵', tier: 1, from: '每日小惊喜、摇长大的树、整理灌木和旧树（整理过的地方过几天会再长出来）' },
   { id: 'stone', name: '石头', icon: '🪨', tier: 1, from: '每日小惊喜、整理石头和碎石（整理过的地方过几天会再长出来）' },
   { id: 'sand', name: '沙子', icon: '🏖️', tier: 1, from: '采沙点船运入库，或在仓库高价应急采购' },
-  { id: 'ore', name: '金属矿', icon: '⛏️', tier: 1, from: '资源岛矿区', soon: true },
+  { id: 'ore', name: '金属矿', icon: '⛏️', tier: 1, from: '火山金属岛矿场，经飞艇运回中央仓库' },
+  { id: 'obsidian', name: '黑曜石', icon: '🪨', tier: 1, from: '火山金属岛矿场；用于后续高温工艺' },
+  { id: 'sulfur', name: '硫磺', icon: '🟡', tier: 1, from: '火山金属岛矿场；用于后续工业配方' },
+  { id: 'crude', name: '原油', icon: '🛢️', tier: 1, from: '火山岛油井，经飞艇到工业港锚台，送港内炼油工位；原油不能直接给灯塔加油' },
   { id: 'seed', name: '种子', icon: '🌰', tier: 1, from: '资源岛种植区', soon: true },
   { id: 'ice', name: '冰晶', icon: '🧊', tier: 1, from: '资源岛冰晶区', soon: true },
   { id: 'milk', name: '牛奶', icon: '🥛', tier: 1, from: '农场的奶牛' },
@@ -26,7 +30,7 @@ export const MATERIALS: MaterialInfo[] = [
   { id: 'cement', name: '水泥', icon: '🏗️', tier: 3, from: '工厂', soon: true },
   { id: 'steel', name: '钢梁', icon: '🏗️', tier: 3, from: '工厂', soon: true },
   { id: 'asphalt', name: '跑道沥青', icon: '🛣️', tier: 3, from: '工厂', soon: true },
-  { id: 'fuel', name: '精炼燃油', icon: '⛽', tier: 3, from: '灯塔面板的高价应急采购' },
+  { id: 'fuel', name: '精炼燃油', icon: '⛽', tier: 3, from: '工厂炼油后由火车返仓，或灯塔面板高价应急采购' },
 ];
 export const materialOf = (id: string) => MATERIALS.find((m) => m.id === id);
 export const isMaterial = (id: string): id is MaterialId => !!materialOf(id);

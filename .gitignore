@@ -19,3 +19,6 @@ __pycache__/
 /assets/garden/blender/manor/source/
 /assets/garden/blender/manor/*.blend1
 /.blender-venv
+/assets/garden/blender/nantianmen-lv1-ai.glb
+/assets/garden/blender/nantianmen-lv2-ai.glb
+/assets/garden/blender/nantianmen-lv3-ai.glb

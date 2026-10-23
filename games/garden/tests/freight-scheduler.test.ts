@@ -149,3 +149,29 @@ const close = (a: number, b: number) => assert(Math.abs(a - b) < 1e-7, `${a} ≈
   assert.deepEqual(g.lighthouse.weather, observed, 'a concurrent fresh observation wins');
 }
 console.log('freight scheduler: chronological shuttles, offline equivalence, automatic restart, empty positioning, storage pauses and location-bound weather');
+
+// Station shutdown stops new work, including empty repositioning, but completes an existing voyage.
+{
+  const g = make('cable-car'); applyAll(g, [], 'a', t0);
+  const line = g.freight.lines!['installed-line']; line.paused = true;
+  applyAll(g, [], 'a', t0 + DAY);
+  assert.equal(g.warehouse.stock.wood, 20); assert.equal(g.freight.voyages.length, 1);
+  assert.equal(line.waiting, 'station');
+  line.paused = false; applyAll(g, [], 'a', t0 + DAY);
+  assert.equal(g.freight.voyages.length, 2); assert.equal(g.freight.voyages[1].departedAt, t0 + DAY);
+}
+// Destination reservations arbitrate competing lines even without an explicit capacity setting.
+{
+  const g = make('cable-car'); g.warehouse.capacitySP = 6;
+  const other = legs('train');
+  for (const l of other) l.route.id = 'second-line';
+  installFreightLine(g, other, t0);
+  applyAll(g, [], 'a', t0);
+  assert.equal(g.freight.voyages.length, 1); assert.equal(g.freight.voyages[0].cargo.wood, 3);
+  assert.equal(inboundOf(g.warehouse, 'wood'), 3);
+  assert.equal(g.freight.lines!['second-line'].waiting, 'storage');
+  assert.equal(g.freight.depots.island.stock.wood, 77);
+  applyAll(g, [], 'a', t0 + DAY);
+  assert.equal(g.warehouse.stock.wood, 3); assert.equal(g.freight.depots.island.stock.wood, 77);
+  assert(!g.freight.voyages.some((v) => v.accident));
+}
