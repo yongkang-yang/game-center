@@ -67,7 +67,7 @@ export function setupWarehouse(ctx: {
         const info = materialDetails(m.id), history = c.history.filter((e) => e.item === m.id).slice(-8).reverse();
         const transit = c.deliveries.filter((d) => (d.stock[m.id] ?? 0) > 0);
         const outputs = FACTORIES.flatMap((f) => ordersFor(g, f.id).filter((o) => o.output === m.id).map((o) => ({ f, o })));
-        const flights = g.freight.voyages.filter((v) => intoWarehouse(v.route.to) && (v.cargo[m.id] ?? 0) > 0);
+        const flights = g.freight.voyages.filter((v) => (v.legacyWarehouse || intoWarehouse(v.route.to)) && (v.cargo[m.id] ?? 0) > 0);
         const price = EMERGENCY_CATALOG[m.id as keyof typeof EMERGENCY_CATALOG];
         const inbound = transit.filter(isIncoming).reduce((n, d) => n + (d.stock[m.id] ?? 0), 0) + flights.reduce((n, v) => n + (v.cargo[m.id] ?? 0), 0), outbound = transit.filter((d) => !isIncoming(d)).reduce((n, d) => n + (d.stock[m.id] ?? 0), 0);
         detail = `<section class="warehouse-detail"><div class="wh-detail-head"><span class="warehouse-icon" aria-hidden="true">${m.icon}</span><div><h3>${m.name}</h3><small>持有 ${have(w, m.id)} · ${SP[m.id]} SP / 个${inbound || outbound ? ` · 在途 ${inbound + outbound}` : ''}</small></div>

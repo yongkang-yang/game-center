@@ -155,9 +155,10 @@ function palette(hour: number, keys: [number, Pal][] = KEYS): Pal {
 // ---------- the world ----------
 /** Preset views; `island:<id>` flies to one island (the camera panel has a button per island). */
 export type CamView = 'overview' | 'garden' | 'cottage' | 'lighthouse' | `island:${string}`;
-export type PlotMark = 'water' | 'thirsty' | 'harvest';
+export type PlotMark = 'water' | 'thirsty' | 'harvest' | 'hungry';
 const markCache = new Map<PlotMark, SpriteMaterial>();
-/** A round cream badge with a drawn icon: a water drop (blue; orange ring when it's been dry a while) or a flower. */
+/** A round cream badge with a drawn icon: a water drop (blue; orange ring when it's been dry a while), a flower,
+ *  or a fish over the pond (orange ring: the fish are hungry). */
 function markMaterial(kind: PlotMark): SpriteMaterial {
   let m = markCache.get(kind);
   if (m) return m;
@@ -165,10 +166,15 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   const g = c.getContext('2d')!;
   g.fillStyle = 'rgba(40,30,20,.22)'; g.beginPath(); g.arc(64, 70, 50, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#fff8ec'; g.beginPath(); g.arc(64, 64, 50, 0, Math.PI * 2); g.fill();
-  g.lineWidth = 7; g.strokeStyle = kind === 'thirsty' ? '#e0893a' : kind === 'water' ? '#7fb6dc' : '#e8a33a'; g.stroke();
+  g.lineWidth = 7; g.strokeStyle = kind === 'thirsty' || kind === 'hungry' ? '#e0893a' : kind === 'water' ? '#7fb6dc' : '#e8a33a'; g.stroke();
   if (kind === 'harvest') {
     for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5 - Math.PI / 2; g.fillStyle = '#f49ba0'; g.beginPath(); g.ellipse(64 + Math.cos(a) * 18, 64 + Math.sin(a) * 18, 15, 10, a, 0, Math.PI * 2); g.fill(); }
     g.fillStyle = '#ffd25e'; g.beginPath(); g.arc(64, 64, 10, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'hungry') {
+    g.fillStyle = '#f08a4b';
+    g.beginPath(); g.ellipse(58, 64, 24, 15, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(78, 64); g.lineTo(98, 48); g.lineTo(98, 80); g.closePath(); g.fill();
+    g.fillStyle = '#3a2a20'; g.beginPath(); g.arc(46, 60, 3.5, 0, Math.PI * 2); g.fill();
   } else {
     g.fillStyle = kind === 'thirsty' ? '#4f9fd6' : '#6fb7e8';
     g.beginPath(); g.moveTo(64, 26); g.bezierCurveTo(78, 48, 92, 62, 92, 76); g.arc(64, 76, 28, 0, Math.PI, false); g.bezierCurveTo(36, 62, 50, 48, 64, 26); g.fill();
@@ -903,9 +909,9 @@ export class World {
     this.clearGroup(this.plotMarks);
     for (const m of list) {
       const s = new Sprite(markMaterial(m.kind));
-      const c = plotCenter(m.plot);
-      s.position.set(c.x, c.y + Math.max(0.55, plantHeight(m.plot) + 0.28), c.z);
-      s.scale.setScalar(m.kind === 'thirsty' ? 0.5 : 0.42);
+      const c = m.plot === POND ? POND_C : plotCenter(m.plot);
+      s.position.set(c.x, c.y + (m.plot === POND ? 0.7 : Math.max(0.55, plantHeight(m.plot) + 0.28)), c.z);
+      s.scale.setScalar(m.kind === 'thirsty' || m.kind === 'hungry' ? 0.5 : 0.42);
       s.renderOrder = 9;
       s.userData = { mark: m.kind, plot: m.plot, bob: s.position.y };
       this.plotMarks.add(s);
@@ -1801,7 +1807,7 @@ export class World {
       bob(o);
       if (o.userData.animal === 'bird') o.rotation.x = -.04 + Math.sin(t * 5) * .035;
     });
-    for (const o of this.plotMarks.children) { o.position.y = o.userData.bob + Math.sin(t * 2.4 + o.position.x * 1.7) * 0.05; if (o.userData.mark === 'thirsty') o.scale.setScalar(0.5 + Math.max(0, Math.sin(t * 3)) * 0.06); }
+    for (const o of this.plotMarks.children) { o.position.y = o.userData.bob + Math.sin(t * 2.4 + o.position.x * 1.7) * 0.05; if (o.userData.mark === 'thirsty' || o.userData.mark === 'hungry') o.scale.setScalar(0.5 + Math.max(0, Math.sin(t * 3)) * 0.06); }
     for (const o of this.questMarks.children) if (typeof o.userData.glint === 'number') { o.rotation.y = t * 1.6; o.position.y = o.userData.glint + Math.sin(t * 2) * 0.05; ((o as Mesh).material as MeshBasicMaterial).opacity = 0.35 + 0.55 * Math.max(0, Math.sin(t * 1.3)); }
     this.spots.children.forEach((o) => {
       bob(o);
