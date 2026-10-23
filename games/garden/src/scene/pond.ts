@@ -111,10 +111,16 @@ export class Pond {
     const generation = ++this.artGeneration;
     if (this.level < 2) return;
     try {
-      const [shore, bridge] = await Promise.all([loadModel('./models/manor/pond-lv2.glb'), loadModel('./models/manor/pond-bridge.glb')]);
+      const [shore, bridge] = await Promise.all([loadModel(`./models/manor/pond-lv${this.level >= 3 ? 3 : 2}.glb`), loadModel(this.level >= 3 ? './models/manor/pond-boardwalk.glb' : './models/manor/pond-bridge.glb')]);
       if (generation !== this.artGeneration || this.level < 2) return;
       const bank = shore.scene.clone(true), crossing = bridge.scene.clone(true);
       crossing.position.set(-1.12,.20,.05); crossing.rotation.y = Math.PI / 2;
+      if (this.level >= 3) {
+        crossing.position.set(-1.05,.31,.14); crossing.rotation.y = .12; crossing.scale.setScalar(1.45);
+        const boat = (await loadModel('./models/manor/pond-boat.glb')).scene.clone(true);
+        if (generation !== this.artGeneration) return;
+        boat.position.set(-.75,.18,.97); boat.scale.setScalar(.7); boat.rotation.y = .45; this.manorArt.add(boat);
+      }
       this.manorArt.add(bank, crossing);
       const islandTree = new Geo(); tree(islandTree, new Rand(341), 0, 0, .31, ['#f2b8c6','#f6c9d3','#eaa3b6','#f9dbe1'], false);
       const blossom = islandTree.toGroup(); blossom.position.y = .28; this.manorArt.add(blossom);
@@ -158,6 +164,7 @@ export class Pond {
     gpuPond(this.waterMat);
     this.water = new Mesh(wg, this.waterMat);
     this.water.position.y = SURFACE;
+    if (level >= 3) this.water.scale.set(.92,1,.92);
     this.water.renderOrder = 2;
     // a soft white foam line along the rim, breathing slowly
     const fg = new RingGeometry(0.9, 1.0, 40, 1);
@@ -316,7 +323,7 @@ export class Pond {
     const lazy = this.hungry || this.dirty;
     this.water.position.y = SURFACE + Math.sin(this.t * 1.3) * 0.004;
     this.foamMat.opacity = 0.32 + Math.sin(this.t * 0.9) * 0.1;
-    this.foam.scale.setScalar(1 + Math.sin(this.t * 0.9) * 0.012);
+    this.foam.scale.setScalar((this.level >= 3 ? .92 : 1) * (1 + Math.sin(this.t * 0.9) * 0.012));
     // rain: little rings that spread and fade
     if (this.rainRate > 0 && Math.random() < this.rainRate * dt) {
       const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.85;
@@ -356,6 +363,7 @@ export class Pond {
       // stay inside the ellipse
       const { rx, rz } = pondRadii(this.level, f.x, f.z);
       const e = (f.x / (rx * .78)) ** 2 + (f.z / (rz * .78)) ** 2;
+      if (this.level >= 3 && Math.hypot(f.x+.75,f.z-.97)<.42) { f.x += .45; this.newTarget(f); }
       if (this.level >= 2 && Math.hypot(f.x,f.z) < .38) { const a = Math.atan2(f.z,f.x); f.x = Math.cos(a)*.39; f.z = Math.sin(a)*.39; this.newTarget(f); }
       if (e > 1) { f.x /= Math.sqrt(e); f.z /= Math.sqrt(e); this.newTarget(f); }
       if (Math.hypot(tx - f.x, tz - f.z) < 0.1 && !this.food.length) this.newTarget(f);

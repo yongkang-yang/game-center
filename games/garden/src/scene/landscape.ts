@@ -1,3 +1,4 @@
+import { inSecondaryCottage } from '../secondary-cottage';
 import { BufferGeometry, Group, InstancedMesh, LineBasicMaterial, LineLoop, Mesh, Object3D, Vector3 } from 'three';
 import { LANDSCAPE, GRASS_PATCH_SIZE, grassPatchId, landscapeBlocked, landscapeItem, type LandscapeItem } from '../landscape';
 import { pondPoint, inPond } from '../home-expansion';
@@ -23,8 +24,10 @@ export class Landscape {
   private homeLevel = 1;
   private pondLevel = 1;
   private pondArt = false;
+  private secondaryCottage = false;
+  setSecondaryCottage(active: boolean) { if (active === this.secondaryCottage) return; this.secondaryCottage = active; this.key = ''; this.refill(); }
   setPondArt(loaded: boolean) { if (this.pondArt === loaded) return; this.pondArt = loaded; this.key = ''; this.refill(); }
-  private shown = (id: string) => !(this.pondArt && id.startsWith('pond-stone:')) && (landscapeItem(id)?.minHomeLevel ?? 1) <= this.homeLevel
+  private shown = (id: string) => !(this.secondaryCottage && landscapeItem(id)?.island === 'home' && inSecondaryCottage(landscapeItem(id)!.x,landscapeItem(id)!.z,.1)) && !(this.pondArt && id.startsWith('pond-stone:')) && (landscapeItem(id)?.minHomeLevel ?? 1) <= this.homeLevel
     && !(this.pondLevel >= 2 && !id.startsWith('pond-stone:') && inPond(landscapeItem(id)!.x, landscapeItem(id)!.z, 2, .08)) && this.onIsland(id) && (!this.cleared.has(id) || this.back.has(id));
   private scaleOf = (id: string) => this.cleared.has(id) ? this.back.get(id) ?? 0 : 1;
   private key = '';

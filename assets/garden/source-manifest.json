@@ -190,6 +190,109 @@
           "sha256": "ae06e6f49c69466f6347949064838db6f58643265cb10f47f7b771e02a8af40d"
         }
       ]
+    },
+    {
+      "path": "assets/garden/blender/manor/source/BD342-source.glb",
+      "sha256": "3b18416679be8b0c02c1103c8b7bf67af3a588d1494f7abe3355251085100663",
+      "bytes": 40886300,
+      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py",
+      "linear": "BD-342",
+      "drive_parts": [
+        {
+          "name": "BD342_cottage_lv3_hunyuan_50k_v1.glb.part00",
+          "id": "private-id",
+          "bytes": 24000000,
+          "sha256": "e76829681345c2154b673d7309de16d63038364736d0f69d3e865d24ed2dcc6b"
+        },
+        {
+          "name": "BD342_cottage_lv3_hunyuan_50k_v1.glb.part01",
+          "id": "private-id",
+          "bytes": 16886300,
+          "sha256": "f6d962e42eea222f6a6e551cce94594bd14627021fb87ec1aac648ec6658c22e"
+        }
+      ]
+    },
+    {
+      "path": "assets/garden/blender/manor/source/BD343-source.glb",
+      "sha256": "31c4446449c85ee139458f1a900b86a6e1b4f98f6ea41dc2bb6fcb34627cadb1",
+      "bytes": 38961420,
+      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py",
+      "linear": "BD-343",
+      "drive_parts": [
+        {
+          "name": "BD343_pond_lv3_hunyuan_50k_v1.glb.part00",
+          "id": "private-id",
+          "bytes": 24000000,
+          "sha256": "856b7e0a71c723495b8128fc98e88f1aa0659405e77f3e9903f1c25a772fee5b"
+        },
+        {
+          "name": "BD343_pond_lv3_hunyuan_50k_v1.glb.part01",
+          "id": "private-id",
+          "bytes": 14961420,
+          "sha256": "b938991b31ccc3ce8b76d227dca495dfae74bd6a360ee6cceb8cd1788c162b76"
+        }
+      ]
+    },
+    {
+      "path": "assets/garden/blender/manor/source/BD344-source.glb",
+      "sha256": "99964bc841341fafdc6f7aef657b2f7d7743a93c36a9353104ca5b248d92cf58",
+      "bytes": 32008356,
+      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py",
+      "linear": "BD-344",
+      "drive_parts": [
+        {
+          "name": "BD344_boardwalk.glb.part00",
+          "size": 25165824,
+          "sha256": "f8024ed29391f26fb26f4964853be033c25712a30be4564e9f6678b1e28dec76",
+          "id": "private-id"
+        },
+        {
+          "name": "BD344_boardwalk.glb.part01",
+          "size": 6842532,
+          "sha256": "cfd7f96ca3fec3c8fb4e6e589fd475366f7106a6fcc2d23b0549698fc30351de",
+          "id": "private-id"
+        }
+      ]
+    },
+    {
+      "path": "assets/garden/blender/manor/source/BD345-source.glb",
+      "sha256": "59e778baecb4f2de1f73d4a7fbd59a3a6082c77c8f60d19c61cabed8148b8fc5",
+      "bytes": 27723848,
+      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py",
+      "linear": "BD-345",
+      "drive_parts": [
+        {
+          "name": "BD345_boat.glb.part00",
+          "size": 25165824,
+          "sha256": "60cff3106b7cd2de18cbadc6520a066d9a90237929383d5d627c46f05e0dfd1d",
+          "id": "private-id"
+        },
+        {
+          "name": "BD345_boat.glb.part01",
+          "size": 2558024,
+          "sha256": "a864aa8bcb87c2111b2d643376c45ad86c5241003bdd43b439bb69e1e65ebeeb",
+          "id": "private-id"
+        }
+      ]
+    },
+    {
+      "path": "assets/garden/blender/manor/source/BD349-source.glb",
+      "sha256": "55337d029b1cf493f5f4c7632f34f122a28e061802287486fbfb62e9fb1eb6d9",
+      "bytes": 33826344,
+      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py",
+      "linear": "BD-349",
+      "drive_parts": [
+        {
+          "name": "BD349_cottage2_lv3_hunyuan_50k_v1.glb.part00",
+          "size_bytes": 16913172,
+          "id": "private-id"
+        },
+        {
+          "name": "BD349_cottage2_lv3_hunyuan_50k_v1.glb.part01",
+          "size_bytes": 16913172,
+          "id": "private-id"
+        }
+      ]
     }
   ],
   "storage": {
