@@ -15,3 +15,6 @@ games/woodslide/scripts/out
 __pycache__/
 /assets/garden/blender/passenger-plane-ai.glb
 /assets/garden/blender/pets/source/*.glb
+/assets/garden/blender/nantianmen-lv1-ai.glb
+/assets/garden/blender/nantianmen-lv2-ai.glb
+/assets/garden/blender/nantianmen-lv3-ai.glb
