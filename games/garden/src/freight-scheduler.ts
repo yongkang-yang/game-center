@@ -34,7 +34,7 @@ export function installFreightLine(g: Garden, legs: [FreightLeg, FreightLeg], no
 
 function manifest(g: Garden, leg: FreightLeg): Stock {
   const src = freightStorage(g, leg.route.from), cargo: Stock = {};
-  let room = leg.capacitySP === undefined ? Infinity : Math.min(leg.capacitySP, freeSP(freightStorage(g, leg.route.to)));
+  let room = Math.min(leg.capacitySP ?? Infinity, freeSP(freightStorage(g, leg.route.to)));
   for (const [id, limit] of Object.entries(leg.limits) as [MaterialId, number][]) {
     const n = Math.min(limit, have(src, id), Math.floor(room / SP[id]));
     if (n) { cargo[id] = n; room -= n * SP[id]; }
@@ -42,8 +42,9 @@ function manifest(g: Garden, leg: FreightLeg): Stock {
   return cargo;
 }
 function attempt(g: Garden, line: FreightLine, now: number) {
+  if (line.paused) { line.waiting = 'station'; return; }
   const leg = line.legs[line.leg], route = leg.route, cargo = manifest(g, leg);
-  if (leg.capacitySP !== undefined && !Object.keys(cargo).length && Object.entries(leg.limits).some(([id, limit]) => limit! > 0 && have(freightStorage(g, route.from), id as MaterialId) > 0)) {
+  if (!Object.keys(cargo).length && Object.entries(leg.limits).some(([id, limit]) => limit! > 0 && have(freightStorage(g, route.from), id as MaterialId) > 0)) {
     line.waiting = 'storage'; return;
   }
   // A return leg may reposition empty. An idle shuttle needn't fly empty circles when neither

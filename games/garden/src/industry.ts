@@ -4,6 +4,7 @@ import type { Garden } from './sim.js';
 import { GardenError } from './sim.js';
 import { isBuilt, projectOf, type ProjectId } from './expansion.js';
 import { have, store, take, warehouseCap, type MaterialId, type Stock } from './materials.js';
+import { ledgerTransfer } from './warehouse.js';
 
 export type FactoryId = 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'refinery';
 export interface FactoryInfo {
@@ -28,6 +29,8 @@ export interface FactoryOrder {
   by: string; orderedAt: number; startedAt: number; readyAt: number;
   /** New transport orders snapshot paid inputs; legacy jobs are already paid. */
   inputs?: Stock; inputsArriveAt?: number;
+  /** Unpaid demand. It is not inventory and cannot be consumed or completed. */
+  awaitingInputs?: Stock;
 }
 export interface Industry {
   version: 1;
@@ -49,8 +52,8 @@ export const factoryBuilt = (g: Garden, id: FactoryId) => hasIndustry(g) && isBu
 /** A workshop that can't be started yet (see `closed` in expansion.ts). */
 export const factoryClosed = (id: FactoryId) => !!projectOf(id)?.closed;
 export const ordersFor = (g: Garden, id: FactoryId) => g.industry.queues[id] ?? [];
-export const readyOrders = (g: Garden, id: FactoryId, now: number) => ordersFor(g, id).filter((o) => o.readyAt <= now);
-export const orderProgress = (o: FactoryOrder, now: number) => Math.max(0, Math.min(1, (now - o.startedAt) / (o.readyAt - o.startedAt)));
+export const readyOrders = (g: Garden, id: FactoryId, now: number) => ordersFor(g, id).filter((o) => !o.awaitingInputs && o.readyAt <= now);
+export const orderProgress = (o: FactoryOrder, now: number) => o.awaitingInputs ? 0 : Math.max(0, Math.min(1, (now - o.startedAt) / (o.readyAt - o.startedAt)));
 export const orderFits = (g: Garden, o: FactoryOrder) => warehouseCap(g.warehouse, o.output) - have(g.warehouse, o.output) >= o.amount;
 
 export function queueFactory(g: Garden, factory: string, recipe: string, who: string, now: number) {
@@ -63,13 +66,18 @@ export function queueFactory(g: Garden, factory: string, recipe: string, who: st
   const queue = ordersFor(g, f.id);
   if (queue.length >= QUEUE_CAP) throw new GardenError('队列满了，先收取做好的材料吧');
   const source = g.railway?.enabled ? g.railway.depot : g.warehouse;
+  const waiting = g.railway?.enabled && (queue.some((o) => o.awaitingInputs)
+    || Object.entries(r.inputs).some(([id, n]) => have(source, id as MaterialId) < n!));
   for (const [id, n] of Object.entries(r.inputs) as [MaterialId, number][]) {
-    if (have(source, id) < n) throw new GardenError('原料不够了，先去仓库看看');
+    if (!waiting && have(source, id) < n) throw new GardenError('原料不够了，先去仓库看看');
   }
-  for (const [id, n] of Object.entries(r.inputs) as [MaterialId, number][]) take(source, id, n);
+  if (!waiting) for (const [id, n] of Object.entries(r.inputs) as [MaterialId, number][]) take(source, id, n);
   const start = Math.max(now, queue.at(-1)?.readyAt ?? now);
   const order: FactoryOrder = { id: `order-${g.industry.nextOrder++}`, recipe: r.id, output: r.output,
-    amount: r.amount, by: who, orderedAt: now, startedAt: start, readyAt: start + r.minutes * 60_000 };
+    amount: r.amount, by: who, orderedAt: now, startedAt: start, readyAt: start + r.minutes * 60_000,
+    inputs: { ...r.inputs }, ...(waiting ? { awaitingInputs: { ...r.inputs } } : {}) };
+  if (!waiting && g.railway?.enabled) ledgerTransfer(r.inputs, 'shared:depot:rail-factory', `shared:factory:${f.id}`,
+    `order:${order.id}:supply`, now, who, 'queueFactory', { order: order.id, factory: f.id });
   (g.industry.queues[f.id] ??= []).push(order);
   return order;
 }
@@ -79,7 +87,7 @@ export function collectFactory(g: Garden, factory: string, id: string, now: numb
   if (!f || !factoryBuilt(g, f.id)) throw new GardenError('没有这间工厂');
   const queue = ordersFor(g, f.id), order = queue.find((o) => o.id === id);
   if (!order) throw new GardenError('这个订单已经收取了');
-  if (order.readyAt > now) throw new GardenError('还在慢慢制作，做好了会等你来收');
+  if (order.awaitingInputs || order.readyAt > now) throw new GardenError('还在慢慢制作，做好了会等你来收');
   if (!orderFits(g, order)) throw new GardenError('仓库里这种材料放满了，先用掉一些；成品会一直留在工厂');
   store(g.warehouse, order.output, order.amount);
   g.industry.queues[f.id] = queue.filter((o) => o !== order);

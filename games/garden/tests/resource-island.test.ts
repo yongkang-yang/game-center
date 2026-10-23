@@ -29,6 +29,7 @@ function totals(g: Garden) {
   return Object.fromEntries(POINTS.map((p) => {
     const id = POINT_INFO[p].material;
     return [id, Object.values(g.freight.depots).reduce((n, w) => n + (w.stock[id] ?? 0), g.warehouse.stock[id] ?? 0)
+      + (g.railway.depot.stock[id] ?? 0) + (g.railway.trip?.cargo[id] ?? 0)
       + g.freight.voyages.reduce((n, v) => n + (v.cargo[id] ?? 0) + (v.accident?.lost[id] ?? 0), 0)];
   }));
 }
@@ -102,7 +103,7 @@ function railCompetition() {
   assert.equal(new Set(b.map((e) => e.id)).size, b.length);
   assert.equal(freeSP(offline.warehouse), 0);
   assert.equal(reservedSP(offline.warehouse), 0);
-  assert.equal(offline.freight.lines![RESOURCE_LINE].waiting, 'storage');
+  assert(offline.freight.voyages.length > 0, 'full manor storage does not block independent port arrivals');
   assert.deepEqual(totals(offline), totals(online));
   assert.equal((offline.warehouse.stock.plank ?? 0) + (offline.railway.trip?.cargo.plank ?? 0)
     + (offline.industry.queues.sawmill ?? []).reduce((n, o) => n + o.amount, 0), 1,
@@ -143,7 +144,7 @@ for (const [level, ready, dock] of [[1, 25, 'factory'], [1, 19, 'factory'], [2, 
 // Seven-day discrete baseline with a consuming/roomy destination: actual production must sustain
 // each quoted rate, and recurring traffic must not keep an unbounded safe-voyage journal.
 for (const level of [1, 2, 3]) {
-  const g = fixture(level); g.warehouse.capacitySP = 100_000; g.lighthouse.tank = 3; g.lighthouse.fuel = 100;
+  const g = fixture(level); g.warehouse.capacitySP = 100_000; g.railway.depot.capacitySP = 100_000; g.lighthouse.tank = 3; g.lighthouse.fuel = 100;
   advanceFreight(g, t0 + 7 * 24 * HOUR);
   for (const p of POINTS) {
     assert.equal(g.resourceIsland.facilities[p].produced, POINT_INFO[p].rates[level - 1] * 7 * 24);
@@ -153,14 +154,14 @@ for (const level of [1, 2, 3]) {
   assert(g.freight.voyages.length <= 32, 'safe history remains bounded, with active voyages retained');
 }
 {
-  const g = fixture(3); g.warehouse.capacitySP = 100_000;
+  const g = fixture(3); g.warehouse.capacitySP = 100_000; g.railway.depot.capacitySP = 100_000;
   g.resourceIsland.facilities.port.level = 1; g.freight.depots[PORT_DEPOT].capacitySP = 30;
   advanceFreight(g, t0 + 48 * HOUR);
   assert.equal(g.freight.lines![RESOURCE_LINE].legs[0].capacitySP, 80, 'Lv1 port does not shrink the Lv3 boat');
   assert(POINTS.some((p) => g.resourceIsland.facilities[p].produced < POINT_INFO[p].rates[2] * 48), 'low port throughput eventually pauses high-level production');
 }
 {
-  const g = fixture(3); g.warehouse.stock.wood = 200;
+  const g = fixture(3); g.railway.depot.stock.wood = 80;
   advanceFreight(g, t0 + 24 * 30 * HOUR);
   assert.equal(g.freight.voyages.length, 0, 'full warehouse only pauses');
   for (const p of POINTS) assert(stockSP(g.freight.depots[pointDepot(p)].stock) <= 80);
@@ -169,11 +170,11 @@ for (const level of [1, 2, 3]) {
   assert.deepEqual(g.freight.depots, stock, 'full local buffers do not accumulate hidden output');
   assert.deepEqual(totals(g), before);
   g.lighthouse.fuel = 10;
-  g.warehouse.stock.wood!--; // two free SP, far below the Lv3 boat's 80 SP
+  g.railway.depot.stock.wood!--; // two free SP, far below the Lv3 boat's 80 SP
   advanceFreight(g, t0 + 24 * 60 * HOUR);
   assert.equal(stockSP(g.freight.voyages[0].loaded), 2, 'partial load uses the remaining destination space');
-  assert.equal(reservedSP(g.warehouse), 2);
-  assert.equal(freeSP(g.warehouse), 0);
+  assert.equal(reservedSP(g.railway.depot), 2);
+  assert.equal(freeSP(g.railway.depot), 0);
 }
 {
   const g = fixture(); advanceFreight(g, t0 + HOUR);
@@ -225,48 +226,40 @@ for (const level of [1, 2, 3]) {
   const light = { x: -34, z: -30 }, beach = ISLAND_DESIGN[RESOURCE_ISLAND].at, pad = RESOURCE_PADS.sailboat;
   const far = Math.max(Math.hypot(beach.x + pad.x - light.x, beach.z + pad.z - light.z), Math.hypot(PORT_SAILBOAT_PIER.x - light.x, PORT_SAILBOAT_PIER.z - light.z));
   assert(far <= ROUTE_DISTANCE && ROUTE_DISTANCE - far < 1.5, 'managed distance covers the farther end of the new lane');
-  const g = fixture(); g.warehouse.capacitySP = 100_000;
+  const g = fixture(); g.warehouse.capacitySP = 100_000; g.railway.depot.capacitySP = 100_000;
   const events: LedgerEvent[] = [];
   withLedger((e) => events.push(e), () => advanceFreight(g, t0 + 6 * HOUR));
   const line = g.freight.lines![RESOURCE_LINE];
   assert.deepEqual(line.legs.map((l) => [l.route.from, l.route.to]), [[PORT_DEPOT, PORT_PIER], [PORT_PIER, PORT_DEPOT]], 'the boat docks at the port pier');
   assert(line.legs.every((l) => l.route.distance === ROUTE_DISTANCE));
   assert(!g.freight.voyages.some((v) => v.route.from === 'home' || v.route.to === 'home'), 'no voyage stops at the manor any more');
-  assert.equal(freightStorage(g, PORT_PIER), g.warehouse, 'the pier unloads into the one central warehouse');
-  assert.equal(freightAccount(PORT_PIER), 'shared:warehouse');
+  assert.equal(freightStorage(g, PORT_PIER), g.railway.depot, 'the pier unloads into the independent industrial port');
+  assert.equal(freightAccount(PORT_PIER), 'shared:depot:rail-factory');
   const arrivals = events.filter((e) => e.reason === 'freight-arrive');
-  assert(arrivals.length && arrivals.every((e) => e.to === 'shared:warehouse'), 'arrival credits the central warehouse, never a factory');
-  assert(g.warehouse.central!.history.some((e) => e.reason === '资源岛船运 · 工业港码头卸货入库'));
-  assert(!g.industry.queues.sawmill?.length && !Object.keys(g.railway.depot.stock).length, 'raw cargo does not bypass the warehouse');
+  assert(arrivals.length && arrivals.every((e) => e.to === 'shared:depot:rail-factory'), 'arrival credits the central warehouse, never a factory');
+  assert(!Object.keys(g.warehouse.stock).length, 'no manor credit before a real train arrives');
+  assert(!g.industry.queues.sawmill?.length && Object.keys(g.railway.depot.stock).length, 'raw cargo waits at the port without fabricating orders');
 }
-// Older saves installed the line to the manor (`home`); normalize moves it to the port without touching balances.
+// V1 voyages reserved the central warehouse. Migration changes future legs only.
 {
-  const g = fixture(); g.warehouse.capacitySP = 100_000;
-  advanceFreight(g, t0 + HOUR);
-  const line = g.freight.lines![RESOURCE_LINE];
+  const g = fixture(); advanceFreight(g, t0 + HOUR);
   const flying = g.freight.voyages.find((v) => v.settledAt === undefined)!; assert(flying);
-  for (const r of [...line.legs.map((l) => l.route), ...g.freight.voyages.map((v) => v.route)]) {
-    if (r.to === PORT_PIER) r.to = 'home';
-    if (r.from === PORT_PIER) r.from = 'home';
-    r.distance = 80;
-  }
-  const legacy = structuredClone(g), current = structuredClone(g);
-  for (const r of [...current.freight.lines![RESOURCE_LINE].legs.map((l) => l.route), ...current.freight.voyages.map((v) => v.route)]) {
-    if (r.to === 'home') r.to = PORT_PIER;
-    if (r.from === 'home') r.from = PORT_PIER;
-  }
-  normalize(legacy, t0 + HOUR);
-  const moved = legacy.freight.lines![RESOURCE_LINE];
-  assert.deepEqual(moved.legs.map((l) => [l.route.from, l.route.to, l.route.distance]), [[PORT_DEPOT, PORT_PIER, ROUTE_DISTANCE], [PORT_PIER, PORT_DEPOT, ROUTE_DISTANCE]]);
-  const v = legacy.freight.voyages.find((x) => x.id === flying.id)!;
-  assert(v.route.from !== 'home' && v.route.to !== 'home', 'in-flight voyage ends at the port pier');
-  assert.equal(v.route.distance, 80, 'a voyage keeps the risk it departed with');
-  assert.deepEqual(legacy.warehouse, g.warehouse, 'reservations stay in the central warehouse');
-  assert.deepEqual(legacy.freight.depots, g.freight.depots);
-  const a: LedgerEvent[] = [], b: LedgerEvent[] = [];
-  withLedger((e) => a.push(e), () => advanceFreight(legacy, t0 + 6 * HOUR));
-  withLedger((e) => b.push(e), () => advanceFreight(current, t0 + 6 * HOUR));
-  assert.deepEqual(legacy.warehouse.stock, current.warehouse.stock, 'a migrated save settles like a new one');
-  assert.deepEqual(a.map((e) => [e.id, e.amount, e.from, e.to]), b.map((e) => [e.id, e.amount, e.from, e.to]));
+  g.freight.version = 1;
+  const reservation = g.railway.depot.inbound![flying.id];
+  delete g.railway.depot.inbound![flying.id];
+  g.warehouse.inbound = { [flying.id]: reservation };
+  const before = structuredClone(g.warehouse);
+  normalize(g, t0 + HOUR);
+  assert.equal(g.freight.version, 2);
+  assert.equal(flying.route.to, PORT_PIER, 'migration keeps the original physical destination');
+  assert(flying.legacyWarehouse, 'departed legacy cargo finishes at the account it reserved');
+  assert.equal(g.freight.lines![RESOURCE_LINE].legs[0].route.to, PORT_PIER);
+  assert.deepEqual(g.warehouse, before, 'migration does not debit or credit stock or reservations');
+  normalize(g, t0 + HOUR);
+  assert.equal(flying.route.to, PORT_PIER, 'repeated normalization never redirects an active trip');
+  advanceFreight(g, t0 + 3 * HOUR);
+  assert(Object.keys(g.warehouse.stock).length);
+  assert(!g.warehouse.inbound![flying.id]);
+  assert(Object.keys(g.railway.depot.stock).length, 'later trips unload at the new port');
 }
-console.log('resource island: port pier lane, legacy line migration, levels, handling throughput, discrete offline voyages, capacity, fuel, weather loss, emergency purchase and conservation');
+console.log('resource island: independent port, v1 reservation migration, production, offline equality, storage, fuel and accidents');
