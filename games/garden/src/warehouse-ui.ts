@@ -10,6 +10,7 @@ import { decorThumb, treeThumb, img } from './scene/thumbs';
 import { isIncoming, specialSP } from './warehouse-capacity';
 import { addNeeds } from './needs';
 import { intoWarehouse } from './lighthouse-freight';
+import { hasPortAccess, PORT_ANCHOR, MOORING_SP, VOLCANO_LINE } from './volcano-island';
 import { EMERGENCY_CATALOG, PURCHASE_MAX } from './emergency-purchase';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -21,7 +22,7 @@ export function setupWarehouse(ctx: {
   garden: () => Garden | null; me: () => string; now: () => number;
   act: (a: Action[], ok?: string) => Promise<boolean>;
   place: (kind: DecorKind | `tree:${TreeKind}`) => void;
-  openShop: () => void; openPlan: () => void;
+  openShop: () => void; openPlan: () => void; openPort: () => void; openRefinery: () => void;
 }) {
   const modal = document.getElementById('warehouseModal')!, body = document.getElementById('warehouseBody')!;
   const button = document.getElementById('btnWarehouse')!;
@@ -35,18 +36,29 @@ export function setupWarehouse(ctx: {
   }
   function render() {
     const g = ctx.garden(); if (!g || modal.hidden) return;
+    if (tab === 5 && !hasPortAccess(g)) tab = 0;
+    const portTab = tab === 5;
     const w = g.warehouse, c = w.central!, t = ctx.now();
     const specialIds = Object.keys(c.items).filter((id) => (c.special[id] ?? 0) > 0 || c.deliveries.some((d) => (d.stock[id] ?? 0) > 0));
     const next = w.level + 1, cost = UPGRADE_COSTS[next];
-    const full = Math.min(1, (usedSP(w) + reservedSP(w)) / capacity(w));
-    const header = `<div class="wh-sticky"><header class="panel-head"><div><small class="panel-eyebrow">主岛 · 两个人共享</small><h2 id="warehouseTitle">仓库 <small>Lv${w.level}</small></h2></div>
-        <button class="pill small" data-wh-upgrade aria-pressed="${upgrading}" ${cost ? '' : 'disabled'}>${cost ? '扩容' : '已满级'}</button></header>
-      <div class="wh-cap${full > .9 ? ' tight' : ''}"><span class="wh-meter" role="img" aria-label="材料仓储容量 ${usedSP(w)} / ${capacity(w)} SP"><i style="width:${Math.round(full * 100)}%"></i></span><span><b>${usedSP(w)}</b> / ${capacity(w)} SP · 可用 ${freeSP(w)}${reservedSP(w) ? ` · 在途预留 ${reservedSP(w)}` : ''}</span></div>
-      ${usedSP(w) > capacity(w) ? '<p class="warehouse-notice">原有库存已完整保留；使用或预交材料腾出空间后，即可继续入库。</p>' : ''}
-      <nav class="seg panel-tabs" aria-label="仓库分类">${tabs.map((name, i) => `<button class="${tab === i ? 'on' : ''}" data-wh-tab="${i}" aria-pressed="${tab === i}">${name}</button>`).join('')}</nav></div>`;
+    const displayed = portTab ? g.railway.depot : w;
+    const full = Math.min(1, (usedSP(displayed) + reservedSP(displayed)) / capacity(displayed));
+    const header = `<div class="wh-sticky"><header class="panel-head"><div><small class="panel-eyebrow">${portTab ? '工业港 · 独立暂存' : '主岛 · 两个人共享'}</small><h2 id="warehouseTitle">${portTab ? '工业港货场' : `仓库 <small>Lv${w.level}</small>`}</h2></div>
+        <button class="pill small" data-wh-upgrade aria-pressed="${upgrading}" ${cost && !portTab ? '' : 'disabled'}>${portTab ? '独立仓储' : cost ? '扩容' : '已满级'}</button></header>
+      <div class="wh-cap${full > .9 ? ' tight' : ''}"><span class="wh-meter" role="img" aria-label="材料仓储容量 ${usedSP(displayed)} / ${capacity(displayed)} SP"><i style="width:${Math.round(full * 100)}%"></i></span><span><b>${usedSP(displayed)}</b> / ${capacity(displayed)} SP · 可用 ${freeSP(displayed)}${reservedSP(displayed) ? ` · 在途预留 ${reservedSP(displayed)}` : ''}</span></div>
+      ${usedSP(displayed) > capacity(displayed) ? '<p class="warehouse-notice">原有库存已完整保留；使用或预交材料腾出空间后，即可继续入库。</p>' : ''}
+      <nav class="seg panel-tabs" aria-label="仓库分类">${tabs.map((name, i) => i === 5 && !hasPortAccess(g) ? '' : `<button class="${tab === i ? 'on' : ''}" data-wh-tab="${i}" aria-pressed="${tab === i}">${name}</button>`).join('')}</nav></div>`;
     let content = '';
-    if (tab === 5) {
-      content = `<h3>工业港货场</h3><p>与主岛仓库独立；到港后先装卸，再由既有火车干线接驳。</p><p>货场 ${usedSP(g.railway.depot)} / ${capacity(g.railway.depot)} SP · 在途预留 ${reservedSP(g.railway.depot)} SP</p>`;
+    if (portTab) {
+      const depot = g.railway.depot, anchor = g.freight.depots[PORT_ANCHOR], level = g.volcanoIsland.facilities.anchor.level;
+      const incoming = g.freight.voyages.filter(v => v.route.id === VOLCANO_LINE && Object.values(v.cargo).some(n => n! > 0));
+      content = `<h3>工业港货场</h3><p>工厂输入 ${usedSP(depot)} / ${capacity(depot)} SP · 可用 ${freeSP(depot)} · 在途预留 ${reservedSP(depot)}。与主岛容量独立。</p>
+        <div class="warehouse-grid">${MATERIALS.filter(m => have(depot, m.id) > 0).map(m => `<article class="warehouse-item"><span class="warehouse-icon">${m.icon}</span><b>${m.name}</b><strong>×${have(depot, m.id)}</strong></article>`).join('') || '<p>输入区暂时没有材料。</p>'}</div>
+        <h4>飞艇锚台 ${level ? `V${level}` : '待建'}</h4><p>${anchor ? `${usedSP(anchor)} / ${MOORING_SP[level - 1]} SP · 在途预留 ${reservedSP(anchor)}` : '先到建设栏建造锚台'}</p>
+        ${anchor ? `<p>${MATERIALS.filter(m => have(anchor, m.id) > 0).map(m => `${m.icon}${m.name} ×${have(anchor, m.id)}`).join(' · ') || '暂存区空着'}</p>` : ''}
+        ${incoming.map(v => `<p>${esc(v.id)} · 预计 ${date(v.arrivesAt)} 到锚台；卸货并完成装卸后才能用于工厂。</p>`).join('')}
+        <p>原油留在港内供炼油；成品优先由火车回主岛，矿料随后返仓。满仓时安全等候。</p>
+        <div class="btns"><button class="pill" data-wh-port-tools>查看锚台与飞艇</button>${g.expansion.built.some(b => b.project === 'refinery') ? '<button class="pill" data-wh-refinery>炼油订单</button>' : ''}</div>`;
       content += PLATFORM_IDS.filter(id => platformLevel(g, id)).map(id => {
         const n = platformLevel(g, id), w = g.freight.depots[platformDepot(id)];
         return `<article><h4>${PLATFORM_NAMES[id]} Lv${n}</h4><p>${w ? usedSP(w) : 0} / ${w ? capacity(w) : 0} SP · ${PLATFORM_RATE[n - 1]} SP/小时 · 载具运量独立</p><p>${w ? Object.entries(w.stock).map(([item, amount]) => `${materialOf(item)?.name ?? ''} ×${amount}`).join('、') || '暂无暂存货物' : '等待启用'}</p></article>`;
@@ -61,7 +73,7 @@ export function setupWarehouse(ctx: {
         const info = materialDetails(m.id), history = c.history.filter((e) => e.item === m.id).slice(-8).reverse();
         const transit = c.deliveries.filter((d) => (d.stock[m.id] ?? 0) > 0);
         const outputs = FACTORIES.flatMap((f) => ordersFor(g, f.id).filter((o) => o.output === m.id).map((o) => ({ f, o })));
-        const flights = g.freight.voyages.filter((v) => intoWarehouse(v.route.to) && (v.cargo[m.id] ?? 0) > 0);
+        const flights = g.freight.voyages.filter((v) => (v.legacyWarehouse || intoWarehouse(v.route.to)) && (v.cargo[m.id] ?? 0) > 0);
         const price = EMERGENCY_CATALOG[m.id as keyof typeof EMERGENCY_CATALOG];
         const inbound = transit.filter(isIncoming).reduce((n, d) => n + (d.stock[m.id] ?? 0), 0) + flights.reduce((n, v) => n + (v.cargo[m.id] ?? 0), 0), outbound = transit.filter((d) => !isIncoming(d)).reduce((n, d) => n + (d.stock[m.id] ?? 0), 0);
         detail = `<section class="warehouse-detail"><div class="wh-detail-head"><span class="warehouse-icon" aria-hidden="true">${m.icon}</span><div><h3>${m.name}</h3><small>持有 ${have(w, m.id)} · ${SP[m.id]} SP / 个${inbound || outbound ? ` · 在途 ${inbound + outbound}` : ''}</small></div>
@@ -135,6 +147,8 @@ export function setupWarehouse(ctx: {
     if (b.hasAttribute('data-wh-upgrade')) { upgrading = !upgrading; render(); return; }
     if (b.dataset.whPlace) { close(); ctx.place(b.dataset.whPlace as DecorKind); return; }
     if (b.hasAttribute('data-wh-plan')) { close(); ctx.openPlan(); return; }
+    if (b.hasAttribute('data-wh-port-tools')) { close(); ctx.openPort(); return; }
+    if (b.hasAttribute('data-wh-refinery')) { close(); ctx.openRefinery(); return; }
     if (b.hasAttribute('data-wh-shop')) { close(); ctx.openShop(); return; }
     const g = ctx.garden(); if (!g) return;
     let action: Action | undefined, message = '';

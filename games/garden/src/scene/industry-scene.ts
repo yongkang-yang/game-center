@@ -5,7 +5,7 @@ import { harborGeometry, disposeHarbor } from './harbor';
 import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, MathUtils, Ray, type Material, type PerspectiveCamera } from 'three';
 import type { Garden } from '../sim';
 import { FACTORY, FACTORY_R, ISLAND_DESIGN } from '../islands';
-import { FACTORIES, WAREHOUSE_AT, factoryBuilt, factoryClosed, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
+import { FACTORIES, WAREHOUSE_AT, factoryBuilt, factoryClosed, factoryVisible, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
 import { projectOf, type Site } from '../expansion';
 import { Geo, Rand, P, lantern } from './artisan';
 import * as art from './scenery';
@@ -155,6 +155,7 @@ export class IndustryScene {
       }
     }
     for (const f of FACTORIES) {
+      if (!factoryVisible(g, f.id) || f.id === 'refinery') continue;
       if (!factoryBuilt(g, f.id)) {
         const geo = new Geo(); geo.box(f.x, .03, f.z, 2.4, .1, 2.1, P.stone);
         for (const dx of [-.9, .9]) geo.box(f.x + dx, .1, f.z, .1, .5, .1, P.wood);
@@ -181,6 +182,12 @@ export class IndustryScene {
         this.structures.add(this.geometry(geo, `factory:${f.id}`));
       }
     }
+    if (factoryBuilt(g, 'refinery')) {
+      const geo = new Geo(); geo.cyl([3.4, .15, -1.6], [3.4, 1.1, -1.6], .24, P.tin2, 8);
+      geo.cyl([3.4, .35, -1.6], [2.9, .35, -1.6], .07, P.woodmid, 6);
+      this.structures.add(this.geometry(geo, 'factory:refinery'));
+      const sign = badge('油', '#aa795d', .5); sign.position.set(3.4, 1.55, -1.6); sign.userData.industry = 'factory:refinery'; this.structures.add(sign);
+    }
     if (site) {
       const f = FACTORIES.find((f) => f.id === site.project), x = f?.x ?? 0, z = f?.z ?? 0;
       const geo = new Geo();
@@ -193,6 +200,7 @@ export class IndustryScene {
   private buildMarks(g: Garden, now: number) {
     this.clear(this.marks); if (!hasIndustry(g)) return;
     for (const f of FACTORIES) {
+      if (!factoryVisible(g, f.id) || f.id === 'refinery') continue;
       if (!factoryBuilt(g, f.id)) continue;
       const ready = readyOrders(g, f.id, now), height = (HEIGHTS.get(f.id) ?? f.height) + .55;
       if (this.showFactoryLabels) {
