@@ -1,5 +1,6 @@
 import { BufferGeometry, Group, InstancedMesh, LineBasicMaterial, LineLoop, Mesh, Object3D, Vector3 } from 'three';
 import { LANDSCAPE, GRASS_PATCH_SIZE, grassPatchId, landscapeBlocked, landscapeItem, type LandscapeItem } from '../landscape';
+import { pondPoint, inPond } from '../home-expansion';
 import { BASE_MAT, Geo, P, Rand } from './artisan';
 import * as art from './scenery';
 import type { Season } from './scenery';
@@ -19,7 +20,12 @@ export class Landscape {
   /** Cleared pieces that grew back → their size relative to the original (regrow.ts). */
   private back = new Map<string, number>();
   private onIsland = (id: string) => this.islands.has(landscapeItem(id)?.island ?? 'home');
-  private shown = (id: string) => this.onIsland(id) && (!this.cleared.has(id) || this.back.has(id));
+  private homeLevel = 1;
+  private pondLevel = 1;
+  private pondArt = false;
+  setPondArt(loaded: boolean) { if (this.pondArt === loaded) return; this.pondArt = loaded; this.key = ''; this.refill(); }
+  private shown = (id: string) => !(this.pondArt && id.startsWith('pond-stone:')) && (landscapeItem(id)?.minHomeLevel ?? 1) <= this.homeLevel
+    && !(this.pondLevel >= 2 && !id.startsWith('pond-stone:') && inPond(landscapeItem(id)!.x, landscapeItem(id)!.z, 2, .08)) && this.onIsland(id) && (!this.cleared.has(id) || this.back.has(id));
   private scaleOf = (id: string) => this.cleared.has(id) ? this.back.get(id) ?? 0 : 1;
   private key = '';
   private selection = new LineLoop(new BufferGeometry(), new LineBasicMaterial({ color: '#ffde87', depthTest: false }));
@@ -95,7 +101,8 @@ export class Landscape {
     for (const batch of this.batches) {
       batch.active = batch.items.filter((x) => this.shown(x.id));
       batch.active.forEach((item, i) => {
-        transform.position.set(item.x, item.y ?? (item.kind === 'stone' ? (item.id === 'native-rock:large' ? 0.15 : 0.04) : 0), item.z);
+        const rim = item.id.startsWith('pond-stone:') ? pondPoint(this.pondLevel, Number(item.id.split(':')[1]) * Math.PI / 8, .12) : null;
+        transform.position.set(rim ? -4.7 + rim.x : item.x, item.y ?? (item.kind === 'stone' ? (item.id === 'native-rock:large' ? 0.15 : 0.04) : 0), rim ? 3.7 + rim.z : item.z);
         transform.rotation.y = (item.seed % 628) / 100;
         transform.scale.setScalar(item.size * this.scaleOf(item.id));
         transform.updateMatrix();
@@ -115,6 +122,11 @@ export class Landscape {
     const next = new Set(['home', 'flower-islet', ...ids]);
     if ([...next].sort().join() === [...this.islands].sort().join()) return;
     this.islands = next; this.key = ''; this.refill();
+  }
+
+  setHomeLevels(home: number, pond: number) {
+    if (home === this.homeLevel && pond === this.pondLevel) return;
+    this.homeLevel = home; this.pondLevel = pond; this.key = ''; this.refill(); this.highlight(null);
   }
 
   get pickables(): Object3D[] {
@@ -140,6 +152,7 @@ export class Landscape {
       : Array.from({ length: 48 }, (_, i) => [Math.cos(i * Math.PI / 24) * r, Math.sin(i * Math.PI / 24) * r]);
     this.selection.geometry.setFromPoints(points.map(([x, z]) => new Vector3(x, 0.045, z)));
     this.selection.geometry.computeBoundingSphere();
-    this.selection.position.set(item.x, item.y ?? 0, item.z);
+    const rim = item.id.startsWith('pond-stone:') ? pondPoint(this.pondLevel, Number(item.id.split(':')[1]) * Math.PI / 8, .12) : null;
+    this.selection.position.set(rim ? -4.7 + rim.x : item.x, item.y ?? 0, rim ? 3.7 + rim.z : item.z);
   }
 }

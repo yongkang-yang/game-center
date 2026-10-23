@@ -65,7 +65,7 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   assert.equal(board.big, '农场岛');
   assert.ok(board.fireworks, 'fireworks on completion day');
   assert.notEqual(boardToday(g, done + 30 * HOUR).theme, 'build', 'the next day the board is back to normal');
-  assert.deepEqual(availableProjects(g).map((p) => p.id), ['pigsty']);
+  assert.deepEqual(availableProjects(g).map((p) => p.id), ['home_land', 'pigsty']);
   // the next step raises the same island's level
   const pig = projectOf('pigsty')!;
   apply(g, { op: 'layStone', project: 'pigsty' }, 'a', done);
@@ -96,10 +96,10 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   assert.deepEqual(landscapeMaterials({ kind: 'shrub', size: 0.35 }), {}, 'little tufts give nothing');
   assert.deepEqual(landscapeMaterials({ kind: 'grass', size: 1.5 }), {});
   const sum = (items: typeof LANDSCAPE) => items.reduce((s, x) => { const m = landscapeMaterials(x); return { wood: s.wood + (m.wood ?? 0), stone: s.stone + (m.stone ?? 0) }; }, { wood: 0, stone: 0 });
-  const total = sum(LANDSCAPE.filter((x) => x.island === 'home' || x.island === 'flower-islet'));
+  const total = sum(LANDSCAPE.filter((x) => !x.minHomeLevel && (x.island === 'home' || x.island === 'flower-islet')));
   assert.ok(total.wood < 80 && total.stone < 90, `tidying the whole island gives a bounded amount (${JSON.stringify(total)})`);
   // the farm and factory islands add a modest extra once they are built
-  const all = sum(LANDSCAPE);
+  const all = sum(LANDSCAPE.filter(x => !x.minHomeLevel));
   assert.ok(all.wood - total.wood < 40 && all.stone - total.stone < 50, `satellite islands add a little (${JSON.stringify(all)})`);
   // Make room after checking the cap; the daily surprise is kept intact until it fits.
   g.warehouse.stock = {};

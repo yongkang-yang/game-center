@@ -23,7 +23,7 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
 // Existing two-stone expansion flow unlocks the far island and three independent workshop choices.
 {
   const g = make(['farm', 'pigsty', 'barn']); const p = projectOf('factory')!;
-  assert.equal(availableProjects(g)[0].id, 'factory');
+  assert.ok(availableProjects(g).some(p => p.id === 'factory'));
   g.petals = 999;
   act(g, { op: 'layStone', project: 'factory' });
   assert.ok(shownIslands(g).some((i) => i.id === FACTORY && i.level === 0));
@@ -35,8 +35,7 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
   act(g, { op: 'layStone', project: 'factory' }, 'b'); tick(g, now + p.hours * HOUR);
   assert.ok(g.islands.some((i) => i.id === FACTORY && i.region === 'industry'));
   // Glass keeps the real island prerequisite even when sand is bought in the warehouse.
-  assert.deepEqual(availableProjects(g).map((p) => p.id), ['sailboat_platform_1', 'sawmill', 'brick_kiln']);
-  assert.throws(() => act(g, { op: 'layStone', project: 'glass_workshop' }, 'b', now + 25 * HOUR), /前面的扩建/);
+  assert.deepEqual(availableProjects(g).map((p) => p.id), ['home_land', 'sailboat_platform_1', 'sawmill', 'brick_kiln']);  assert.throws(() => act(g, { op: 'layStone', project: 'glass_workshop' }, 'b', now + 25 * HOUR), /前面的扩建/);
   assert.equal(g.expansion.site, null);
   // Choose the kiln first, without having built the sawmill.
   act(g, { op: 'layStone', project: 'brick_kiln' }, 'b', now + 25 * HOUR);

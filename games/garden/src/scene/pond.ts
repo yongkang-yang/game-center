@@ -4,9 +4,15 @@
 // The island cap is one coarse mesh, so the hole is cut with the stencil buffer instead of geometry: an
 // invisible lid at ground level marks the opening (only where nothing nearer covers it), then the basin's
 // inside faces draw there ignoring the ground's depth, then fish, reeds and food draw normally inside.
+import { Geo, Rand } from './artisan';
+import { tree } from './scenery';
+import { pondPoint, pondRadii } from '../home-expansion';
+import { loadModel } from '../loading';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { AnimationMixer, Box3, Object3D } from 'three';
 import { gpuPond } from './grass';
 import {
-  Group, Mesh, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute, CylinderGeometry, SphereGeometry, ConeGeometry,
+  Group, Mesh, MeshStandardMaterial, BoxGeometry, BufferGeometry, Float32BufferAttribute, CylinderGeometry, SphereGeometry, ConeGeometry,
   OctahedronGeometry, Color, Vector3, DoubleSide, BackSide, RingGeometry, MeshBasicMaterial,
   AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, AlwaysDepth,
 } from 'three';
@@ -73,7 +79,7 @@ export function fishGeometry(kind: FishKind, r: Rng): BufferGeometry {
   return merge(parts);
 }
 
-interface Swimmer { mesh: Mesh; kind: FishKind; x: number; z: number; heading: number; tx: number; tz: number; phase: number; speed: number; y: number }
+interface Swimmer { mesh: Group; fallback: Mesh; mixer?: AnimationMixer; kind: FishKind; x: number; z: number; heading: number; tx: number; tz: number; phase: number; speed: number; y: number }
 
 export class Pond {
   group = new Group();
@@ -94,7 +100,34 @@ export class Pond {
   private t = 0;
   private fishMat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, side: DoubleSide });
 
-  constructor() {
+  private level = 1;
+  private manorArt = new Group();
+  private artGeneration = 0;
+  private cascade: Mesh | null = null;
+  onArtChanged: ((loaded: boolean) => void) | null = null;
+  get hasManorArt() { return this.manorArt.children.length > 0; }
+
+  private async loadManorArt() {
+    const generation = ++this.artGeneration;
+    if (this.level < 2) return;
+    try {
+      const [shore, bridge] = await Promise.all([loadModel('./models/manor/pond-lv2.glb'), loadModel('./models/manor/pond-bridge.glb')]);
+      if (generation !== this.artGeneration || this.level < 2) return;
+      const bank = shore.scene.clone(true), crossing = bridge.scene.clone(true);
+      crossing.position.set(-1.12,.20,.05); crossing.rotation.y = Math.PI / 2;
+      this.manorArt.add(bank, crossing);
+      const islandTree = new Geo(); tree(islandTree, new Rand(341), 0, 0, .31, ['#f2b8c6','#f6c9d3','#eaa3b6','#f9dbe1'], false);
+      const blossom = islandTree.toGroup(); blossom.position.y = .28; this.manorArt.add(blossom);
+      this.manorArt.traverse(o => { o.userData.pond = true; if (o instanceof Mesh) { o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone(); o.geometry = o.geometry.clone(); o.castShadow = true; o.receiveShadow = true; o.renderOrder = 1.4; } });
+      this.onArtChanged?.(true);
+      // Animated water ribbon from the high back ledge into the existing live basin.
+      const ribbon = new Mesh(new BoxGeometry(.15,.25,.035), new MeshStandardMaterial({color:'#8ed7e5',transparent:true,opacity:.75,roughness:.2}));
+      ribbon.position.set(-.08,.38,-1.01); this.manorArt.add(ribbon); this.cascade = ribbon;
+    } catch { /* Preserve the functional basin and removable stones on load failure. */ }
+  }
+  get currentLevel() { return this.level; }
+  constructor(level = 1) {
+    this.level = level;
     const r = rng(404);
     const parts: BufferGeometry[] = [];
     // Removable rim stones are rendered by the shared landscape batch.
@@ -120,7 +153,7 @@ export class Pond {
     this.group.add(base, ...this.hole());
 
     const wg = new CylinderGeometry(1, 1, 0.02, 24, 1);
-    wg.scale(POND_RX, 1, POND_RZ);
+    this.shape(wg);
     this.waterMat = new MeshStandardMaterial({ color: '#5fb4d8', transparent: true, opacity: 0.38, roughness: 0.08, metalness: 0.2, depthWrite: false });
     gpuPond(this.waterMat);
     this.water = new Mesh(wg, this.waterMat);
@@ -129,19 +162,51 @@ export class Pond {
     // a soft white foam line along the rim, breathing slowly
     const fg = new RingGeometry(0.9, 1.0, 40, 1);
     fg.rotateX(-Math.PI / 2);
-    fg.scale(POND_RX, 1, POND_RZ);
+    this.shape(fg);
     this.foamMat = new MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.4, depthWrite: false });
     this.foam = new Mesh(fg, this.foamMat);
     this.foam.position.y = SURFACE + 0.006;
     this.foam.renderOrder = 3;
     this.group.add(this.water, this.algae, this.foam);
     this.group.position.copy(POND_C);
+    this.group.add(this.manorArt);
+    void this.loadManorArt();
+  }
+
+  private shape(geometry: BufferGeometry) {
+    const p = geometry.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const { rx, rz } = pondRadii(this.level, p.getX(i), p.getZ(i));
+      p.setXYZ(i, p.getX(i) * rx, p.getY(i), p.getZ(i) * rz);
+    }
+    geometry.computeVertexNormals();
+  }
+
+  setLevel(level: number) {
+    if (level === this.level) return;
+    // Keep the public group and all fish objects. Replace the basin, lid and surface only.
+    this.level = level; this.artGeneration++; this.onArtChanged?.(false);
+    const replacement = new Pond(level);
+    for (const child of [...this.group.children]) {
+      if (this.fish.some(f => f.mesh === child)) continue;
+      this.group.remove(child);
+      child.traverse(o => { if ((o as Mesh).isMesh) { const m = o as Mesh; m.geometry.dispose(); const mats = Array.isArray(m.material) ? m.material : [m.material]; mats.forEach(mat => mat.dispose()); } });
+    }
+    this.group.add(...[...replacement.group.children]);
+    replacement.fishMat.dispose(); replacement.rippleMat.dispose();
+    this.water = replacement.water; this.waterMat = replacement.waterMat;
+    replacement.artGeneration++; this.manorArt = replacement.manorArt; this.cascade = null;
+    void this.loadManorArt();
+    this.algae = replacement.algae; this.foam = replacement.foam; this.foamMat = replacement.foamMat;
+    this.food = []; this.ripples = [];
+    this.group.traverse(o => { o.userData.pond = true; });
+    for (const f of this.fish) this.newTarget(f);
   }
 
   /** The invisible lid that marks the opening, and the basin's inside walls and bottom. */
   private hole(): Mesh[] {
     const lidGeo = new CylinderGeometry(1, 1, 0.001, 32);
-    lidGeo.scale(POND_RX, 1, POND_RZ);
+    this.shape(lidGeo);
     const lid = new Mesh(lidGeo, new MeshBasicMaterial({
       colorWrite: false, depthWrite: false,
       stencilWrite: true, stencilRef: 1, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp,
@@ -152,7 +217,7 @@ export class Pond {
     // mossy earth, then deep blue-green at the bottom
     const depth = LID_Y - POND_BOTTOM;
     const basin = new CylinderGeometry(1, 0.72, depth, 32, 5).toNonIndexed();
-    basin.scale(POND_RX, 1, POND_RZ);
+    this.shape(basin);
     basin.translate(0, LID_Y - depth / 2, 0);
     basin.deleteAttribute('uv');
     const pos = basin.getAttribute('position'), cols = new Float32Array(pos.count * 3);
@@ -175,28 +240,43 @@ export class Pond {
   }
 
   /** Swim height for a fish so its top fin stays under the surface (y of the fish's origin). */
-  private swimY(mesh: Mesh) {
-    mesh.geometry.computeBoundingBox();
-    const box = mesh.geometry.boundingBox!;
-    return SURFACE - FIN_CLEARANCE - box.max.y * mesh.scale.y;
+  private swimY(mesh: Object3D) {
+    const box = new Box3().setFromObject(mesh);
+    return SURFACE - FIN_CLEARANCE - (box.max.y - mesh.getWorldPosition(new Vector3()).y);
   }
 
   setFish(list: { id: string; kind: FishKind; at: number }[], now: number) {
     const want = list.map((f) => f.id + f.kind).join(',');
     if (this.group.userData.fishKey === want) return;
     this.group.userData.fishKey = want;
-    for (const f of this.fish) { this.group.remove(f.mesh); f.mesh.geometry.dispose(); }
+    for (const f of this.fish) { this.group.remove(f.mesh); f.mixer?.stopAllAction(); f.fallback.geometry.dispose(); }
     this.fish = list.map((f, i) => {
       const r = rng(i * 97 + f.kind.length * 13 + 1);
-      const mesh = new Mesh(fishGeometry(f.kind, r), this.fishMat);
+      const mesh = new Group();
+      const fallback = new Mesh(fishGeometry(f.kind, r), this.fishMat); fallback.renderOrder = INSIDE_ORDER; mesh.add(fallback);
       const age = Math.max(0, (now - f.at) / 86400000);
       mesh.scale.setScalar(0.85 + Math.min(0.55, age * 0.04)); // they grow a little over the weeks
       mesh.renderOrder = INSIDE_ORDER;
       this.group.add(mesh);
       const a = r() * Math.PI * 2;
-      return { mesh, kind: f.kind, x: Math.cos(a) * 0.5, z: Math.sin(a) * 0.4, heading: r() * 6, tx: 0, tz: 0, phase: r() * 6, speed: 0.18 + r() * 0.1, y: this.swimY(mesh) };
+      return { mesh, fallback, kind: f.kind, x: Math.cos(a) * 0.5, z: Math.sin(a) * 0.4, heading: r() * 6, tx: 0, tz: 0, phase: r() * 6, speed: 0.18 + r() * 0.1, y: this.swimY(mesh) };
     });
-    for (const f of this.fish) this.newTarget(f);
+    for (const f of this.fish) { this.newTarget(f); void this.attachModel(f); }
+  }
+
+  private async attachModel(f: Swimmer) {
+    try {
+      const source = await fishModel(f.kind);
+      if (!this.fish.includes(f)) return;
+      const model = clone(source.scene);
+      model.rotation.y = Math.PI / 2; // authored +Z becomes the swimmer's +X
+      model.traverse(o => { o.renderOrder = INSIDE_ORDER; o.userData.pond = true; });
+      f.fallback.visible = false; f.mesh.add(model);
+      f.mixer = new AnimationMixer(model);
+      const clip = source.animations.find(a => a.name === 'swim') ?? source.animations[0];
+      if (clip) f.mixer.clipAction(clip).play();
+      f.y = this.swimY(f.mesh);
+    } catch { /* A failed model retains the existing procedural fish. */ }
   }
 
   setState(hungry: boolean, dirty: boolean, algae: boolean) {
@@ -227,11 +307,12 @@ export class Pond {
 
   private newTarget(f: Swimmer) {
     const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.72; // the walls slope in, keep clear of them
-    f.tx = Math.cos(a) * d * POND_RX; f.tz = Math.sin(a) * d * POND_RZ;
+    const point = pondPoint(this.level, a); f.tx = point.x * Math.max(this.level >= 2 ? .37 : 0, d); f.tz = point.z * Math.max(this.level >= 2 ? .37 : 0, d);
   }
 
   update(dt: number) {
     this.t += dt;
+    if (this.cascade) this.cascade.scale.x = .92 + Math.sin(this.t * 7) * .08;
     const lazy = this.hungry || this.dirty;
     this.water.position.y = SURFACE + Math.sin(this.t * 1.3) * 0.004;
     this.foamMat.opacity = 0.32 + Math.sin(this.t * 0.9) * 0.1;
@@ -259,6 +340,7 @@ export class Pond {
     for (const fd of eaten) { this.group.remove(fd.mesh); fd.mesh.geometry.dispose(); }
     this.food = this.food.filter((fd) => fd.t <= 8);
     for (const f of this.fish) {
+      f.mixer?.update(dt * (lazy ? .3 : 1));
       let tx = f.tx, tz = f.tz, speed = f.speed * (lazy ? 0.18 : 1);
       if (this.food.length) {
         const fd = this.food[Math.floor(f.phase * 10) % this.food.length];
@@ -272,7 +354,9 @@ export class Pond {
       f.x += Math.cos(f.heading) * speed * dt;
       f.z += Math.sin(f.heading) * speed * dt;
       // stay inside the ellipse
-      const e = (f.x / (POND_RX * 0.78)) ** 2 + (f.z / (POND_RZ * 0.78)) ** 2;
+      const { rx, rz } = pondRadii(this.level, f.x, f.z);
+      const e = (f.x / (rx * .78)) ** 2 + (f.z / (rz * .78)) ** 2;
+      if (this.level >= 2 && Math.hypot(f.x,f.z) < .38) { const a = Math.atan2(f.z,f.x); f.x = Math.cos(a)*.39; f.z = Math.sin(a)*.39; this.newTarget(f); }
       if (e > 1) { f.x /= Math.sqrt(e); f.z /= Math.sqrt(e); this.newTarget(f); }
       if (Math.hypot(tx - f.x, tz - f.z) < 0.1 && !this.food.length) this.newTarget(f);
       const wig = Math.sin(this.t * (lazy ? 3 : 9) + f.phase) * (lazy ? 0.08 : 0.25);
@@ -281,4 +365,13 @@ export class Pond {
       f.mesh.rotation.set(0, -f.heading + wig, 0);
     }
   }
+}
+
+// BD-188 reserve files are copied byte-for-byte by the build; decode each kind only once.
+const fishModels = new Map<string, ReturnType<typeof loadModel>>();
+function fishModel(kind: FishKind) {
+  const id = kind === 'ranchu' ? 'ryukin' : kind;
+  let promise = fishModels.get(id);
+  if (!promise) { promise = loadModel(`${import.meta.env.BASE_URL}models/fish/${id}.glb`); fishModels.set(id, promise); }
+  return promise;
 }

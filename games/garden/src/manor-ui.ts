@@ -6,6 +6,8 @@ import {
   projectOf, availableProjects, remaining, stonesMissing, buildProgress, deliveredShare, isBuilt,
   ANIMALS, animalState, canMilk, hensOut, farmHas, hasFarm, farmNight, SELL_PRICE, HOUR,
 } from './sim';
+import { homeProject, homeComplete, homeDone } from './home-expansion';
+import { homeSubproject } from './expansion';
 import { addNeeds, type Need } from './needs';
 
 export interface ManorContext {
@@ -35,10 +37,10 @@ export function setupManor(ctx: ManorContext) {
   }
   function siteHtml(g: Garden, t: number) {
     const s = g.expansion.site!, p = projectOf(s.project)!, me = ctx.me();
-    const stones = g.members.map((m) => `<span class="stone${s.stones[m.id] ? ' on' : ''}">${s.stones[m.id] ? '🪨' : '◌'} ${esc(m.nick)}</span>`).join('');
+    const stones = homeSubproject(p.id) ? '' : g.members.map((m) => `<span class="stone${s.stones[m.id] ? ' on' : ''}">${s.stones[m.id] ? '🪨' : '◌'} ${esc(m.nick)}</span>`).join('');
     let body = '';
     if (s.startedAt && s.readyAt) {
-      body = `<p>正在施工，还要 <b>${hoursLeft(s.readyAt - t)}</b>。完工那天小黑板会庆祝 🎆</p>
+      body = `<p>正在施工，还要 <b>${hoursLeft(s.readyAt - t)}</b>。${homeProject(p.id) ? '三项工程都完成后，小黑板会一起庆祝' : '完工那天小黑板会庆祝 🎆'}</p>
         <div class="bar"><i style="width:${Math.round(buildProgress(s, t) * 100)}%"></i></div>`;
     } else {
       const left = remaining(s);
@@ -51,20 +53,21 @@ export function setupManor(ctx: ManorContext) {
       }).join('');
       body = `<div class="bar"><i style="width:${Math.round(deliveredShare(s) * 100)}%"></i></div>
         ${items || '<p>材料都送齐了</p>'}
-        ${stonesMissing(g).length ? `<p class="muted">${stonesMissing(g).includes(me) ? '放下你的奠基石，' : `等 ${esc(nick(g, stonesMissing(g)[0]))} 也放一块奠基石，`}材料齐了就开工（大约 ${p.hours} 小时）</p>` : `<p class="muted">奠基石都放好了，材料一齐就开工（大约 ${p.hours} 小时）</p>`}`;
+        ${stonesMissing(g).length ? `<p class="muted">${stonesMissing(g).includes(me) ? '放下你的奠基石，' : `等 ${esc(nick(g, stonesMissing(g)[0]))} 也放一块奠基石，`}材料齐了就开工（大约 ${p.hours} 小时）</p>` : `<p class="muted">${homeSubproject(p.id) ? '子工程无需再次双人奠基，' : '奠基石都放好了，'}材料一齐就开工（大约 ${p.hours} 小时）</p>`}`;
     }
     return `<div class="site"><h3>${esc(p.name)} · 工地</h3><p class="muted">${esc(p.blurb)}</p>
       <div class="stones">${stones}</div>
-      ${!s.stones[me] ? `<button class="primary" data-manor="stone:${p.id}">放下我的奠基石</button>` : ''}
+      ${!homeSubproject(p.id) && !s.stones[me] ? `<button class="primary" data-manor="stone:${p.id}">放下我的奠基石</button>` : ''}
       ${body}</div>`;
   }
   function planHtml(g: Garden, t: number) {
     const parts: string[] = [];
+    if (homeDone(g, 'home_land')) parts.push(`<p><b>${homeComplete(g) ? '主岛 Lv.2' : '二级扩建中'}</b> · 地皮 ${homeDone(g, 'home_land') ? '✓' : '○'} · 小屋 ${homeDone(g, 'home_cottage') ? '✓' : '○'} · 池塘 ${homeDone(g, 'home_pond') ? '✓' : '○'}</p>`);
     if (g.expansion.site) parts.push(siteHtml(g, t));
     else {
       const next = availableProjects(g);
       parts.push(next.length ? next.map((p) => `<div class="item"><div class="item-t"><b>${esc(p.name)}</b><small>${esc(p.blurb)}<br>需要 ${costLine(p)} · 工期约 ${p.hours} 小时</small></div>
-        <button class="primary small" data-manor="stone:${p.id}">放奠基石开工</button></div>`).join('')
+        <button class="primary small" data-manor="stone:${p.id}">${homeSubproject(p.id) ? '开始子工程' : '放奠基石开工'}</button></div>`).join('')
         : '<p class="muted">目前没有可开始的建设，先享受花园吧 ✿</p>');
       parts.push('<p class="muted small-print">两个人各放一块奠基石才能动工；材料谁都可以送，一点一点送也行。</p>');
     }
@@ -155,14 +158,14 @@ export function setupManor(ctx: ManorContext) {
     const s = g.expansion.site;
     if (s) {
       const p = projectOf(s.project)!;
-      if (!s.stones[me]) out.push({ id: 'stone', tone: 'love', priority: 65, text: `🪨 ${Object.keys(s.stones).length ? 'TA 放下了奠基石，' : ''}${p.name}等你放一块奠基石`, run: showPlan });
+      if (!homeSubproject(p.id) && !s.stones[me]) out.push({ id: 'stone', tone: 'love', priority: 65, text: `🪨 ${Object.keys(s.stones).length ? 'TA 放下了奠基石，' : ''}${p.name}等你放一块奠基石`, run: showPlan });
       else if (!s.startedAt) {
         const left = remaining(s);
         const can = (Object.keys(left) as (MaterialId | 'petals')[]).some((id) => (id === 'petals' ? g.petals : have(g.warehouse, id as MaterialId)) > 0);
         if (can) out.push({ id: 'deliver', tone: '', priority: 35, text: `🧱 给${p.name}工地送材料（${Math.round(deliveredShare(s) * 100)}%）`, run: showPlan });
       } else if (s.readyAt) out.push({ id: 'building', tone: '', priority: 15, text: `🏗️ ${p.name}施工中 · 还要 ${hoursLeft(s.readyAt - t)}`, run: () => ctx.flyToIsland(p.island) });
-    } else if (availableProjects(g).length && (!g.expansion.built.length || availableProjects(g).some(p => p.id.startsWith('runway_')))) {
-      const p = availableProjects(g).find(p => p.id.startsWith('runway_')) ?? availableProjects(g)[0];
+    } else if (availableProjects(g).length && (!g.expansion.built.length || availableProjects(g).some(p => (p.id.startsWith('runway_') || homeProject(p.id))))) {
+      const p = availableProjects(g).find(p => (p.id.startsWith('runway_') || homeProject(p.id))) ?? availableProjects(g)[0];
       const ready = (Object.entries(p.materials) as [MaterialId, number][]).every(([id, n]) => have(g.warehouse, id) >= n) && g.petals >= p.petals;
       if (ready) out.push({ id: 'plan', tone: 'gold', priority: 45, text: `🪧 材料够了，可以开始盖${p.name}`, run: showPlan });
     }
