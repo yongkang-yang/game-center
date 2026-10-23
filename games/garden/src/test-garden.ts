@@ -14,8 +14,7 @@ import { FACILITIES as VOLCANO_FACILITIES, VOLCANO, settleVolcano } from './volc
 import { LEG_MS } from './railway.js';
 
 export type TestCheat =
-  | { kind: 'homeStage'; state: 'land' | 'pond' | 'complete' | 'lv3land' | 'lv3complete' | 'lv3amenities' }
-  | { kind: 'harbor'; state: 'lv1' | 'lv2' | 'lv3' }
+  | { kind: 'homeStage'; state: 'land' | 'pond' | 'complete' | 'lv3land' | 'lv3complete' | 'lv3amenities' }  | { kind: 'harbor'; state: 'lv1' | 'lv2' | 'lv3' }
   | { kind: 'volcano'; level: 1 | 2 | 3 }
   | { kind: 'petals' }
   | { kind: 'materials' }
