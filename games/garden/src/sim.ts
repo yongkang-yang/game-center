@@ -1,3 +1,4 @@
+import { SECONDARY_COTTAGE, secondaryCottageVisible, secondaryCottageBlocks } from './secondary-cottage.js';
 import { readHomeNews, type HomeMemory } from './home-news.js';
 import { normalizeIndustry, queueFactory, collectFactory, factoryOf, type Industry } from './industry.js';
 import { normalizeWarehouse, settleDeliveries, warehouseAction, recordStockChange, ledgerSnapshot, recordOverflow, ledgerProduction, ledgerTransfer, type WarehouseAction } from './warehouse.js';
@@ -478,7 +479,7 @@ export function boardToday(g: Garden, now: number): BoardToday {
   const built = (g.expansion?.built ?? []).filter((b) => localDate(g, b.at).day === today.day).at(-1);
   if (built && !events.length) {
     const p = projectOf(built.project);
-    if (homeProject(built.project)) return { small: homeFinalCompletion(g, built.project) ? '庄园扩建完成' : '二级扩建中', big: homeFinalCompletion(g, built.project) ? '主岛二级竣工啦' : p?.name ?? '子工程完工', sub: built.names.filter(Boolean).join(' & '), theme: 'build', fireworks: homeFinalCompletion(g, built.project), together, events };
+    if (homeProject(built.project)) return { small: homeFinalCompletion(g, built.project) ? '庄园扩建完成' : (built.project.startsWith('home_final') || built.project === 'home_landscape' ? '三级扩建中' : '二级扩建中'), big: homeFinalCompletion(g, built.project) ? (built.project === 'home_landscape' ? '主岛三级竣工啦' : '主岛二级竣工啦') : p?.name ?? '子工程完工', sub: built.names.filter(Boolean).join(' & '), theme: 'build', fireworks: homeFinalCompletion(g, built.project), together, events };
     if (built.project === 'runway_3') return { small: '云间的纪念日', big: '跑道通航啦', sub: built.names.filter(Boolean).join(' & '), theme: 'flight', fireworks: true, together, events };
     return { small: '庄园扩建完成', big: p?.name ?? '新地方', sub: built.names.filter(Boolean).join(' & ') + (countLine ? ` · ${countLine}` : ''), theme: 'build', fireworks: true, together, events };
   }
@@ -1148,7 +1149,7 @@ export function petWalkable(g: NavState, x: number, z: number) {
   }
   if (!insideIsland(HOME_ISLAND(islands), x, z)) return false;
   if (Math.abs(x) < 3.12 && Math.abs(z - 0.7) < 3.12) return false;
-  if (inCottage(x, z, 0.05)) return false;
+  if (inCottage(x, z, 0.05) || secondaryCottageBlocks(g,x,z,.05)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.75) return false;
   if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 0.8) return false;
   if (originalPresent(g, 'native-tree:small') && Math.hypot(x - 6.6, z + 1.2) < 0.6) return false;
@@ -1183,6 +1184,8 @@ export function petPathClear(g: NavState, a: {x:number;z:number}, b: {x:number;z
     }
     return lo<hi;
   };
+  const guest = SECONDARY_COTTAGE;
+  if(secondaryCottageVisible(g) && rectangle(a.x,a.z,b.x,b.z,guest.x-guest.halfW-.05,guest.x+guest.halfW+.05,guest.z-guest.halfD-.05,guest.z+guest.halfD+.05))return false;
   if(rectangle(a.x,a.z,b.x,b.z,-3.12,3.12,.7-3.12,.7+3.12))return false;
   // each flower islet's beds and the old islet tree, exactly (sampling alone can clip a corner and strand the dog there)
   for (const i of islands) if (i.theme === 'flower-islet') {
@@ -1259,7 +1262,7 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState & Partial<Pi
   const ring = g.islands && g.expansion && homeDone(g as Garden, 'home_land') ? 1.5 : 0;
   if ((x / (7.9 + ring)) ** 2 + (z / (6.9 + ring)) ** 2 > 1) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
-  if (inCottage(x, z, 0.3)) return false;
+  if (inCottage(x, z, 0.3) || secondaryCottageBlocks(g,x,z,.9)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.9) return false; // the blackboard
   if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
   if (originalPresent(g, 'native-tree:small') && Math.hypot(x - 6.6, z + 1.2) < 0.8) return false;
