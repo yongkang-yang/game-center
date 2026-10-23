@@ -1,3 +1,5 @@
+import { PLATFORM_IDS, platformLevel, platformDepot } from './harbor';
+import { PLATFORM_NAMES, PLATFORM_RATE } from './harbor-projects';
 import type { Garden, Action, DecorKind, TreeKind } from './sim';
 import { DECOR, TREES, saplingName } from './sim';
 import { MATERIALS, have, materialOf, SP, capacity, usedSP, reservedSP, freeSP, type MaterialId } from './materials';
@@ -12,7 +14,7 @@ import { hasPortAccess, PORT_ANCHOR, MOORING_SP, VOLCANO_LINE } from './volcano-
 import { EMERGENCY_CATALOG, PURCHASE_MAX } from './emergency-purchase';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-const tabs = ['原料', '加工品', '农场', '装饰', '收藏', '工业港'];
+const tabs = ['原料', '加工品', '农场', '装饰', '收藏', '工业港货场'];
 const farm = new Set(['milk', 'egg', 'fertilizer']);
 const date = (t: number) => new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const amountLabel = (id: string) => id === 'petals' ? '花瓣' : materialOf(id)?.name ?? id;
@@ -57,6 +59,10 @@ export function setupWarehouse(ctx: {
         ${incoming.map(v => `<p>${esc(v.id)} · 预计 ${date(v.arrivesAt)} 到锚台；卸货并完成装卸后才能用于工厂。</p>`).join('')}
         <p>原油留在港内供炼油；成品优先由火车回主岛，矿料随后返仓。满仓时安全等候。</p>
         <div class="btns"><button class="pill" data-wh-port-tools>查看锚台与飞艇</button>${g.expansion.built.some(b => b.project === 'refinery') ? '<button class="pill" data-wh-refinery>炼油订单</button>' : ''}</div>`;
+      content += PLATFORM_IDS.filter(id => platformLevel(g, id)).map(id => {
+        const n = platformLevel(g, id), w = g.freight.depots[platformDepot(id)];
+        return `<article><h4>${PLATFORM_NAMES[id]} Lv${n}</h4><p>${w ? usedSP(w) : 0} / ${w ? capacity(w) : 0} SP · ${PLATFORM_RATE[n - 1]} SP/小时 · 载具运量独立</p><p>${w ? Object.entries(w.stock).map(([item, amount]) => `${materialOf(item)?.name ?? ''} ×${amount}`).join('、') || '暂无暂存货物' : '等待启用'}</p></article>`;
+      }).join('');
     } else if (tab < 3) {
       const materials = MATERIALS.filter((m) => visible(m, g) && (tab === 2 ? farm.has(m.id) : !farm.has(m.id) && (tab === 0 ? m.tier === 1 : m.tier > 1)));
       if (!materials.some((m) => m.id === selected)) selected = materials[0]?.id ?? '';

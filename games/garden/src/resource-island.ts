@@ -1,5 +1,6 @@
 // BD-226. Discrete production and port handling share the freight scheduler's trusted clock.
 // Buffers are freight depots, so BD-295 observes the same accounts without a second balance model.
+import { platformLevel, platformDepot, settleHarbor } from './harbor.js';
 import { GardenError, type Garden } from './sim.js';
 import { isBuilt } from './expansion.js';
 import { have, take, store, freeSP, SP, stockSP, type Stock } from './materials.js';
@@ -120,14 +121,21 @@ export function settleResourceIsland(g: Garden, at: number) {
     }
   }
   const boat = r.facilities.sailboat.level;
+  settleHarbor(g, at);
+  const destination = platformLevel(g, 'sailboat') ? platformDepot('sailboat') : PORT_PIER;
   if (boat && r.facilities.port.level) {
     if (!g.freight.lines?.[RESOURCE_LINE]) {
       const route = { id: RESOURCE_LINE, vehicle: 'flying-sailboat' as const, lighthouseManaged: true, distance: ROUTE_DISTANCE, milliseconds: LEG_MS };
       installFreightLine(g, [
-        { route: { ...route, from: PORT_DEPOT, to: PORT_PIER }, limits: { wood: 40, stone: 40, sand: 80 }, capacitySP: BOAT_SP[boat - 1] },
-        { route: { ...route, from: PORT_PIER, to: PORT_DEPOT }, limits: {} },
+        { route: { ...route, from: PORT_DEPOT, to: destination }, limits: { wood: 40, stone: 40, sand: 80 }, capacitySP: BOAT_SP[boat - 1] },
+        { route: { ...route, from: destination, to: PORT_DEPOT }, limits: {} },
       ], at);
-    } else g.freight.lines[RESOURCE_LINE].legs[0].capacitySP = BOAT_SP[boat - 1];
+    } else {
+      const legs = g.freight.lines[RESOURCE_LINE].legs;
+      legs[0].capacitySP = BOAT_SP[boat - 1];
+      // Only future voyages migrate. Existing cargo retains its original reservation/account.
+      legs[0].route.to = destination; legs[1].route.from = destination;
+    }
   }
   r.cursor = at;
 }
