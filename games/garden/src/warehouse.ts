@@ -42,7 +42,7 @@ export function recordStorage(w: Warehouse, entry: Omit<StorageEntry, 'id'>) {
 }
 /** Actions whose ledger events are emitted explicitly (transfers/conversions), not by diffing. */
 const EXPLICIT_LEDGER_OPS = new Set<string>(['deliver', 'warehouseDonate', 'warehouseUpgrade', 'warehouseDeposit',
-  'supplyFactory', 'dispatchFactory', 'queueFactory', 'collectFactory', 'refuelLighthouse', 'sendRailway', 'emergencyPurchase', 'buildResourceFacility']);
+  'supplyFactory', 'dispatchFactory', 'queueFactory', 'collectFactory', 'refuelLighthouse', 'sendRailway', 'emergencyPurchase', 'buildResourceFacility', 'buildVolcanoFacility']);
 const DIFF_KIND: Partial<Record<string, LedgerKind>> = { deliver: 'donate' };
 /**
  * Ledger fallback for every other action: a balance that went up came from outside the garden
@@ -225,7 +225,7 @@ export function materialDetails(id: MaterialId) {
   if (id === 'wood') sources.unshift('海滩山林岛·伐木区');
   if (id === 'stone') sources.unshift('海滩山林岛·采石场');
   if (id === 'sand') sources.splice(0, 1, '海滩山林岛·采沙点');
-  if (['wood', 'stone', 'sand'].includes(id)) sources.push('主岛仓库·高价应急采购');
+  if (['wood', 'stone', 'sand', 'ore', 'obsidian', 'sulfur', 'crude'].includes(id)) sources.push('主岛仓库·高价应急采购');
   const producers = FACTORIES.filter((f) => f.recipes.some((r) => r.output === id));
   for (const f of producers) sources.push(`工厂岛·${f.name}`);
   const uses = FACTORIES.filter((f) => f.recipes.some((r) => (r.inputs[id] ?? 0) > 0)).map((f) => f.name);
@@ -238,5 +238,5 @@ export function materialDetails(id: MaterialId) {
     production: producers.map((f) => `工厂岛·${f.name}`).join('、') || sources[0] };
 }
 export function factoryAllocation(g: Garden, id: MaterialId, now: number) {
-  return FACTORIES.reduce((n, f) => n + ordersFor(g, f.id).filter((o) => o.readyAt > now).reduce((sum, o) => sum + ((o.inputs ?? f.recipes.find((r) => r.id === o.recipe)?.inputs)?.[id] ?? 0), 0), 0);
+  return FACTORIES.reduce((n, f) => n + ordersFor(g, f.id).filter((o) => !o.awaitingInputs && o.readyAt > now).reduce((sum, o) => sum + ((o.inputs ?? f.recipes.find((r) => r.id === o.recipe)?.inputs)?.[id] ?? 0), 0), 0);
 }

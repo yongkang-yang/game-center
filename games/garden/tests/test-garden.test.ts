@@ -21,6 +21,8 @@ assert.equal(g.warehouse.level, 3);
 assert.ok(usedSP(g.warehouse) <= capacity(g.warehouse), 'filled within capacity');
 assert.ok((g.warehouse.stock.wood ?? 0) > 0 && (g.warehouse.stock.stone ?? 0) > 0);
 
+// BD-227 owns this external prerequisite; its project record is reused when that PR lands.
+g.expansion.built.push({ project: 'factory_2', at: t0, by: ['op'], names: ['Test'] });
 // build every project in order, closed ones included
 let n = 0;
 while (nextTestProject(g)) { applyTestCheat(g, { kind: 'buildNext' }, t0 + ++n); }

@@ -16,3 +16,8 @@ export const RESOURCE_PADS = {
 } as const;
 /** The sailboat pier on the industrial port's outer rim (WORLD_PLAN.beach.dock), world metres at deck level. */
 export const PORT_SAILBOAT_PIER = { x: WORLD_PLAN.beach.dock.x, y: ISLAND_DESIGN.factory.at.y - .05, z: WORLD_PLAN.beach.dock.z };
+
+const dx = PORT_SAILBOAT_PIER.x - ISLAND_DESIGN.factory.at.x, dz = PORT_SAILBOAT_PIER.z - ISLAND_DESIGN.factory.at.z;
+const length = Math.hypot(dx, dz);
+export const PORT_SAILBOAT_BERTH = { x: PORT_SAILBOAT_PIER.x + dx / length * 1.9 + dz / length * 1.65,
+  y: PORT_SAILBOAT_PIER.y + .25, z: PORT_SAILBOAT_PIER.z + dz / length * 1.9 - dx / length * 1.65 };

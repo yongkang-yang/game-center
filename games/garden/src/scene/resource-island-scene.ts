@@ -1,12 +1,12 @@
 // Temporary, reusable artisan geometry. All terrain, facilities, upgrade pieces and cargo have
 // independent named mounts; no production state depends on a model or on the active camera.
+import { platformLevel } from '../harbor';
 import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, PointLight, Texture, Vector3, type Object3D } from 'three';
 import type { Garden } from '../sim';
 import { FACTORY, ISLAND_DESIGN } from '../islands';
 import { FACILITIES, POINTS, RESOURCE_ISLAND, RESOURCE_LINE, PORT_DEPOT, pointDepot, hasResourceIsland } from '../resource-island';
-import { intoWarehouse } from '../lighthouse-freight';
 import { stockSP, type Stock } from '../materials';
-import { PORT_SAILBOAT_PIER, RESOURCE_ASSETS, RESOURCE_PADS } from '../resource-island-assets';
+import { PORT_SAILBOAT_BERTH, PORT_SAILBOAT_PIER, RESOURCE_ASSETS, RESOURCE_PADS } from '../resource-island-assets';
 import { loadModel } from '../loading';
 import { Geo, P, Rand, barrel, lantern } from './artisan';
 import * as art from './scenery';
@@ -26,7 +26,7 @@ const PORT_AT = ISLAND_DESIGN[FACTORY].at;
 const PIER_OUT = new Vector3(PORT_SAILBOAT_PIER.x - PORT_AT.x, 0, PORT_SAILBOAT_PIER.z - PORT_AT.z).normalize();
 /** The pier's local -z, away from the airport bridge's landing and the lantern: the boat lies alongside here. */
 const PIER_SIDE = new Vector3(PIER_OUT.z, 0, -PIER_OUT.x);
-const MOORING = new Vector3(PORT_SAILBOAT_PIER.x, PORT_SAILBOAT_PIER.y + .25, PORT_SAILBOAT_PIER.z).addScaledVector(PIER_OUT, 1.9).addScaledVector(PIER_SIDE, 1.65);
+const MOORING = new Vector3(PORT_SAILBOAT_BERTH.x, PORT_SAILBOAT_BERTH.y, PORT_SAILBOAT_BERTH.z);
 /** Moored bow toward the port, the heading it arrives with from the beach. */
 const MOORED_HEADING = Math.atan2(-PIER_OUT.x, -PIER_OUT.z);
 function cargo(s: Stock, detailed: boolean) {
@@ -95,7 +95,7 @@ export class ResourceIslandScene {
   sync(g: Garden, now: number) {
     this.garden = g; this.clock = now - Date.now();
     this.group.visible = hasResourceIsland(g) || g.expansion.site?.project === RESOURCE_ISLAND;
-    this.pier.visible = hasResourceIsland(g) && !!g.resourceIsland.facilities.port.level;
+    this.pier.visible = !!platformLevel(g, 'sailboat') || (hasResourceIsland(g) && !!g.resourceIsland.facilities.port.level);
     this.boat.visible = hasResourceIsland(g) && !!g.resourceIsland.facilities.sailboat.level;
     this.pickables.splice(0, this.pickables.length, ...(this.group.visible ? [this.group] : []), ...(this.boat.visible ? [this.boat] : []), ...(this.pier.visible ? [this.pier] : []));
   }
@@ -244,7 +244,7 @@ export class ResourceIslandScene {
     const beach = new Vector3(at.x + pad.x, at.y + pad.y, at.z + pad.z), port = MOORING;
     if (v) {
       const k = Math.max(0, Math.min(1, (Date.now() + this.clock - v.departedAt) / (v.arrivesAt - v.departedAt)));
-      const from = v.route.from === PORT_DEPOT ? beach : port, to = intoWarehouse(v.route.to) ? port : beach;
+      const from = v.route.from === PORT_DEPOT ? beach : port, to = v.route.to === PORT_DEPOT ? beach : port;
       this.boat.position.lerpVectors(from, to, k); this.boat.position.y += Math.sin(k * Math.PI) * 4;
       this.boat.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
     } else if (line?.leg === 1) { this.boat.position.copy(port); this.boat.rotation.y = MOORED_HEADING; }
