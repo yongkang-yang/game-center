@@ -24,6 +24,8 @@ export interface Voyage {
 }
 export interface Freight {
   version: 1 | 2; nextVoyage: number;
+  /** Compatible with BD-232: durable successful route receipts survive voyage cache pruning. */
+  deliveredRoutes?: Record<string, FreightVehicle>;
   /** Resource-island buffers. The industrial port uses the railway's factory buffer. */
   depots: Record<string, Warehouse>;
   voyages: Voyage[];

@@ -14,5 +14,20 @@
     "geometry_budget_triangles": 5000,
     "runtime_draw_calls": 3,
     "animation": "Unread flag pose and wooden count sign; no skeletal animation."
+  },
+  {
+    "id": "garden-industrial-harbor-attachments",
+    "name": "Industrial harbor platform attachments and airport bridge",
+    "category": "prop",
+    "file": "games/garden/src/scene/harbor.ts",
+    "game_path": "games/garden/src/scene/harbor.ts",
+    "status": "candidate",
+    "license": "own-work",
+    "source": "Original procedural geometry for BD-330 using artisan Geo and the existing BD-226 sailboat pier. No new GLB or texture. Lv2 terrain and airship anchor remain owned by BD-227.",
+    "preview": null,
+    "preview_note": "Fixed-camera review matrix uploaded to Linear BD-330; never commit screenshots.",
+    "world": "industry",
+    "geometry_budget_triangles": 10000,
+    "animation": "Additive platform upgrades; no skeleton."
   }
 ]

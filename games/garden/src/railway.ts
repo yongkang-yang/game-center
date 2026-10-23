@@ -90,6 +90,14 @@ function factoryLoad(g: Garden, at: number): { stock: Stock; raw: Stock; orders:
     const n = Math.min(Math.max(0, have(g.railway.depot, id) - (needed[id] ?? 0)), Math.floor(Math.min(room, home) / SP[id]));
     if (!n) continue; raw[id] = (raw[id] ?? 0) + n; stock[id] = (stock[id] ?? 0) + n; room -= n * SP[id]; home -= n * SP[id];
   }
+  // Industrial-harbor platforms (BD-330) unload raw cargo into this same depot; the surplus
+  // rides the return train home. The BD-231 demand/safety-stock guard above replaces the old
+  // fixed port reserve, so factory orders and explicit targets are never drained.
+  if (g.harbor?.handled) for (const id of Object.keys(g.railway.depot.stock) as MaterialId[]) {
+    if (!isMaterial(id)) continue;
+    const n = Math.min(Math.max(0, have(g.railway.depot, id) - (raw[id] ?? 0) - (needed[id] ?? 0)), Math.floor(Math.min(room, home) / SP[id]));
+    if (!n) continue; raw[id] = (raw[id] ?? 0) + n; stock[id] = (stock[id] ?? 0) + n; room -= n * SP[id]; home -= n * SP[id];
+  }
   return { stock, raw, orders };
 }
 const empty = (s: Stock) => !Object.keys(s).length;
