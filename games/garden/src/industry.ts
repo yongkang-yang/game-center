@@ -4,14 +4,17 @@ import type { Garden } from './sim.js';
 import { GardenError } from './sim.js';
 import { isBuilt, projectOf, type ProjectId } from './expansion.js';
 import { have, store, take, warehouseCap, type MaterialId, type Stock } from './materials.js';
+import { ledgerTransfer } from './warehouse.js';
 
-export type FactoryId = 'sawmill' | 'brick_kiln' | 'glass_workshop';
+export type FactoryId = 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'refinery';
 export interface FactoryInfo {
   id: FactoryId; name: string; x: number; z: number; height: number;
   recipes: Recipe[];
 }
 export interface Recipe { id: string; name: string; inputs: Stock; output: MaterialId; amount: number; minutes: number }
 export const FACTORIES: FactoryInfo[] = [
+  { id: 'refinery', name: '炼油设施', x: 2, z: -2.5, height: 2.4,
+    recipes: [{ id: 'fuel', name: '精炼燃油', inputs: { crude: 2 }, output: 'fuel', amount: 1, minutes: 30 }] },
   { id: 'sawmill', name: '锯木坊', x: -2.6, z: -1.8, height: 2.8,
     recipes: [{ id: 'plank', name: '锯一块木板', inputs: { wood: 2 }, output: 'plank', amount: 1, minutes: 5 }] },
   { id: 'brick_kiln', name: '砖窑', x: 2.0, z: -2.5, height: 3.0,
@@ -26,6 +29,8 @@ export interface FactoryOrder {
   by: string; orderedAt: number; startedAt: number; readyAt: number;
   /** New transport orders snapshot paid inputs; legacy jobs are already paid. */
   inputs?: Stock; inputsArriveAt?: number;
+  /** Unpaid demand. It is not inventory and cannot be consumed or completed. */
+  awaitingInputs?: Stock;
 }
 export interface Industry {
   version: 1;
@@ -40,32 +45,39 @@ export function normalizeIndustry(g: Garden) {
   delete (g.industry as Industry & { sandDays?: Record<string, number> }).sandDays;
   g.industry.nextOrder ??= 1;
 }
+export const factoryVisible = (g: Garden, id: FactoryId) => id !== 'refinery' || isBuilt(g, 'factory_2');
 export const factoryOf = (id: string) => FACTORIES.find((f) => f.id === id);
 export const hasIndustry = (g: Garden) => isBuilt(g, 'factory');
 export const factoryBuilt = (g: Garden, id: FactoryId) => hasIndustry(g) && isBuilt(g, id as ProjectId);
 /** A workshop that can't be started yet (see `closed` in expansion.ts). */
 export const factoryClosed = (id: FactoryId) => !!projectOf(id)?.closed;
 export const ordersFor = (g: Garden, id: FactoryId) => g.industry.queues[id] ?? [];
-export const readyOrders = (g: Garden, id: FactoryId, now: number) => ordersFor(g, id).filter((o) => o.readyAt <= now);
-export const orderProgress = (o: FactoryOrder, now: number) => Math.max(0, Math.min(1, (now - o.startedAt) / (o.readyAt - o.startedAt)));
+export const readyOrders = (g: Garden, id: FactoryId, now: number) => ordersFor(g, id).filter((o) => !o.awaitingInputs && o.readyAt <= now);
+export const orderProgress = (o: FactoryOrder, now: number) => o.awaitingInputs ? 0 : Math.max(0, Math.min(1, (now - o.startedAt) / (o.readyAt - o.startedAt)));
 export const orderFits = (g: Garden, o: FactoryOrder) => warehouseCap(g.warehouse, o.output) - have(g.warehouse, o.output) >= o.amount;
 
 export function queueFactory(g: Garden, factory: string, recipe: string, who: string, now: number) {
   const f = factoryOf(factory);
   if (!f) throw new GardenError('没有这间工厂');
   if (!factoryBuilt(g, f.id)) throw new GardenError('先在小黑板的「建设」栏建好这间工厂');
+  if (f.id === 'refinery' && !g.railway.enabled) throw new GardenError('先启用火车，精炼燃油需要列车返仓');
   const r = f.recipes.find((x) => x.id === recipe);
   if (!r) throw new GardenError('这间工厂不能做这个订单');
   const queue = ordersFor(g, f.id);
   if (queue.length >= QUEUE_CAP) throw new GardenError('队列满了，先收取做好的材料吧');
   const source = g.railway?.enabled ? g.railway.depot : g.warehouse;
+  const waiting = g.railway?.enabled && (queue.some((o) => o.awaitingInputs)
+    || Object.entries(r.inputs).some(([id, n]) => have(source, id as MaterialId) < n!));
   for (const [id, n] of Object.entries(r.inputs) as [MaterialId, number][]) {
-    if (have(source, id) < n) throw new GardenError('原料不够了，先去仓库看看');
+    if (!waiting && have(source, id) < n) throw new GardenError('原料不够了，先去仓库看看');
   }
-  for (const [id, n] of Object.entries(r.inputs) as [MaterialId, number][]) take(source, id, n);
+  if (!waiting) for (const [id, n] of Object.entries(r.inputs) as [MaterialId, number][]) take(source, id, n);
   const start = Math.max(now, queue.at(-1)?.readyAt ?? now);
   const order: FactoryOrder = { id: `order-${g.industry.nextOrder++}`, recipe: r.id, output: r.output,
-    amount: r.amount, by: who, orderedAt: now, startedAt: start, readyAt: start + r.minutes * 60_000 };
+    amount: r.amount, by: who, orderedAt: now, startedAt: start, readyAt: start + r.minutes * 60_000,
+    inputs: { ...r.inputs }, ...(waiting ? { awaitingInputs: { ...r.inputs } } : {}) };
+  if (!waiting && g.railway?.enabled) ledgerTransfer(r.inputs, 'shared:depot:rail-factory', `shared:factory:${f.id}`,
+    `order:${order.id}:supply`, now, who, 'queueFactory', { order: order.id, factory: f.id });
   (g.industry.queues[f.id] ??= []).push(order);
   return order;
 }
@@ -75,7 +87,7 @@ export function collectFactory(g: Garden, factory: string, id: string, now: numb
   if (!f || !factoryBuilt(g, f.id)) throw new GardenError('没有这间工厂');
   const queue = ordersFor(g, f.id), order = queue.find((o) => o.id === id);
   if (!order) throw new GardenError('这个订单已经收取了');
-  if (order.readyAt > now) throw new GardenError('还在慢慢制作，做好了会等你来收');
+  if (order.awaitingInputs || order.readyAt > now) throw new GardenError('还在慢慢制作，做好了会等你来收');
   if (!orderFits(g, order)) throw new GardenError('仓库里这种材料放满了，先用掉一些；成品会一直留在工厂');
   store(g.warehouse, order.output, order.amount);
   g.industry.queues[f.id] = queue.filter((o) => o !== order);

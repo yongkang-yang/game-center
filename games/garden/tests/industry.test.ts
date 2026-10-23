@@ -35,8 +35,7 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
   act(g, { op: 'layStone', project: 'factory' }, 'b'); tick(g, now + p.hours * HOUR);
   assert.ok(g.islands.some((i) => i.id === FACTORY && i.region === 'industry'));
   // Glass keeps the real island prerequisite even when sand is bought in the warehouse.
-  assert.deepEqual(availableProjects(g).map((p) => p.id), ['home_land', 'sawmill', 'resource-beach', 'brick_kiln']);
-  assert.throws(() => act(g, { op: 'layStone', project: 'glass_workshop' }, 'b', now + 25 * HOUR), /前面的扩建/);
+  assert.deepEqual(availableProjects(g).map((p) => p.id), ['home_land', 'sailboat_platform_1', 'sawmill', 'brick_kiln']);  assert.throws(() => act(g, { op: 'layStone', project: 'glass_workshop' }, 'b', now + 25 * HOUR), /前面的扩建/);
   assert.equal(g.expansion.site, null);
   // Choose the kiln first, without having built the sawmill.
   act(g, { op: 'layStone', project: 'brick_kiln' }, 'b', now + 25 * HOUR);

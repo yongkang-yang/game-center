@@ -1,3 +1,5 @@
+import { checkGateModels } from './check-gate-models.mjs';
+import { prepareGateModel } from './prepare-gate-model.mjs';
 import { checkAirportModels } from './check-airport-models.mjs';
 import { checkPetModels } from './check-pet-models.mjs';
 import { checkIndustryModels } from './check-industry-models.mjs';
@@ -9,6 +11,7 @@ import { resolve, join } from 'node:path';
 import { statSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { prepareVolcanoModels } from './prepare-volcano-models.mjs';
 import { meshopt, prune } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 
@@ -82,6 +85,7 @@ for (const id of ['kohaku', 'sanke', 'ogon', 'ryukin', 'guppy', 'betta', 'angel'
 await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+await prepareVolcanoModels(resolve(dist, 'garden/models/island'));
 const glbs = [];
 const walk = (dir) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.glb')) glbs.push(p); } };
 walk(dist);
@@ -89,7 +93,9 @@ for (const file of glbs) {
   const before = statSync(file).size;
   const doc = await io.read(file);
   if (doc.getRoot().listExtensionsUsed().some((e) => e.extensionName === 'EXT_meshopt_compression')) continue;
-  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  const gate = file.startsWith(resolve(dist, 'garden/models/gate') + '/');
+  if (gate) await prepareGateModel(doc);
+  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: gate ? 'high' : 'medium', ...(gate ? { quantizePosition: 12 } : {}) }));
   await io.write(file, doc);
   console.log(`  glb ${file.slice(dist.length + 1)}: ${(before / 1024).toFixed(0)} KB → ${(statSync(file).size / 1024).toFixed(0)} KB`);
 }
@@ -105,6 +111,7 @@ await checkAirportModels(resolve(dist, 'garden/models/airport'));
 await checkPetModels(resolve(dist, 'garden/models/pets'));
 await checkIndustryModels(resolve(dist, 'garden/models/industry'));
 await checkLighthouseModels(resolve(dist, 'garden/models/lighthouse'));
+await checkGateModels(resolve(dist, 'garden/models/gate'));
 
 // Hub: inject one card per game into the template.
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

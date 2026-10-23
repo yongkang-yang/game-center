@@ -5,13 +5,15 @@ import { AMENITIES,inAmenity,type Amenity } from './manor-amenities.js';
 // Shared by the browser and the API. Completion happens in `settleExpansion`, called from `tick`, so the
 // browser's preview and the server agree on the moment.
 import { homeProject, homeComplete, homeDone, inPond } from './home-expansion.js';
+import { deliveredToHarbor } from './harbor-progress.js';
+import { HARBOR_PROJECTS } from './harbor-projects.js';
 import type { Garden } from './sim.js';
 import { GardenError } from './sim.js';
 import { ledger } from './economy.js';
 import { HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
 import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
 
-export type ProjectId = 'manor_fountain' | 'manor_woodshop' | 'home_final_land' | 'home_landscape' | 'home_land' | 'home_cottage' | 'home_pond' | 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'runway_1' | 'runway_2' | 'runway_3';
+export type ProjectId = import('./harbor-projects.js').HarborProjectId | 'manor_fountain' | 'manor_woodshop' | 'home_final_land' | 'home_landscape' | 'home_land' | 'home_cottage' | 'home_pond' | 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'resource-volcano' | 'refinery' | 'factory_2' | 'volcano_anchor' | 'runway_1' | 'runway_2' | 'runway_3';
 export interface ProjectInfo {
   id: ProjectId;
   name: string;
@@ -27,6 +29,7 @@ export interface ProjectInfo {
   closed?: true;
   /** First airport segment waits for actual tier-three supply; no fabricated production source. */
   airportStart?: true;
+  harborDelivery?: import('./lighthouse-freight.js').FreightVehicle;
 }
 /** Each step takes roughly one to two weeks of the two of you playing normally (see tests/expansion.test.ts). */
 export const PROJECTS: ProjectInfo[] = [
@@ -39,6 +42,7 @@ export const PROJECTS: ProjectInfo[] = [
   { id: 'home_landscape', name: '庄园景观整理', blurb: '完善沿岸栈道与庭院景观，保留开阔草坪', island: HOME, level: 3, petals: 400, materials: { plank: 10, brick: 7, stone: 8 }, hours: 24, requires: ['home_final_land'], closed: true },
   { id: 'home_cottage', name: '小屋扩建', blurb: '升级钟楼小屋外观，保留熟悉的入口与室内', island: HOME, level: 1, petals: 160, materials: { wood: 26, stone: 10 }, hours: 24, requires: ['home_land'] },
   { id: 'home_pond', name: '池塘扩建', blurb: '向外圈延展水岸，让鱼儿有更宽的活动空间', island: HOME, level: 1, petals: 110, materials: { wood: 10, stone: 20 }, hours: 12, requires: ['home_land'] },
+  ...HARBOR_PROJECTS,
   ...([1, 2, 3] as const).map((n): ProjectInfo => ({
     id: `runway_${n}`, name: `跑道第 ${n} 段`, blurb: n === 3 ? '把最后一段接好，让云间跑道连成一线' : '在远处的云间铺设一段跑道，保留未来航站楼与机库的位置',
     island: `runway-${n}`, level: 1, petals: 300, materials: { cement: 24, asphalt: 18, steel: 12 }, hours: 24,
@@ -49,7 +53,11 @@ export const PROJECTS: ProjectInfo[] = [
   { id: 'barn', name: '牛棚', blurb: '一座小红牛棚和一头奶牛，晚上可以喝到新鲜牛奶', island: 'farm', level: 3, petals: 180, materials: { wood: 30, stone: 16, egg: 8, fertilizer: 6 }, hours: 24, requires: ['pigsty'] },
   { id: 'factory', name: '工厂岛', blurb: '云那头的工业小岛，有工厂装卸缓冲，可以自己选先建哪间工厂', island: 'factory', level: 1, petals: 220, materials: { wood: 36, stone: 28, fertilizer: 8 }, hours: 24, requires: ['barn'] },
   { id: 'sawmill', name: '锯木坊', blurb: '木头慢慢锯成木板，五分钟做好一块', island: 'factory', level: 1, petals: 80, materials: { wood: 12, stone: 8 }, hours: 12, requires: ['factory'] },
-  { id: 'resource-beach', name: '海滩山林岛', blurb: '远方的山林与沙滩，预留采集点和港口的位置', island: 'resource-beach', level: 1, petals: 200, materials: { wood: 24, stone: 20 }, hours: 12, requires: ['factory'] },
+  { id: 'resource-beach', name: '海滩山林岛', blurb: '远方的山林与沙滩，预留采集点和港口的位置', island: 'resource-beach', level: 1, petals: 200, materials: { wood: 24, stone: 20 }, hours: 12, requires: ['factory', 'sailboat_platform_1'] },
+  { id: 'factory_2', name: '工业港二区', blurb: '向外扩建港区，预留炼油工位与飞艇接驳平台', island: 'factory', level: 2, petals: 240, materials: { plank: 16, brick: 16, glass: 8 }, hours: 12, requires: ['resource-beach', 'sawmill', 'brick_kiln', 'glass_workshop'] },
+  { id: 'volcano_anchor', name: '工业港飞艇锚台', blurb: '建造接收飞艇货物的独立暂存与装卸平台', island: 'factory', level: 2, petals: 100, materials: { plank: 8, brick: 8 }, hours: 12, requires: ['factory_2'] },
+  { id: 'resource-volcano', name: '火山金属岛', blurb: '云上的火山岩岛，独立建设矿场、油井与飞艇设施', island: 'resource-volcano', level: 1, petals: 300, materials: { plank: 12, brick: 12 }, hours: 12, requires: ['resource-beach', 'factory_2', 'volcano_anchor'] },
+  { id: 'refinery', name: '炼油设施', blurb: '港内原油炼成燃油后，由火车送回中央仓库', island: 'factory', level: 1, petals: 160, materials: { plank: 8, brick: 8 }, hours: 12, requires: ['resource-volcano', 'factory', 'factory_2', 'brick_kiln'] },
   { id: 'brick_kiln', name: '砖窑', blurb: '把石头烧成暖红色的砖块', island: 'factory', level: 1, petals: 80, materials: { wood: 8, stone: 12 }, hours: 12, requires: ['factory'] },
   { id: 'glass_workshop', name: '玻璃坊', blurb: '把仓库里的沙子在炉火里熔成玻璃', island: 'factory', level: 1, petals: 80, materials: { wood: 10, stone: 10 }, hours: 12, requires: ['factory', 'resource-beach'] },
 ];
@@ -72,11 +80,11 @@ export const emptyExpansion = (): Expansion => ({ site: null, built: [] });
 
 export const isBuilt = (g: Pick<Garden, 'expansion'>, id: ProjectId) => g.expansion.built.some((b) => b.project === id);
 /** Projects that can be started now (their prerequisites are done and nothing else is being built). */
-export function availableProjects(g: Pick<Garden, 'expansion'> & Partial<Pick<Garden, 'islands' | 'warehouse'>>) {
-  return PROJECTS.filter((p) => !p.closed && !isBuilt(g, p.id) && p.requires.every((r) => isBuilt(g, r)) && (!p.airportStart || airportSupplyReady(g)));
+export function availableProjects(g: Pick<Garden, 'expansion'> & Partial<Pick<Garden, 'islands' | 'warehouse' | 'freight'>>) {
+  return PROJECTS.filter((p) => !p.closed && !isBuilt(g, p.id) && p.requires.every((r) => isBuilt(g, r)) && (!p.airportStart || airportSupplyReady(g)) && (!p.harborDelivery || deliveredToHarbor(g, p.harborDelivery)));
 }
 /** Two working satellites and a real first delivery from the tier-three economy. */
-export function airportSupplyReady(g: Partial<Pick<Garden, 'islands' | 'warehouse'>>) {
+export function airportSupplyReady(g: Partial<Pick<Garden, 'islands' | 'warehouse' | 'freight'>>) {
   return (g.islands?.filter(i => ['farm', 'factory', 'mine'].includes(i.theme)).length ?? 0) >= 2
     && !!g.warehouse && (['cement', 'steel', 'asphalt'] as const).every(id => have(g.warehouse!, id) > 0);
 }
