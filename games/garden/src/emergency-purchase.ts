@@ -4,7 +4,7 @@ import { freeSP, SP, store, type MaterialId } from './materials.js';
 import { ledger } from './economy.js';
 
 /** Provisional high-cost, small-batch tuning, pending the full BD-292 economy pass. */
-export const EMERGENCY_CATALOG = { wood: 50, stone: 50, sand: 35 } as const;
+export const EMERGENCY_CATALOG = { wood: 50, stone: 50, sand: 35, ore: 90, obsidian: 100, sulfur: 80, crude: 120 } as const;
 export const PURCHASE_MAX = 5;
 export function emergencyPurchase(g: Garden, item: string, n: number, who: string, now: number) {
   if (!Object.hasOwn(EMERGENCY_CATALOG, item) || !Number.isSafeInteger(n) || n < 1 || n > PURCHASE_MAX) throw new GardenError('请选择可采购资源，每次 1–5 件');
