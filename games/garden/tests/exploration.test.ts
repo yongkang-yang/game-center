@@ -131,7 +131,7 @@ animals.fedUntil = now - 1;
 act(animals, [{ op: 'feed' }]);
 assert.equal(stat(animals, 'feedFish')?.operations, 1);
 assert.deepEqual(stat(animals, 'feedFish')?.varieties, ['ryukin']);
-assert.throws(() => act(animals, [{ op: 'feed' }]), /饱着/);
+assert.throws(() => act(animals, [{ op: 'feed' }]), /今天已经喂过/);
 assert.equal(stat(animals, 'feedFish')?.operations, 1);
 assert.throws(() => act(animals, [{ op: 'ball' }]), /没有小狗/);
 assert.equal(stat(animals, 'ball'), undefined);
