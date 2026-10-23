@@ -1,5 +1,6 @@
 """Fixed-camera BD-214 comparison; all review images and reports stay in work/."""
 import json
+import shutil
 import sys
 import uuid
 from pathlib import Path
@@ -18,7 +19,7 @@ baseline_path=OUT/'before-report.json'
 baseline=json.loads(baseline_path.read_text())['frames'] if LABEL=='after' and baseline_path.exists() else []
 frames=[]; errors=[]
 with sync_playwright() as p:
- browser=p.chromium.launch(executable_path='/opt/google/chrome/chrome',args=['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+ browser=p.chromium.launch(executable_path=shutil.which('chromium') or shutil.which('google-chrome') or '/opt/google/chrome/chrome',args=['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
  api=p.request.new_context()
  player={'id':str(uuid.uuid4()),'secret':uuid.uuid4().hex+uuid.uuid4().hex[:16]}
  headers={'x-player-id':player['id'],'x-player-secret':player['secret']}
@@ -41,14 +42,14 @@ with sync_playwright() as p:
   page.evaluate("""()=>{const w=window.garden.world;w.renderer.shadowMap.enabled=false;w.setQuality(true);w.tween=null;}""")
   page.wait_for_timeout(4000)
   if LABEL=='after':page.wait_for_function("window.garden.world.pond.hasManorArt && window.garden.world.home.shell?.name === 'cottage_shell' && window.garden.world.pond.currentLevel === 3",timeout=90000)
-  if LABEL=='after':page.wait_for_function("window.garden.world.pond.fish.every(f=>!f.fallback.visible)",timeout=90000)
+  if LABEL=='after':page.wait_for_function("window.garden.world.secondaryCottage.group.children.length === 1 && window.garden.world.pond.fish.every(f=>!f.fallback.visible)",timeout=90000)
   for hour in [12,0]:
-   for view in ['overview','cottage','pond']:
+   for view in ['overview','cottage','pond','guest']:
     # The same camera is used before/after, independently of automatic framing.
     fixed=next((f for f in baseline if f['name']==f'before-{device}-{view}-'+('day' if hour else 'night')),None)
     facts=page.evaluate("""({hour,view,portrait,fixed})=>{const w=window.garden.world;w.hourOverride=hour;w.applyTime(true);w.tween=null;
-     const target=view==='cottage'?[-5.4,1.4,-2.1]:view==='pond'?[-5,.1,4]:[2,.4,-.3];
-     const offset=view==='overview'?[21,13,30]:view==='cottage'?[5,4,10]:[4,7,9];
+     const target=view==='guest'?[-1.2,1,-6]:view==='cottage'?[-5.4,1.4,-2.1]:view==='pond'?[-5,.1,4]:[2,.4,-.3];
+     const offset=view==='overview'?[21,13,30]:view==='guest'?[4,3.5,8]:view==='cottage'?[5,4,10]:[4,7,9];
      const scale=portrait?(view==='overview'?1.7:1.6):1;
      w.controls.maxDistance=200;w.controls.target.set(...(fixed?fixed.target:target));if(fixed)w.camera.position.set(...fixed.camera);else w.camera.position.set(target[0]+offset[0]*scale,target[1]+offset[1]*scale,target[2]+offset[2]*scale);w.controls.update();window.reviewUpdate(0);window.reviewDraw();
      return {camera:w.camera.position.toArray(),target:w.controls.target.toArray(),home:w.home.group.position.toArray(),pond:w.pond.group.position.toArray(),pondScale:w.pond.group.scale.toArray(),terrain:w.homeTerrainLevel??1,bridges:w.bridgesKey,fish:w.pond.fish.map(f=>({kind:f.kind,loaded:f.fallback?!f.fallback.visible:false})),calls:w.renderer.info.render.calls};} """,{'hour':hour,'view':view,'portrait':width<500,'fixed':fixed})

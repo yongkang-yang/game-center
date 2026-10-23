@@ -12,7 +12,11 @@ contains only the incremental Lv3 diff. No PR is merged by the agent.
 - BD-342 cottage shell, BD-343 shore, BD-344 boardwalk and BD-345 boat use verified
   Drive sources, no textures, flat vertex colors, small cleaned Blender sources,
   compressed runtime GLBs and distant LOD files. Raw GLBs never enter Git.
-- BD-349 second cottage is reserved, not placed and not enterable. BD-346 fountain
+- BD-349 uses the user-confirmed separate red-roof house behind/right of the main
+  cottage at (-1.2, -6). Its existing GLB/LOD loads after landscape completion.
+  This exterior has no new interior or economy. Old placed items are not moved: an
+  occupied footprint defers the house until clear; visible houses block placement,
+  pet paths and scenery regrowth. BD-346 fountain
   and BD-348 workshop belong to optional BD-213 work, not required Lv3 completion.
 - Normal gardens cannot start either phase yet: 800 petals, 20 planks, 15 bricks,
   20 stone are only candidate test totals. The split and two 24-hour phases are
