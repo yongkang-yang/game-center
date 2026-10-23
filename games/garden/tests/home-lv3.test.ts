@@ -27,3 +27,20 @@ for (const [name,limit] of [['cottage-lv3',1500000],['pond-lv3',600000],['pond-b
   assert.ok(b.length <= (suffix ? 150000 : limit), `${file}: compressed budget`);
  }
 }
+
+
+import { SECONDARY_COTTAGE, secondaryCottageVisible } from '../src/secondary-cottage';
+import { decorSpotOk, petWalkable, petPathClear } from '../src/sim';
+const house=SECONDARY_COTTAGE, h=make();
+assert.equal(secondaryCottageVisible(h),false);
+h.test=true;runTestCheat(h,{kind:'homeStage',state:'lv3complete'},now);
+assert.equal(secondaryCottageVisible(h),true);
+assert.equal(decorSpotOk(house.x,house.z,h),false);
+assert.equal(petWalkable(h,house.x,house.z),false);
+assert.equal(petPathClear(h,{x:house.x-2,z:house.z},{x:house.x+2,z:house.z}),false);
+const existing={id:'existing',kind:'pot' as const,x:house.x,z:house.z,by:'a',at:now};
+h.decor.push(existing);const saved=JSON.stringify(h.decor);
+assert.equal(secondaryCottageVisible(h),false,'old placements defer the exterior');
+assert.equal(JSON.stringify(h.decor),saved,'never migrate or delete a saved object');
+h.decor.pop();assert.equal(secondaryCottageVisible(h),true);
+console.log('secondary cottage: Lv3 gating, preserved placement and blocked paths passed');

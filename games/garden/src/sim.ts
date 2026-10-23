@@ -1,3 +1,4 @@
+import { SECONDARY_COTTAGE, secondaryCottageVisible, secondaryCottageBlocks } from './secondary-cottage.js';
 import { readHomeNews, type HomeMemory } from './home-news.js';
 import { normalizeIndustry, queueFactory, collectFactory, factoryOf, type Industry } from './industry.js';
 import { normalizeWarehouse, settleDeliveries, warehouseAction, recordStockChange, ledgerSnapshot, recordOverflow, ledgerProduction, ledgerTransfer, type WarehouseAction } from './warehouse.js';
@@ -1132,7 +1133,7 @@ export function petWalkable(g: NavState, x: number, z: number) {
   }
   if (!insideIsland(HOME_ISLAND(islands), x, z)) return false;
   if (Math.abs(x) < 3.12 && Math.abs(z - 0.7) < 3.12) return false;
-  if (inCottage(x, z, 0.05)) return false;
+  if (inCottage(x, z, 0.05) || secondaryCottageBlocks(g,x,z,.05)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.75) return false;
   if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 0.8) return false;
   if (originalPresent(g, 'native-tree:small') && Math.hypot(x - 6.6, z + 1.2) < 0.6) return false;
@@ -1167,6 +1168,8 @@ export function petPathClear(g: NavState, a: {x:number;z:number}, b: {x:number;z
     }
     return lo<hi;
   };
+  const guest = SECONDARY_COTTAGE;
+  if(secondaryCottageVisible(g) && rectangle(a.x,a.z,b.x,b.z,guest.x-guest.halfW-.05,guest.x+guest.halfW+.05,guest.z-guest.halfD-.05,guest.z+guest.halfD+.05))return false;
   if(rectangle(a.x,a.z,b.x,b.z,-3.12,3.12,.7-3.12,.7+3.12))return false;
   // each flower islet's beds and the old islet tree, exactly (sampling alone can clip a corner and strand the dog there)
   for (const i of islands) if (i.theme === 'flower-islet') {
@@ -1243,7 +1246,7 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState & Partial<Pi
   const ring = g.islands && g.expansion && homeDone(g as Garden, 'home_land') ? 1.5 : 0;
   if ((x / (7.9 + ring)) ** 2 + (z / (6.9 + ring)) ** 2 > 1) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
-  if (inCottage(x, z, 0.3)) return false;
+  if (inCottage(x, z, 0.3) || secondaryCottageBlocks(g,x,z,.9)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.9) return false; // the blackboard
   if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
   if (originalPresent(g, 'native-tree:small') && Math.hypot(x - 6.6, z + 1.2) < 0.8) return false;

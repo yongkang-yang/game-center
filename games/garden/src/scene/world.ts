@@ -1,3 +1,5 @@
+import { SecondaryCottage } from './secondary-cottage';
+import { secondaryCottageVisible } from '../secondary-cottage';
 import { Companions } from './companions';
 import { HOME_MODEL_SLOTS } from '../home-model-slots';
 import { petModel } from './pet-model';
@@ -580,6 +582,7 @@ export class World {
   }
 
   private homeTerrain!: Mesh;
+  readonly secondaryCottage = new SecondaryCottage();
   private homeTerrainLevel = 1;
   private buildIsland() {
     const ar = new Rand(2026);
@@ -608,7 +611,7 @@ export class World {
     const hg = this.home.group;
     hg.position.set(COTTAGE_AT.x, 0, COTTAGE_AT.z);
     hg.rotation.y = COTTAGE_AT.rot;
-    this.scene.add(hg);
+    this.scene.add(hg, this.secondaryCottage.group);
     this.homeModelSlots.name = 'home-model-slots';
     for (const slot of HOME_MODEL_SLOTS) {
       const anchor = new Group();
@@ -656,6 +659,8 @@ export class World {
   /** Rebuild only terrain geometry; saved objects, cottage and navigation origins are untouched. */
   setHomeExpansion(g: Garden) {
     const level = homeTerrainLevel(g), pondLevel = homePondLevel(g);
+    this.secondaryCottage.sync(g, this.low || this.camera.aspect < .75);
+    this.landscape.setSecondaryCottage(secondaryCottageVisible(g));
     this.pond.onArtChanged = loaded => this.landscape.setPondArt(loaded);
     this.pond.setLevel(pondLevel);
     this.home.setExteriorLevel(homeDone(g, 'home_landscape') ? 3 : homeDone(g, 'home_cottage') ? 2 : 1);

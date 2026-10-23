@@ -499,13 +499,15 @@
     "category": "manor",
     "file": "games/garden/public/models/manor/cottage-guest.glb",
     "game_path": "games/garden/public/models/manor/cottage-guest.glb",
-    "status": "reserved",
+    "status": "in-game",
     "license": "own-work",
     "bytes": 1425988,
     "source": "User-generated Hunyuan BD-349; SHA verified, flat shaded vertex colors and no textures; staged in BD-214 draft pending review.",
     "preview": null,
     "source_file": "assets/garden/blender/manor/cottage-guest.blend",
     "lod": "games/garden/public/models/manor/cottage-guest.lod.glb",
-    "preview_url": "https://private-link.invalid"
+    "preview_url": "https://private-link.invalid",
+    "integration": "games/garden/src/scene/secondary-cottage.ts",
+    "review": "User-confirmed separate decorative house behind/right of the main cottage. Independent desktop/390px day/night/default/close review passed on 2026-10-23. Screenshots are linked in PR #114 comments, never committed; occupied old saves retain their placed items."
   }
 ]
