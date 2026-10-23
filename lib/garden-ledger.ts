@@ -28,6 +28,7 @@ export function accountBalances(g: Garden, previous: AccountBalance[] = []): Acc
   }
   for (const d of c?.deliveries ?? []) add(`shared:transit:${d.id}`, d.stock);
   for (const f of FACTORIES) for (const o of g.industry?.queues?.[f.id] ?? []) {
+    if (o.awaitingInputs) continue;
     if (c?.deliveries.some((d) => d.id === `input:${f.id}:${o.id}`)) continue;
     add(`shared:factory:${f.id}`, o.inputs ?? f.recipes.find((r) => r.id === o.recipe)?.inputs ?? {});
   }

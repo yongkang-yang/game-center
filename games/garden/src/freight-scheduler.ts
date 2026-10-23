@@ -1,8 +1,11 @@
 // Trusted automatic shuttle scheduling. Region modules install lines after unlocking real depots.
 // No region/production is fabricated here, and there is deliberately no client dispatch action.
+import { rememberHarborDeliveries } from './harbor-progress.js';
+import { settleHarbor, nextHarborEvent } from './harbor.js';
 import { GardenError, type Garden } from './sim.js';
 import { have, isMaterial, freeSP, SP, type MaterialId, type Stock } from './materials.js';
 import { nextRailwayEvent, settleRailwayAt } from './railway.js';
+import { nextVolcanoEvent, settleVolcano } from './volcano-island.js';
 import { nextResourceEvent, settleResourceIsland } from './resource-island.js';
 import { airFreight, departFreight, freightStorage, normalizeFreight, settleFreight,
   type FreightLeg, type FreightLine } from './lighthouse-freight.js';
@@ -33,7 +36,7 @@ export function installFreightLine(g: Garden, legs: [FreightLeg, FreightLeg], no
 
 function manifest(g: Garden, leg: FreightLeg): Stock {
   const src = freightStorage(g, leg.route.from), cargo: Stock = {};
-  let room = leg.capacitySP === undefined ? Infinity : Math.min(leg.capacitySP, freeSP(freightStorage(g, leg.route.to)));
+  let room = Math.min(leg.capacitySP ?? Infinity, freeSP(freightStorage(g, leg.route.to)));
   for (const [id, limit] of Object.entries(leg.limits) as [MaterialId, number][]) {
     const n = Math.min(limit, have(src, id), Math.floor(room / SP[id]));
     if (n) { cargo[id] = n; room -= n * SP[id]; }
@@ -41,8 +44,9 @@ function manifest(g: Garden, leg: FreightLeg): Stock {
   return cargo;
 }
 function attempt(g: Garden, line: FreightLine, now: number) {
+  if (line.paused) { line.waiting = 'station'; return; }
   const leg = line.legs[line.leg], route = leg.route, cargo = manifest(g, leg);
-  if (leg.capacitySP !== undefined && !Object.keys(cargo).length && Object.entries(leg.limits).some(([id, limit]) => limit! > 0 && have(freightStorage(g, route.from), id as MaterialId) > 0)) {
+  if (!Object.keys(cargo).length && Object.entries(leg.limits).some(([id, limit]) => limit! > 0 && have(freightStorage(g, route.from), id as MaterialId) > 0)) {
     line.waiting = 'storage'; return;
   }
   // A return leg may reposition empty. An idle shuttle needn't fly empty circles when neither
@@ -69,7 +73,10 @@ export function advanceFreight(g: Garden, now: number) {
     do {
       changed = false;
       settleFreight(g, at);
+      rememberHarborDeliveries(g);
       settleResourceIsland(g, at);
+      settleHarbor(g, at);
+      settleVolcano(g, at);
       // Stable tie order: arrivals/production, railway, then installed freight lines.
       // A train departure can reserve home space or unblock a waiting freight line.
       if (settleRailwayAt(g, at)) changed = true;
@@ -91,7 +98,7 @@ export function advanceFreight(g: Garden, now: number) {
       // A departure can free storage for another line at this same instant. Reach the same
       // stable state regardless of how often either member polls the garden.
     } while (changed);
-    let next = Math.min(nextResourceEvent(g, at, now), nextRailwayEvent(g, at, now));
+    let next = Math.min(nextResourceEvent(g, at, now), nextVolcanoEvent(g, at, now), nextRailwayEvent(g, at, now), nextHarborEvent(g, at, now));
     for (const line of Object.values(g.freight.lines!)) {
       const arrival = line.voyage && g.freight.voyages.find((v) => v.id === line.voyage)?.arrivesAt;
       if (arrival && arrival > at) next = Math.min(next, arrival);

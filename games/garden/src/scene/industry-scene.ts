@@ -1,10 +1,11 @@
 // Factory island: code terrain/icons and the user's cleaned AI warehouse/workshops.
 // Model requests start only after the camera moves into the industry region. Main and
 // LOD are cached separately; returning home swaps to LOD without a startup dependency.
+import { harborGeometry, disposeHarbor } from './harbor';
 import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, MathUtils, Ray, type Material, type PerspectiveCamera } from 'three';
 import type { Garden } from '../sim';
 import { FACTORY, FACTORY_R, ISLAND_DESIGN } from '../islands';
-import { FACTORIES, WAREHOUSE_AT, factoryBuilt, factoryClosed, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
+import { FACTORIES, WAREHOUSE_AT, factoryBuilt, factoryClosed, factoryVisible, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
 import { projectOf, type Site } from '../expansion';
 import { Geo, Rand, P, lantern } from './artisan';
 import * as art from './scenery';
@@ -38,6 +39,17 @@ export class IndustryScene {
   private structures = new Group();
   private marks = new Group();
   private terrain = false;
+  // Reuse the BD-227 level-aware terrain adapter verbatim; no second expansion shell.
+  private terrainLevel = 0;
+  private terrainRoot = new Group();
+  private harbor = new Group();
+  private harborKey = '';
+  private syncHarbor(g: Garden) {
+    const key = this.resolution === 'none' ? '' : JSON.stringify([g.expansion.built, g.islands.find(i => i.id === FACTORY)?.level]);
+    if (key === this.harborKey) return;
+    this.harborKey = key; disposeHarbor(this.harbor); this.root.remove(this.harbor);
+    this.harbor = key ? harborGeometry(g, this.glow) : new Group(); this.root.add(this.harbor);
+  }
   private structuresKey = '';
   private marksKey = '';
   private garden: Garden | null = null;
@@ -56,12 +68,14 @@ export class IndustryScene {
     const visible = hasIndustry(g) || !!site;
     this.root.visible = visible;
     if (!visible) { this.pickables.length = 0; this.structuresKey = ''; this.marksKey = ''; return; }
-    if (!this.terrain) this.buildTerrain();
+    const level = g.islands.find(i => i.id === FACTORY)?.level ?? 1;
+    if (!this.terrain || this.terrainLevel !== level) { this.terrainLevel = level; this.buildTerrain(); }
+    this.syncHarbor(g);
     const key = JSON.stringify([FACTORIES.map((f) => factoryBuilt(g, f.id)), site?.project, site?.startedAt, this.resolution]);
     if (key !== this.structuresKey) { this.structuresKey = key; this.buildStructures(g, site); this.marksKey = ''; }
     const mk = JSON.stringify(FACTORIES.map((f) => [f.id, ordersFor(g, f.id).length, readyOrders(g, f.id, now).map((o) => o.id)]));
     if (mk !== this.marksKey) { this.marksKey = mk; this.buildMarks(g, now); }
-    this.pickables.splice(0, this.pickables.length, this.structures, this.marks);
+    this.pickables.splice(0, this.pickables.length, this.structures, this.marks, this.harbor);
   }
   private clear(group: Group) {
     for (const c of [...group.children]) { group.remove(c); c.traverse((o) => {
@@ -74,10 +88,12 @@ export class IndustryScene {
     return o;
   }
   private buildTerrain() {
-    this.terrain = true; this.island().add(this.root); this.root.add(this.structures, this.marks);
+    this.terrain = true; this.island().add(this.root); this.root.add(this.structures, this.marks, this.terrainRoot);
+    this.clear(this.terrainRoot);
+    const outline = this.terrainLevel >= 2 ? (a: number) => 7.8 + .2 * Math.sin(a * 3) : factoryIslandOutline;
     const geo = new Geo();
     art.island(geo, outline, 0, 0, 0, 4.6, 216, this.season, { vines: 32, pillars: 12, stones: 25 });
-    const mesh = new Mesh(geo.geometry('all')!, this.ground); mesh.receiveShadow = true; mesh.castShadow = true; this.root.add(mesh);
+    const mesh = new Mesh(geo.geometry('all')!, this.ground); mesh.receiveShadow = true; mesh.castShadow = true; this.terrainRoot.add(mesh);
     const path = new Geo(), r = new Rand(2164);
     for (const [a, b] of walks) {
       const count = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .48);
@@ -86,7 +102,7 @@ export class IndustryScene {
         path.ell(x + r.uniform(-.05, .05), .045, z + r.uniform(-.05, .05), .34, .035, .28, r.choice([P.stone, P.stone2, '#c9c2aa']), 7, 3);
       }
     }
-    this.root.add(this.geometry(path));
+    this.terrainRoot.add(this.geometry(path));
     const planting = new Geo();
     // the island's three trees are tidy-able landscape items now (island-scenery.ts: factory-tree:0..2)
     // Low borders separate workshops without screening their entrances or waterwheel.
@@ -97,7 +113,7 @@ export class IndustryScene {
       pathDistance(x, z) < .55 ||
       (Math.abs(x - WAREHOUSE_AT.x) < 1.25 && Math.abs(z - WAREHOUSE_AT.z) < 1.2) ||
       FACTORIES.some((f) => Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9));
-    this.root.add(this.geometry(planting));
+    this.terrainRoot.add(this.geometry(planting));
   }
   private builds = 0;
   private buildStructures(g: Garden, site: Site | null) {
@@ -139,6 +155,7 @@ export class IndustryScene {
       }
     }
     for (const f of FACTORIES) {
+      if (!factoryVisible(g, f.id) || f.id === 'refinery') continue;
       if (!factoryBuilt(g, f.id)) {
         const geo = new Geo(); geo.box(f.x, .03, f.z, 2.4, .1, 2.1, P.stone);
         for (const dx of [-.9, .9]) geo.box(f.x + dx, .1, f.z, .1, .5, .1, P.wood);
@@ -165,6 +182,12 @@ export class IndustryScene {
         this.structures.add(this.geometry(geo, `factory:${f.id}`));
       }
     }
+    if (factoryBuilt(g, 'refinery')) {
+      const geo = new Geo(); geo.cyl([3.4, .15, -1.6], [3.4, 1.1, -1.6], .24, P.tin2, 8);
+      geo.cyl([3.4, .35, -1.6], [2.9, .35, -1.6], .07, P.woodmid, 6);
+      this.structures.add(this.geometry(geo, 'factory:refinery'));
+      const sign = badge('油', '#aa795d', .5); sign.position.set(3.4, 1.55, -1.6); sign.userData.industry = 'factory:refinery'; this.structures.add(sign);
+    }
     if (site) {
       const f = FACTORIES.find((f) => f.id === site.project), x = f?.x ?? 0, z = f?.z ?? 0;
       const geo = new Geo();
@@ -177,6 +200,7 @@ export class IndustryScene {
   private buildMarks(g: Garden, now: number) {
     this.clear(this.marks); if (!hasIndustry(g)) return;
     for (const f of FACTORIES) {
+      if (!factoryVisible(g, f.id) || f.id === 'refinery') continue;
       if (!factoryBuilt(g, f.id)) continue;
       const ready = readyOrders(g, f.id, now), height = (HEIGHTS.get(f.id) ?? f.height) + .55;
       if (this.showFactoryLabels) {

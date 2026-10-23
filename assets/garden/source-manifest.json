@@ -126,69 +126,68 @@
       "source": "User-supplied Hunyuan export; original download URL in the task conversation."
     },
     {
-      "path": "assets/garden/blender/manor/source/BD339-source.glb",
-      "sha256": "f210e1ffb08efc01494109aa7208e5df9cef16b22b910eb0ab900848bcbcdc1a",
-      "bytes": 44115044,
-      "used_by": "games/garden/scripts/blender/manor_from_ai.py",
-      "linear": "BD-339",
+      "path": "work/volcano-source/mine_lv1.glb",
+      "sha256": "dd60cdd2a5fec0d7dd37fc2460723b9e4b0510857f8a1bee9877ed4c1eba7214",
+      "bytes": 29731632,
+      "used_by": "games/garden/scripts/blender/volcano_mines_from_ai.py",
+      "linear": "BD-227",
+      "drive_folder_id": "private-id",
       "drive_parts": [
         {
-          "name": "BD339_cottage_lv2_hunyuan_50k_v1.glb.part00",
-          "id": "private-id",
-          "url": "https://private-link.invalid",
-          "size": 24000000,
-          "sha256": "4913bbca9b737834edf214ddfcb53243b47ffc927f195da0ec63de359f419c23"
+          "order": 0,
+          "file_id": "private-id",
+          "bytes": 20971520,
+          "sha256": "808f6431a59ef7c3cd57f98a7fc97407c24afb80eaf77db2b3a3143683da9dfd"
         },
         {
-          "name": "BD339_cottage_lv2_hunyuan_50k_v1.glb.part01",
-          "id": "private-id",
-          "url": "https://private-link.invalid",
-          "size": 20115044,
-          "sha256": "4ba4c88f6e28073549cfa9ca5a2e95ce619662bb063c2e222dffac72769a971a"
+          "order": 1,
+          "file_id": "private-id",
+          "bytes": 8760112,
+          "sha256": "71068617727c5c39915c0b81c97f98b7dbc48e5b38ba3588aa5b96d88fb3576a"
         }
       ]
     },
     {
-      "path": "assets/garden/blender/manor/source/BD340-source.glb",
-      "sha256": "d404ead1e079500a2644d23c37f85044575a2978dd502d3017d1d4d2e27799c1",
-      "bytes": 37401100,
-      "used_by": "games/garden/scripts/blender/manor_from_ai.py",
-      "linear": "BD-340",
+      "path": "work/volcano-source/mine_lv2.glb",
+      "sha256": "b505472d67069e8968befbf60e51b8faf08a0796690ca0030d40c3f37a83e89e",
+      "bytes": 29556852,
+      "used_by": "games/garden/scripts/blender/volcano_mines_from_ai.py",
+      "linear": "BD-227",
+      "drive_folder_id": "private-id",
       "drive_parts": [
         {
-          "name": "BD340_pond_lv2_hunyuan_50k_v1.glb.part00",
-          "id": "private-id",
-          "url": "https://private-link.invalid",
-          "bytes": 24000000,
-          "sha256": "4f2474d91df2ad1f087f26463ebd036a7b99334859e077b31434f0eee1e5758a"
+          "order": 0,
+          "file_id": "private-id",
+          "bytes": 20971520,
+          "sha256": "30d96de66cc86d7b68b9b72d59736f970b3fb432e040430369c0b3e2893c4e1a"
         },
         {
-          "name": "BD340_pond_lv2_hunyuan_50k_v1.glb.part01",
-          "id": "private-id",
-          "url": "https://private-link.invalid",
-          "bytes": 13401100,
-          "sha256": "fbcb42e8610288f103e85763ba0b096e8bc6e8aa44795f2f12c6fb8090f09840"
+          "order": 1,
+          "file_id": "private-id",
+          "bytes": 8585332,
+          "sha256": "d374806c1fd06866b1b9aba1a68c4ec894eb36d0c3f0bd58dbdd30d027d7944f"
         }
       ]
     },
     {
-      "path": "assets/garden/blender/manor/source/BD341-source.glb",
-      "sha256": "a5151dd4a75f11d1dee2adacf54e22932e8f76c6792326ab0888903a30bca715",
-      "bytes": 29002680,
-      "used_by": "games/garden/scripts/blender/manor_from_ai.py",
-      "linear": "BD-341",
+      "path": "work/volcano-source/mine_lv3.glb",
+      "sha256": "5d40b249f7c25eca2070cd82a1cf7a7ae7ce847b5ff4eb4df212beac75a60d6d",
+      "bytes": 34120804,
+      "used_by": "games/garden/scripts/blender/volcano_mines_from_ai.py",
+      "linear": "BD-227",
+      "drive_folder_id": "private-id",
       "drive_parts": [
         {
-          "name": "BD341_bridge_lv2_hunyuan_50k_v1.glb.part00",
-          "id": "private-id",
-          "bytes": 24000000,
-          "sha256": "d4dd43732720f56530c48f55dae105f9d197e274b7e270967d034313084b4457"
+          "order": 0,
+          "file_id": "private-id",
+          "bytes": 20971520,
+          "sha256": "1bb9a89383e004aaf1ec7ca7c27241e6ae66ab311badb9a1c656cfe2ba7a98b5"
         },
         {
-          "name": "BD341_bridge_lv2_hunyuan_50k_v1.glb.part01",
-          "id": "private-id",
-          "bytes": 5002680,
-          "sha256": "2cbd2327abee272439ff4faa8e760622d7512c011c942235b6cb0d7782281446"
+          "order": 1,
+          "file_id": "private-id",
+          "bytes": 13149284,
+          "sha256": "ae06e6f49c69466f6347949064838db6f58643265cb10f47f7b771e02a8af40d"
         }
       ]
     }
