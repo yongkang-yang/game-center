@@ -95,6 +95,7 @@ try {
 
   const actions: TestCheat[] = [
     { kind: 'homeStage', state: 'land' }, { kind: 'homeStage', state: 'pond' }, { kind: 'homeStage', state: 'complete' },
+    { kind: 'volcano', level: 1 }, { kind: 'volcano', level: 3 },
     { kind: 'petals' }, { kind: 'materials' }, { kind: 'buildNext' }, { kind: 'finishSite' }, { kind: 'maxLevels' },
     { kind: 'skip', hours: 24 }, { kind: 'advanceMinute' }, { kind: 'weather', state: 'thunder' },
     { kind: 'lighthouseFuel', state: 'empty' }, { kind: 'freight', state: 'storm' }, { kind: 'freight', state: 'outage' },
@@ -160,8 +161,8 @@ try {
   await cheat({ kind: 'advanceMinute' }); assert.equal(reservedSP(garden.warehouse), 0); assert.equal(have(garden.warehouse, 'wood'), 8);
   await cheat({ kind: 'advanceMinute' }); assert.equal(have(garden.warehouse, 'wood'), 8, 'no duplicate arrival');
 
-  // The expansion order now includes the runway segments; build until the sawmill exists (bounded).
-  for (let i = 0; i < 12 && !garden.expansion.built.some((b) => b.project === 'sawmill'); i++) await cheat({ kind: 'buildNext' });
+  // The expansion order now includes the home and runway/harbor projects; build until the sawmill exists (bounded).
+  for (let i = 0; i < 16 && !garden.expansion.built.some((b) => b.project === 'sawmill'); i++) await cheat({ kind: 'buildNext' });
   assert(garden.expansion.built.some((b) => b.project === 'sawmill'), 'sawmill built');
   for (let i = 0; i < 2; i++) {
     await cheat({ kind: 'railway', state: 'load' }); assert.equal(garden.railway.trip!.cargo.wood, 8);
@@ -181,6 +182,10 @@ try {
   }
   assert.ok(committed.some((e) => e.kind === 'convert-out'));
   assert.ok(committed.some((e) => e.reason === 'rail-arrive'));
+  await cheat({ kind: 'volcano', level: 1 }); await cheat({ kind: 'volcano', level: 1 });
+  await cheat({ kind: 'volcano', level: 3 }); await cheat({ kind: 'volcano', level: 3 });
+  assert.equal(garden.volcanoIsland.facilities.oil.level, 3);
+  assert.equal(garden.volcanoIsland.facilities.anchor.level, 3);
   assert.equal('ledger' in garden, false, 'ledger history is not stored in garden JSONB');
   const inspected = await post({ op: 'inspectTest', code: 'ABCDEF' });
   assert.equal(inspected.status, 200); assert.equal((await inspected.json()).events.length, 1);

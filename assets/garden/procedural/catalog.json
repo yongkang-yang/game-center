@@ -16,31 +16,18 @@
     "animation": "Unread flag pose and wooden count sign; no skeletal animation."
   },
   {
-    "id": "manor/home-land-lv2",
-    "name": "Main-island outer lawn ring",
-    "category": "terrain",
-    "world": "manor",
-    "file": "games/garden/src/scene/world.ts",
-    "game_path": "games/garden/src/scene/world.ts",
+    "id": "garden-industrial-harbor-attachments",
+    "name": "Industrial harbor platform attachments and airport bridge",
+    "category": "prop",
+    "file": "games/garden/src/scene/harbor.ts",
+    "game_path": "games/garden/src/scene/harbor.ts",
     "status": "candidate",
     "license": "own-work",
-    "source": "Route A: level-parameterized homeOutline and existing artisan island geometry. Existing saved object transforms are unchanged.",
-    "integration": "games/garden/src/home-expansion.ts",
+    "source": "Original procedural geometry for BD-330 using artisan Geo and the existing BD-226 sailboat pier. No new GLB or texture. Lv2 terrain and airship anchor remain owned by BD-227.",
     "preview": null,
-    "preview_note": "BD-212 Linear review attachments; screenshots are never committed."
-  },
-  {
-    "id": "manor/pond-lv2",
-    "name": "Expanded west and south pond banks",
-    "category": "terrain",
-    "world": "manor",
-    "file": "games/garden/src/scene/pond.ts",
-    "game_path": "games/garden/src/scene/pond.ts",
-    "status": "candidate",
-    "license": "own-work",
-    "source": "Route A: parameterized basin, stencil lid and water geometry. Pond centre and group scale remain unchanged.",
-    "integration": "games/garden/src/home-expansion.ts",
-    "preview": null,
-    "preview_note": "BD-212 Linear review attachments; cottage route D remains blocked on source delivery."
+    "preview_note": "Fixed-camera review matrix uploaded to Linear BD-330; never commit screenshots.",
+    "world": "industry",
+    "geometry_budget_triangles": 10000,
+    "animation": "Additive platform upgrades; no skeleton."
   }
 ]
