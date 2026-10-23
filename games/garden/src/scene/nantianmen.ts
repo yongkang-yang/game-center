@@ -1,9 +1,12 @@
-// 南天门 (BD-232): the main island's one gateway, where the train from the industrial port runs in. A code-built
-// placeholder pailou until the authored GLB arrives: pale stone pillars, a jade-green roof with lifted eaves, a
-// little gold, two warm lanterns and cloud steps at its feet. The track passes straight through the opening.
-// Built in the gate's own frame (opening along +z, origin at the ground centre) and then placed on the rail.
-import { CanvasTexture, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+// Nantianmen (BD-232): three authored tiers share the fixed railway frame.
+// The procedural builder remains available while a model loads or after a network failure.
+// Opening along +Z, origin at the ground centre; only the body is replaced.
+import { CanvasTexture, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector3, type Object3D, type PerspectiveCamera } from 'three';
 import { Geo, P, type V3 } from './artisan';
+import { cachedModel } from './model-cache';
+import { loadProgress } from '../loading';
+import { nanTianMenLevel, type GateLevel } from '../nantianmen';
+import type { Garden } from '../sim';
 
 const STONE = '#e9e1d2', STONE2 = '#d6cbb8', JADE = '#4f8f80', JADE2 = '#3d7468', JADE3 = '#6aa797', GOLD = '#d8b25a';
 const PLAQUE = '#2f5a52', CLOUD = '#fffdf8', CLOUD2 = '#f4f1fb', LANTERN = '#c4523f';
@@ -108,4 +111,62 @@ export function nanTianMenPlaque(): Group {
     group.add(m);
   }
   return group;
+}
+
+/** Only the body changes: its parent remains at the fixed railway opening for every tier and LOD. */
+export class NanTianMenScene {
+  readonly group = new Group();
+  /** Local review fixture; never persisted or accepted by an API. */
+  previewLevel: GateLevel | null = null;
+  private key = '';
+  private fallback?: Group;
+  private model?: Object3D;
+  private sceneReady = false;
+  private level: GateLevel = 1;
+
+  constructor(private glow: MeshStandardMaterial) {
+    void loadProgress.when('scene').then(() => { this.sceneReady = true; });
+  }
+
+  sync(g: Garden) { this.level = nanTianMenLevel(g); }
+
+  update(camera: PerspectiveCamera, target: Vector3, low: boolean) {
+    const level = this.previewLevel ?? this.level;
+    const detailed = !low && camera.position.distanceTo(this.group.position) < 24 && target.distanceTo(this.group.position) < 12;
+    const path = `gate/nantianmen-lv${level}`;
+    const prepare = (o: Object3D) => o.traverse((x) => {
+      if (!(x instanceof Mesh)) return;
+      // The colour pass uses flat derivatives, but GTAO's normal override requires a real attribute.
+      if (!x.geometry.getAttribute('normal')) x.geometry.computeVertexNormals();
+      // Build output omits redundant split normals; derivative normals preserve the authored facets.
+      for (const material of Array.isArray(x.material) ? x.material : [x.material]) {
+        (material as MeshStandardMaterial).flatShading = true;
+        material.needsUpdate = true;
+      }
+    });
+    const ready = () => { this.key = ''; };
+    const full = this.sceneReady && detailed ? cachedModel(path, ready, prepare) : null;
+    const lod = this.sceneReady && !full ? cachedModel(`${path}.lod`, ready, prepare) : null;
+    const source = full ?? lod;
+    const key = `${level}:${full ? 'full' : lod ? 'lod' : 'fallback'}`;
+    if (key === this.key) return;
+    this.key = key;
+    if (this.model) this.group.remove(this.model);
+    if (this.fallback) {
+      this.group.remove(this.fallback);
+      this.fallback.traverse((x) => { if (x instanceof Mesh) x.geometry.dispose(); });
+      this.fallback = undefined;
+    }
+    this.model = undefined;
+    if (source) { this.model = source.clone(true); this.group.add(this.model); }
+    else {
+      const geo = new Geo(); buildNanTianMen(geo, level);
+      this.fallback = geo.toGroup({ glow: this.glow, cast: true, receive: true });
+      this.fallback.add(nanTianMenPlaque());
+      this.group.add(this.fallback);
+    }
+    this.group.traverse((x) => { x.userData.industry = 'railway'; });
+    this.group.userData.level = level;
+    this.group.userData.detail = full ? 'full' : lod ? 'lod' : 'fallback';
+  }
 }

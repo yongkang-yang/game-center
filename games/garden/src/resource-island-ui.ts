@@ -1,6 +1,6 @@
 import type { ManorContext } from './manor-ui';
 import { addNeeds } from './needs';
-import { intoWarehouse } from './lighthouse-freight';
+import { PORT_PIER } from './lighthouse-freight';
 import { stockText, have, usedSP } from './materials';
 import { FACILITIES, POINT_INFO, POINTS, LOCAL_SP, PORT_SP, PORT_RATE, BOAT_SP, RESOURCE_ISLAND, RESOURCE_LINE,
   PORT_DEPOT, pointDepot, hasResourceIsland, facilityName, facilityPrice, BUILD_MS, type PointId } from './resource-island';
@@ -12,8 +12,8 @@ export function setupResourceIsland(ctx: ManorContext & { openLighthouse: () => 
     const g = ctx.garden(); if (!g || !hasResourceIsland(g)) return '';
     const r = g.resourceIsland, t = ctx.now(), line = g.freight.lines?.[RESOURCE_LINE];
     const voyage = line?.voyage && g.freight.voyages.find((v) => v.id === line.voyage);
-    const status = voyage ? `${intoWarehouse(voyage.route.to) ? '前往工业港码头' : '返回海滩'} · ${stockText(voyage.cargo) || '空载调位'} · ${duration(voyage.arrivesAt - t)} 后到港`
-      : !line ? '建好港口与帆船后自动往返' : line.waiting === 'fuel' ? '灯塔缺油，停止新航次' : line.waiting === 'storage' ? '主岛仓库空间不足，货物安全等候' : '在泊位等货';
+    const status = voyage ? `${voyage.route.to === PORT_PIER || voyage.route.to === 'home' ? '前往工业港码头' : '返回海滩'} · ${stockText(voyage.cargo) || '空载调位'} · ${duration(voyage.arrivesAt - t)} 后到港`
+      : !line ? '建好港口与帆船后自动往返' : line.waiting === 'fuel' ? '灯塔缺油，停止新航次' : line.waiting === 'station' ? '站点停工，等待恢复' : line.waiting === 'storage' ? '工业港货场空间不足，货物安全等候' : '在泊位等货';
     const cards = FACILITIES.map((id) => {
       const f = r.facilities[id], c = f.construction, point = POINTS.includes(id as PointId) ? POINT_INFO[id as PointId] : null;
       const w = g.freight.depots[id === 'port' ? PORT_DEPOT : pointDepot(id as PointId)];
@@ -26,7 +26,7 @@ export function setupResourceIsland(ctx: ManorContext & { openLighthouse: () => 
     }).join('');
     const losses = g.freight.voyages.filter((v) => v.route.id === RESOURCE_LINE && v.accident).slice(-4).reverse();
     return `<h3>海滩山林岛</h3><p>${status}</p><div class="btns"><button class="pill" data-resource="visit">前往岛屿</button><button class="pill" data-resource="warehouse">主岛仓库</button><button class="pill" data-resource="lighthouse">查看灯塔</button></div>
-      ${cards}<p class="muted small-print">原料先存采集点，再按港口吞吐集货；港口升级和船的载重分别成长。离线照常生产和船运，库存满了只暂停。灯塔断油时，在途船仍到达原目的地，到港后等补油。</p>
+      ${cards}<p class="muted small-print">原料先存采集点，再按港口吞吐集货；港口升级和船的载重分别成长。船货先卸入工业港独立货场，再由火车按需接驳。离线照常生产和船运，库存满了只暂停。灯塔断油时，在途船仍到达原目的地，到港后等补油。</p>
       ${losses.length ? `<h4>航路货损记录</h4>${losses.map((v) => `<p>${new Date(v.arrivesAt).toLocaleString('zh-CN')} · ${v.id}<br>恶劣天气永久货损 ${stockText(v.accident!.lost)} · 实际卸货 ${stockText(v.unloaded) || '无'}<br><small>${v.accident!.covered ? '灯塔覆盖内' : '覆盖外'} · ${v.accident!.evidence.weather}</small></p>`).join('')}` : ''}`;
   }
   const show = () => ctx.openInfo(html);
