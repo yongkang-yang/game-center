@@ -55,7 +55,7 @@ export function normalizeResourceIsland(g: Garden, now: number) {
 }
 /**
  * Older saves ran the sailboat to the manor's Nantianmen air berth (`home`). Its legs and voyages now end at the
- * port's sailboat pier; both locations are the central warehouse, so reservations and ledger accounts stay put.
+ * port's sailboat pier. Existing voyages retain their original destination and reservations.
  */
 function moveLineToPort(g: Garden) {
   const line = g.freight?.lines?.[RESOURCE_LINE];
@@ -66,7 +66,6 @@ function moveLineToPort(g: Garden) {
   };
   // Future legs use the new lane's lighthouse distance; a voyage keeps the risk it departed with.
   for (const leg of line.legs) { move(leg.route); leg.route.distance = ROUTE_DISTANCE; }
-  for (const v of g.freight.voyages) if (v.route.id === RESOURCE_LINE) move(v.route);
 }
 export const hasResourceIsland = (g: Garden) => isBuilt(g, RESOURCE_ISLAND);
 const period = (id: PointId, level: number) => HOUR / POINT_INFO[id].rates[level - 1];

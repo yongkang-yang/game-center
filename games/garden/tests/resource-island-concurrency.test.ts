@@ -58,8 +58,8 @@ const make = (now: number) => { const g = newGarden('并发资源岛', { id: 'a'
   const state = db.read();
   assert.equal(state.resourceIsland.facilities.logging.produced, 2, 'concurrent catch-up creates one hour of production');
   assert.equal(state.freight.voyages.length, 1, 'one route, one vessel');
-  assert.equal(state.freight.voyages[0].cargo.wood, 1); assert.equal(reservedSP(state.warehouse), 2);
+  assert.equal(state.freight.voyages[0].cargo.wood, 1); assert.equal(reservedSP(state.railway.depot), 2);
   await Promise.all(['a', 'b'].map((who) => update(db.sql, 'BEACH1', (x) => applyAll(x, [], who, now + 25 * 60_000))));
-  assert.equal(db.read().warehouse.stock.wood, 1, 'same arrival is unloaded once after CAS retry');
+  assert.equal(db.read().railway.depot.stock.wood, 1, 'same arrival is unloaded once after CAS retry');
 }
 console.log('resource island CAS: last petals/space, construction race, production, single vessel and exactly-once arrival');
