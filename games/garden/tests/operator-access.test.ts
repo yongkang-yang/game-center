@@ -94,6 +94,7 @@ try {
   assert.equal((await post({ op: 'x', payload: 'a'.repeat(4001) })).status, 413);
 
   const actions: TestCheat[] = [
+    { kind: 'volcano', level: 1 }, { kind: 'volcano', level: 3 },
     { kind: 'petals' }, { kind: 'materials' }, { kind: 'buildNext' }, { kind: 'finishSite' }, { kind: 'maxLevels' },
     { kind: 'skip', hours: 24 }, { kind: 'advanceMinute' }, { kind: 'weather', state: 'thunder' },
     { kind: 'lighthouseFuel', state: 'empty' }, { kind: 'freight', state: 'storm' }, { kind: 'freight', state: 'outage' },
@@ -180,6 +181,10 @@ try {
   }
   assert.ok(committed.some((e) => e.kind === 'convert-out'));
   assert.ok(committed.some((e) => e.reason === 'rail-arrive'));
+  await cheat({ kind: 'volcano', level: 1 }); await cheat({ kind: 'volcano', level: 1 });
+  await cheat({ kind: 'volcano', level: 3 }); await cheat({ kind: 'volcano', level: 3 });
+  assert.equal(garden.volcanoIsland.facilities.oil.level, 3);
+  assert.equal(garden.volcanoIsland.facilities.anchor.level, 3);
   assert.equal('ledger' in garden, false, 'ledger history is not stored in garden JSONB');
   const inspected = await post({ op: 'inspectTest', code: 'ABCDEF' });
   assert.equal(inspected.status, 200); assert.equal((await inspected.json()).events.length, 1);

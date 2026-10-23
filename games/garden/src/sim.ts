@@ -5,9 +5,10 @@ import { freeSP, stockSP } from './warehouse-capacity.js';
 import { normalizeLighthouse, refuelLighthouse, upgradeLighthouse, recordNavigationWeather, type Lighthouse } from './lighthouse.js';
 import { normalizeFreight, type Freight } from './lighthouse-freight.js';
 import { advanceFreight } from './freight-scheduler.js';
+import { normalizeVolcanoIsland, buildVolcanoFacility, type VolcanoIsland } from './volcano-island.js';
 import { normalizeResourceIsland, buildResourceFacility, type ResourceIsland } from './resource-island.js';
 import { emergencyPurchase } from './emergency-purchase.js';
-import { normalizeRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
+import { normalizeRailway, enableRailway, sendRailway, setRailwaySafetyStock, upgradeRailway, type Railway } from './railway.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { emitExploration, normalizeExploration, setCareIndex, type Exploration, type ExplorationKind } from './exploration.js';
@@ -113,6 +114,9 @@ export const FISH: FishInfo[] = [
 ];
 export const fishOf = (k: string) => FISH.find((f) => f.kind === k)!;
 export const MAX_FISH = 10;
+/** #35: a feed fills the fish for 12 h (up to 24 h ahead) and each of you can feed once a local day,
+ *  so the two of you together keep them fed all day. */
+export const FISH_FEED_HOURS = 12, FISH_FEEDS_PER_DAY = 1;
 
 export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom' | 'barrel' | 'can' | 'wheelbarrow' | 'ancient_chest' | 'twin_star_lamp' | 'crystal_tree';
 export interface DecorInfo { kind: DecorKind; name: string; price: number; blurb: string; questOnly?: boolean }
@@ -563,6 +567,8 @@ export interface Garden {
   islands: Island[];
   fish: Fish[];
   fedUntil: number;
+  /** per member: [local day, fish feeds given that day] — each of you can feed once a day */
+  fishFed?: Record<string, [number, number]>;
   decor: Decor[];
   inventory: Partial<Record<DecorKind, number>>;
   /** 1 once the starter wheelbarrow, barrel and watering can have been placed (or stored). */
@@ -604,6 +610,8 @@ export interface Garden {
   freight: Freight;
   railway: Railway;
   resourceIsland: ResourceIsland;
+  harbor?: import('./harbor.js').Harbor;
+  volcanoIsland: VolcanoIsland;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
   /** The farm island's animals and what they leave around (BD-201). */
@@ -617,7 +625,9 @@ export type Action =
   | { op: 'upgradeLighthouse'; part: 'tank' | 'power'; expected: number; id: string }
   | { op: 'enableRailway' }
   | { op: 'sendRailway'; material: string; amount: number }
+  | { op: 'setRailwaySafetyStock'; material: string; amount: number }
   | { op: 'upgradeRailway' }
+  | { op: 'buildVolcanoFacility'; facility: string; expected: number }
   | { op: 'buildResourceFacility'; facility: string; expected: number }
   | { op: 'emergencyPurchase'; item: string; n: number }
   | { op: 'queueFactory'; factory: string; recipe: string }
@@ -769,6 +779,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   normalizeFreight(g);
   normalizeRailway(g, now);
   normalizeResourceIsland(g, now);
+  normalizeVolcanoIsland(g, now);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
@@ -814,6 +825,11 @@ export const raining = (g: Pick<Garden, 'weather'>, now: number) =>
 export const needsWaterFrom = (p: Plant, who: string, now: number, rain = false) =>
   progress(p, now).stage < 4 && !isWet(p, now) && (p.species === 'starlight' ? p.plantedBy === who : !rain);
 export const fishHungry = (g: Garden, now: number) => now > g.fedUntil;
+/** Fish feeds left for this member today (one each per local day). */
+export const fishFeedsLeft = (g: Garden, who: string, now: number) => FISH_FEEDS_PER_DAY - todayCount(g.fishFed, who, dayOf(g, now));
+/** Should this member be nudged to feed? Only once the fish are hungry, and never once you have fed today. */
+export const fishFeedNeed = (g: Garden, who: string, now: number) =>
+  g.fish.length > 0 && fishHungry(g, now) && fishFeedsLeft(g, who, now) > 0;
 export const plotOpen = (g: Garden, i: number) => i < MAIN_PLOTS || g.isletOpen;
 export const problemsAt = (g: Garden, plot: number) => g.problems.filter((p) => p.target === plot || (p.target === ALL && plot >= 0));
 
@@ -1440,8 +1456,10 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'feed': {
       if (!g.fish.length) throw new GardenError('池塘里还没有鱼');
       if (g.fedUntil > now + 12 * HOUR) throw new GardenError('鱼还饱着，晚点再喂');
+      if (fishFeedsLeft(g, who, now) <= 0) throw new GardenError('你今天已经喂过鱼了，明天再来');
       const fedUntil = g.fedUntil;
-      g.fedUntil = Math.min(now + 36 * HOUR, Math.max(g.fedUntil, now) + FEED_HOURS * HOUR);
+      bump(g.fishFed ??= {}, who, dayOf(g, now));
+      g.fedUntil = Math.min(now + 24 * HOUR, Math.max(g.fedUntil, now) + FISH_FEED_HOURS * HOUR);
       care('feedFish', `feed:${fedUntil}`, 1, [...new Set(g.fish.map((f) => f.kind))]);
       pushLog(g, { by: who, kind: 'feed', at: now });
       mysteries?.event(g, 'feed', who, now);
@@ -1595,7 +1613,9 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     }
     case 'enableRailway': enableRailway(g, now); break;
     case 'sendRailway': sendRailway(g, a.material, a.amount, now, who); break;
+    case 'setRailwaySafetyStock': setRailwaySafetyStock(g, a.material, a.amount); break;
     case 'upgradeRailway': upgradeRailway(g, now); break;
+    case 'buildVolcanoFacility': buildVolcanoFacility(g, a.facility, a.expected, who, now); break;
     case 'buildResourceFacility':
       buildResourceFacility(g, a.facility, a.expected, who, now);
       pushLog(g, { by: who, kind: 'industry', at: now, what: `resource-build:${a.facility}:${a.expected + 1}` });
@@ -1604,7 +1624,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'queueFactory': {
       const o = queueFactory(g, a.factory, a.recipe, who, now);
       // Legacy direct supply (older clients): no transit leg, inputs go straight to the factory.
-      ledgerTransfer(factoryOf(a.factory)!.recipes.find((r) => r.id === a.recipe)!.inputs, g.railway?.enabled ? 'shared:depot:rail-factory' : 'shared:warehouse', `shared:factory:${a.factory}`, `order:${o.id}:supply`, now, who, 'queueFactory', { order: o.id, factory: a.factory });
+      if (!g.railway?.enabled) ledgerTransfer(factoryOf(a.factory)!.recipes.find((r) => r.id === a.recipe)!.inputs, 'shared:warehouse', `shared:factory:${a.factory}`, `order:${o.id}:supply`, now, who, 'queueFactory', { order: o.id, factory: a.factory });
       pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${o.output}:${o.amount}` }); break;
     }
     case 'refuelLighthouse':
