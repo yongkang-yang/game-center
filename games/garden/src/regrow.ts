@@ -1,3 +1,4 @@
+import { amenityClear } from './manor-amenities.js';
 import { secondaryCottageBlocks } from './secondary-cottage.js';
 import { LANDSCAPE, type LandscapeItem, type LandscapeKind } from './landscape.js';
 import { HOME, type IslandId } from './islands.js';
@@ -42,6 +43,7 @@ const hash = (a: number, b: number) => {
 function covered(g: RegrowState, item: LandscapeItem) {
   if(item.island === HOME && secondaryCottageBlocks(g,item.x,item.z,item.radius))return true;
   const near = (o: { island?: IslandId; x: number; z: number }, r: number) => (o.island ?? HOME) === item.island && Math.hypot(o.x - item.lx, o.z - item.lz) < r;
+  if(item.island===HOME && !amenityClear(g,item.x,item.z,item.radius))return true;
   return (g.decor ?? []).some((d) => near(d, item.radius + 0.3)) || (g.trees ?? []).some((t) => near(t, item.radius + 0.5));
 }
 

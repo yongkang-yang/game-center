@@ -1,3 +1,5 @@
+import { LANDSCAPE } from './landscape.js';
+import { AMENITIES,inAmenity,type Amenity } from './manor-amenities.js';
 // Building the manor (BD-211): a plan of projects, a building site where both of you lay a foundation stone,
 // anyone delivers materials, then half a day to a day of work, and a celebration on the blackboard.
 // Shared by the browser and the API. Completion happens in `settleExpansion`, called from `tick`, so the
@@ -11,8 +13,7 @@ import { ledger } from './economy.js';
 import { HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
 import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
 
-export type ProjectId = import('./harbor-projects.js').HarborProjectId | 'home_final_land' | 'home_landscape' | 'home_land' | 'home_cottage' | 'home_pond' | 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'resource-volcano' | 'refinery' | 'factory_2' | 'volcano_anchor' | 'runway_1' | 'runway_2' | 'runway_3';
-export interface ProjectInfo {
+export type ProjectId = import('./harbor-projects.js').HarborProjectId | 'manor_fountain' | 'manor_woodshop' | 'home_final_land' | 'home_landscape' | 'home_land' | 'home_cottage' | 'home_pond' | 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'resource-volcano' | 'refinery' | 'factory_2' | 'volcano_anchor' | 'runway_1' | 'runway_2' | 'runway_3';export interface ProjectInfo {
   id: ProjectId;
   name: string;
   blurb: string;
@@ -34,6 +35,8 @@ export const PROJECTS: ProjectInfo[] = [
   // BD-212 first-pass test prices; final balance remains subject to BD-295 evidence.
   { id: 'home_land', name: '主岛地皮外扩', blurb: '沿旧花园外缘长出一圈草地，原来的家与花圃留在原地', island: HOME, level: 1, petals: 120, materials: { wood: 20, stone: 14 }, hours: 18, requires: ['farm'] },
   // Route D requires the user's expanded cottage in the existing Blender source before opening this step.
+  { id: 'manor_fountain', name: '庭院喷泉', blurb: '独立选建的石砌喷泉，点水盘切换水景', island: HOME, level: 3, petals: 120, materials: { stone: 16, brick: 4 }, hours: 12, requires: ['home_landscape'], closed: true },
+  { id: 'manor_woodshop', name: '木工作坊', blurb: '在工作台把木料做成可自由摆放的小花盆', island: HOME, level: 3, petals: 160, materials: { plank: 12, stone: 8 }, hours: 12, requires: ['home_landscape'], closed: true },
   { id: 'home_final_land', name: '最后一圈地皮', blurb: '保留原有布置，为庄园留出最后一圈草坪', island: HOME, level: 2, petals: 400, materials: { plank: 10, brick: 8, stone: 12 }, hours: 24, requires: ['home_land','home_cottage','home_pond','factory','sawmill','brick_kiln'], closed: true },
   { id: 'home_landscape', name: '庄园景观整理', blurb: '完善沿岸栈道与庭院景观，保留开阔草坪', island: HOME, level: 3, petals: 400, materials: { plank: 10, brick: 7, stone: 8 }, hours: 24, requires: ['home_final_land'], closed: true },
   { id: 'home_cottage', name: '小屋扩建', blurb: '升级钟楼小屋外观，保留熟悉的入口与室内', island: HOME, level: 1, petals: 160, materials: { wood: 26, stone: 10 }, hours: 24, requires: ['home_land'] },
@@ -146,6 +149,9 @@ export function layStone(g: Garden, who: string, project: ProjectId, now: number
   const s = g.expansion.site;
   if (s && s.project !== project) throw new GardenError(`工地上正在盖${projectOf(s.project)!.name}，盖好了再开始下一项`);
   if (!s) {
+    const amenity = (Object.keys(AMENITIES) as Amenity[]).find(k=>AMENITIES[k].project===project);
+    if(amenity && LANDSCAPE.some(o => o.island===HOME && o.kind!=='grass' && !g.cleared.includes(o.id) && inAmenity(o.x,o.z,amenity,o.radius))) throw new GardenError('规划用地上还有环境物件，请先整理再建造');
+    if(amenity && [...g.decor,...g.trees,...(g.pet?.bed ? [g.pet.bed] : [])].some(o=>(o.island??HOME)===HOME && inAmenity(o.x,o.z,amenity,.45))) throw new GardenError('规划用地上还有摆放物，请先移开再建造');
     if (project === 'home_pond' && [...g.decor, ...g.trees, ...(g.pet?.bed ? [g.pet.bed] : [])].some(o => (o.island ?? HOME) === HOME && inPond(o.x, o.z, 2, .45) && !inPond(o.x, o.z, 1, .45))) throw new GardenError('新水岸上还有摆放的物品，请先移到草地上再扩建池塘');
     if (!availableProjects(g).some((x) => x.id === project)) throw new GardenError(isBuilt(g, project) ? '这一项已经盖好啦' : p.closed ? '这一项暂时还不能开工' : '还要先完成前面的扩建');
     g.expansion.site = { project, openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };

@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {newGarden,apply,decorSpotOk,petWalkable,petPathClear} from '../src/sim';
+import {runTestCheat} from '../../../lib/garden-test-tools';
+import {projectOf,availableProjects} from '../src/expansion';
+import {observeLedger,type LedgerEvent} from '../src/economy';
+import {AMENITIES,amenityClear} from '../src/manor-amenities';
+const at=Date.UTC(2026,9,21),g=newGarden('Amenities',{id:'a',nick:'A'},at);
+const initial=g.inventory.pot??0;
+const run=()=>apply(g,{op:'craftPlanter'},'a',at);
+assert.throws(run,/还没建好/);assert.equal(g.inventory.pot??0,initial);
+assert.throws(()=>runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at),/测试/);
+g.test=true;runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at);
+const n=g.expansion.built.length;runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at);assert.equal(g.expansion.built.length,n);
+for(const k of ['manor_fountain','manor_woodshop']){
+ assert.equal(projectOf(k)!.closed,true);assert.deepEqual(projectOf(k)!.requires,['home_landscape']);
+ assert.ok(!availableProjects(g).some(p=>p.id===k));
+}
+g.warehouse.stock.wood=1;assert.throws(run,/木头/);assert.equal(g.warehouse.stock.wood,1);
+g.warehouse.stock.wood=4;const before=g.inventory.pot??0,events:LedgerEvent[]=[];
+observeLedger(e=>events.push(e),run);assert.equal(g.warehouse.stock.wood,2);assert.equal(g.inventory.pot,before+1);
+assert.equal(events.filter(e=>e.resource==='wood'&&e.kind==='consume').reduce((n,e)=>n+e.amount,0),2);
+assert.throws(()=>apply(g,{op:'craftPlanter'},'outsider',at),/主人/);assert.equal(g.warehouse.stock.wood,2);
+run();assert.equal(g.warehouse.stock.wood??0,0);assert.throws(run,/木头/);assert.equal(g.inventory.pot,before+2);
+for(const a of Object.values(AMENITIES)){
+ assert.equal(amenityClear(g,a.x,a.z),false);assert.equal(decorSpotOk(a.x,a.z,g),false);assert.equal(petWalkable(g,a.x,a.z),false);
+ assert.equal(petPathClear(g,{x:a.x-a.radius-1,z:a.z},{x:a.x+a.radius+1,z:a.z}),false);
+}
+const fresh=newGarden('fresh',{id:'a',nick:'A'},at);fresh.expansion.site={project:'manor_fountain',openedAt:at,stones:{},delivered:{},startedAt:null,readyAt:null};
+assert.equal(amenityClear(fresh,AMENITIES.fountain.x,AMENITIES.fountain.z),false);
+console.log('amenities: test-only idempotent fixture, closed independent unlocks, bounded paid crafting, ledger and footprint protection passed');
+
+import {NodeIO} from '@gltf-transform/core';
+import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
+import {meshopt} from '@gltf-transform/functions';
+import {MeshoptEncoder,MeshoptDecoder} from 'meshoptimizer';
+import {regrown} from '../src/regrow';
+import {LANDSCAPE} from '../src/landscape';
+for(const item of LANDSCAPE.filter(o=>o.island==='home'&&!amenityClear(g,o.x,o.z,o.radius)))assert.ok(!regrown(g,at+60*86400000).has(item.id));
+// Check the same meshopt output as the build, without requiring an existing dist/.
+await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready]);
+const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder,'meshopt.decoder':MeshoptDecoder});
+for(const name of ['fountain','woodshop'])for(const suffix of ['','.lod']){
+ const file=new URL(`../public/models/manor/${name}${suffix}.glb`,import.meta.url);
+ const doc=await io.read(file.pathname);
+ if(!doc.getRoot().listExtensionsUsed().some(e=>e.extensionName==='EXT_meshopt_compression'))await doc.transform(meshopt({encoder:MeshoptEncoder,level:'medium'}));
+ const b=await io.writeBinary(doc);assert.ok(b.length<(suffix?180000:name==='fountain'?250000:500000));
+ assert.equal(doc.getRoot().listTextures().length,0);
+}
