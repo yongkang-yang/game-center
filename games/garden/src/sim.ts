@@ -7,7 +7,7 @@ import { normalizeFreight, type Freight } from './lighthouse-freight.js';
 import { advanceFreight } from './freight-scheduler.js';
 import { normalizeResourceIsland, buildResourceFacility, type ResourceIsland } from './resource-island.js';
 import { emergencyPurchase } from './emergency-purchase.js';
-import { normalizeRailway, enableRailway, sendRailway, upgradeRailway, type Railway } from './railway.js';
+import { normalizeRailway, enableRailway, sendRailway, setRailwaySafetyStock, upgradeRailway, type Railway } from './railway.js';
 export * from './industry.js';
 import { normalizeStories, type Stories, type GardenFact } from './stories.js';
 import { emitExploration, normalizeExploration, setCareIndex, type Exploration, type ExplorationKind } from './exploration.js';
@@ -622,6 +622,7 @@ export type Action =
   | { op: 'upgradeLighthouse'; part: 'tank' | 'power'; expected: number; id: string }
   | { op: 'enableRailway' }
   | { op: 'sendRailway'; material: string; amount: number }
+  | { op: 'setRailwaySafetyStock'; material: string; amount: number }
   | { op: 'upgradeRailway' }
   | { op: 'buildResourceFacility'; facility: string; expected: number }
   | { op: 'emergencyPurchase'; item: string; n: number }
@@ -1607,6 +1608,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     }
     case 'enableRailway': enableRailway(g, now); break;
     case 'sendRailway': sendRailway(g, a.material, a.amount, now, who); break;
+    case 'setRailwaySafetyStock': setRailwaySafetyStock(g, a.material, a.amount); break;
     case 'upgradeRailway': upgradeRailway(g, now); break;
     case 'buildResourceFacility':
       buildResourceFacility(g, a.facility, a.expected, who, now);
@@ -1616,7 +1618,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'queueFactory': {
       const o = queueFactory(g, a.factory, a.recipe, who, now);
       // Legacy direct supply (older clients): no transit leg, inputs go straight to the factory.
-      ledgerTransfer(factoryOf(a.factory)!.recipes.find((r) => r.id === a.recipe)!.inputs, g.railway?.enabled ? 'shared:depot:rail-factory' : 'shared:warehouse', `shared:factory:${a.factory}`, `order:${o.id}:supply`, now, who, 'queueFactory', { order: o.id, factory: a.factory });
+      if (!g.railway?.enabled) ledgerTransfer(factoryOf(a.factory)!.recipes.find((r) => r.id === a.recipe)!.inputs, 'shared:warehouse', `shared:factory:${a.factory}`, `order:${o.id}:supply`, now, who, 'queueFactory', { order: o.id, factory: a.factory });
       pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${o.output}:${o.amount}` }); break;
     }
     case 'refuelLighthouse':

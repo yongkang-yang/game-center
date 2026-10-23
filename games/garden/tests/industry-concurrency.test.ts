@@ -76,3 +76,19 @@ console.log('industry concurrency: real CAS retry preserves both orders, rejects
  assert.equal(have(state.warehouse,'plank'),4);assert.equal(inboundOf(state.warehouse,'plank'),0);assert.equal(state.railway.delivered.plank,4);assert.equal(state.railway.trip,null);
 }
 console.log('railway concurrency: one shared allocation and exactly one arrival credit under CAS retry');
+
+// BD-231: two devices replaying the same missing-input order create one demand and one shipment.
+{
+  const g = make(); enableRailway(g, now); g.warehouse.stock.wood = 2;
+  const db = database(g);
+  const { applyStoryRequest } = await import('../../../lib/garden-stories');
+  await Promise.all(['a', 'b'].map(() => update(db.sql, 'TEST12', (copy, at) =>
+    applyStoryRequest(copy, [{ op: 'queueFactory', factory: 'sawmill', recipe: 'plank' }], 'a', 'auto-order-replay-0001', at))));
+  const state = db.read();
+  assert.equal(ordersFor(state, 'sawmill').length, 1);
+  assert(ordersFor(state, 'sawmill')[0].awaitingInputs);
+  assert.equal(state.railway.nextTrip, 2); assert.equal(state.railway.trip?.cargo.wood, 2);
+  assert.equal(state.warehouse.stock.wood, undefined);
+  const { accountBalances } = await import('../../../lib/garden-ledger');
+  assert(!accountBalances(state).some((x) => x.account === 'shared:factory:sawmill'), 'unpaid demand is never phantom input stock');
+}
