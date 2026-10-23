@@ -41,11 +41,22 @@ export interface FreightLine {
 export const emptyFreight = (): Freight => ({ version: 2, nextVoyage: 1, depots: {}, voyages: [], lines: {} });
 export function normalizeFreight(g: Garden) {
   g.freight ??= emptyFreight(); g.freight.lines ??= {};
+  g.freight.deliveredRoutes ??= {};
+  // Preserve existing saves' delivery evidence before the scheduler trims old safe voyages.
+  for (const v of g.freight.voyages) rememberDelivery(g.freight, v);
   if (g.freight.version === 1) {
     // Departed v1 cargo reserved the central warehouse. Finish at that original account;
     // only future departures use the independent port. Never move balances during migration.
     for (const v of g.freight.voyages) if (v.route.to === PORT_PIER) v.legacyWarehouse = true;
     g.freight.version = 2;
+  }
+}
+function rememberDelivery(freight: Freight, v: Voyage) {
+  // Delivery evidence accepts the pre-port 'home' account and the industrial port alike;
+  // intoWarehouse itself stays narrow (BD-231): port cargo now buffers at the railway depot.
+  if (freight.lines?.[v.route.id] && (intoWarehouse(v.route.to) || v.route.to === PORT_PIER) && v.settledAt !== undefined &&
+      Object.values(v.unloaded).some((n) => (n ?? 0) > 0)) {
+    (freight.deliveredRoutes ??= {})[v.route.id] = v.route.vehicle;
   }
 }
 export const airFreight = (v: FreightVehicle) => v === 'flying-sailboat' || v === 'lava-airship' || v === 'cargo-plane';
@@ -154,6 +165,7 @@ export function settleFreight(g: Garden, now: number) {
     // A reduced destination capacity cannot let another producer take the waiting cargo's space.
     reserveInbound(dst, v.id, v.cargo);
     v.reserved = { ...v.cargo };
+    rememberDelivery(g.freight, v);
   }
   // Completed voyage evidence is copied into the durable accident receipt. Retain live history for any
   // in-flight voyage, and a day for visuals/debugging; offline gaps do not create per-minute allocations.
