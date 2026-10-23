@@ -5,6 +5,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-23-gathering-models', date: '2026-10-23', title: '采集设施的样子更清楚了', items: [
+    '已开放的采集设施会随等级更换外观，远景和手机画面也保留各级轮廓',
+  ] },
   { id: '2026-10-20-resource-handling', date: '2026-10-20', title: '采集与运输各有成长', items: [
     '已开放地点的采集、暂存和载重可以分别升级，面板会显示各处库存和等待原因',
     '库存满时生产会暂停，腾出空间后继续；运输和应急采购都能查看入库来源',

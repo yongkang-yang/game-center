@@ -33,8 +33,10 @@ or #110 are merged here.
 
 ## Visuals and lifetime
 
-All twelve supplied GLBs are reused through loadModel. The mine is procedural;
-no BD-228 asset is imported. The source base's deck is calibrated near y=16.3 m,
+All fifteen supplied GLBs are reused through loadModel. The three mine tiers
+replace one another at the existing mine pad; their procedural model and tool
+remain visible only while loading or if loading fails. No BD-228 asset is imported.
+The source base's deck is calibrated near y=16.3 m,
 with separate pad offsets; the volcano is embedded in its reserved rear pad.
 Only the current facility tiers load. Main-view silhouettes are procedural;
 visiting the region loads detail, with separate LOD on low quality/mobile.
@@ -46,6 +48,17 @@ and a 10,000-triangle, 49 KB barrel prop from the unchanged source GLBs. Budget
 checks execute during every build. The supplied models contain no animation
 rig; separate emissive lava and exhaust components, bobbing flight paths, separate tool/drive indicators and cargo-presence changes
 provide runtime motion. The oil-rig mesh remains rigid.
+
+The added mine sources are concatenated in Drive part order and verified against
+`assets/garden/source-manifest.json`. Run Blender with
+`--background --python games/garden/scripts/blender/volcano_mines_from_ai.py -- SOURCE_DIRECTORY`
+to sample their original colors, remove textures, preserve proportions and export
+30,000-triangle runtime sources without saving a `.blend`. The build produces
+135,332 / 139,448 / 144,444-byte detail models and 37,064 / 37,964 / 38,676-byte
+LODs (7,450 / 7,436 / 7,394 triangles). Raw sources and screenshots stay outside Git.
+The newest airship Lv1 `.glb00/.glb01` source was also downloaded and checked:
+its centered, uniformly normalized geometry matches the existing branch model
+to below 0.000001 units, so the already integrated asset is retained.
 
 ## Reproduction
 

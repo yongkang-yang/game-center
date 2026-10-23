@@ -1,4 +1,4 @@
-// Approved BD-227 GLBs have independent mounts; the mine deliberately remains procedural.
+// BD-227 GLBs replace their independent facility mounts at the current level.
 import { Box3, Group, Mesh, MeshStandardMaterial, PointLight, Texture, Vector3, type Object3D } from 'three';
 import type { Garden } from '../sim';
 import { ISLAND_DESIGN, WORLD_PLAN } from '../islands';
@@ -132,11 +132,16 @@ export class VolcanoIslandScene {
         } else { geo.box(0, .6, 0, 1.8, 1.2, 1.5, '#8e7165'); barrel(geo, 1, .05, 1, .7); }
       }
       shape.add(geo.toGroup({ glow: this.glow, cast: true, receive: true }));
-      if (f.level && id !== 'mine') this.mount(id === 'oil' ? `oil_rig_v${f.level}` : `mooring_lv${f.level}`, shape, low, id === 'oil' ? 3.8 : 4.2);
+      if (f.level) {
+        const file = id === 'mine' ? `mine_lv${f.level}` : id === 'oil' ? `oil_rig_v${f.level}` : `mooring_lv${f.level}`;
+        this.mount(file, shape, low, id === 'mine' ? 3.2 : id === 'oil' ? 3.8 : 4.2);
+      }
       if (f.level) {
         const drive = new Group(), tool = new Geo(); drive.name = id === 'mine' ? 'mine-tool' : id === 'oil' ? 'pump-drive' : 'mooring-winch';
         drive.position.set(id === 'mine' ? 1.2 : -1.2, 1.15, 1); tool.box(0, 0, 0, .6, .12, .14, P.tin2); tool.cyl([0, -.35, 0], [0, .2, 0], .04, P.wood, 6);
-        drive.add(tool.toGroup({ cast: true })); root.add(drive);
+        // The supplied mine includes its own tools; hide the procedural indicator
+        // with the fallback only after the GLB has loaded successfully.
+        drive.add(tool.toGroup({ cast: true })); (id === 'mine' ? shape : root).add(drive);
         const lamp = new PointLight('#ffd09b', 0, 5, 1.7); lamp.position.set(0, 2.2, 1.5); root.add(lamp); this.siteLamps.push(lamp);
       }
       const marker = badge(f.construction ? '工' : !f.level ? '建' : id === 'mine' ? '矿' : id === 'oil' ? '油' : '港', '#aa795d', .65);
