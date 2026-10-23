@@ -1,5 +1,6 @@
 // Companion movement is presentation only. Adoption, feeding and bird protection live in sim.ts.
 import { Group, Mesh, Vector3 } from 'three';
+import { shownIslands } from '../expansion';
 import { COMPANIONS, petWalkable, petPathClear, petGround, type Garden, type CompanionKind } from '../sim';
 import { PetNavigation } from './pet-navigation';
 import { petModel } from './pet-model';
@@ -17,7 +18,7 @@ export class Companions {
   sync(g: Garden, now: number, night: boolean, context: string) {
     if (context !== this.context) { this.context = context; this.clear(); }
     this.garden = g;
-    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.island, t.x, t.z]), g.cleared, g.islands]);
+    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.island, t.x, t.z]), g.cleared, g.islands, g.expansion.built]);
     if (key !== this.obstacleKey) {
       this.navigation.reset(); this.obstacleKey = key;
       for (const p of this.pets.values()) { p.path = []; p.timer = 0; p.mode = 'idle'; }
@@ -42,11 +43,11 @@ export class Companions {
   }
   private safeSpot(from: Vector3) {
     const g = this.garden!;
-    if (petWalkable(g, from.x, from.z)) return from.clone().setY(petGround(from.x, from.z, g.islands));
+    if (petWalkable(g, from.x, from.z)) return from.clone().setY(petGround(from.x, from.z, shownIslands(g)));
     let best = new Vector3(3, 0, 5), distance = Infinity;
     for (let x = -7; x <= 7; x += .4) for (let z = -6; z <= 6; z += .4) {
       const d = Math.hypot(x - from.x, z - from.z);
-      if (d < distance && petWalkable(g, x, z)) { best.set(x, petGround(x, z, g.islands), z); distance = d; }
+      if (d < distance && petWalkable(g, x, z)) { best.set(x, petGround(x, z, shownIslands(g)), z); distance = d; }
     }
     return best;
   }
@@ -87,7 +88,7 @@ export class Companions {
           const step = Math.min(d, dt * (p.mode === 'chase' ? 2.2 : .7));
           const next = pos.clone().add(new Vector3(dx / d * step, 0, dz / d * step));
           if (petPathClear(this.garden, pos, next)) {
-            pos.copy(next); pos.y = petGround(pos.x, pos.z, this.garden.islands);
+            pos.copy(next); pos.y = petGround(pos.x, pos.z, shownIslands(this.garden));
             p.group.rotation.y = Math.atan2(dx, dz);
           } else { p.path = []; p.timer = 0; }
         }

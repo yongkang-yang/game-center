@@ -74,6 +74,11 @@ const findManifests = (dir) => { for (const f of readdirSync(dir)) { const p = j
 findManifests(dist);
 for (const m of manifests) await splitFurniture(m);
 
+// Reuse BD-188's existing fish files without authoring a new GLB.
+const fishDir = resolve(dist, 'garden/models/fish'); mkdirSync(fishDir, { recursive: true });
+for (const id of ['kohaku', 'sanke', 'ogon', 'ryukin', 'guppy', 'betta', 'angel'])
+  copyFileSync(resolve(root, `assets/garden/quaternius/library/fish-variants/${id}.glb`), resolve(fishDir, `${id}.glb`));
+
 // Models: meshopt-compress uncompressed GLBs in the output. Supplied industry assets
 // are compressed before repository import per BD-216; leave those bytes untouched.
 // Geometry-only low-poly models shrink ~3-4x; the game's GLTFLoader has the matching decoder.
@@ -93,6 +98,13 @@ for (const file of glbs) {
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: gate ? 'high' : 'medium', ...(gate ? { quantizePosition: 12 } : {}) }));
   await io.write(file, doc);
   console.log(`  glb ${file.slice(dist.length + 1)}: ${(before / 1024).toFixed(0)} KB → ${(statSync(file).size / 1024).toFixed(0)} KB`);
+}
+
+for (const name of readdirSync(fishDir)) {
+  const file = resolve(fishDir, name), doc = await io.read(file);
+  const triangles = doc.getRoot().listMeshes().reduce((n, mesh) => n + mesh.listPrimitives().reduce((sum, p) => sum + (p.getIndices()?.getCount() ?? p.getAttribute('POSITION').getCount()) / 3, 0), 0);
+  if (triangles > 10_000 || statSync(file).size > 150_000) throw new Error(`Fish budget exceeded: ${name}`);
+  console.log(`  fish ${name}: ${triangles} triangles, ${statSync(file).size} bytes`);
 }
 
 await checkAirportModels(resolve(dist, 'garden/models/airport'));

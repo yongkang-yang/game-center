@@ -1,9 +1,11 @@
 import { Companions } from './companions';
+import { HOME_MODEL_SLOTS } from '../home-model-slots';
 import { petModel } from './pet-model';
 import { AirportScene } from './airport-scene';
 import type { IslandPoint } from '../islands';
 import { RailwayScene } from './railway-scene';
-import { projectOf } from '../expansion';
+import { homeTerrainLevel, homePondLevel, homeDone, pondPoint } from '../home-expansion';
+import { projectOf, shownIslands } from '../expansion';
 import { LighthouseScene } from './lighthouse-scene';
 import { IndustryScene } from './industry-scene';
 import { VolcanoIslandScene } from './volcano-island-scene';
@@ -26,7 +28,7 @@ import { Pond, POND_C } from './pond';
 import { Geo, Rand, P } from './artisan';
 import * as art from './scenery';
 import { TREE_BY_SEASON } from './scenery';
-import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, homeOutline, isletOutline, toWorld, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
+import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, linksFor, homeOutline, isletOutline, toWorld, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
 import { Landscape } from './landscape';
 import { landscapeBlocked, LANDSCAPE_GRASS_COUNT } from '../landscape';
 import { Dog } from './dog';
@@ -272,6 +274,8 @@ export class World {
   private sea: Mesh;
   private soil: Mesh[] = [];
   pond = new Pond();
+  /** Empty replacement sockets. Existing cottage and pond remain the fallback. */
+  readonly homeModelSlots = new Group();
   private problems = new Group();
   /** Floating hints over beds: needs water, ready to pick. Tap one to do it. */
   private plotMarks = new Group();
@@ -583,14 +587,16 @@ export class World {
     return g;
   }
 
+  private homeTerrain!: Mesh;
+  private homeTerrainLevel = 1;
   private buildIsland() {
     const ar = new Rand(2026);
-    const R = homeOutline(1); // the main island's level comes with the save; only level 1 exists yet
+    const R = homeOutline(1);
     // the island itself (its own material so snow can settle on it)
     const ground = new Geo();
     art.island(ground, R, 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
     const gm = new Mesh(ground.geometry('all')!, this.groundMat);
-    gm.receiveShadow = true;
+    gm.receiveShadow = true; this.homeTerrain = gm;
     this.islandGroup(HOME).add(gm);
 
     // rock-and-grass chunks floating around the island
@@ -611,9 +617,20 @@ export class World {
     hg.position.set(COTTAGE_AT.x, 0, COTTAGE_AT.z);
     hg.rotation.y = COTTAGE_AT.rot;
     this.scene.add(hg);
+    this.homeModelSlots.name = 'home-model-slots';
+    for (const slot of HOME_MODEL_SLOTS) {
+      const anchor = new Group();
+      anchor.name = slot.id;
+      anchor.position.set(slot.x, slot.y, slot.z);
+      anchor.rotation.y = slot.rotationY;
+      anchor.userData = { assetId: slot.asset, tier: slot.level, kind: slot.kind, status: slot.level === 2 ? 'delivered' : 'awaiting-model' };
+      this.homeModelSlots.add(anchor);
+    }
+    this.scene.add(this.homeModelSlots);
     // the front wall's little touches: name sign, lanterns, wreath, herb shelf, ivy, doormat
     this.facade = porchFacade(this.windowMat);
     hg.add(this.facade.group);
+    this.home.onExteriorChanged = () => this.fitPorch();
     void this.home.ensureShell().then(() => { this.fitPorch(); return this.home.ensureLoaded(); })
       // the furniture follows a moment after the first screen (it's only seen inside)
       .then(() => new Promise((r) => setTimeout(r, 2500))).then(() => this.home.ensureFurnished())
@@ -642,6 +659,20 @@ export class World {
     this.buildLanterns();
     this.buildBridge();
     this.buildPlots();
+  }
+
+  /** Rebuild only terrain geometry; saved objects, cottage and navigation origins are untouched. */
+  setHomeExpansion(g: Garden) {
+    const level = homeTerrainLevel(g), pondLevel = homePondLevel(g);
+    this.pond.onArtChanged = loaded => this.landscape.setPondArt(loaded);
+    this.pond.setLevel(pondLevel);
+    this.home.setExteriorLevel(homeDone(g, 'home_cottage') ? 2 : 1);
+    this.landscape.setHomeLevels(level, pondLevel);
+    if (level === this.homeTerrainLevel) return;
+    this.homeTerrainLevel = level;
+    const ground = new Geo();
+    art.island(ground, homeOutline(level), 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
+    this.homeTerrain.geometry.dispose(); this.homeTerrain.geometry = ground.geometry('all')!;
   }
 
   /** Base / metal / glow parts of a Geo as shadowed meshes. */
@@ -677,10 +708,11 @@ export class World {
   /** Rope bridges between islands that exist (and to a site where a new island is being built). */
   private bridges = new Group();
   private bridgesKey = '';
-  private syncBridges(islands: { id: IslandId }[], building: IslandId | null) {
-    const has = (id: IslandId) => islands.some((i) => i.id === id) || id === building;
-    const links = LINKS.filter((l) => l.kind === 'bridge' && has(l.a.island) && has(l.b.island));
-    const key = links.map((l) => l.id).join(',');
+  private syncBridges(islands: Island[], building: IslandId | null) {
+    const existing = [...islands];
+    if (building && !existing.some(i => i.id === building)) existing.push({ ...ISLAND_DESIGN[building], level: 0 });
+    const links = linksFor(existing, 'bridge');
+    const key = links.map((l) => `${l.id}:${l.a.x}:${l.a.z}`).join(',');
     if (key === this.bridgesKey) return;
     this.bridgesKey = key;
     this.clearGroup(this.bridges);
@@ -1191,15 +1223,22 @@ export class World {
     this.ghost.traverse((o) => { const m = o as Mesh; if (m.isMesh) (m.material as MeshStandardMaterial).emissive?.set(ok ? '#1a4010' : '#601010'); });
   }
 
+  private spotPosition(id: string) {
+    const spot = SPOT_POS[id];
+    if (id !== 'pondstone' || !spot || this.pond.currentLevel < 2) return spot;
+    const rim = pondPoint(this.pond.currentLevel, 5 * Math.PI / 8, .12);
+    return { ...spot, p: new Vector3(POND_C.x + rim.x, .15, POND_C.z + rim.z) };
+  }
+
   /** Hiding spots: markers to pick from (when hiding), or faint sparkles as hints for notes nobody has found. */
   showSpots(ids: string[], mode: 'pick' | 'hint') {
-    const key = mode + ids.join(',');
+    const key = mode + this.pond.currentLevel + ids.join(',');
     if (this.spots.userData.key === key) return;
     this.spots.userData.key = key;
     this.clearGroup(this.spots);
     this.spotsShown = mode === 'pick';
     for (const id of ids) {
-      const sp = SPOT_POS[id];
+      const sp = this.spotPosition(id);
       if (!sp) continue;
       const o = mode === 'pick' ? badge('纸', '#5fa646', id === 'lighthouse' ? 1.6 : 0.5) : sparkle();
       o.position.copy(sp.p).add(new Vector3(0, mode === 'pick' ? 0.35 : 0, 0));
@@ -1216,7 +1255,7 @@ export class World {
     if (!pt) return null;
     let best: string | null = null, bestD = Infinity;
     for (const id of among) {
-      const sp = SPOT_POS[id];
+      const sp = this.spotPosition(id);
       if (!sp) continue;
       const d = pt.distanceTo(sp.p);
       if (d <= sp.r && d < bestD) { best = id; bestD = d; }
@@ -1387,7 +1426,7 @@ export class World {
   private islandsKey = '';
   setIslands(list: Island[]) {
     this.landscape.setIslands(list.map((i) => i.id));
-    const key = list.map((i) => `${i.id}:${i.level}`).join(',');
+    const key = list.map((i) => `${i.id}:${i.level}:${i.terrainLevel ?? i.level}`).join(',');
     if (key === this.islandsKey) return;
     this.islandsKey = key;
     this.islands = list.map((i) => ({ ...i }));
@@ -1409,16 +1448,16 @@ export class World {
   private overviewFrame() {
     const manor = this.islands.filter((i) => i.region === 'manor');
     const base = defaultIslands();
-    if (manor.every((i) => base.some((b) => b.id === i.id && b.level === i.level))) return { target: OVERVIEW_TARGET.clone(), scale: 1 };
+    if (manor.every((i) => base.some((b) => b.id === i.id && b.level === (i.terrainLevel ?? i.level)))) return { target: OVERVIEW_TARGET.clone(), scale: 1 };
     // more of the manor: move the focus by as much as the islands' extent in the picture moved, and pull back by as much as it grew
     const now = bounds(manor), was = bounds(base);
     const target = OVERVIEW_TARGET.clone().add(new Vector3(now.cx - was.cx, 0, now.cz - was.cz));
     let scale = Math.max(1, now.hx / was.hx, now.hz / was.hz) * 1.12;
     if (this.camera.aspect < 1) {
-      // portrait: the base view already crops the main island's sides, so growing it in proportion still leaves the new
-      // island cut off; pull back until the islands' width fits (up to 1.8×, so they don't get too small to read)
+      // Portrait must fit the whole manor, including an expanded home and the farm.
+      // A fixed distance cap cropped the pond and the far farm edge at 390px.
       const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * this.camera.aspect);
-      scale = Math.min(1.8, Math.max(scale, now.hx * 1.05 / Math.tan(hfov / 2) / this.overviewDist()));
+      scale = Math.max(scale, now.hx * 1.15 / Math.tan(hfov / 2) / this.overviewDist());
     }
     return { target, scale };
   }
@@ -1558,7 +1597,7 @@ export class World {
     this.farmClock = now - Date.now();
     const building = g.expansion.site && projectOf(g.expansion.site.project)?.island === FARM && !g.islands.some((i) => i.id === FARM) ? FARM : null;
     this.observationGarden = g;
-    this.syncBridges(g.islands, building);
+    this.syncBridges(shownIslands(g), building);
     this.farm.sync(g, now);
     this.industry.sync(g, now);
     this.resourceIsland.sync(g, now);

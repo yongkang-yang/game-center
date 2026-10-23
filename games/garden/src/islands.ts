@@ -17,6 +17,8 @@ export interface Island {
   region: Region;
   /** Grows outward with each expansion (the main island goes up to 3); 1 for now. */
   level: number;
+  /** Derived footprint during a tier's subprojects; never a completed tier. */
+  terrainLevel?: number;
   /** World position of the island's local origin (y is its grass level) and its turn about +Y. */
   at: Vec3;
   rot: number;
@@ -100,18 +102,18 @@ export function toLocal(island: IslandId, x: number, z: number) {
 export const pointWorld = (p: IslandPoint) => toWorld(p.island, p.x, p.z);
 export const worldVec = (island: IslandId, v: Vec3) => { const w = toWorld(island, v.x, v.z); return { x: w.x, y: w.y + v.y, z: w.z }; };
 
-/** The main island's outline at a level (only level 1 exists yet; later levels add a ring outside it). */
+/** Add an outer ring without transforming anything inside the old outline. */
 export function homeOutline(level = 1) {
-  const grow = 1 + 0.16 * (Math.max(1, level) - 1);
-  return level <= 1 ? islandRadius : (a: number) => islandRadius(a) * grow;
+  const ring = Math.min(2, Math.max(0, level - 1)) * 1.5;
+  return ring === 0 ? islandRadius : (a: number) => islandRadius(a) + ring;
 }
 /** The flower islet's outline (island-local, around its four beds). */
 export const isletOutline = (a: number) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0.25 * Math.abs(Math.cos(a));
 
 /** Rough size of an island for framing the camera and picking: centre (world) and radius. */
-export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level'>) {
+export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level' | 'terrainLevel'>) {
   const at = pose(i.id).at;
-  const r = i.theme === 'home' ? 9.6 * (1 + 0.16 * (i.level - 1)) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : i.theme === 'factory' ? factoryRadius(i.level) + .4 : i.theme === 'runway' ? 7 : i.theme === 'resource-volcano' ? 14 : 6;
+  const r = i.theme === 'home' ? 9.6 + 1.5 * ((i.terrainLevel ?? i.level) - 1) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : i.theme === 'factory' ? factoryRadius(i.level) + .4 : i.theme === 'runway' ? 7 : i.theme === 'resource-volcano' ? 14 : 6;
   return { x: at.x, y: at.y, z: at.z, r };
 }
 
@@ -125,9 +127,9 @@ export const factoryRadius = (level: number) => level >= 2 ? 7.6 : FACTORY_R;
 export const FARM_R = 4.6;
 export const farmOutline = (a: number) => FARM_R + 0.22 * Math.sin(a * 3 + 0.7) + 0.14 * Math.sin(a * 5 + 2);
 /** Inside the island's walkable outline (ignoring what stands on it). Convex shapes let segments skip sampling. */
-export function insideIsland(island: Pick<Island, 'id' | 'theme' | 'level'>, x: number, z: number) {
+export function insideIsland(island: Pick<Island, 'id' | 'theme' | 'level' | 'terrainLevel'>, x: number, z: number) {
   const l = toLocal(island.id, x, z);
-  if (island.theme === 'home') { const g = 1 + 0.16 * (island.level - 1); return (l.x / (8.2 * g)) ** 2 + (l.z / (7 * g)) ** 2 <= 1; }
+  if (island.theme === 'home') { const ring = 1.5 * ((island.terrainLevel ?? island.level) - 1); return (l.x / (8.2 + ring)) ** 2 + (l.z / (7 + ring)) ** 2 <= 1; }
   if (island.theme === 'flower-islet') return Math.hypot(l.x, l.z) < ISLET_R;
   if (island.theme === 'farm') return Math.hypot(l.x, l.z) < FARM_R - 0.35;
   return false;
@@ -155,7 +157,13 @@ export function linkPath(l: Link, steps = 10) {
   return Array.from({ length: steps + 1 }, (_, i) => ({ x: a.x + (b.x - a.x) * i / steps, z: a.z + (b.z - a.z) * i / steps }));
 }
 /** Links between islands that exist; the dog only walks bridges, trains only run on rails. */
-export const linksFor = (islands: Island[], kind: LinkKind) => LINKS.filter((l) => l.kind === kind && islands.some((i) => i.id === l.a.island) && islands.some((i) => i.id === l.b.island));
+export const linksFor = (islands: Island[], kind: LinkKind) => LINKS.filter((l) => l.kind === kind && islands.some((i) => i.id === l.a.island) && islands.some((i) => i.id === l.b.island)).map(l => {
+  const level = islands.find(i => i.id === HOME);
+  const ring = Math.max(0, (level?.terrainLevel ?? level?.level ?? 1) - 1) * 1.5;
+  if (!ring || l.a.island !== HOME) return l;
+  const len = Math.hypot(l.a.x, l.a.z);
+  return { ...l, a: { ...l.a, x: l.a.x + l.a.x / len * ring, z: l.a.z + l.a.z / len * ring } };
+});
 /** Islands reachable from `from` over links of one kind (breadth first, including `from`). */
 export function reachable(islands: Island[], from: IslandId, kind: LinkKind) {
   const seen = new Set([from]), queue = [from], links = linksFor(islands, kind);
