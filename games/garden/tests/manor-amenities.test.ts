@@ -29,11 +29,20 @@ const fresh=newGarden('fresh',{id:'a',nick:'A'},at);fresh.expansion.site={projec
 assert.equal(amenityClear(fresh,AMENITIES.fountain.x,AMENITIES.fountain.z),false);
 console.log('amenities: test-only idempotent fixture, closed independent unlocks, bounded paid crafting, ledger and footprint protection passed');
 
-import {readFileSync} from 'node:fs';
+import {NodeIO} from '@gltf-transform/core';
+import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
+import {meshopt} from '@gltf-transform/functions';
+import {MeshoptEncoder,MeshoptDecoder} from 'meshoptimizer';
 import {regrown} from '../src/regrow';
 import {LANDSCAPE} from '../src/landscape';
 for(const item of LANDSCAPE.filter(o=>o.island==='home'&&!amenityClear(g,o.x,o.z,o.radius)))assert.ok(!regrown(g,at+60*86400000).has(item.id));
+// Check the same meshopt output as the build, without requiring an existing dist/.
+await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready]);
+const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder,'meshopt.decoder':MeshoptDecoder});
 for(const name of ['fountain','woodshop'])for(const suffix of ['','.lod']){
- const b=readFileSync(`dist/garden/models/manor/${name}${suffix}.glb`);assert.ok(b.length<(suffix?180000:name==='fountain'?250000:500000));
- const len=b.readUInt32LE(12),j=JSON.parse(b.subarray(20,20+len).toString());assert.equal(j.images?.length??0,0);
+ const file=new URL(`../public/models/manor/${name}${suffix}.glb`,import.meta.url);
+ const doc=await io.read(file.pathname);
+ if(!doc.getRoot().listExtensionsUsed().some(e=>e.extensionName==='EXT_meshopt_compression'))await doc.transform(meshopt({encoder:MeshoptEncoder,level:'medium'}));
+ const b=await io.writeBinary(doc);assert.ok(b.length<(suffix?180000:name==='fountain'?250000:500000));
+ assert.equal(doc.getRoot().listTextures().length,0);
 }
