@@ -5,6 +5,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-24-clear-sky-background', date: '2026-10-24', title: '晴天的蓝色天空', items: [
+    '晴天白天的背景恢复为蓝色，高画质下也不再灰蒙蒙。',
+  ] },
   { id: '2026-10-23-gathering-models', date: '2026-10-23', title: '采集设施的样子更清楚了', items: [
     '已开放的采集设施会随等级更换外观，远景和手机画面也保留各级轮廓',
   ] },
