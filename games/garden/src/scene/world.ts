@@ -217,7 +217,7 @@ function clearDay(hour: number, overcast: number, sr: number, ss: number): numbe
   const dayW = ramp(sr + 0.75, sr + 2.25, hour) * (1 - ramp(ss - 1.5, ss + 0.5, hour));
   return dayW * Math.max(0, 1 - overcast / 0.2);
 }
-/** Crisper clear sky: more saturated blue sky and sea, a stronger warm sun over a cool fill (ref: duet_garden_refined). */
+/** Clear daylight: a warm key and soft sky fill without washing out material colours. */
 function clearPal(p: Pal, k: number): Pal {
   if (k <= 0.001) return p;
   const mix = (a: string, b: string, t: number) => '#' + new Color(a).lerp(new Color(b), t).getHexString();
@@ -225,8 +225,9 @@ function clearPal(p: Pal, k: number): Pal {
   // Keep that part blue through ACES and the warm grade; blending pale blue with the
   // warm daytime horizon left too little blue and rendered nearly grey in high quality.
   return { ...p, skyTop: mix(p.skyTop, '#2f74d6', k * 0.75), skyHorizon: mix(p.skyHorizon, '#70afe8', k),
-    sun: mix(p.sun, '#ffd9a8', k * 0.5), sunI: p.sunI * (1 + 0.16 * k), hemiSky: mix(p.hemiSky, '#c4dcff', k * 0.6),
-    hemiI: p.hemiI * (1 - 0.04 * k), sea: mix(p.sea, '#3f78b0', k * 0.65), exposure: p.exposure + 0.06 * k };
+    sun: mix(p.sun, '#ffd9a8', k * 0.5), sunI: p.sunI * (1 + 0.08 * k), hemiSky: mix(p.hemiSky, '#cbdfff', k * 0.6),
+    hemiGround: mix(p.hemiGround, '#a48a70', k * 0.45), hemiI: p.hemiI * (1 + 0.04 * k),
+    sea: mix(p.sea, '#3f78b0', k * 0.65), exposure: p.exposure + 0.01 * k };
 }
 
 function giftBox(): Group {
