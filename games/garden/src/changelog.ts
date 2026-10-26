@@ -5,6 +5,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-10-26-clear-day-light', date: '2026-10-26', title: '晴天的阳光更柔和了', items: [
+    '晴天白天的阳光和阴影更平衡，花园里的颜色看起来更清楚。',
+  ] },
   { id: '2026-10-24-clear-sky-background', date: '2026-10-24', title: '晴天的蓝色天空', items: [
     '晴天白天的背景恢复为蓝色，高画质下也不再灰蒙蒙。',
   ] },
