@@ -1,0 +1,42 @@
+{
+  "workspace": "yongkang",
+  "web_url": "https://app.plane.so/yongkang",
+  "projects": [
+    {
+      "id": "3df72bd7-fff6-4eae-b5e9-f5c4b4a49b38",
+      "identifier": "DUET",
+      "name": "Duet Garden",
+      "url": "https://app.plane.so/yongkang/projects/3df72bd7-fff6-4eae-b5e9-f5c4b4a49b38/work-items/"
+    },
+    {
+      "id": "549c5bbf-a57f-4b1e-95c3-f6497a06903e",
+      "identifier": "DEFUSE",
+      "name": "Defuse Duo",
+      "url": "https://app.plane.so/yongkang/projects/549c5bbf-a57f-4b1e-95c3-f6497a06903e/work-items/"
+    },
+    {
+      "id": "0517e82c-e6e2-4914-a572-18a5bf0f77bc",
+      "identifier": "WOOD",
+      "name": "Woodslide",
+      "url": "https://app.plane.so/yongkang/projects/0517e82c-e6e2-4914-a572-18a5bf0f77bc/work-items/"
+    },
+    {
+      "id": "45c6f490-9c17-4afb-ac3d-fe1e891eb178",
+      "identifier": "SHAPE",
+      "name": "Shapeline",
+      "url": "https://app.plane.so/yongkang/projects/45c6f490-9c17-4afb-ac3d-fe1e891eb178/work-items/"
+    },
+    {
+      "id": "d8fe108d-577f-491b-8128-69bc01073638",
+      "identifier": "GRID",
+      "name": "Gridtown",
+      "url": "https://app.plane.so/yongkang/projects/d8fe108d-577f-491b-8128-69bc01073638/work-items/"
+    }
+  ],
+  "repository_paths": {
+    "games/garden": "DUET",
+    "games/defuse": "DEFUSE",
+    "games/woodslide": "WOOD",
+    "games/shapeline": "SHAPE"
+  }
+}

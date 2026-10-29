@@ -1,4 +1,4 @@
-# BD-188 — Quaternius Reserve 3D Assets
+# DUET-17 — Quaternius Reserve 3D Assets
 
 This directory stores processed models from four user-provided asset packs for potential future use. The original library import **did not integrate these models into gameplay**: assets were kept under assets/, not under games/*/public/, and did not modify scene loading, the shop, animation systems, mechanics, or navigation. The golden retriever model, concept drawings, drafts, and their generators are not part of this reserve collection.
 
@@ -7,7 +7,7 @@ This directory stores processed models from four user-provided asset packs for p
 | Directory | GLBs | Contents | Coordinate and size conventions |
 | --- | ---: | --- | --- |
 | library/animals/ | 12 | Animals from Ultimate Animated Animals | Y up, +Z forward, feet at y=0, species-specific game heights |
-| library/farm/ | 7 | Farm animals, reserved for BD-201 | Same conventions |
+| library/farm/ | 7 | Farm animals, reserved for DUET-49 | Same conventions |
 | library/monsters/ | 50 | Monsters, reserved for later game systems | Same conventions |
 | library/fish/ | 3 | Clownfish, pufferfish, and tetra candidates | Y up, +Z forward, origin at body center, length 0.3 game units |
 | library/fish-variants/ | 7 | Recolored/reshaped pond fish variants and transparent PNG previews | Same conventions; lengths match pond.ts fish (0.22–0.4) |
@@ -78,4 +78,4 @@ The user supplied four ZIP archives with **CC0 1.0** licenses. License texts are
 
 The validator covers GLB binary chunk boundaries, embedded data, finite numeric values, mesh index bounds, skin references, animation samples, and catalog file hashes. With skinning applied in the rest pose, it checks land animal feet at y=0 and game_height within 2%; fish length matching length and vertical centering; uniform scale on non-skeleton nodes; colors on every material; fully grown fish fitting in the pond; inclusion of all library models in the catalog; and seven valid previews.
 
-Passing these checks is **not** a substitute for future animation, species appearance, mobile performance, or in-game integration review. The golden retriever work and production game use remain outside the original BD-188 reserve-library deliverable.
+Passing these checks is **not** a substitute for future animation, species appearance, mobile performance, or in-game integration review. The golden retriever work and production game use remain outside the original DUET-17 reserve-library deliverable.

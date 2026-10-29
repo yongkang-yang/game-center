@@ -1,6 +1,6 @@
-# BD-284 · Client dog habits
+# DUET-159 · Client dog habits
 
-This change belongs only to BD-284. It reuses the golden model and existing walk,
+This change belongs only to DUET-159. It reuses the golden model and existing walk,
 sniff, idle and sitting clips; it adds no model or asset (the art creation workflow
 is therefore not needed). No camera mode or bridge appearance change is included.
 
@@ -27,10 +27,10 @@ and walk is bounded. Hunger, sleep, feeding, fetch and active pet interactions
 preempt these actions. Waiting at the door keeps its existing schedule, with a
 periodic glance and a short delayed greeting when the player actively clicks.
 
-## BD-283 integration placeholder
+## DUET-125 integration placeholder
 
 `Dog.playStoryCue({ token, point })` is currently **not called** by the application.
-BD-283 must authorize a personal cue and its repeat policy before a future adapter
+DUET-125 must authorize a personal cue and its repeat policy before a future adapter
 calls it. It returns false when unavailable, busy, already played this session or
 unreachable; accepted cues use sniff → short backward steps → glance. A blocked
 retreat is skipped. Camera position is only a glance direction, never a route.
@@ -44,7 +44,7 @@ bundled here.
 
 ## Parallel work overlap
 
-- `src/scene/dog.ts`: BD-283 cue adapter, BD-285 follow/bridge work and other dog
+- `src/scene/dog.ts`: DUET-125 cue adapter, DUET-162 follow/bridge work and other dog
   tasks may edit state transitions, walk completion, command interruption and
   `setGarden`/`setState`. Preserve both navigation safety and care priority.
   Care priority applies to the new interests and cues only: seeing someone off / welcoming them

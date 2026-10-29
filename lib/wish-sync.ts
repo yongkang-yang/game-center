@@ -1,6 +1,6 @@
-// Keeps GitHub wish issues in step with the Linear issues that cover them. Idempotent: it reads the GitHub
+// Keeps GitHub wish issues in step with the Plane issues that cover them. Idempotent: it reads the GitHub
 // issue first and only labels / comments / closes when that step hasn't happened yet, so it is safe to run
-// from both the wish board's lazy sync and the Linear webhook.
+// from both the wish board's lazy sync and the Plane webhook.
 import { GH_REPO, getGhIssue, labelGh, commentGh, closeGh, GhIssue } from './github.js';
 
 const ISSUE_URL = new RegExp(`https://github\\.com/${GH_REPO.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}/issues/(\\d+)`, 'g');
@@ -22,7 +22,7 @@ export function progressNote(issue: Pick<GhIssue, 'labels'>, step: 'planned' | '
 
 const isPlanned = (i: GhIssue) => i.labels.some((l) => ['planned', 'in progress', 'in-progress'].includes(l.name.toLowerCase()));
 
-/** Apply the linked Linear states to GitHub issue `n`; returns the issue as it is afterwards. */
+/** Apply the linked Plane states to GitHub issue `n`; returns the issue as it is afterwards. */
 export async function pushProgress(n: number, linked: string[] | undefined): Promise<GhIssue> {
   let issue = await getGhIssue(n);
   if (!linked?.length || issue.state !== 'open') return issue;

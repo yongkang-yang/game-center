@@ -1,4 +1,4 @@
-# BD-216 supplied AI industry models
+# DUET-52 supplied AI industry models
 
 Route C: the user's eight original models from the [public Drive folder](https://drive.google.com/drive/folders/1Aj7CGdseytl2oguDRgZ1czFvl5_Y17lU). All 16 parts were concatenated in part00 / part01 order and all eight complete GLBs passed the supplied `SHA256SUMS.txt`. Original 30–42 MB files and intermediate raw exports remain in ignored `work/`, outside version control.
 
@@ -53,20 +53,20 @@ The `warehouse/` orthographic PNGs and `warehouse/previews/` are inspection rend
 
 - Workshops and station: 18,000 triangles each, main GLBs 529–543 KB (decimal).
 - Every LOD: 3,500 triangles, 109–118 KB; swap to LOD at distance or in low quality mode.
-- Locomotive + cargo wagon + flower wagon: 16,000 triangles / 500,064 bytes combined, within BD-217's entire-train budget.
+- Locomotive + cargo wagon + flower wagon: 16,000 triangles / 500,064 bytes combined, within DUET-44's entire-train budget.
 - No original image textures or normal/metallic maps are retained.
 - Industry models do not participate in the opening progress bar. Requests start when the camera's target enters the industry region; subsequent distant views use LOD. Download failure keeps a simple code placeholder interactive.
 
-## BD-217 boundary
+## DUET-44 boundary
 
-Station, locomotive, cargo wagon and flower wagon are compressed **static source assets only** in this delivery. This does not establish track gauge, wheel pivots, detachable cargo, coupler anchors, mixed-train assembly or curve/station clearance. Those require the separate measurement, mesh separation, alignment and dynamic acceptance work specified in BD-217. The original single-mesh AI exports must not be treated as already rigged train components.
+Station, locomotive, cargo wagon and flower wagon are compressed **static source assets only** in this delivery. This does not establish track gauge, wheel pivots, detachable cargo, coupler anchors, mixed-train assembly or curve/station clearance. Those require the separate measurement, mesh separation, alignment and dynamic acceptance work specified in DUET-44. The original single-mesh AI exports must not be treated as already rigged train components.
 
-## BD-217 railway integration (2026-10-17)
+## DUET-44 railway integration (2026-10-17)
 
 The four train/station assets now have a separate integrated runtime pipeline;
 see [BD-217.md](BD-217.md) for rebuilding, rail gauge, wheel/coupler measurements,
 transport ledgers, compatibility and #61/#64 integration boundaries. The earlier
-"static assets only" section above describes the BD-216 handoff, not this delivery.
+"static assets only" section above describes the DUET-52 handoff, not this delivery.
 The four supplied original GLBs are now tracked in `source/`, at the user's explicit
 request. Their checksums still match `SOURCE_SHA256SUMS.txt`. Review screenshots
 and updated four-view renders go only to the temporary screenshot branch.

@@ -1,7 +1,7 @@
-# BD-227 volcano island acceptance
+# DUET-5 volcano island acceptance
 
-Implementation follows the October 18 layout-D update in BD-224/BD-330 and the
-BD-227 discussion, superseding its older central-warehouse-first description.
+Implementation follows the October 18 layout-D update in DUET-62/DUET-7 and the
+DUET-5 discussion, superseding its older central-warehouse-first description.
 The cleaned models are supplied in commit `b083897`. No changes from PR #109
 or #110 are merged here.
 
@@ -35,7 +35,7 @@ or #110 are merged here.
 
 All fifteen supplied GLBs are reused through loadModel. The three mine tiers
 replace one another at the existing mine pad; their procedural model and tool
-remain visible only while loading or if loading fails. No BD-228 asset is imported.
+remain visible only while loading or if loading fails. No DUET-31 asset is imported.
 The source base's deck is calibrated near y=16.3 m,
 with separate pad offsets; the volcano is embedded in its reserved rear pad.
 Only the current facility tiers load. Main-view silhouettes are procedural;

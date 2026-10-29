@@ -8,10 +8,10 @@ Duet Garden is a shared, two-player 3D garden built with Three.js and Vite, depl
 
 **Communication and repository language are intentionally different:**
 
-- **Use Simplified Chinese** when speaking with the user, writing or updating Linear issues (titles, descriptions, discussions, and checklists), and posting GitHub pull-request descriptions, review comments, and discussion comments. Use Chinese when explaining progress, decisions, and review findings.
+- **Use Simplified Chinese** when speaking with the user, writing or updating Plane work items (titles, descriptions, discussions, and checklists), and posting GitHub pull-request descriptions, review comments, and discussion comments. Use Chinese when explaining progress, decisions, and review findings.
 - **Use English** for all newly written or edited GitHub repository files: Markdown documents, instructions, READMEs, code comments, scripts, configuration prose, and asset metadata. Do not introduce Chinese prose into tracked files.
 - Existing identifiers, filenames, game data, and intentional Chinese player-facing UI/localized text must not be changed simply to satisfy documentation language rules. Keep UI translations localized correctly; translate repository documentation, not user-facing content.
-- The actual native **Linear issue templates belong in Linear**, not as duplicate GitHub Markdown templates. The user manages those templates.
+- The actual native **Plane work item templates belong in Plane**, not as duplicate GitHub Markdown templates. The user manages those templates.
 - These rules apply to subsequent tasks and to generated agents, even when the conversation is in Chinese.
 
 ## 1. Files and commands
@@ -100,7 +100,7 @@ Reusable one-prompt example:
     Do not mirror one side to fake the other side.
     Output four individual images, NOT a collage, grid, or contact sheet.
 
-If the generator can produce four independent files in one invocation, use the same complete prompt once. If it only generates one image or assembles a grid, **reuse the same prompt** in four calls while specifying each target direction. Do not create four different tracked prompts in Linear.
+If the generator can produce four independent files in one invocation, use the same complete prompt once. If it only generates one image or assembles a grid, **reuse the same prompt** in four calls while specifying each target direction. Do not create four different tracked prompts in Plane.
 
 | Asset type | Extra reference requirements |
 | --- | --- |
@@ -113,7 +113,7 @@ If the generator can produce four independent files in one invocation, use the s
 
 1. For original modeling, have the user approve the concept and all four independent orthographic references. Additional top, bottom, and close-up views may supplement the basic four.
 2. Save the **user-provided, approved** images under assets/garden/reference/<topic>/ as <asset>-concept.png, <asset>-front.png, <asset>-back.png, <asset>-left.png, and <asset>-right.png. Never invent paths for unsaved files.
-3. In the **related Linear issue**, store the **first prompt actually used**, the **final image approved by the user** (attachment or real path), the required orthographic reference paths, and unresolved production details. **Do not record intermediate prompt revisions**, even when the user iterates dozens of times. Reference images inform modeling; they are not runtime game textures.
+3. In the **related Plane work item**, store the **first prompt actually used**, the **final image approved by the user** (attachment or real path), the required orthographic reference paths, and unresolved production details. **Do not record intermediate prompt revisions**, even when the user iterates dozens of times. Reference images inform modeling; they are not runtime game textures.
 
 Create original designs rather than copying a real company's brand name, logo, or livery.
 
@@ -130,7 +130,7 @@ Create original designs rather than copying a real company's brand name, logo, o
 
 For route C, the user creates the initial 3D on their own computer. The agent must not recreate the initial complex model from the reference images with Blender. Headless Blender is for inspection, cleanup, decimation, consistency, and export. Main characters requiring intricate animation follow route D.
 
-In every relevant **Linear issue**, track:
+In every relevant **Plane work item**, track:
 
 - Stable Asset ID, asset name, world/region, internal-library search result, and selected production route.
 - Only the **first actual prompt** (or not applicable) and the **last user-approved concept image**; no prompt revision history.
@@ -144,12 +144,12 @@ The user will create native Linear templates separately; **do not commit a subst
 **DESIGN.md is the source of truth for Garden visuals.** Use a warm, polished, natural, lived-in **storybook low-poly** style. Match the reference image's rendering quality and atmosphere, **not its geography, structure, placement, or player layout**.
 
 - Keep low-poly facets, rounded and full silhouettes, and gentle surface color variation; avoid photorealistic detail, sharp rock silhouettes, and muddy black shadows.
-- Default to flat shading and vertex/solid colors. A small, controlled hand-painted texture is permissible **only after the user approves the exception** and the asset meets BD-222 texture and performance constraints. Do not import photographic materials.
+- Default to flat shading and vertex/solid colors. A small, controlled hand-painted texture is permissible **only after the user approves the exception** and the asset meets DUET-26 texture and performance constraints. Do not import photographic materials.
 - The P palette in src/scene/artisan.ts reflects the **current implementation**, not approved final target colors. Validate changes with actual in-game screenshots.
 - The manor, industrial and resource islands, cultivation continent, and upper realm can have different local palettes and cultural references while sharing form language, material treatment, and scale.
 - Use separate materials for emissive elements managed by world.ts. Do not hide silhouettes behind bloom or change player freedom to arrange scenery.
 
-### 2.4 Asset and loading budgets (BD-222)
+### 2.4 Asset and loading budgets (DUET-26)
 
 | Asset class | Maximum triangles | Maximum compressed GLB size |
 | --- | ---: | ---: |
@@ -198,7 +198,7 @@ Every visual or scene change must pass these steps:
 1. Run npm run build && npm run dev:garden:local. Open http://localhost:4321 with Playwright/Chromium. Use /api/dev/* to set time, weather, and growth consistently.
 2. Capture the default camera and a close-up, daytime and nighttime, both desktop and mobile at 390px width; include weather and seasons when they affect appearance. For before/after comparisons, use the **same camera and conditions**. For actual 3D models, also include inspect_and_preview.py previews.
 3. Ask an agent **who did not produce the work** to assess screenshots, available reference imagery, DESIGN.md, and section 2.4. Review style, proportions, occlusion, readability, nighttime rendering, and performance. Do not self-approve the results.
-4. Fix findings before submission and show screenshots to the user. When modifying the asset registry, run python3 scripts/assets/check_garden_catalog.py. Validate Quaternius assets with their existing validator when applicable. Respect BD-222 lazy-loading and mobile performance budgets.
+4. Fix findings before submission and show screenshots to the user. When modifying the asset registry, run python3 scripts/assets/check_garden_catalog.py. Validate Quaternius assets with their existing validator when applicable. Respect DUET-26 lazy-loading and mobile performance budgets.
 
 ## 4. Game design principles
 
@@ -212,24 +212,24 @@ Every visual or scene change must pass these steps:
 - **Progress-gated exploration hints:** The needs bar is for everyday care. Do not show undiscovered story or exploration options before the player has found a clue. After discovery, explain known next objectives without giving away the puzzle solution.
 - **Separate story source material from player announcements:** Internal drafts, biographies, secret plots, and future plans do not belong in public in-game updates. Files in a public repository can themselves reveal spoilers; keep genuinely secret material in an access-controlled private location.
 - **Anniversaries and celebrations:** Present significant dates through the blackboard by the cottage.
-- **Player wishes:** In-game wishes create Linear issues in the Build team, Duet Garden project, and synchronize status to the wish board. Internal planning and discussion belong to Linear.
-- **Economy and ledger (BD-295):** Any feature that creates, moves, converts, consumes or loses petals, materials, fuel or special items follows games/garden/docs/economy-ledger.md: use the single SP table and the delivery-based reservations in the central warehouse, emit ledger events with deterministic IDs, and never store ledger history in the garden JSONB. A full warehouse never blocks renewable rewards (petals and decor still arrive).
+- **Player wishes:** In-game wishes create Plane work items in the Build team, Duet Garden project, and synchronize status to the wish board. Internal planning and discussion belong to Linear.
+- **Economy and ledger (DUET-23):** Any feature that creates, moves, converts, consumes or loses petals, materials, fuel or special items follows games/garden/docs/economy-ledger.md: use the single SP table and the delivery-based reservations in the central warehouse, emit ledger events with deterministic IDs, and never store ledger history in the garden JSONB. A full warehouse never blocks renewable rewards (petals and decor still arrive).
 - **Backwards-compatible rules:** When changing sim.ts, keep old saves readable through normalize(). Use system version migration when resetting mechanics rather than editing live data in place.
 - **Older deployed clients:** Server APIs must handle older clients; the UI prompts for refresh after deployment.
 
 ## 5. Test access for new game systems
 
-- For every new game system or major feature, assess whether developers need a test entry point before implementation is complete. Record the decision in the related Linear issue.
+- For every new game system or major feature, assess whether developers need a test entry point before implementation is complete. Record the decision in the related Plane work item.
 - If a test entry point is needed, deliver it with the feature. Prefer the existing operator-created test garden and its test-tools panel; make test actions discoverable and safe to repeat.
 - Cover states that would otherwise require long waits, rare weather or seasons, resource collection, special triggers, or progression. Provide clear ways to set up and verify the relevant states without altering normal player progression.
 - Keep test-only actions restricted to authorized operators and flagged test gardens. Never expose shortcuts in ordinary player gardens or apply them to production player data.
-- Add automated checks for the test action and its access restrictions. If no test entry point is needed, state why in the Linear issue.
+- Add automated checks for the test action and its access restrictions. If no test entry point is needed, state why in the Plane work item.
 
 ## 6. Safety and review rules
 
 - Do not read, print, or commit secrets (database URLs, LINEAR_API_KEY, GITHUB_TOKEN, LINEAR_WEBHOOK_SECRET, and similar values).
 - Never edit the production garden database unless the user explicitly requests it and the intended changes are explained first.
-- Leave permanent deletions of Linear issues, database data, and files to the user.
+- Leave permanent deletions of Plane work items, database data, and files to the user.
 - **The user merges PRs.** Agents may open drafts and write Chinese PR descriptions or review comments, but must not merge without explicit authorization.
 - Use original designs rather than copying real brands, logos, or liveries.
 - Do not commit private photographs.
