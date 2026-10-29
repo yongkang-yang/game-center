@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { associationsFor, itemUrls, replaceItemLinks } from '../../../lib/plane-link-index.js';
+import type { gameDb } from '../../../lib/game-db.js';
+const calls: string[] = [];
+let ready = false;
+const sql = (async (parts: TemplateStringsArray) => {
+  const query=parts.join('?'); calls.push(query);
+  if (query.includes('SELECT bootstrap_complete')) return [{ bootstrap_complete: ready }];
+  if (query.includes('SELECT work_item_id')) return [{ work_item_id: 'first' }, { work_item_id: 'second' }];
+  if (query.includes('SELECT wish_urls')) return [{ wish_urls: ['https://github.com/yongkang-yang/game-center/issues/1'] }];
+  return [];
+}) as unknown as ReturnType<typeof gameDb>;
+const url = 'https://github.com/yongkang-yang/game-center/issues/1';
+await assert.rejects(() => associationsFor(sql, [url]));
+assert.equal(calls.length, 1, 'Incomplete bootstrap must stop before lifecycle reconciliation');
+ready = true;
+assert.deepEqual((await associationsFor(sql, [url])).get(url), ['first', 'second']);
+assert.deepEqual(await itemUrls(sql, 'first'), [url]);
+await replaceItemLinks(sql, 'first', [url], new Date().toISOString());
+assert.match(calls.at(-1)!, /ON CONFLICT/);
+assert.match(calls.at(-1)!, /observed_at <= EXCLUDED.observed_at/);
+console.log('Plane reference index: incomplete bootstrap blocks reconciliation, all associations retained and older observations cannot overwrite newer ones');

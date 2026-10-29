@@ -1,19 +1,19 @@
-# Runway milestones (BD-219)
+# Runway milestones (DUET-21)
 
 ## Baseline and scope
 
 Built from main `6344573`, which contains PRs #61, #62, #63, #64 and #67, and later merged with main
-after layout D (#86, the industrial port). Read BD-282:
+after layout D (#86, the industrial port). Read DUET-89:
 construction celebrations are shared completed facts, not hidden-story discoveries. No story identity,
 future destination, cultivation content or secret trigger enters the public changelog.
 
 Three separate `runway_1`–`runway_3` projects use the existing shared construction site, independent
 member stones, incremental deliveries and scheduled completion. Each costs 300 petals, 24 cement,
-18 asphalt and 12 steel, followed by 24 hours of work. Costs are a baseline for future BD-218 output
+18 asphalt and 12 steel, followed by 24 hours of work. Costs are a baseline for future DUET-42 output
 balancing; the one-to-two-week accumulation target cannot be measured until those producers exist.
 The first project requires the completed farm/barn and factory, two actual farm/factory/mine satellite
 islands, and some real stock of all three heavy materials. No debug purchase or fake source is added.
-Production and reliable material acquisition remain in BD-218 and the resource-island tasks. Existing
+Production and reliable material acquisition remain in DUET-42 and the resource-island tasks. Existing
 construction sites remain deliverable even if the initial qualifying stock has since been used.
 
 Each completed segment is a separate island in the airport region. Positions follow layout D's
@@ -21,7 +21,7 @@ Each completed segment is a separate island in the airport region. Positions fol
 segments sit at x = -82, -70 and -58. That is about 70 m from the manor, west of the industrial
 port and outside the manor's default framing. The third segment's east end is the cargo end
 (-52, -19); once it is built, a code-built cargo sky bridge of about 20 m runs from there to the
-industrial port's rim berth (-33.2, -11.5). BD-330 may later tie that bridge to a factory island
+industrial port's rim berth (-33.2, -11.5). DUET-7 may later tie that bridge to a factory island
 level; the factory island has only one level today. Saved runway poses always follow the design,
 so older saves that stored the earlier coordinates move with no change to construction records or dates.
 Each segment stands on a shared-style floating island body (`island()` in `scenery.ts`: grass lip, moss
@@ -78,29 +78,29 @@ brightening the world. Focusing the airport hides the manor's background islets,
 port does; the lighthouse islet stays. The LOD uses normal depth testing.
 
 The aircraft is requested through `cachedModel`/`loadModel` only after visiting the completed region.
-Neither aircraft LOD is part of the startup wait. BD-221 owns the eventual airline name/logo/livery;
+Neither aircraft LOD is part of the startup wait. DUET-76 owns the eventual airline name/logo/livery;
 current muted paint is neutral, replaceable presentation, not a newly declared airline identity.
 
 ## Transport interfaces
 
-- **BD-220** owns terminal/tower/hangar construction, actual passenger destinations and purchased
+- **DUET-14** owns terminal/tower/hangar construction, actual passenger destinations and purchased
   working cargo aircraft. This task reserves a clear apron, not pretend operating buildings.
-- **BD-229/BD-231** own the actual resource depots, purchased vehicle, capacities and scheduled
+- **DUET-40/DUET-13** own the actual resource depots, purchased vehicle, capacities and scheduled
   resource flights. Finishing this runway is only one prerequisite; it never fabricates ownership of
   a cargo plane or unlocks tropical resources by itself.
-- **BD-230/#61:** inbound aircraft resources must end at a central-warehouse location in
+- **DUET-53/#61:** inbound aircraft resources must end at a central-warehouse location in
   `lighthouse-freight.ts` (`home`, or `PORT_PIER` for a stop on the industrial port's rim, which the
   cargo bridge reaches). Airport cargo handling is a visual handoff, not a second canonical stock or a
   direct factory credit. Use the single SP table and keyed inbound
   reservations. Full storage pauses, never loses stock. Construction consumes shared stock through
   the existing validated `deliver` operation. Donation IDs include project, material and cumulative
 delivered quantity, so same-time batch deliveries cannot collide.
-- **BD-291/#64:** actual cargo routes use `cargo-plane` and the trusted freight scheduler; set
+- **DUET-51/#64:** actual cargo routes use `cargo-plane` and the trusted freight scheduler; set
   `lighthouseManaged` for covered navigation routes. It already pauses new flights (including empty
   positioning) on fuel exhaustion, permits in-flight completion, and records evidence-based losses
   once. Airport tower control is local landing/takeoff presentation, not a replacement for lighthouse
   navigation. The inaugural passenger visual has no cargo, fuel consumption or accident rolls.
-- **BD-232:** no landing, departure, unlock dependency or animation is added to the manor gate.
+- **DUET-6:** no landing, departure, unlock dependency or animation is added to the manor gate.
   Its level-three dependency remains the snow cable car, outside this task.
 
 ## Verification

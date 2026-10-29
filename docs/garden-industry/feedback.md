@@ -1,6 +1,6 @@
 # PR #32 feedback: factory garden and collection hints
 
-The feedback update keeps the existing branch and Draft PR. Station and train assets are not placed or requested by the industry scene; their dynamic work stays in BD-217.
+The feedback update keeps the existing branch and Draft PR. Station and train assets are not placed or requested by the industry scene; their dynamic work stays in DUET-44.
 
 ## Collection bubbles
 

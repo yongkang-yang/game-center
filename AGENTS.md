@@ -5,9 +5,9 @@ A collection of browser games built with Vite and deployed on Vercel. Individual
 ## Repository language and communication
 
 - **Use English for all newly written or edited tracked repository files:** Markdown documentation, README files, agent instructions, code comments, scripts, configuration documentation, and new metadata.
-- **Use Simplified Chinese for user conversations, Linear issues and discussions, GitHub PR descriptions, review comments, and PR discussion comments.**
+- **Use Simplified Chinese for user conversations, Plane work items and discussions, GitHub PR descriptions, review comments, and PR discussion comments.**
 - Do not translate established code identifiers or Chinese player-facing UI/localized content merely to satisfy the repository-documentation language rule. Keep translations where they belong.
-- Do not store a substitute native Linear issue template in this repository; the user manages Linear templates in Linear.
+- Do not store a substitute native Plane work item template in this repository; the user manages Plane templates in Plane.
 
 ## Pull requests and large files
 
@@ -23,3 +23,7 @@ A collection of browser games built with Vite and deployed on Vercel. Individual
       npm test && npm run typecheck && npm run build
 
 - Do not merge pull requests without the user's explicit permission.
+
+## Plane work-item completion
+
+Use the exact project mapping in `plane-projects.json`. PR references and completion are agent-owned. After the related PR is merged and acceptance is verified, explicitly mark the dedicated Plane work item Done. Persistent Trackers remain open across implementations. Do not rely on automatic PR-linking or issue-closing integrations.

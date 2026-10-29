@@ -1,4 +1,4 @@
-# Garden Mysteries (BD-207)
+# Garden Mysteries (DUET-83)
 
 Player request: [GitHub #3](https://github.com/yongkang-yang/game-center/issues/3), 康宝: “移除之后可以兑换成花瓣，越大的，越难处理的兑换奖励越高而且可以设置惊喜，比如挖到特殊物品：藏宝图（完成任务之后可以得到高价值物品），或特殊纪念品，或者其他的东西。”
 
@@ -10,7 +10,7 @@ This extends the existing `gardens.state` JSONB document; no SQL migration, new 
 
 An instance is unique by quest + stable member id (personal) or quest + garden (shared). Nicknames and avatars never determine ownership. The two-star badge snapshots both nicknames when claimed. Changing credentials or the garden in another tab clears the current task/collection DOM; stale in-flight replies cannot restore the former player's records.
 
-Actions and rewards commit together through the existing optimistic `version` update. On a conflict, the complete action is re-evaluated against the winning row; there is no partial grant write. A grant is unique by source instance + item id, and a completed claim is a safe no-op. The API requires a generated request id for action batches; the most recent 512 receipts per member deduplicate network retries. Permanent quest and grant uniqueness survives receipt eviction. Server-generated event sequence ids identify valid action contributions; failed actions and ineffective watering do not advance discoveries. Existing BD-202 cleanup facts, catalogue ids and petal amounts are unchanged.
+Actions and rewards commit together through the existing optimistic `version` update. On a conflict, the complete action is re-evaluated against the winning row; there is no partial grant write. A grant is unique by source instance + item id, and a completed claim is a safe no-op. The API requires a generated request id for action batches; the most recent 512 receipts per member deduplicate network retries. Permanent quest and grant uniqueness survives receipt eviction. Server-generated event sequence ids identify valid action contributions; failed actions and ineffective watering do not advance discoveries. Existing DUET-123 cleanup facts, catalogue ids and petal amounts are unchanged.
 
 ## Deterministic paths
 

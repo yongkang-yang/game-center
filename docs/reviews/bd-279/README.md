@@ -1,6 +1,6 @@
-# BD-279 门口小黑板公告中心验收
+# DUET-156 门口小黑板公告中心验收
 
-需求：[Linear BD-279](https://private-link.invalid)。基于 `main` 的 `6dbe134`，沿用 BD-203 黑板和 BD-211 施工规则。
+需求：[Linear DUET-156](https://private-link.invalid)。基于 `main` 的 `6dbe134`，沿用 DUET-164 黑板和 DUET-43 施工规则。
 
 ## 实现
 
