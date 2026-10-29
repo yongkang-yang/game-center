@@ -83,10 +83,10 @@ Use explicit asset states:
 
 ### Minimum tracking for original model generation
 
-- Store **only the first complete prompt actually used** and **the last concept/result image explicitly approved by the user** in the **related Linear asset issue**. Include the four separate orthographic images and their real paths when modeling requires them.
+- Store **only the first complete prompt actually used** and **the last concept/result image explicitly approved by the user** in the **related Plane asset work item**. Include the four separate orthographic images and their real paths when modeling requires them.
 - **Do not record the revision history of iterative AI prompting**, even if the image was refined dozens of times. Never invent a prompt for a ready-made asset; indicate not applicable.
 - Track separate checkboxes for whether a 3D model was actually generated, the source file exists, GLB was exported, the asset was cataloged, it was integrated, and visual/performance acceptance passed. **An approved concept image is not a finished 3D model.**
-- The user will maintain native Linear issue templates. This file defines required production information but **does not create a parallel GitHub issue template**.
+- The user will maintain native Plane work item templates. This file defines required production information but **does not create a parallel GitHub issue template**.
 
 ## 5. Visual acceptance and performance
 
@@ -104,4 +104,4 @@ Use explicit asset states:
 4. Validate a limited area without modifying player layout, gameplay logic, or save state. Check mobile appearance and performance.
 5. Expand the proven treatment to existing manor features, then create a **small origin-continent arrival-area style sample** without prebuilding the entire map.
 
-> This file establishes standards, **not completed visual implementation**. Linear issues own the production work; modifying this document alone does not constitute a successful art upgrade.
+> This file establishes standards, **not completed visual implementation**. Plane work items own the production work; modifying this document alone does not constitute a successful art upgrade.

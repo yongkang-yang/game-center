@@ -19,3 +19,5 @@ The handler validates the raw-body `X-Plane-Signature`, workspace UUID, and proj
 Only the agent marks the developer's dedicated Plane item Done after its related PR has merged and delivery is verified. The webhook does not infer that a PR merged, and this change adds no PR-to-Plane closing integration.
 
 This PR prepares the endpoint and tests. Production cutover follows merge/deployment; do not enable a webhook against an endpoint that has not been deployed.
+
+The index migration and production query helpers were also exercised against a disposable PostgreSQL 16 instance: repeated migration, incomplete bootstrap rejection, multiple associations, project isolation, stale observations, unlinking, empty lookups, and the JSON-array constraint passed. This local check does not replace testing the migration and application role on a disposable branch of the target database before production cutover.

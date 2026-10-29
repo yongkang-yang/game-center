@@ -137,7 +137,7 @@ In every relevant **Plane work item**, track:
 - Checkboxes: actual 3D model generated, source file available, GLB exported, asset cataloged, game integration complete, style/performance checks passed. **A completed concept image does not mean a 3D model exists.**
 - Real paths for images, source files, exported GLB, catalog entry, and integration code, plus third-party source and licensing details.
 
-The user will create native Linear templates separately; **do not commit a substitute issue-template Markdown file to GitHub**.
+The user will create native Plane templates separately; **do not commit a substitute issue-template Markdown file to GitHub**.
 
 ### 2.3 Art-style rules
 
@@ -212,7 +212,7 @@ Every visual or scene change must pass these steps:
 - **Progress-gated exploration hints:** The needs bar is for everyday care. Do not show undiscovered story or exploration options before the player has found a clue. After discovery, explain known next objectives without giving away the puzzle solution.
 - **Separate story source material from player announcements:** Internal drafts, biographies, secret plots, and future plans do not belong in public in-game updates. Files in a public repository can themselves reveal spoilers; keep genuinely secret material in an access-controlled private location.
 - **Anniversaries and celebrations:** Present significant dates through the blackboard by the cottage.
-- **Player wishes:** In-game wishes create Plane work items in the Build team, Duet Garden project, and synchronize status to the wish board. Internal planning and discussion belong to Linear.
+- **Player wishes:** In-game wishes create GitHub issues. Developer planning and discussion belong to the DUET project in Plane, using the exact mapping in plane-projects.json. Plane webhook events synchronize linked work item progress to the GitHub issue and wish board. After a dedicated work item's related PR is merged and acceptance is verified, the agent explicitly marks it Done; Persistent Trackers remain open.
 - **Economy and ledger (DUET-23):** Any feature that creates, moves, converts, consumes or loses petals, materials, fuel or special items follows games/garden/docs/economy-ledger.md: use the single SP table and the delivery-based reservations in the central warehouse, emit ledger events with deterministic IDs, and never store ledger history in the garden JSONB. A full warehouse never blocks renewable rewards (petals and decor still arrive).
 - **Backwards-compatible rules:** When changing sim.ts, keep old saves readable through normalize(). Use system version migration when resetting mechanics rather than editing live data in place.
 - **Older deployed clients:** Server APIs must handle older clients; the UI prompts for refresh after deployment.
@@ -227,7 +227,7 @@ Every visual or scene change must pass these steps:
 
 ## 6. Safety and review rules
 
-- Do not read, print, or commit secrets (database URLs, LINEAR_API_KEY, GITHUB_TOKEN, LINEAR_WEBHOOK_SECRET, and similar values).
+- Do not read, print, or commit secrets (database URLs, PLANE_API_KEY, GITHUB_TOKEN, PLANE_WEBHOOK_SECRET, and similar values).
 - Never edit the production garden database unless the user explicitly requests it and the intended changes are explained first.
 - Leave permanent deletions of Plane work items, database data, and files to the user.
 - **The user merges PRs.** Agents may open drafts and write Chinese PR descriptions or review comments, but must not merge without explicit authorization.
