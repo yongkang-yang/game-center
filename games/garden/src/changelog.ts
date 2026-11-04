@@ -5,6 +5,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-04-move-trees', date: '2026-11-04', title: '种下的树可以搬家了', items: [
+    '用「看看」点一棵种下的树，选「搬到别处」，在草地上点一个绿色的位置，再点「种在这里」',
+    '搬家不花花瓣，树会保留现在的大小和生长进度，今天摇过的也照样算数',
+  ] },
   { id: '2026-10-26-clear-day-light', date: '2026-10-26', title: '晴天的阳光更柔和了', items: [
     '晴天白天的阳光和阴影更平衡，花园里的颜色看起来更清楚。',
   ] },
