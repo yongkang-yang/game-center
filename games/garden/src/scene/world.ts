@@ -56,6 +56,7 @@ import { GRASS_BY_SEASON } from './scenery';
 import type { TreeKind } from '../sim';
 import { WeatherFx } from './weatherfx';
 import type { WeatherKind } from '../sim';
+import { NoteHints } from './note-hints';
 import { decorModel, problemModel, catModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
 
 export const PITCH = 1.23;             // distance between plot centres
@@ -292,6 +293,8 @@ export class World {
   facade!: ReturnType<typeof porchFacade>;
   /** Mystery marks: the glinting mound over the buried chest, then the dug-up chest itself. */
   private questMarks = new Group();
+  /** Hint circles for notes hidden at a picked point (see note-hints.ts). */
+  readonly noteHints = new NoteHints();
   private questKey = '';
   private spots = new Group();
   private flies: { obj: Group; from: Vector3; to: Vector3; t: number; dur: number }[] = [];
@@ -457,7 +460,7 @@ export class World {
     { const [x, z] = cottagePoint(-1.55, 3.65); this.mailbox.group.position.set(x, .04, z); this.mailbox.group.rotation.y = COTTAGE_AT.rot; }
     this.scene.add(this.board.group, this.mailbox.group, this.fireworks.group);
     this.buildIsland();
-    this.scene.add(this.amenities.group,this.pond.group, this.problems, this.plotMarks, this.visitors, this.decor, this.spots, this.trees);
+    this.scene.add(this.amenities.group,this.pond.group, this.problems, this.plotMarks, this.visitors, this.decor, this.spots, this.trees, this.noteHints.group);
     this.pond.group.traverse((o) => { o.userData.pond = true; });
     this.isletBadge.position.set(ISLET_C.x, ISLET_C.y + 1.6, ISLET_C.z);
     this.isletBadge.userData.islet = true;
@@ -1343,7 +1346,7 @@ export class World {
   /** First solid surface under the pointer. */
   pickPoint(clientX: number, clientY: number): Vector3 | null {
     this.setRay(clientX, clientY);
-    const hits = this.ray.intersectObjects(this.scene.children, true).filter((h) => (h.object as Mesh).isMesh && !(h.object as Mesh).material.hasOwnProperty('uniforms') && h.object !== this.sea && !h.object.userData.spot);
+    const hits = this.ray.intersectObjects(this.scene.children, true).filter((h) => (h.object as Mesh).isMesh && !(h.object as Mesh).material.hasOwnProperty('uniforms') && h.object !== this.sea && !h.object.userData.spot && !h.object.userData.noteHint);
     return hits[0]?.point ?? null;
   }
 
@@ -1372,6 +1375,17 @@ export class World {
   }
 
   feedFx(at?: Vector3) { this.pond.feed(at); }
+
+  /** Glide the camera over a point, keeping the current viewing direction (e.g. to a note's hint circle). */
+  lookNear(x: number, y: number, z: number) {
+    this.stopFollowingDog();
+    if (this.insideHome) this.exitHome();
+    const target = new Vector3(x, y + 0.4, z);
+    const off = this.camera.position.clone().sub(this.controls.target);
+    off.setLength(MathUtils.clamp(off.length(), 9, 13));
+    this.userMoved = true;
+    this.tween = { t: 0, dur: 1.1, from: this.camera.position.clone(), to: target.clone().add(off), fromT: this.controls.target.clone(), toT: target };
+  }
 
   setGift(on: boolean) { this.giftObj.visible = on; }
 
@@ -1854,6 +1868,7 @@ export class World {
   }
 
   private animateExtras(t: number, dt: number) {
+    this.noteHints.animate(t);
     const bob = (o: Object3D) => { if (typeof o.userData.bob === 'number') o.position.y = o.userData.bob + Math.sin(t * 2.6 + o.position.x) * 0.06; };
     this.problems.traverse((o) => {
       bob(o);

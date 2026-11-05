@@ -216,7 +216,46 @@ export interface Plant {
   fertilized?: boolean;  // fed with fertilizer this bloom
 }
 export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[]; styleId?: string }
-export interface Note { id: string; spot: string; text: string; hint: string; by: string; at: number; foundAt?: number; foundBy?: string; styleIds?: NoteStyleIds }
+/**
+ * Where a note picked at any point lies (issue #100). `x`/`y`/`z` is the exact world point the hider tapped;
+ * the partner never receives it (see visibleNote). `cx`/`cz` is the centre of the soft hint circle the
+ * partner sees: it is offset from the exact point so the circle shows the general area, not the spot.
+ */
+export interface NotePlace { island: IslandId; cx: number; cz: number; x?: number; y?: number; z?: number }
+/**
+ * `spot` is one of SPOTS for notes hidden in the old fixed hiding places; notes hidden at a picked point
+ * have `spot: ''` and a `place`.
+ */
+export interface Note { id: string; spot: string; text: string; hint: string; by: string; at: number; foundAt?: number; foundBy?: string; styleIds?: NoteStyleIds; place?: NotePlace }
+/** Radius of the hint circle: a tap anywhere inside it finds the note. */
+export const NOTE_AREA_R = 1.6;
+/** How far the circle's centre may sit from the exact point (always well inside the circle). */
+const NOTE_AREA_OFFSET = 0.9;
+/** A little forgiveness for taps on the circle's rim. */
+const NOTE_FIND_SLACK = 0.3;
+/** Unfound notes one member may have hidden at picked points at a time. */
+export const MAX_HIDDEN_NOTES = 6;
+const noteSeed = (id: string) => { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return h >>> 0; };
+/** The hint circle's centre for a note at (x, z): a deterministic offset from the note id. */
+export function noteAreaCentre(id: string, x: number, z: number) {
+  const h = noteSeed(id), a = (h % 3600) / 3600 * Math.PI * 2, d = NOTE_AREA_OFFSET * (0.45 + 0.55 * ((h >>> 12) % 1000) / 1000);
+  return { cx: Math.round((x + Math.cos(a) * d) * 100) / 100, cz: Math.round((z + Math.sin(a) * d) * 100) / 100 };
+}
+/** The island a note may be hidden on at (x, z), or null when that point is off every island. */
+export function noteSpotIsland(g: Pick<Garden, 'islands' | 'expansion'>, x: number, z: number): IslandId | null {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > 200 || Math.abs(z) > 200) return null;
+  return islandAt(islandsOf(g), x, z)?.id ?? null;
+}
+/** The partner's unfound picked-point note whose hint circle contains (x, z), nearest centre first. */
+export function noteInArea(notes: readonly Note[], who: string, x: number, z: number): Note | null {
+  let best: Note | null = null, bestD = Infinity;
+  for (const n of notes) {
+    if (n.foundAt || n.by === who || !n.place) continue;
+    const d = Math.hypot(n.place.cx - x, n.place.cz - z);
+    if (d <= NOTE_AREA_R + NOTE_FIND_SLACK && d < bestD) { best = n; bestD = d; }
+  }
+  return best;
+}
 export interface Member { id: string; nick: string; joinedAt: number; lastSeen: number; avatar?: string }
 export interface Fish { id: string; kind: FishKind; at: number; by: string }
 /** `x`/`z` are local to `island`; `rot` is relative to the island. */
@@ -653,8 +692,10 @@ export type Action =
   | { op: 'sign'; plot: number; text: string; id: string; styleId?: string }
   | { op: 'setMessageStyle'; kind: MessageStyleKind; styleId: string }
   | { op: 'read'; ids: string[] }
-  | { op: 'hide'; id: string; spot: string; text: string; hint: string; styleIds?: NoteStyleIds }
-  | { op: 'find'; id: string }
+  /** Old clients send `spot` (one of SPOTS); newer ones send the picked world point `x`/`z` (and `y` for the marker). */
+  | { op: 'hide'; id: string; spot?: string; x?: number; y?: number; z?: number; text: string; hint: string; styleIds?: NoteStyleIds }
+  /** A picked-point note is found by tapping inside its hint circle: `x`/`z` is where the finder tapped. */
+  | { op: 'find'; id: string; x?: number; z?: number }
   | { op: 'feed' }
   | { op: 'fix'; id: string }
   | { op: 'claim'; id: string }
@@ -1440,10 +1481,26 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       for (const s of g.signs) if (a.ids.includes(s.id) && !s.readBy.includes(who)) s.readBy.push(who);
       break;
     case 'hide': {
-      if (!SPOTS.some((s) => s.id === a.spot) || !spotAvailable(g, a.spot)) throw new GardenError('这个藏纸条的地方已经整理掉了');
-      const text = a.text.trim().slice(0, 120);
+      const noteId = String(a.id).slice(0, 24);
+      if (!noteId || g.notes.some((n) => n.id === noteId)) throw new GardenError('这张纸条已经藏好了');
+      let spot = '', place: NotePlace | undefined;
+      if (a.x !== undefined || a.z !== undefined) {
+        const x = Number(a.x), z = Number(a.z);
+        const island = noteSpotIsland(g, x, z);
+        if (!island) throw new GardenError('纸条要藏在岛上');
+        const mine = g.notes.filter((n) => n.place && !n.foundAt);
+        if (mine.filter((n) => n.by === who).length >= MAX_HIDDEN_NOTES) throw new GardenError(`你已经藏了 ${MAX_HIDDEN_NOTES} 张纸条，等 TA 找到几张再藏吧`);
+        if (mine.some((n) => Math.hypot(n.place!.x! - x, n.place!.z! - z) < 0.8)) throw new GardenError('这里已经藏了一张纸条');
+        const y = Number.isFinite(Number(a.y)) ? Math.round(Math.max(-5, Math.min(12, Number(a.y))) * 100) / 100 : undefined;
+        const r2 = (v: number) => Math.round(v * 100) / 100;
+        place = { island, ...noteAreaCentre(noteId, x, z), x: r2(x), z: r2(z), ...(y === undefined ? {} : { y }) };
+      } else {
+        spot = String(a.spot ?? '');
+        if (!SPOTS.some((s) => s.id === spot) || !spotAvailable(g, spot)) throw new GardenError('这个藏纸条的地方已经整理掉了');
+        if (g.notes.some((n) => n.spot === spot && !n.foundAt)) throw new GardenError('这里已经藏了一张纸条');
+      }
+      const text = String(a.text ?? '').trim().slice(0, 120);
       if (!text) throw new GardenError('纸条是空的');
-      if (g.notes.some((n) => n.spot === a.spot && !n.foundAt)) throw new GardenError('这里已经藏了一张纸条');
       const requested = a.styleIds;
       if (requested !== undefined && (typeof requested !== 'object' || requested === null || Array.isArray(requested))) throw new GardenError('还没有这种样子');
       const styleIds: NoteStyleIds = {
@@ -1453,8 +1510,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         stamp: takenStyle(g, who, 'stamp', requested?.stamp, requested?.stamp === undefined),
         signature: takenStyle(g, who, 'signature', requested?.signature, requested?.signature === undefined),
       };
-      const noteId = String(a.id).slice(0, 24);
-      g.notes.push({ id: noteId, spot: a.spot, text, hint: a.hint.trim().slice(0, 40), by: who, at: now, styleIds });
+      g.notes.push({ id: noteId, spot, text, hint: String(a.hint ?? '').trim().slice(0, 40), by: who, at: now, styleIds, ...(place ? { place } : {}) });
       care('hideNote', `hide:${noteId}`, 1, ['note'], [noteId]);
       if (g.notes.length > 60) g.notes.splice(0, g.notes.length - 60);
       pushLog(g, { by: who, kind: 'note', at: now });
@@ -1464,6 +1520,10 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       const n = g.notes.find((x) => x.id === a.id);
       if (!n || n.foundAt) return;
       if (n.by === who) throw new GardenError('这是你自己藏的');
+      if (n.place) {
+        const x = Number(a.x), z = Number(a.z);
+        if (!Number.isFinite(x) || !Number.isFinite(z) || noteInArea([n], who, x, z) !== n) throw new GardenError('纸条不在这里，再到发光的圈里找找');
+      }
       n.foundAt = now; n.foundBy = who;
       g.petals += 5;
       g.album.notesFound++;

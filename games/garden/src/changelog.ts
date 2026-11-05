@@ -5,6 +5,11 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-05-note-hints', date: '2026-11-05', title: '小纸条更好找了', items: [
+    '藏纸条时可以点岛上任意地方，预览好位置再点「藏在这里」写纸条',
+    'TA 会在纸条附近看到一圈柔光和你留的提示，在圈里任意地方点一下就能找到，不用到处乱点',
+    '点左上角「TA 藏了纸条」的提示，镜头会飞到纸条附近；以前藏在老地方的纸条也会直接闪光',
+  ] },
   { id: '2026-10-26-clear-day-light', date: '2026-10-26', title: '晴天的阳光更柔和了', items: [
     '晴天白天的阳光和阴影更平衡，花园里的颜色看起来更清楚。',
   ] },
