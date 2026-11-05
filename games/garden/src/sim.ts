@@ -25,7 +25,7 @@ export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
 import { avatarOk } from './avatars.js';
 import {
-  HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, ISLET_BEDS, normalizeIslands, defaultIslands, islandAt, insideIsland, toLocal, toWorld,
+  HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, ISLET_BEDS, normalizeIslands, defaultIslands, islandAt, insideIsland, islandDisc, toLocal, toWorld,
   alongLink, linkDeckY, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
 } from './islands.js';
 export * from './islands.js';
@@ -216,12 +216,16 @@ export interface Plant {
   fertilized?: boolean;  // fed with fertilizer this bloom
 }
 export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[]; styleId?: string }
+/** One glowing circle the finder sees: its centre and the grass level of the island it lies on. */
+export interface NoteCircle { x: number; z: number; y: number }
 /**
- * Where a note picked at any point lies (issue #100). `x`/`y`/`z` is the exact world point the hider tapped;
- * the partner never receives it (see visibleNote). `cx`/`cz` is the centre of the soft hint circle the
- * partner sees: it is offset from the exact point so the circle shows the general area, not the spot.
+ * Where a note picked at any point lies (issue #100). `x`/`y`/`z` is the exact world point the hider tapped.
+ * `cx`/`cz` is the centre of the real hint circle: offset from the exact point so it shows the general
+ * area, not the spot. `areas` are all the circles the finder sees (the real one plus decoys), in a shuffled
+ * order. The partner's copy carries only `areas` (see visibleNote), so it never learns the exact point,
+ * the island or which circle is real; the server keeps the rest.
  */
-export interface NotePlace { island: IslandId; cx: number; cz: number; x?: number; y?: number; z?: number }
+export interface NotePlace { island?: IslandId; cx?: number; cz?: number; x?: number; y?: number; z?: number; areas?: NoteCircle[] }
 /**
  * `spot` is one of SPOTS for notes hidden in the old fixed hiding places; notes hidden at a picked point
  * have `spot: ''` and a `place`.
@@ -233,6 +237,10 @@ export const NOTE_AREA_R = 1.6;
 const NOTE_AREA_OFFSET = 0.9;
 /** A little forgiveness for taps on the circle's rim. */
 const NOTE_FIND_SLACK = 0.3;
+/** Decoy circles shown next to the real one. */
+export const NOTE_DECOYS = 2;
+/** Decoys keep this much grass between their rim and every other circle, so the three are spread out. */
+const NOTE_DECOY_GAP = 0.6;
 /** Unfound notes one member may have hidden at picked points at a time. */
 export const MAX_HIDDEN_NOTES = 6;
 const noteSeed = (id: string) => { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return h >>> 0; };
@@ -241,18 +249,69 @@ export function noteAreaCentre(id: string, x: number, z: number) {
   const h = noteSeed(id), a = (h % 3600) / 3600 * Math.PI * 2, d = NOTE_AREA_OFFSET * (0.45 + 0.55 * ((h >>> 12) % 1000) / 1000);
   return { cx: Math.round((x + Math.cos(a) * d) * 100) / 100, cz: Math.round((z + Math.sin(a) * d) * 100) / 100 };
 }
+const noteRand = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+/** Islands a circle can lie on (the ones with walkable grass), weighted by their size. */
+const NOTE_THEMES = new Set(['home', 'flower-islet', 'farm']);
+/**
+ * All the circles the finder sees for a note whose real circle is centred at (cx, cz): the real one and
+ * NOTE_DECOYS decoys on open grass of existing islands (not in the pond or the cottage, well inside the
+ * rim), never overlapping each other, in an order shuffled by the note id. Deterministic per note id and
+ * garden layout; computed once when the note is hidden and stored with it.
+ */
+export function noteAreas(g: Pick<Garden, 'islands' | 'expansion'>, id: string, island: IslandId, cx: number, cz: number): NoteCircle[] {
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const islands = islandsOf(g).filter((i) => NOTE_THEMES.has(i.theme));
+  const discs = islands.map((i) => ({ i, d: islandDisc(i) }));
+  const total = discs.reduce((s, x) => s + x.d.r ** 2, 0);
+  const rand = noteRand(noteSeed(id) ^ 0x2545f491);
+  const out: NoteCircle[] = [{ x: cx, z: cz, y: toWorld(island, 0, 0).y }];
+  const inside = (i: Island, x: number, z: number) => [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]].every(([dx, dz]) => insideIsland(i, x + dx, z + dz));
+  // try with generous spacing first, then settle for circles that merely do not overlap
+  for (const gap of [NOTE_DECOY_GAP, 0.1]) {
+    for (let tries = 0; tries < 400 && out.length < 1 + NOTE_DECOYS; tries++) {
+      let pick = rand() * total, at = discs[0];
+      for (const x of discs) { pick -= x.d.r ** 2; if (pick <= 0) { at = x; break; } }
+      const a = rand() * Math.PI * 2, rad = Math.sqrt(rand()) * at.d.r * 0.85;
+      const x = at.d.x + Math.cos(a) * rad, z = at.d.z + Math.sin(a) * rad;
+      if (!inside(at.i, x, z)) continue;
+      if (at.i.theme === 'home' && (inPond(x, z, pondLevelOf(g), 0.4) || inCottage(x, z, 0.4))) continue;
+      if (out.some((q) => Math.hypot(q.x - x, q.z - z) < 2 * NOTE_AREA_R + gap)) continue;
+      out.push({ x: r2(x), z: r2(z), y: at.d.y });
+    }
+  }
+  for (let k = out.length - 1; k > 0; k--) { const j = Math.floor(rand() * (k + 1)); [out[k], out[j]] = [out[j], out[k]]; }
+  return out;
+}
 /** The island a note may be hidden on at (x, z), or null when that point is off every island. */
 export function noteSpotIsland(g: Pick<Garden, 'islands' | 'expansion'>, x: number, z: number): IslandId | null {
   if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > 200 || Math.abs(z) > 200) return null;
   return islandAt(islandsOf(g), x, z)?.id ?? null;
 }
-/** The partner's unfound picked-point note whose hint circle contains (x, z), nearest centre first. */
+/** The partner's unfound picked-point note whose REAL hint circle contains (x, z), nearest centre first (needs the server's full note). */
 export function noteInArea(notes: readonly Note[], who: string, x: number, z: number): Note | null {
   let best: Note | null = null, bestD = Infinity;
   for (const n of notes) {
-    if (n.foundAt || n.by === who || !n.place) continue;
+    if (n.foundAt || n.by === who || n.place?.cx === undefined || n.place.cz === undefined) continue;
     const d = Math.hypot(n.place.cx - x, n.place.cz - z);
     if (d <= NOTE_AREA_R + NOTE_FIND_SLACK && d < bestD) { best = n; bestD = d; }
+  }
+  return best;
+}
+/** The circles of a note as the viewer has them: `areas`, or the single real circle of a note hidden before decoys. */
+export function noteCircles(n: Note): NoteCircle[] {
+  if (n.place?.areas?.length) return n.place.areas;
+  if (n.place?.cx !== undefined && n.place.cz !== undefined) return [{ x: n.place.cx, z: n.place.cz, y: n.place.island ? toWorld(n.place.island, 0, 0).y : 0 }];
+  return [];
+}
+/** Which of the partner's circles (real or decoy) a tap at (x, z) landed in, nearest centre first. */
+export function noteCircleAt(notes: readonly Note[], who: string, x: number, z: number): { note: Note; index: number } | null {
+  let best: { note: Note; index: number } | null = null, bestD = Infinity;
+  for (const n of notes) {
+    if (n.foundAt || n.by === who || !n.place) continue;
+    noteCircles(n).forEach((c, index) => {
+      const d = Math.hypot(c.x - x, c.z - z);
+      if (d <= NOTE_AREA_R + NOTE_FIND_SLACK && d < bestD) { best = { note: n, index }; bestD = d; }
+    });
   }
   return best;
 }
@@ -1493,7 +1552,8 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         if (mine.some((n) => Math.hypot(n.place!.x! - x, n.place!.z! - z) < 0.8)) throw new GardenError('这里已经藏了一张纸条');
         const y = Number.isFinite(Number(a.y)) ? Math.round(Math.max(-5, Math.min(12, Number(a.y))) * 100) / 100 : undefined;
         const r2 = (v: number) => Math.round(v * 100) / 100;
-        place = { island, ...noteAreaCentre(noteId, x, z), x: r2(x), z: r2(z), ...(y === undefined ? {} : { y }) };
+        const { cx, cz } = noteAreaCentre(noteId, x, z);
+        place = { island, cx, cz, x: r2(x), z: r2(z), ...(y === undefined ? {} : { y }), areas: noteAreas(g, noteId, island, cx, cz) };
       } else {
         spot = String(a.spot ?? '');
         if (!SPOTS.some((s) => s.id === spot) || !spotAvailable(g, spot)) throw new GardenError('这个藏纸条的地方已经整理掉了');
@@ -1521,8 +1581,16 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       if (!n || n.foundAt) return;
       if (n.by === who) throw new GardenError('这是你自己藏的');
       if (n.place) {
+        // A member's own copy of the partner's note has only the circles, not which one is real, so the
+        // optimistic client step leaves the decision to the server (whose reply then shows the result).
+        if (n.place.cx === undefined) return;
         const x = Number(a.x), z = Number(a.z);
-        if (!Number.isFinite(x) || !Number.isFinite(z) || noteInArea([n], who, x, z) !== n) throw new GardenError('纸条不在这里，再到发光的圈里找找');
+        if (!Number.isFinite(x) || !Number.isFinite(z)) throw new GardenError('纸条不在这里，再到发光的圈里找找');
+        if (noteInArea([n], who, x, z) !== n) {
+          // a guess in a decoy circle is not an error: nothing is found, and the client says so gently
+          if (noteCircleAt([n], who, x, z)) return;
+          throw new GardenError('纸条不在这里，再到发光的圈里找找');
+        }
       }
       n.foundAt = now; n.foundBy = who;
       g.petals += 5;

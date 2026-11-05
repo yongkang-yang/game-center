@@ -1365,6 +1365,15 @@ export class World {
     return main;
   }
 
+  /** Where the pointer meets the horizontal plane at height `y` (e.g. a hint circle drawn on an island's grass). */
+  pickPlane(clientX: number, clientY: number, y: number): Vector3 | null {
+    this.setRay(clientX, clientY);
+    const o = this.ray.ray.origin, d = this.ray.ray.direction;
+    if (Math.abs(d.y) < 1e-4) return null;
+    const t = (y - o.y) / d.y;
+    return t > 0 ? o.clone().addScaledVector(d, t) : null;
+  }
+
   /** Where the pointer meets the island's grass level. */
   pickGround(clientX: number, clientY: number): Vector3 | null {
     this.setRay(clientX, clientY);
@@ -1376,13 +1385,19 @@ export class World {
 
   feedFx(at?: Vector3) { this.pond.feed(at); }
 
-  /** Glide the camera over a point, keeping the current viewing direction (e.g. to a note's hint circle). */
-  lookNear(x: number, y: number, z: number) {
+  /**
+   * Glide the camera over a point, keeping the current viewing direction (e.g. to a note's hint circles).
+   * `span` is the radius around the point that must fit in view.
+   */
+  lookNear(x: number, y: number, z: number, span = 0) {
     this.stopFollowingDog();
     if (this.insideHome) this.exitHome();
     const target = new Vector3(x, y + 0.4, z);
     const off = this.camera.position.clone().sub(this.controls.target);
-    off.setLength(MathUtils.clamp(off.length(), 9, 13));
+    const vfov = MathUtils.degToRad(this.camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
+    const fit = span > 0 ? span / Math.sin(Math.min(vfov, hfov) / 2) * (this.camera.aspect < 1 ? 1.2 : 1) : 0;
+    off.setLength(fit > 13 ? Math.min(fit, 45) : MathUtils.clamp(Math.max(off.length(), fit), 9, 13));
+    this.controls.maxDistance = Math.max(this.controls.maxDistance, off.length() + 2);
     this.userMoved = true;
     this.tween = { t: 0, dur: 1.1, from: this.camera.position.clone(), to: target.clone().add(off), fromT: this.controls.target.clone(), toT: target };
   }

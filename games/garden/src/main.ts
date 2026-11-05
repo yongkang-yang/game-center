@@ -27,7 +27,7 @@ import {
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, fishFeedsLeft, fishFeedNeed, FISH_FEED_HOURS, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, fishCapacity, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
-  NOTE_AREA_R, MAX_HIDDEN_NOTES, noteAreaCentre, noteSpotIsland, noteInArea, toWorld, HOME, FLOWER_ISLET, type IslandId,
+  NOTE_AREA_R, NOTE_DECOYS, MAX_HIDDEN_NOTES, noteAreaCentre, noteAreas, noteSpotIsland, noteCircles, noteCircleAt, toWorld, type NoteCircle, HOME, FLOWER_ISLET, type IslandId,
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, treeVariants,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS, type Wish,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
@@ -125,9 +125,22 @@ function areaName(island: IslandId, x: number, z: number) {
   for (const l of NOTE_LANDMARKS) { const d = Math.hypot(l.x - x, l.z - z); if (d < bestD) { best = l.name; bestD = d; } }
   return best;
 }
-/** Where a note is, in words: its old hiding spot, or (for a picked point) the area around it. */
-const noteWhere = (n: Note) => (n.place ? areaName(n.place.island, n.place.cx, n.place.cz) : spotName(n.spot));
-const groundY = (island: IslandId) => toWorld(island, 0, 0).y;
+/**
+ * Where a note is, in words: its old hiding spot, or (for a picked point) the area around its real circle.
+ * The partner's copy of an unfound note does not say which circle is real, so it gets no place name.
+ */
+const noteWhere = (n: Note) => (!n.place ? spotName(n.spot)
+  : n.place.island && n.place.cx !== undefined && n.place.cz !== undefined ? areaName(n.place.island, n.place.cx, n.place.cz) : '岛上');
+const groundY = (island: IslandId | undefined) => toWorld(island ?? HOME, 0, 0).y;
+/** Circles this viewer already searched without luck (kept on this device only), so they dim and are not retried. */
+const NOTE_GUESSES_KEY = 'garden:note-guesses';
+const noteGuesses = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(NOTE_GUESSES_KEY) ?? '[]') as string[]; } catch { return []; } })());
+const guessKey = (n: Note, c: NoteCircle) => `${n.id}@${c.x},${c.z}`;
+function rememberGuess(n: Note, c: NoteCircle) {
+  noteGuesses.add(guessKey(n, c));
+  const live = new Set((garden?.notes ?? []).filter((x) => !x.foundAt).map((x) => x.id));
+  try { localStorage.setItem(NOTE_GUESSES_KEY, JSON.stringify([...noteGuesses].filter((k) => live.has(k.split('@')[0])))); } catch { /* ignore */ }
+}
 const plotName = (i: number) => (i >= MAIN_PLOTS ? '小岛花圃' : '这块地');
 
 // ---------- rendering the garden ----------
@@ -267,12 +280,16 @@ function render() {
   world.setTrees(garden.trees.map((x) => ({ id: x.id, kind: x.kind, island: x.island, x: x.x, z: x.z, stage: treeAge(x, t).stage, ready: treeShakeReady(garden!, x, me, t) })));
   // notes in the old fixed hiding spots sparkle there; notes hidden at a picked point get a glowing circle
   world.showSpots(hiddenForMe().filter((n) => !n.place).map((n) => n.spot), 'hint');
-  world.noteHints.setAreas(hiddenForMe().filter((n) => n.place).map((n) => ({
-    id: n.id, x: n.place!.cx, z: n.place!.cz, y: groundY(n.place!.island), r: NOTE_AREA_R,
-    label: n.hint ? `✉ ${n.hint}` : '✉ 纸条就在这一圈里',
-  })));
+  world.noteHints.setAreas(hiddenForMe().filter((n) => n.place).map((n) => {
+    const circles = noteCircles(n);
+    return {
+      id: n.id, r: NOTE_AREA_R,
+      circles: circles.map((c) => ({ ...c, dim: noteGuesses.has(guessKey(n, c)) })),
+      label: n.hint ? `✉ ${n.hint}` : circles.length > 1 ? '✉ 纸条在其中一个圈里' : '✉ 纸条就在这一圈里',
+    };
+  }));
   world.noteHints.setOwn(tool === 'sign' && signMode === 'note'
-    ? mineHidden().filter((n) => n.place?.x !== undefined).map((n) => ({ id: n.id, x: n.place!.x!, y: n.place!.y ?? groundY(n.place!.island), z: n.place!.z! }))
+    ? mineHidden().filter((n) => n.place?.x !== undefined && n.place.z !== undefined).map((n) => ({ id: n.id, x: n.place!.x!, y: n.place!.y ?? groundY(n.place!.island), z: n.place!.z! }))
     : []);
   world.setGift(giftReady(garden, me, t));
 
@@ -376,8 +393,13 @@ addNeeds(() => {
     const said = n.hint ? `TA 的提示：「${n.hint}」` : 'TA 没留提示';
     if (n.place) {
       setTool('look');
-      world.lookNear(n.place.cx, groundY(n.place.island), n.place.cz);
-      toast(`${said}。纸条在${noteWhere(n)}，点发光圈里任意地方就能找到`, 'love', 6000);
+      // frame all of this note's circles, so the camera does not point at the real one
+      const cs = noteCircles(n), mx = cs.reduce((a, c) => a + c.x, 0) / cs.length, mz = cs.reduce((a, c) => a + c.z, 0) / cs.length;
+      const span = Math.max(0, ...cs.map((c) => Math.hypot(c.x - mx, c.z - mz))) + NOTE_AREA_R + 1.2;
+      world.lookNear(mx, Math.max(...cs.map((c) => c.y)), mz, span);
+      const left = cs.filter((c) => !noteGuesses.has(guessKey(n, c))).length;
+      toast(cs.length > 1 ? `${said}。岛上亮起了 ${cs.length} 个发光圈，纸条藏在其中一个里${left < cs.length ? `（还剩 ${left} 个没找过）` : ''}，点圈里任意地方试试`
+        : `${said}。点发光圈里任意地方就能找到`, 'love', 6000);
     } else {
       const sp = SPOT_POS[n.spot];
       if (sp) world.lookNear(sp.p.x, Math.min(sp.p.y, 1), sp.p.z);
@@ -673,7 +695,7 @@ function noteDraftBar() {
   const status = full ? `你已经藏了 ${MAX_HIDDEN_NOTES} 张纸条，等 TA 找到几张再藏吧`
     : !d?.at ? '点岛上任意地方：草地、树下、屋顶、池塘边都可以。'
     : !d.island ? '这里不在岛上，换个地方吧。'
-    : ok ? `TA 会在${areaName(d.island, d.at.x, d.at.z)}看到一圈柔光，点「藏在这里」写纸条。` : '这里已经藏了一张纸条，换个地方吧。';
+    : ok ? `TA 会看到 ${1 + NOTE_DECOYS} 个发光圈：亮绿的是真的（在${areaName(d.island, d.at.x, d.at.z)}），淡的是障眼法。点「藏在这里」写纸条。` : '这里已经藏了一张纸条，换个地方吧。';
   return `<div class="sub-note" role="status">${esc(status)}</div>
     <button class="pill" data-note-confirm ${!ok || full ? 'disabled' : ''}>藏在这里</button>`;
 }
@@ -691,7 +713,9 @@ function pickNoteSpot(x: number, y: number) {
   noteDraft.island = at ? noteSpotIsland(garden, at.x, at.z) : null;
   if (at && noteDraft.island) {
     const ok = noteDraftOk(), c = noteAreaCentre(noteDraft.id, at.x, at.z);
-    world.noteHints.setPreview({ x: at.x, y: at.y, z: at.z, groundY: groundY(noteDraft.island) }, { x: c.cx, z: c.cz, r: NOTE_AREA_R }, ok);
+    // the same decoys the server will store (deterministic per note id and garden layout)
+    const decoys = noteAreas(garden, noteDraft.id, noteDraft.island, c.cx, c.cz).filter((q) => q.x !== c.cx || q.z !== c.cz);
+    world.noteHints.setPreview({ x: at.x, y: at.y, z: at.z, groundY: groundY(noteDraft.island) }, { x: c.cx, z: c.cz, r: NOTE_AREA_R }, ok, decoys);
   } else world.noteHints.setPreview(at ? { x: at.x, y: at.y, z: at.z, groundY: at.y } : null, null, false);
   renderSignBar();
 }
@@ -952,10 +976,18 @@ function claim(id: string) {
     h.kind === 'cat' ? sfx.meow : sfx.coin);
 }
 
-function findNote(n: Note, at?: { x: number; z: number }) {
-  act([{ op: 'find', id: n.id, ...(n.place && at ? { x: at.x, z: at.z } : {}) }], undefined, sfx.paper).then((ok) => {
+function findNote(n: Note, at?: { x: number; z: number }, circle?: NoteCircle) {
+  act([{ op: 'find', id: n.id, ...(n.place && at ? { x: at.x, z: at.z } : {}) }], undefined, n.place ? undefined : sfx.paper).then((ok) => {
     if (!ok || !garden) return;
     const found = garden.notes.find((x) => x.id === n.id);
+    if (n.place && found?.foundBy !== me) {
+      // one of the decoys: the server found nothing here
+      if (circle) rememberGuess(n, circle);
+      render();
+      toast('这里没有，换个发光圈找找', 'love');
+      return;
+    }
+    if (n.place) sfx.paper();
     $('foundMeta').textContent = `${nickOf(n.by)} ${ago(n.at)}藏在${noteWhere(n)}的纸条 · ✿ +5`;
     $('foundText').textContent = found?.text ?? '';
     paintFound(found);
@@ -1451,9 +1483,18 @@ function tap(x: number, y: number, pointer: string) {
   // finding a note: a tap anywhere inside a glowing circle, or on one of the old hiding spots
   const hidden = hiddenForMe();
   if (hidden.length && (tool === 'look' || tool === 'sign')) {
-    const pt = world.pickPoint(x, y) ?? world.pickGround(x, y);
-    const inArea = pt && garden ? noteInArea(garden.notes, me, pt.x, pt.z) : null;
-    if (inArea && pt) { findNote(inArea, { x: pt.x, z: pt.z }); return; }
+    // circles are drawn over everything on the grass, so test the tap against each circle's own ground plane
+    let inArea: { note: Note; index: number } | null = null, pt: Vector3 | null = null;
+    if (garden) for (const level of new Set(hidden.flatMap((n) => noteCircles(n).map((c) => c.y)))) {
+      const p = world.pickPlane(x, y, level), hit = p ? noteCircleAt(garden.notes, me, p.x, p.z) : null;
+      if (hit && noteCircles(hit.note)[hit.index].y === level) { inArea = hit; pt = p; break; }
+    }
+    if (inArea && pt) {
+      const circle = noteCircles(inArea.note)[inArea.index];
+      if (noteGuesses.has(guessKey(inArea.note, circle))) { toast('这个圈已经找过了，去别的发光圈看看', 'love'); return; }
+      findNote(inArea.note, { x: pt.x, z: pt.z }, circle);
+      return;
+    }
     const spot = world.spotAt(x, y, hidden.filter((n) => !n.place).map((n) => n.spot));
     if (spot) { findNote(hidden.find((n) => n.spot === spot && !n.place)!); return; }
   }
