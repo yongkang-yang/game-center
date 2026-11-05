@@ -201,10 +201,12 @@ function noteVisible(note: { by: string; foundBy?: string }, who: string) {
 }
 
 /** Hidden notes keep their text rule and also hide the author's chosen look until found. */
-export function visibleNote<T extends { by: string; foundBy?: string; text: string; styleIds?: unknown }>(note: T, who: string): T {
+export function visibleNote<T extends { by: string; foundBy?: string; text: string; styleIds?: unknown; place?: { island: string; cx: number; cz: number; x?: number; y?: number; z?: number } }>(note: T, who: string): T {
   if (noteVisible(note, who)) return note;
   const hidden = { ...note, text: '' };
   delete hidden.styleIds;
+  // The finder sees only the hint circle, never the exact point that was picked.
+  if (note.place) hidden.place = { island: note.place.island, cx: note.place.cx, cz: note.place.cz };
   return hidden;
 }
 
