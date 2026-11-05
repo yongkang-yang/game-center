@@ -1,7 +1,9 @@
 // Notes hidden at any picked point, found by tapping inside the partner's hint circle (issue #100).
 import assert from 'node:assert/strict';
-import { newGarden, join, apply, normalize, NOTE_AREA_R, MAX_HIDDEN_NOTES, noteAreaCentre, noteInArea, type Garden, type Action } from '../src/sim';
-import { FLOWER_ISLET, toWorld } from '../src/islands';
+import { newGarden, join, apply, normalize, NOTE_AREA_R, NOTE_DECOYS, MAX_HIDDEN_NOTES, noteAreaCentre, noteAreas, noteInArea, noteCircleAt, noteCircles, type Garden, type Action } from '../src/sim';
+import { inCottage } from '../src/layout';
+import { inPond } from '../src/home-expansion';
+import { FLOWER_ISLET, HOME, toWorld, islandAt, defaultIslands } from '../src/islands';
 import { memberView } from '../../../lib/garden-mysteries';
 
 const now = Date.UTC(2026, 10, 5, 12);
@@ -22,12 +24,52 @@ assert.ok(offset > 0.3 && offset < NOTE_AREA_R * 0.7, `the circle is not centred
 assert.deepEqual(noteAreaCentre('p1', 1.3, -2.2), { cx: n.place!.cx, cz: n.place!.cz }, 'the circle is deterministic (client preview = server)');
 assert.equal(n.hint, '会开花的地方');
 
-// The partner sees the circle and the hint, but neither the text nor the exact point.
+// Three circles: the real one plus two decoys on open island grass, spread out, never overlapping.
+const areas = n.place!.areas!;
+assert.equal(areas.length, 1 + NOTE_DECOYS);
+assert.equal(areas.filter((c) => c.x === n.place!.cx && c.z === n.place!.cz).length, 1, 'the real circle is one of them');
+for (const [i, c] of areas.entries()) {
+  assert.ok(islandAt(defaultIslands(), c.x, c.z), `circle ${i} lies on an island`);
+  for (const [j, d] of areas.entries()) if (j > i) assert.ok(Math.hypot(c.x - d.x, c.z - d.z) >= 2 * NOTE_AREA_R + 0.1, `circles ${i} and ${j} do not overlap`);
+  if (c.x !== n.place!.cx) assert.ok(!inPond(c.x, c.z, 1, 0.3) && !inCottage(c.x, c.z, 0.3), 'decoys sit on open grass');
+}
+assert.deepEqual(noteAreas(g, 'p1', HOME, n.place!.cx!, n.place!.cz!), areas, 'decoys are deterministic per note id');
+// across many ids: always three valid, non-overlapping circles, and the real one lands in every slot
+const slots = new Set<number>();
+for (let k = 0; k < 60; k++) {
+  const id = `id${k}`, c0 = noteAreaCentre(id, -2 + (k % 7), -3 + (k % 5));
+  const list = noteAreas(g, id, HOME, c0.cx, c0.cz);
+  assert.equal(list.length, 3, id);
+  slots.add(list.findIndex((c) => c.x === c0.cx && c.z === c0.cz));
+  for (const c of list) assert.ok(islandAt(defaultIslands(), c.x, c.z), `${id} on island`);
+  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) assert.ok(Math.hypot(list[i].x - list[j].x, list[i].z - list[j].z) >= 2 * NOTE_AREA_R + 0.1, `${id} no overlap`);
+}
+assert.deepEqual([...slots].sort(), [0, 1, 2], 'the shuffle puts the real circle first, second or third');
+
+// The partner sees the three circles and the hint, but not the text, the exact point, the island or which circle is real.
 const seen = memberView(g, 'b').notes.find((x) => x.id === 'p1')!;
 assert.equal(seen.text, '');
 assert.equal(seen.hint, '会开花的地方');
-assert.deepEqual(seen.place, { island: 'home', cx: n.place!.cx, cz: n.place!.cz });
+assert.deepEqual(Object.keys(seen.place!), ['areas']);
+assert.deepEqual(seen.place!.areas, areas, 'the same shuffled order the server stored');
 assert.equal(memberView(g, 'a').notes.find((x) => x.id === 'p1')!.place?.x, 1.3, 'the hider still sees where they put it');
+
+// The partner's client cannot tell circles apart: a tap in any of them is sent to the server, and the
+// optimistic step on the redacted copy changes nothing.
+const view = memberView(g, 'b');
+for (const c of areas) assert.equal(noteCircleAt(view.notes, 'b', c.x, c.z)?.note.id, 'p1');
+assert.deepEqual(noteCircles(seen), areas);
+const viewNote = view.notes.find((x) => x.id === 'p1')!;
+apply(view, { op: 'find', id: 'p1', x: n.place!.cx!, z: n.place!.cz! }, 'b', now);
+assert.equal(viewNote.foundAt, undefined, 'the redacted copy leaves the decision to the server');
+
+// A tap in a decoy finds nothing (and is not an error); the note stays hidden.
+for (const c of areas.filter((c) => c.x !== n.place!.cx)) {
+  const before = g.petals;
+  act(g, { op: 'find', id: 'p1', x: c.x + 0.4, z: c.z - 0.3 }, 'b');
+  assert.equal(n.foundAt, undefined, 'a decoy does not find the note');
+  assert.equal(g.petals, before);
+}
 
 // The hider cannot find their own note, even inside the circle.
 assert.equal(noteInArea(g.notes, 'a', n.place!.cx, n.place!.cz), null);

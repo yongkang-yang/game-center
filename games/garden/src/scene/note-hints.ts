@@ -1,12 +1,13 @@
-// Hint circles for notes hidden at a picked point (issue #100): the soft glowing area the partner
-// searches in, the hider's preview while choosing where to hide, and small markers on the hider's
-// own notes that are still waiting to be found.
+// Hint circles for notes hidden at a picked point (issue #100): the soft glowing circles the partner
+// searches in (one real, the others decoys, all drawn alike), the hider's preview while choosing where
+// to hide, and small markers on the hider's own notes that are still waiting to be found.
 import {
   CanvasTexture, CircleGeometry, Group, Mesh, MeshBasicMaterial, Object3D, OctahedronGeometry, RingGeometry, SRGBColorSpace, Sprite, SpriteMaterial,
 } from 'three';
 import { badge } from './props';
 
-export interface NoteArea { id: string; x: number; y: number; z: number; r: number; label: string }
+/** One note as the finder sees it: its circles (`dim` once this viewer has looked there) and one hint label. */
+export interface NoteArea { id: string; r: number; label: string; circles: { x: number; y: number; z: number; dim?: boolean }[] }
 
 let glowTex: CanvasTexture | null = null;
 /** A radial glow: faint in the middle, brightest just inside the rim, fading out past it. */
@@ -81,38 +82,59 @@ export class NoteHints {
     this.group.traverse((o) => { o.userData.noteHint = true; });
   }
 
-  /** The partner's notes: a glowing circle, a few drifting sparkles and the hint text over each. */
+  /**
+   * The partner's notes: every circle (real or decoy) looks the same — a glow, a rim and drifting sparkles.
+   * Circles this viewer already searched are dimmed. Each note gets one hint label, floating over the
+   * middle of its circles that are still lit, so it points at the group rather than at one circle.
+   */
   setAreas(list: NoteArea[]) {
     const key = JSON.stringify(list);
     if (key === this.areasKey) return;
     this.areasKey = key;
     clear(this.areas);
     for (const a of list) {
-      const g = circle(a.r, '#ffffff', '#ffe08a');
-      g.position.set(a.x, a.y + 0.04, a.z);
-      for (let k = 0; k < 6; k++) {
-        const s = new Mesh(new OctahedronGeometry(0.07, 0), new MeshBasicMaterial({ color: k % 2 ? '#fff6c8' : '#ffd0de', transparent: true, opacity: 0.9, depthWrite: false }));
-        s.userData.drift = { a: k / 6 * Math.PI * 2, rad: a.r * (0.35 + 0.1 * (k % 3)), y: 0.25 + 0.12 * (k % 2) };
-        s.renderOrder = 9;
-        g.add(s);
+      for (const c of a.circles) {
+        const g = c.dim ? circle(a.r, '#b9b2a6', '#857d70') : circle(a.r, '#ffffff', '#ffe08a');
+        g.position.set(c.x, c.y + 0.04, c.z);
+        g.userData.dim = !!c.dim;
+        if (!c.dim) for (let k = 0; k < 6; k++) {
+          const s = new Mesh(new OctahedronGeometry(0.07, 0), new MeshBasicMaterial({ color: k % 2 ? '#fff6c8' : '#ffd0de', transparent: true, opacity: 0.9, depthWrite: false }));
+          s.userData.drift = { a: k / 6 * Math.PI * 2, rad: a.r * (0.35 + 0.1 * (k % 3)), y: 0.25 + 0.12 * (k % 2) };
+          s.renderOrder = 9;
+          g.add(s);
+        }
+        this.areas.add(g);
       }
+      const lit = a.circles.filter((c) => !c.dim);
+      const over = lit.length ? lit : a.circles;
+      if (!over.length) continue;
       const l = label(a.label);
-      l.position.set(0, 1.25, 0);
-      l.userData.labelY = 1.25;
-      g.add(l);
-      this.areas.add(g);
+      const y = Math.max(...over.map((c) => c.y)) + 1.7;
+      l.position.set(over.reduce((s, c) => s + c.x, 0) / over.length, y, over.reduce((s, c) => s + c.z, 0) / over.length);
+      l.userData.labelY = y;
+      this.areas.add(l);
     }
     this.group.traverse((o) => { o.userData.noteHint = true; });
   }
 
-  /** While hiding: the circle the partner will see (`centre`) and a paper marker on the picked point. */
-  setPreview(at: { x: number; y: number; z: number; groundY: number } | null, centre: { x: number; z: number; r: number } | null, ok: boolean) {
+  /**
+   * While hiding: the real circle the partner will see (`centre`), the decoys they will also see (faint),
+   * and a paper marker on the picked point.
+   */
+  setPreview(at: { x: number; y: number; z: number; groundY: number } | null, centre: { x: number; z: number; r: number } | null, ok: boolean,
+    decoys: { x: number; y: number; z: number }[] = []) {
     clear(this.preview);
     if (!at) return;
     if (centre) {
       const c = circle(centre.r, ok ? '#e9ffd8' : '#ffd6d0', ok ? '#7fcf5f' : '#e0614f');
       c.position.set(centre.x, at.groundY + 0.04, centre.z);
       this.preview.add(c);
+      if (ok) for (const d of decoys) {
+        const g = circle(centre.r, '#ffffff', '#fff3c4');
+        g.position.set(d.x, d.y + 0.04, d.z);
+        g.traverse((o) => { const m = (o as Mesh).material as MeshBasicMaterial | undefined; if (m) m.opacity = o.userData.noteRing ? 0.45 : 0.4; });
+        this.preview.add(g);
+      }
     }
     const mark = badge('纸', ok ? '#e98aa6' : '#b8574a', 0.5);
     mark.position.set(at.x, at.y + 0.4, at.z);
@@ -138,17 +160,19 @@ export class NoteHints {
 
   animate(t: number) {
     for (const g of this.areas.children) {
-      const pulse = 0.5 + 0.5 * Math.sin(t * 1.8 + g.position.x);
+      if (typeof g.userData.labelY === 'number') { g.position.y = g.userData.labelY + Math.sin(t * 1.4) * 0.05; continue; }
+      // all lit circles pulse in step, so none stands out from the others
+      const pulse = g.userData.dim ? 0 : 0.5 + 0.5 * Math.sin(t * 1.8);
       for (const o of g.children) {
         const m = (o as Mesh).material as MeshBasicMaterial;
-        if (o.userData.noteGlow) m.opacity = 0.75 + 0.25 * pulse;
-        else if (o.userData.noteRing) m.opacity = 0.45 + 0.5 * pulse;
+        if (o.userData.noteGlow) m.opacity = g.userData.dim ? 0.18 : 0.75 + 0.25 * pulse;
+        else if (o.userData.noteRing) m.opacity = g.userData.dim ? 0.75 : 0.45 + 0.5 * pulse;
         else if (o.userData.drift) {
           const d = o.userData.drift, a = d.a + t * 0.35;
           o.position.set(Math.cos(a) * d.rad, d.y + Math.sin(t * 2 + d.a) * 0.08, Math.sin(a) * d.rad);
           o.rotation.y = t * 2;
           m.opacity = 0.35 + 0.6 * Math.max(0, Math.sin(t * 1.6 + d.a * 3));
-        } else if (typeof o.userData.labelY === 'number') o.position.y = o.userData.labelY + Math.sin(t * 1.4) * 0.05;
+        }
       }
     }
     for (const o of [...this.preview.children, ...this.own.children]) if (typeof o.userData.bob === 'number') o.position.y = o.userData.bob + Math.sin(t * 2.6) * 0.05;
