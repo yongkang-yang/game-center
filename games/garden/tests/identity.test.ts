@@ -2,7 +2,7 @@
 // against an in-memory identity store and an in-memory game players table (no real database).
 import assert from 'node:assert/strict';
 import { GET, POST } from '../../../api/identity.js';
-import { checkPlayer, fail, sha256, setIdentityStoreForTests, HttpError } from '../../../lib/game-db.js';
+import { checkPlayer, fail, sha256, setIdentityStoreForTests, setLegacyDbsForTests, HttpError } from '../../../lib/game-db.js';
 import { MemoryStore } from '../../../lib/identity-memory-store.js';
 import { normalizePairCode, newPairCode, PAIR_ALPHABET, MAX_DEVICES, PAIR_FAIL_LIMIT } from '../../../lib/identity.js';
 
@@ -245,10 +245,55 @@ try {
   await check(sql, D); await check(sql, D);
   assert.equal(store.touches, 1);
 
+  // ---------- an un-migrated player's id cannot be claimed through a game they never played ----------
+  {
+    store = new MemoryStore(); setIdentityStoreForTests(store);
+    const g = gameSql(), w = gameSql();
+    setLegacyDbsForTests([g.sql, w.sql]);
+    const V = { id: crypto.randomUUID(), secret: newSecret() };
+    g.players.set(V.id, await sha256(V.secret)); // the victim only ever played the garden
+    const attacker = { id: V.id, secret: newSecret() };
+    assert.equal((await check(w.sql, attacker)).status, 401, 'another game\'s legacy row guards registration');
+    assert.equal((await check(w.sql, attacker, false)).status, 401);
+    assert.ok(!store.players.has(V.id), 'nothing was registered for the attacker');
+    assert.ok(!w.players.has(V.id));
+    assert.equal((await check(w.sql, V)).status, 200, 'the real player migrates from any game');
+    assert.equal(w.players.get(V.id), await sha256(V.secret), 'and gets this game\'s row');
+    // an old reset may have left different legacy secrets: either one is accepted for migration
+    const R = { id: crypto.randomUUID(), secret: newSecret() }, old = newSecret();
+    g.players.set(R.id, await sha256(old)); w.players.set(R.id, await sha256(R.secret));
+    assert.equal((await check(g.sql, R)).status, 200);
+    setLegacyDbsForTests(undefined);
+  }
+
+  // ---------- a secret already used by another player's device is rejected, not a 500 ----------
+  {
+    store = new MemoryStore(); setIdentityStoreForTests(store);
+    const { sql } = gameSql();
+    const X = { id: crypto.randomUUID(), secret: newSecret() };
+    assert.equal((await check(sql, X)).status, 200);
+    assert.equal((await check(sql, { id: crypto.randomUUID(), secret: X.secret })).status, 401);
+  }
+
+  // ---------- an inactive device polling status does not count as seen ----------
+  {
+    store = new MemoryStore(); setIdentityStoreForTests(store);
+    const { sql } = gameSql();
+    const Y = { id: crypto.randomUUID(), secret: newSecret() };
+    await check(sql, Y);
+    const code = (await start(Y)).body.code;
+    assert.equal((await redeem(code)).status, 200);
+    const before = store.touches;
+    clock += 10 * 60_000;
+    assert.deepEqual((await call('status', { player: Y })).body, { enabled: true, active: false });
+    assert.equal(store.touches, before, 'inactive device was not touched');
+  }
+
   // HttpError keeps older callers working: no code means no code field
   assert.deepEqual(await fail(new HttpError(403, 'x')).json(), { error: 'x' });
   console.log('identity: legacy fallback, migration, pairing, one active device, takeover, cap and rate limit passed');
 } finally {
   Date.now = realNow;
   setIdentityStoreForTests(undefined);
+  setLegacyDbsForTests(undefined);
 }

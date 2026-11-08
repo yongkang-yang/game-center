@@ -477,14 +477,17 @@ function noticeOperatorViews() {
   void act([{ op: 'ackOperatorViews' }]);
 }
 
+/** Another device is playing: stop polling until this one takes over (the page then reloads). */
+let deviceInactive = false;
+const isInactive = (e: unknown) => e instanceof ApiError && e.code === 'device_inactive';
 async function refresh(quiet = true) {
-  if (!code || busy) return;
+  if (!code || busy || deviceInactive) return;
   const playerId = getPlayer().id, gardenCode = code, revision = mutationRevision;
   try { const reply = await api.get(gardenCode); if (getPlayer().id === playerId && code === gardenCode && revision === mutationRevision) adopt(reply); }
   catch (e) {
     if (getPlayer().id !== playerId || code !== gardenCode) return;
     if (e instanceof ApiError && (e.status === 403 || e.status === 404)) { forget(); openWelcome(e.message); }
-    else if (!quiet) toast((e as Error).message, 'bad');
+    else if (!quiet && !isInactive(e)) toast((e as Error).message, 'bad');
   }
 }
 
@@ -524,7 +527,12 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
     if (action?.op === 'plant' || action?.op === 'water') at = world.toScreen(world.plantTop(action.op === 'plant' ? action.plot : action.plots[0]));
     mysteriesUI.discovery(before, reply.garden, at);
   }
-  catch (e) { toast((e as Error).message, 'bad'); busy = false; await refresh(false); return false; }
+  catch (e) {
+    busy = false;
+    // the dialog explains it; undo the optimistic change instead of asking the server again
+    if (isInactive(e)) { garden = before; render(); return false; }
+    toast((e as Error).message, 'bad'); await refresh(false); return false;
+  }
   finally { busy = false; if (!garden && code) void refresh(false); }
   return true;
 }
@@ -2593,12 +2601,21 @@ async function checkIdentity() {
   try {
     const status = await identityApi.status();
     setPairingEnabled(status.enabled);
+    if (status.revoked) {
+      // this browser's credential was removed (device cap): keep a copy, start over and offer pairing
+      try {
+        localStorage.setItem('gamecenter:player:revoked', localStorage.getItem('gamecenter:player') ?? '');
+        localStorage.removeItem('gamecenter:player'); localStorage.removeItem(CODE_KEY);
+      } catch { /* storage blocked */ }
+      location.reload(); return;
+    }
     if (status.enabled && !status.active) dispatchEvent(new CustomEvent('garden:device-inactive'));
   } catch { setPairingEnabled(false); }
 }
 const inactiveDialog = $('deviceInactive') as HTMLDialogElement;
 inactiveDialog.addEventListener('cancel', (e) => e.preventDefault());
 addEventListener('garden:device-inactive', () => {
+  deviceInactive = true;
   if (!inactiveDialog.open) inactiveDialog.showModal();
 });
 $('deviceContinue').addEventListener('click', async () => {
@@ -2612,7 +2629,7 @@ $('pairStart').addEventListener('click', async () => {
   button.disabled = true; $('pairError').hidden = true;
   try {
     const pair = await identityApi.start();
-    pairExpiresAt = pair.expiresAt;
+    pairExpiresAt = Date.now() + pair.expiresIn; // a TTL, so a skewed local clock can't expire it early
     $('pairCode').textContent = pair.code;
     $('pairDisplay').hidden = false;
     updatePairCountdown();
@@ -2643,15 +2660,16 @@ $('pairLogin').addEventListener('click', () => {
 $('pairBack').addEventListener('click', () => { switchTab('create'); });
 /** Set just before reloading after a pairing-code sign-in: the next boot looks up the player's garden. */
 const PAIRED_KEY = 'garden:just-paired';
-function takeJustPaired() {
-  try { const v = sessionStorage.getItem(PAIRED_KEY); sessionStorage.removeItem(PAIRED_KEY); return v === '1'; }
-  catch { return false; }
+function justPaired() {
+  try { return sessionStorage.getItem(PAIRED_KEY) === '1'; } catch { return false; }
 }
 async function recoverGarden() {
   const { gardens } = await api.mine();
   if (!gardens.length) { openWelcome('账号已登录，还没有花园，可以创建或加入。'); switchTab('create'); return; }
   code = gardens[0].code;
   await enter(await api.get(code), null);
+  // cleared only now: if loading failed (network, another device), a reload tries again
+  try { sessionStorage.removeItem(PAIRED_KEY); } catch { /* ignore */ }
 }
 $('pairForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -2826,7 +2844,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   void checkIdentity();
   try {
     if (joinCode && joinCode !== code) { openWelcome(undefined, joinCode); return; }
-    if (!code) { if (takeJustPaired()) await recoverGarden(); else openWelcome(); return; }
+    if (!code) { if (justPaired()) await recoverGarden(); else openWelcome(); return; }
     const reply = await api.get(code);
     loadProgress.set('garden', 1);
     await enter(reply, null);

@@ -79,7 +79,8 @@ export async function requireDevice(store: IdentityStore, found: DeviceLookup, a
   if (!found.playerExists || !device) throw new HttpError(401, '同步码不匹配');
   const active = found.activeDeviceId === device.id;
   if (!active && !allowInactive) throw new HttpError(409, '已在其他设备上登录', DEVICE_INACTIVE);
-  if (Date.now() - device.lastSeenAt > TOUCH_EVERY) await store.touch(device.id);
+  // only the playing device counts as seen: an idle tab polling status must not keep a stale device alive
+  if (active && Date.now() - device.lastSeenAt > TOUCH_EVERY) await store.touch(device.id);
   return { deviceId: device.id, active };
 }
 
@@ -88,6 +89,26 @@ async function legacyHash(sql: GameSql, id: string) {
   const rows = await sql`SELECT secret_hash FROM players WHERE id = ${id}`;
   return rows.length ? String(rows[0].secret_hash) : null;
 }
+/** Every game database holding a players table; a player not yet migrated may exist in any of them. */
+export const GAME_SLUGS = ['garden', 'shapeline', 'woodslide'] as const;
+let legacyDbsOverride: GameSql[] | undefined;
+/** Tests only: the game databases consulted for legacy credentials (undefined = configured env vars). */
+export function setLegacyDbsForTests(dbs: GameSql[] | undefined) { legacyDbsOverride = dbs; }
+function legacyDbs(current: GameSql) {
+  const dbs = legacyDbsOverride ?? GAME_SLUGS.flatMap((slug) => {
+    try { return [gameDb(slug)]; } catch { return []; } // a game without a configured database has no players
+  });
+  return dbs.includes(current) ? dbs : [current, ...dbs];
+}
+/**
+ * The legacy secret hashes stored for this player across all game databases. Migration must look at every
+ * game, not only the one being called: otherwise anyone who knows a player's id (garden members see each
+ * other's) could register it first through a game that player never played, and take the account over.
+ */
+async function legacyHashes(current: GameSql, id: string) {
+  const all = await Promise.all(legacyDbs(current).map((db) => legacyHash(db, id)));
+  return all.filter((h): h is string => h !== null);
+}
 const insertLegacy = (sql: GameSql, id: string, hash: string) =>
   sql`INSERT INTO players (id, secret_hash) VALUES (${id}, ${hash}) ON CONFLICT (id) DO NOTHING`;
 
@@ -95,7 +116,7 @@ const insertLegacy = (sql: GameSql, id: string, hash: string) =>
  * Returns true if the player exists with this secret, false if unknown; throws 401 on a wrong secret.
  * With the identity database configured, the secret is a device credential instead: a device that is not
  * the player's active one gets 409 `device_inactive`. Players not yet in the identity database are
- * migrated lazily from this game's own players table. This game's players row is still kept, because
+ * migrated lazily from the legacy players tables of all games. This game's players row is still kept, because
  * game tables reference it.
  */
 export async function checkPlayer(sql: GameSql, id: string, secret: string, register: boolean) {
@@ -114,18 +135,26 @@ export async function checkPlayer(sql: GameSql, id: string, secret: string, regi
 
   let found = await store.lookup(id, hash);
   if (!found.playerExists) {
-    // Not in the identity database yet: this game's own row decides (never consulted once the player exists).
-    const legacy = await legacyHash(sql, id);
-    if (legacy !== null && legacy !== hash) throw new HttpError(401, '同步码不匹配');
+    // Not in the identity database yet: the legacy rows in all games decide (never consulted once the player
+    // exists). Any game's legacy secret is accepted, since an old reset may have left them different.
+    const hashes = await legacyHashes(sql, id);
+    if (hashes.length && !hashes.includes(hash)) throw new HttpError(401, '同步码不匹配');
+    const legacy = hashes.length ? hash : null;
     if (legacy === null && !register) return false;
-    const created = await store.createPlayer(id, crypto.randomUUID(), hash, legacy === null ? 'first' : 'legacy');
+    let created: boolean;
+    try { created = await store.createPlayer(id, crypto.randomUUID(), hash, legacy === null ? 'first' : 'legacy'); }
+    catch (e) {
+      // this secret already belongs to another player's device (unique secret_hash): not this player's credential
+      if ((e as { code?: string })?.code === '23505') throw new HttpError(401, '同步码不匹配');
+      throw e;
+    }
     if (created) {
-      if (legacy === null) await insertLegacy(sql, id, hash);
+      if (register && (await legacyHash(sql, id)) === null) await insertLegacy(sql, id, hash);
       return true;
     }
     found = await store.lookup(id, hash); // a concurrent first request created the player
     await requireDevice(store, found);
-    if (register && legacy === null) await insertLegacy(sql, id, hash);
+    if (register && (await legacyHash(sql, id)) === null) await insertLegacy(sql, id, hash);
     return true;
   }
   await requireDevice(store, found);
