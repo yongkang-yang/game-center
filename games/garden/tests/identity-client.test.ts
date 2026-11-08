@@ -38,8 +38,8 @@ try {
     const id = new Headers(options?.headers).get('x-player-id');
     return id === player.id ? response({ error: '同步码不匹配' }, 401) : response({ enabled: true, active: true });
   };
-  assert.equal((await identityApi.status()).enabled, true, 'revoked devices can still discover pairing');
-  assert.equal(probes, 2); assert.deepEqual(getPlayer(), player, 'capability probing does not replace credentials');
+  assert.deepEqual(await identityApi.status(), { enabled: true, active: false, revoked: true }, 'a removed device is reported, so it can pair again');
+  assert.equal(probes, 1); assert.deepEqual(getPlayer(), player, 'status itself does not replace credentials');
   globalThis.fetch = async () => response({ enabled: false, active: true });
   assert.equal((await identityApi.status()).enabled, false);
 

@@ -2,7 +2,7 @@
 // one device playing at a time. One function (Vercel Hobby allows 12); vercel.json rewrites the paths below
 // to /api/identity?action=... and the handler also understands the original paths.
 //   GET  /api/identity/status        (player headers, inactive allowed) -> { enabled, active }
-//   POST /api/identity/pair/start    (player headers, active device)    -> { code: 'XXXX-XXXX', expiresAt }
+//   POST /api/identity/pair/start    (player headers, active device)    -> { code: 'XXXX-XXXX', expiresAt, expiresIn }
 //   POST /api/identity/pair/redeem   { code, secret } (no headers)      -> { playerId }
 //   POST /api/identity/takeover      (player headers, inactive allowed) -> { ok: true }
 // Requires IDENTITY_DATABASE_URL (db/identity.sql); without it, status says enabled: false and the rest 503.
@@ -57,7 +57,7 @@ async function pairStart(req: Request) {
   const expiresAt = Date.now() + PAIR_TTL_MS;
   for (let k = 0; k < 5; k++) {
     const code = newPairCode();
-    if (await store.createPairCode(id, deviceId, await sha256(code), expiresAt)) return json({ code: formatPairCode(code), expiresAt });
+    if (await store.createPairCode(id, deviceId, await sha256(code), expiresAt)) return json({ code: formatPairCode(code), expiresAt, expiresIn: PAIR_TTL_MS });
     await device(req, store, false); // a concurrent takeover may have made this device inactive
   }
   throw new HttpError(500, '生成配对码失败，请再试一次');

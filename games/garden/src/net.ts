@@ -45,17 +45,15 @@ function deviceInactive(status: number, code?: string) {
 }
 export const identityApi = {
   status: async () => {
-    try { return await identityCall<{ enabled: boolean; active: boolean }>('status', getPlayer()); }
+    try { return await identityCall<{ enabled: boolean; active: boolean; revoked?: boolean }>('status', getPlayer()); }
     catch (e) {
+      // 401 here means the identity database knows this player but not this device: it was removed
       if (!(e instanceof IdentityError) || e.status !== 401) throw e;
-      // Revoked credentials must still be able to discover pairing and sign in again.
-      return identityCall<{ enabled: boolean; active: boolean }>('status', {
-        id: crypto.randomUUID(), secret: hex(crypto.getRandomValues(new Uint8Array(24))),
-      });
+      return { enabled: true, active: false, revoked: true };
     }
   },
   start: async () => {
-    try { return await identityCall<{ code: string; expiresAt: number }>('pair/start', getPlayer(), {}); }
+    try { return await identityCall<{ code: string; expiresAt: number; expiresIn: number }>('pair/start', getPlayer(), {}); }
     catch (e) { if (e instanceof IdentityError) deviceInactive(e.status, e.code); throw e; }
   },
   takeover: () => identityCall('takeover', getPlayer(), {}),
