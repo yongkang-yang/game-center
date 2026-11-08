@@ -33,7 +33,7 @@ import {
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS, playableWeather, forcedWeatherKind } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
-import { api, getPlayer, ApiError, BUILD, operator, operatorApi } from './net';
+import { api, getPlayer, ApiError, BUILD, operator, operatorApi, identityApi } from './net';
 import { setupNoticeCenter } from './notice-center';
 import { loadProgress } from './loading';
 import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
@@ -54,6 +54,7 @@ const syncMe = () => { me = operator.active && operator.viewAs ? operator.viewAs
 addEventListener('storage', (e) => {
   if (e.key !== 'gamecenter:player' && e.key !== 'garden:code' && e.key !== null) return;
   if (e.key === 'garden:code') code = e.newValue ?? '';
+  if (e.key === 'gamecenter:player' || e.key === null) { location.reload(); return; }
   syncMe(); garden = null; mysteriesUI.reset(); observationsUI.reset(); gardenObservations.reset(); dogFinds.sync('', '');
   document.querySelectorAll<HTMLElement>('.modal').forEach((el) => { el.hidden = true; });
   document.querySelectorAll('.mystery-discovery').forEach((el) => el.remove());
@@ -2579,7 +2580,96 @@ $('btnShot').addEventListener('click', takePhoto);
 $('btnClean').addEventListener('click', () => { hideInfo(); closePops(); document.body.classList.add('clean'); });
 $('btnUnclean').addEventListener('click', () => document.body.classList.remove('clean'));
 
-// ---------- pairing ----------
+// ---------- device sign-in ----------
+let pairingEnabled = false;
+let pairExpiresAt = 0;
+function setPairingEnabled(enabled: boolean) {
+  pairingEnabled = enabled;
+  $('pairSettings').hidden = !enabled;
+  $('pairLogin').hidden = !enabled;
+  if (!enabled) { $('pairDisplay').hidden = true; $('pairForm').hidden = true; }
+}
+async function checkIdentity() {
+  try {
+    const status = await identityApi.status();
+    setPairingEnabled(status.enabled);
+    if (status.enabled && !status.active) dispatchEvent(new CustomEvent('garden:device-inactive'));
+  } catch { setPairingEnabled(false); }
+}
+const inactiveDialog = $('deviceInactive') as HTMLDialogElement;
+inactiveDialog.addEventListener('cancel', (e) => e.preventDefault());
+addEventListener('garden:device-inactive', () => {
+  if (!inactiveDialog.open) inactiveDialog.showModal();
+});
+$('deviceContinue').addEventListener('click', async () => {
+  const button = $('deviceContinue') as HTMLButtonElement;
+  button.disabled = true;
+  try { await identityApi.takeover(); location.reload(); }
+  catch (e) { $('takeoverError').textContent = (e as Error).message; button.disabled = false; }
+});
+$('pairStart').addEventListener('click', async () => {
+  const button = $('pairStart') as HTMLButtonElement;
+  button.disabled = true; $('pairError').hidden = true;
+  try {
+    const pair = await identityApi.start();
+    pairExpiresAt = pair.expiresAt;
+    $('pairCode').textContent = pair.code;
+    $('pairDisplay').hidden = false;
+    updatePairCountdown();
+  } catch (e) {
+    if ((e as { status?: number }).status === 503) setPairingEnabled(false);
+    $('pairError').textContent = (e as Error).message; $('pairError').hidden = false;
+  } finally { button.disabled = false; }
+});
+function updatePairCountdown() {
+  if (!pairExpiresAt) return;
+  const seconds = Math.max(0, Math.ceil((pairExpiresAt - Date.now()) / 1000));
+  $('pairCountdown').textContent = seconds ? `有效期还剩 ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '配对码已过期，请重新生成';
+  ($('pairCopy') as HTMLButtonElement).disabled = !seconds;
+  if (!seconds) $('pairCode').textContent = '已过期';
+}
+setInterval(updatePairCountdown, 1000);
+$('pairCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('pairCode').textContent!); toast('配对码已复制'); }
+  catch { toast('请手动抄下配对码', 'bad'); }
+});
+$('pairLogin').addEventListener('click', () => {
+  if (!pairingEnabled) return;
+  $('createForm').hidden = true; $('joinForm').hidden = true;
+  document.querySelector<HTMLElement>('#welcome .tabs')!.hidden = true;
+  $('pairLogin').hidden = true; $('pairForm').hidden = false; $('welcomeErr').hidden = true;
+  $('pairInput').focus();
+});
+$('pairBack').addEventListener('click', () => { switchTab('create'); });
+/** Set just before reloading after a pairing-code sign-in: the next boot looks up the player's garden. */
+const PAIRED_KEY = 'garden:just-paired';
+function takeJustPaired() {
+  try { const v = sessionStorage.getItem(PAIRED_KEY); sessionStorage.removeItem(PAIRED_KEY); return v === '1'; }
+  catch { return false; }
+}
+async function recoverGarden() {
+  const { gardens } = await api.mine();
+  if (!gardens.length) { openWelcome('账号已登录，还没有花园，可以创建或加入。'); switchTab('create'); return; }
+  code = gardens[0].code;
+  await enter(await api.get(code), null);
+}
+$('pairForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const button = $('pairRedeem') as HTMLButtonElement;
+  button.disabled = true;
+  try {
+    // A consumed code cannot be retried. Reload after persisting so garden lookup can be retried independently.
+    await identityApi.redeem(($('pairInput') as HTMLInputElement).value);
+    localStorage.removeItem(CODE_KEY);
+    try { sessionStorage.setItem(PAIRED_KEY, '1'); } catch { /* storage blocked: the welcome page still works */ }
+    location.assign(location.pathname);
+  } catch (err) {
+    if ((err as { status?: number }).status === 503) { setPairingEnabled(false); switchTab('create'); }
+    $('welcomeErr').textContent = (err as Error).message; $('welcomeErr').hidden = false;
+  } finally { button.disabled = false; }
+});
+
+// ---------- garden invitations ----------
 const joinLink = () => new URL(`?join=${code}`, location.href.split('?')[0]).href;
 $('btnCode').addEventListener('click', () => {
   $('codeBig').textContent = code;
@@ -2599,6 +2689,8 @@ function openWelcome(err?: string, joinCode?: string) {
   if (joinCode) { switchTab('join'); ($('jCode') as HTMLInputElement).value = joinCode; }
 }
 function switchTab(t: 'create' | 'join') {
+  $('pairForm').hidden = true; $('pairLogin').hidden = !pairingEnabled;
+  document.querySelector<HTMLElement>('#welcome .tabs')!.hidden = false;
   document.querySelectorAll<HTMLButtonElement>('.tabs button[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   $('createForm').hidden = t !== 'create';
   $('joinForm').hidden = t !== 'join';
@@ -2731,9 +2823,10 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   setTool('look');
   const joinCode = q.get('join')?.toUpperCase().replace(/[^0-9A-Z]/g, '');
   if (operator.active) { code = ''; await operatorBoot(); return; }
+  void checkIdentity();
   try {
     if (joinCode && joinCode !== code) { openWelcome(undefined, joinCode); return; }
-    if (!code) { openWelcome(); return; }
+    if (!code) { if (takeJustPaired()) await recoverGarden(); else openWelcome(); return; }
     const reply = await api.get(code);
     loadProgress.set('garden', 1);
     await enter(reply, null);
@@ -2745,6 +2838,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   } catch (e) {
     if (e instanceof ApiError && (e.status === 403 || e.status === 404)) { forget(); openWelcome(e.message); }
+    // another device is playing: only the "continue here" dialog shows; the garden itself is fine
+    else if (e instanceof ApiError && e.code === 'device_inactive') { /* dialog already open */ }
     else openWelcome((e as Error).message);
   } finally {
     loadProgress.finish();
