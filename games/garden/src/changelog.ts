@@ -5,6 +5,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-08-device-login', date: '2026-11-08', title: '换台设备也能回到原来的花园', items: [
+    '开启配对登录后，可在花园设置中生成登录配对码，在新设备的欢迎页输入，就能继续照顾原来的花园。',
+    '同一时间只能在一台设备上玩；切换设备时，也可以选择在当前设备继续。',
+  ] },
   { id: '2026-10-26-clear-day-light', date: '2026-10-26', title: '晴天的阳光更柔和了', items: [
     '晴天白天的阳光和阴影更平衡，花园里的颜色看起来更清楚。',
   ] },

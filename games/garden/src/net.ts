@@ -1,3 +1,4 @@
+import { identityCall, IdentityError } from '../../../lib/identity-client';
 // Talks to /api/garden as the game center's anonymous player (shared id + secret in localStorage).
 import { applyAll, GardenError, type Garden, type Action, type Wish, type Weather } from './sim';
 import type { Station } from './weather';
@@ -35,7 +36,39 @@ function checkBuild(res: Response) {
   dispatchEvent(new CustomEvent('garden:stale'));
 }
 
-export class ApiError extends Error { constructor(public status: number, msg: string) { super(msg); } }
+export class ApiError extends Error { constructor(public status: number, msg: string, public code?: string) { super(msg); } }
+let inactiveSent = false;
+function deviceInactive(status: number, code?: string) {
+  if (status !== 409 || code !== 'device_inactive' || inactiveSent) return;
+  inactiveSent = true;
+  dispatchEvent(new CustomEvent('garden:device-inactive'));
+}
+export const identityApi = {
+  status: async () => {
+    try { return await identityCall<{ enabled: boolean; active: boolean; revoked?: boolean }>('status', getPlayer()); }
+    catch (e) {
+      // 401 here means the identity database knows this player but not this device: it was removed
+      if (!(e instanceof IdentityError) || e.status !== 401) throw e;
+      return { enabled: true, active: false, revoked: true };
+    }
+  },
+  start: async () => {
+    try { return await identityCall<{ code: string; expiresAt: number; expiresIn: number }>('pair/start', getPlayer(), {}); }
+    catch (e) { if (e instanceof IdentityError) deviceInactive(e.status, e.code); throw e; }
+  },
+  takeover: () => identityCall('takeover', getPlayer(), {}),
+  redeem: async (code: string) => {
+    // Check storage before consuming a single-use code. The replacement credential has the same size.
+    try { localStorage.setItem(PLAYER_KEY, JSON.stringify(getPlayer())); }
+    catch { throw new Error('浏览器无法保存登录信息，请允许本站使用本地存储后重试'); }
+    const secret = hex(crypto.getRandomValues(new Uint8Array(24)));
+    const { playerId } = await identityCall<{ playerId: string }>('pair/redeem', getPlayer(), { code, secret });
+    // Persist before fetching a garden; the caller clears this browser's previous garden code.
+    const player = { id: playerId, secret };
+    localStorage.setItem(PLAYER_KEY, JSON.stringify(player));
+    return player;
+  },
+};
 export interface Reply { garden: Garden; now: number; code?: string; observations?: import('./stories').Observation[] }
 
 async function call<T = Reply>(method: 'GET' | 'POST', body?: unknown, query = '', path = ''): Promise<T> {
@@ -50,7 +83,8 @@ async function call<T = Reply>(method: 'GET' | 'POST', body?: unknown, query = '
   } catch { throw new ApiError(0, '连不上服务器，检查一下网络'); }
   checkBuild(res);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? `出错了（${res.status}）`);
+  deviceInactive(res.status, data.code);
+  if (!res.ok) throw new ApiError(res.status, data.error ?? `出错了（${res.status}）`, data.code);
   if (getPlayer().id !== p.id || getPlayer().secret !== p.secret) throw new ApiError(409, '玩家已切换，请重新加载花园');
   return data;
 }
@@ -85,7 +119,8 @@ async function operatorCall<T>(query: string, body?: unknown): Promise<T> {
   catch { throw new ApiError(0, '连不上服务器，检查一下网络'); }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) { try { localStorage.removeItem(OPERATOR_TOKEN_KEY); } catch { /* ignore */ } }
-  if (!res.ok) throw new ApiError(res.status, data.error ?? `出错了（${res.status}）`);
+  deviceInactive(res.status, data.code);
+  if (!res.ok) throw new ApiError(res.status, data.error ?? `出错了（${res.status}）`, data.code);
   return data;
 }
 export interface OperatorListing { code: string; name: string; members: number; test?: boolean; updatedAt: number }
@@ -121,6 +156,7 @@ const sandbox = {
 };
 
 export const api = {
+  mine: () => call<{ gardens: { code: string; name: string }[] }>('GET', undefined, '?mine=1'),
   get: (code: string) => operator.active ? sandbox.get(code) : call('GET', undefined, `?code=${encodeURIComponent(code)}`),
   create: (name: string, nick: string) => operator.active ? readOnly() : call('POST', { op: 'create', name, nick, tz: -new Date().getTimezoneOffset() }),
   join: (code: string, nick: string) => operator.active ? readOnly() : call('POST', { op: 'join', code, nick }),
