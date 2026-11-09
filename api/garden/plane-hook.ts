@@ -25,7 +25,9 @@ export async function POST(req: Request) {
     if (!event.workitemId) return json({ ok: true, skipped: 'no work item' });
     const oldUrls = await itemUrls(sql, event.workitemId);
     let currentUrls: string[] = [];
-    if (event.workitemId && !payload.event.endsWith('.deleted')) {
+    // Re-read the item's links unless the item itself was deleted: after workitem.link.deleted
+    // Plane still returns the remaining links, so only the removed URL drops out of the index.
+    if (!event.removed) {
       const links = await issueLinks(event.workitemId);
       currentUrls = wishUrlsIn(links.description, links.urls);
     }
@@ -33,21 +35,34 @@ export async function POST(req: Request) {
     urls = [...new Set([...urls, ...oldUrls, ...currentUrls])];
     if (!urls.length) return json({ ok: true, wishes: 0 });
 
-    const states = await planeStatesFor(urls, await associationsFor(sql, urls));
     let boards = 0;
-    for (const url of urls) {
-      const issue = await pushProgress(issueNumber(url), states.get(url));
-      const st = wishStateOf(issue);
-      // update every garden whose wish board has this wish
-      const rows = await sql`SELECT code FROM gardens WHERE state->'wishes' @> ${JSON.stringify([{ url }])}::jsonb`;
-      for (const r of rows) {
-        await update(sql, r.code as string, (g, now) => {
-          normalize(g, now);
-          for (const w of g.wishes) if (w.url === url) Object.assign(w, st, { checkedAt: now });
-        });
-        boards++;
-      }
+    try {
+      boards = await reconcile(sql, urls);
+    } catch (e) {
+      // Put the old URLs back so Plane's retry still sees (and reconciles) the wishes this item used to link.
+      // Same observedAt: a newer event that already replaced the row wins and is not undone.
+      await replaceItemLinks(sql, event.workitemId, oldUrls, observedAt).catch(() => {});
+      throw e;
     }
     return json({ ok: true, wishes: urls.length, boards });
   } catch (e) { return fail(e); }
+}
+
+async function reconcile(sql: ReturnType<typeof gameDb>, urls: string[]) {
+  const states = await planeStatesFor(urls, await associationsFor(sql, urls));
+  let boards = 0;
+  for (const url of urls) {
+    const issue = await pushProgress(issueNumber(url), states.get(url));
+    const st = wishStateOf(issue);
+    // update every garden whose wish board has this wish
+    const rows = await sql`SELECT code FROM gardens WHERE state->'wishes' @> ${JSON.stringify([{ url }])}::jsonb`;
+    for (const r of rows) {
+      await update(sql, r.code as string, (g, now) => {
+        normalize(g, now);
+        for (const w of g.wishes) if (w.url === url) Object.assign(w, st, { checkedAt: now });
+      });
+      boards++;
+    }
+  }
+  return boards;
 }
