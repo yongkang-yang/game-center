@@ -3,6 +3,8 @@
 //   npm run build && npm run dev:garden:local   → http://localhost:4321/garden/?h=12&w=clear&low=1
 // Dev routes: /api/dev/skip?h=3 (clock), /api/dev/weather?desc=onbewolkt&rain=0, /api/dev/petals?n=999,
 //   /api/dev/growth?plot=0&t=1 (bloom fraction), POST /api/dev/js (body: JS run with (g, now) on every garden).
+// GARDEN_DEV_IDENTITY=1 turns on device sign-in (pairing codes, one active device) with an in-memory identity
+// store and the real api/identity.ts handler; try it with two browser profiles. Otherwise identity is off.
 import { applyStoryRequest } from '../lib/garden-stories.ts';
 import { memberView } from '../lib/garden-mysteries.ts';
 import { requireTestGarden, runTestCheat } from '../lib/garden-test-tools.ts';
@@ -10,6 +12,19 @@ import { accountBalances } from '../lib/garden-ledger.ts';
 import http from 'node:http'; import { readFileSync, existsSync, statSync } from 'node:fs'; import { join as pjoin, extname } from 'node:path';
 import { newGarden, join, applyAll, normalize, Garden, applyWeather, speciesOf, recordOperatorView } from '../games/garden/src/sim.ts';
 import { weatherFrom, listStations } from '../games/garden/src/weather.ts';
+import { GET as identityGET, POST as identityPOST } from '../api/identity.ts';
+import { checkPlayer, fail, setIdentityStoreForTests } from '../lib/game-db.ts';
+import { MemoryStore } from '../lib/identity-memory-store.ts';
+const devIdentity = process.env.GARDEN_DEV_IDENTITY === '1';
+setIdentityStoreForTests(devIdentity ? new MemoryStore() : null);
+// The garden database's players table, answering the two queries checkPlayer sends.
+const devPlayers = new Map<string, string>();
+const playersSql = (async (parts: TemplateStringsArray, ...v: unknown[]) => {
+  const text = parts.join('?');
+  if (text.startsWith('SELECT secret_hash FROM players')) { const h = devPlayers.get(String(v[0])); return h === undefined ? [] : [{ secret_hash: h }]; }
+  if (text.startsWith('INSERT INTO players')) { if (!devPlayers.has(String(v[0]))) devPlayers.set(String(v[0]), String(v[1])); return []; }
+  throw new Error(`Unexpected SQL: ${text}`);
+}) as unknown as Parameters<typeof checkPlayer>[0];
 // fake Buienradar: POST /api/dev/weather?desc=...&rain=..&temp=..&gust=..
 let wx = { desc: 'Zwaar bewolkt met regen', rain: 1.4, temp: 11, gust: 9, wind: 6 };
 const feed = () => ({ actual: { stationmeasurements: [
@@ -28,6 +43,18 @@ http.createServer(async (req, res) => {
   let body = ''; for await (const c of req) body += c;
   const id = String(req.headers['x-player-id'] ?? '');
   const now = Date.now() + skew;
+  const reply = async (out: Response) => { res.writeHead(out.status, { 'content-type': 'application/json' }); res.end(await out.text()); };
+  if (url.pathname.startsWith('/api/identity/')) {
+    if (!devIdentity) return url.pathname === '/api/identity/status' ? send(res, 200, { enabled: false, active: true }) : send(res, 503, { error: '配对登录还没有开启' });
+    const headers = new Headers();
+    for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
+    const r = new Request('http://localhost' + req.url, { method: req.method, headers, body: req.method === 'GET' ? undefined : body });
+    return reply(await (req.method === 'GET' ? identityGET(r) : identityPOST(r)));
+  }
+  if (devIdentity && (url.pathname === '/api/garden' || url.pathname === '/api/garden/wishes')) {
+    try { await checkPlayer(playersSql, id, String(req.headers['x-player-secret'] ?? ''), true); }
+    catch (e) { return reply(fail(e)); }
+  }
   if (url.pathname === '/api/dev/weather') { for (const k of ['desc', 'rain', 'temp', 'gust', 'wind']) if (url.searchParams.has(k)) (wx as any)[k] = k === 'desc' ? url.searchParams.get(k) : Number(url.searchParams.get(k)); for (const g of gardens.values()) g.weather = null; return send(res, 200, wx); }
   if (url.pathname === '/api/dev/linear') { const i = issues.get(String(url.searchParams.get('id'))); if (i) { i.type = String(url.searchParams.get('type')); i.state = i.type === 'completed' ? 'Done' : 'In Progress'; } return send(res, 200, { ok: !!i }); }
   if (url.pathname === '/api/garden/weather') {
@@ -87,6 +114,7 @@ http.createServer(async (req, res) => {
     const now = Date.now() + skew + (tg?.testSkew ?? 0); // only test gardens carry their own skew
     try {
       if (req.method === 'GET') {
+        if (url.searchParams.has('mine')) return send(res, 200, { gardens: [...gardens].filter(([, g]) => g.members.some((m) => m.id === id)).reverse().map(([code, g]) => ({ code, name: g.name })) });
         const g = gardens.get(String(url.searchParams.get('code')));
         if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
         if (!g.members.some((m) => m.id === id)) return send(res, 403, { error: '你还不是这个花园的成员' });

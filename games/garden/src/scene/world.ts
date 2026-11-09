@@ -56,6 +56,7 @@ import { GRASS_BY_SEASON } from './scenery';
 import type { TreeKind } from '../sim';
 import { WeatherFx } from './weatherfx';
 import type { WeatherKind } from '../sim';
+import { NoteHints } from './note-hints';
 import { decorModel, problemModel, catModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
 
 export const PITCH = 1.23;             // distance between plot centres
@@ -292,6 +293,8 @@ export class World {
   facade!: ReturnType<typeof porchFacade>;
   /** Mystery marks: the glinting mound over the buried chest, then the dug-up chest itself. */
   private questMarks = new Group();
+  /** Hint circles for notes hidden at a picked point (see note-hints.ts). */
+  readonly noteHints = new NoteHints();
   private questKey = '';
   private spots = new Group();
   private flies: { obj: Group; from: Vector3; to: Vector3; t: number; dur: number }[] = [];
@@ -457,7 +460,7 @@ export class World {
     { const [x, z] = cottagePoint(-1.55, 3.65); this.mailbox.group.position.set(x, .04, z); this.mailbox.group.rotation.y = COTTAGE_AT.rot; }
     this.scene.add(this.board.group, this.mailbox.group, this.fireworks.group);
     this.buildIsland();
-    this.scene.add(this.amenities.group,this.pond.group, this.problems, this.plotMarks, this.visitors, this.decor, this.spots, this.trees);
+    this.scene.add(this.amenities.group,this.pond.group, this.problems, this.plotMarks, this.visitors, this.decor, this.spots, this.trees, this.noteHints.group);
     this.pond.group.traverse((o) => { o.userData.pond = true; });
     this.isletBadge.position.set(ISLET_C.x, ISLET_C.y + 1.6, ISLET_C.z);
     this.isletBadge.userData.islet = true;
@@ -1105,7 +1108,7 @@ export class World {
   private petalFx: { m: Mesh; v: Vector3; t: number; spin: number }[] = [];
   private treeList: Parameters<World['setTrees']>[0] = [];
   setTrees(list: { id: string; kind: TreeKind; island?: IslandId; x: number; z: number; stage: 0 | 1 | 2; ready: boolean }[]) {
-    const key = list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}`).join('|');
+    const key = list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}:${t.island ?? HOME}:${t.x}:${t.z}`).join('|');
     if (this.trees.userData.key === key) return;
     this.trees.userData.key = key; this.treeList = list;
     const redo = () => { this.trees.userData.key = ''; this.setTrees(this.treeList); };
@@ -1221,18 +1224,31 @@ export class World {
   }
 
   private ghost: Object3D | null = null;
-  previewDecor(kind: DecorKind | `tree:${TreeKind}` | null, x = 0, z = 0, rot = 0, ok = true) {
-    if (this.ghost && (!kind || this.ghost.userData.kind !== kind)) { this.scene.remove(this.ghost); this.ghost = null; }
+  /** A see-through preview of what is being placed; `stage` shows a tree that is being moved at its real size. */
+  previewDecor(kind: DecorKind | `tree:${TreeKind}` | null, x = 0, z = 0, rot = 0, ok = true, stage: 0 | 1 | 2 = 0) {
+    const key = kind && kind.startsWith('tree:') ? `${kind}:${stage}` : kind;
+    if (this.ghost && (!key || this.ghost.userData.kind !== key)) { this.scene.remove(this.ghost); this.ghost = null; }
     if (!kind) return;
     if (!this.ghost) {
-      this.ghost = kind.startsWith('tree:') ? treeModel(kind.slice(5) as TreeKind, 0, 1, SEASON) : decorModel(kind as DecorKind, 1, this.lanternMat);
-      this.ghost.userData.kind = kind;
+      this.ghost = kind.startsWith('tree:') ? this.treeGhost(kind.slice(5) as TreeKind, stage) : decorModel(kind as DecorKind, 1, this.lanternMat);
+      this.ghost.userData.kind = key;
       this.ghost.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.material = (m.material as MeshStandardMaterial).clone(); (m.material as MeshStandardMaterial).transparent = true; (m.material as MeshStandardMaterial).opacity = 0.6; m.castShadow = false; } });
       this.scene.add(this.ghost);
     }
     this.ghost.position.set(x, 0, z);
     this.ghost.rotation.y = rot;
     this.ghost.traverse((o) => { const m = o as Mesh; if (m.isMesh) (m.material as MeshStandardMaterial).emissive?.set(ok ? '#1a4010' : '#601010'); });
+  }
+
+  /** The same model `setTrees` shows for this kind and stage (the code-built one until the model has loaded). */
+  private treeGhost(kind: TreeKind, stage: 0 | 1 | 2) {
+    const glb = stage && SEASON !== 'winter' ? cachedModel(`trees/${kind}`, () => {}, kind === 'maple' ? (o) => seasonMaple(o, SEASON) : undefined) : null;
+    if (!glb) return treeModel(kind, stage, 1, SEASON);
+    const m = glb.clone(true);
+    m.scale.setScalar(TREE_MODEL_SCALE[stage]);
+    const holder = new Group();
+    holder.add(m);
+    return holder;
   }
 
   private spotPosition(id: string) {
@@ -1343,7 +1359,7 @@ export class World {
   /** First solid surface under the pointer. */
   pickPoint(clientX: number, clientY: number): Vector3 | null {
     this.setRay(clientX, clientY);
-    const hits = this.ray.intersectObjects(this.scene.children, true).filter((h) => (h.object as Mesh).isMesh && !(h.object as Mesh).material.hasOwnProperty('uniforms') && h.object !== this.sea && !h.object.userData.spot);
+    const hits = this.ray.intersectObjects(this.scene.children, true).filter((h) => (h.object as Mesh).isMesh && !(h.object as Mesh).material.hasOwnProperty('uniforms') && h.object !== this.sea && !h.object.userData.spot && !h.object.userData.noteHint);
     return hits[0]?.point ?? null;
   }
 
@@ -1362,6 +1378,15 @@ export class World {
     return main;
   }
 
+  /** Where the pointer meets the horizontal plane at height `y` (e.g. a hint circle drawn on an island's grass). */
+  pickPlane(clientX: number, clientY: number, y: number): Vector3 | null {
+    this.setRay(clientX, clientY);
+    const o = this.ray.ray.origin, d = this.ray.ray.direction;
+    if (Math.abs(d.y) < 1e-4) return null;
+    const t = (y - o.y) / d.y;
+    return t > 0 ? o.clone().addScaledVector(d, t) : null;
+  }
+
   /** Where the pointer meets the island's grass level. */
   pickGround(clientX: number, clientY: number): Vector3 | null {
     this.setRay(clientX, clientY);
@@ -1372,6 +1397,23 @@ export class World {
   }
 
   feedFx(at?: Vector3) { this.pond.feed(at); }
+
+  /**
+   * Glide the camera over a point, keeping the current viewing direction (e.g. to a note's hint circles).
+   * `span` is the radius around the point that must fit in view.
+   */
+  lookNear(x: number, y: number, z: number, span = 0) {
+    this.stopFollowingDog();
+    if (this.insideHome) this.exitHome();
+    const target = new Vector3(x, y + 0.4, z);
+    const off = this.camera.position.clone().sub(this.controls.target);
+    const vfov = MathUtils.degToRad(this.camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
+    const fit = span > 0 ? span / Math.sin(Math.min(vfov, hfov) / 2) * (this.camera.aspect < 1 ? 1.2 : 1) : 0;
+    off.setLength(fit > 13 ? Math.min(fit, 45) : MathUtils.clamp(Math.max(off.length(), fit), 9, 13));
+    this.controls.maxDistance = Math.max(this.controls.maxDistance, off.length() + 2);
+    this.userMoved = true;
+    this.tween = { t: 0, dur: 1.1, from: this.camera.position.clone(), to: target.clone().add(off), fromT: this.controls.target.clone(), toT: target };
+  }
 
   setGift(on: boolean) { this.giftObj.visible = on; }
 
@@ -1854,6 +1896,7 @@ export class World {
   }
 
   private animateExtras(t: number, dt: number) {
+    this.noteHints.animate(t);
     const bob = (o: Object3D) => { if (typeof o.userData.bob === 'number') o.position.y = o.userData.bob + Math.sin(t * 2.6 + o.position.x) * 0.06; };
     this.problems.traverse((o) => {
       bob(o);

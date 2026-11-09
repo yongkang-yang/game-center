@@ -35,22 +35,23 @@ export function setPlayer(p: Player) {
 
 const headers = (p: Player) => ({ 'x-player-id': p.id, 'x-player-secret': p.secret, 'content-type': 'application/json' });
 
-export type LoadResult = { ok: true; save: CloudSave | null } | { ok: false; error: string; offline: boolean };
+export type LoadResult = { ok: true; save: CloudSave | null } | { ok: false; error: string; offline: boolean; inactive?: boolean };
 
 export async function cloudLoad(p: Player): Promise<LoadResult> {
   try {
     const res = await fetch(API, { headers: headers(p), cache: 'no-store' });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: body.error ?? `HTTP ${res.status}`, offline: res.status >= 500 || res.status === 404 };
+    if (!res.ok) return { ok: false, error: body.error ?? `HTTP ${res.status}`, offline: res.status >= 500 || res.status === 404, inactive: res.status === 409 && body.code === 'device_inactive' };
     return { ok: true, save: body.save };
   } catch {
     return { ok: false, error: '连不上服务器', offline: true };
   }
 }
 
-export async function cloudSave(p: Player, data: unknown, savedAt: number, keepalive = false): Promise<boolean> {
+export async function cloudSave(p: Player, data: unknown, savedAt: number, keepalive = false): Promise<boolean | 'device_inactive'> {
   try {
     const res = await fetch(API, { method: 'PUT', headers: headers(p), body: JSON.stringify({ slot: 0, data, savedAt }), keepalive });
+    if (res.status === 409 && (await res.json().catch(() => ({}))).code === 'device_inactive') return 'device_inactive';
     return res.ok;
   } catch {
     return false;
