@@ -10,6 +10,14 @@
       "maxDuration": 60
     }
   },
+  "rewrites": [
+    { "source": "/api/identity/status", "destination": "/api/identity?action=status" },
+    { "source": "/api/identity/pair/start", "destination": "/api/identity?action=pair-start" },
+    { "source": "/api/identity/pair/redeem", "destination": "/api/identity?action=pair-redeem" },
+    { "source": "/api/identity/takeover", "destination": "/api/identity?action=takeover" },
+    { "source": "/api/shapeline/health", "destination": "/api/shapeline/save?view=health" },
+    { "source": "/api/woodslide/health", "destination": "/api/woodslide/save?view=health" }
+  ],
   "headers": [
     {
       "source": "/(.*)/assets/(.*)",

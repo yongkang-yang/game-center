@@ -18,7 +18,8 @@ import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, im
 import './style.css';
 import { Vector3 } from 'three';
 import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/world';
-import { homeFinalCompletion } from './home-expansion';
+import { homeFinalCompletion, POND_CENTER } from './home-expansion';
+import { COTTAGE_AT } from './layout';
 import { buildPlant } from './scene/plants';
 import {
   COMPANIONS, companionOf, type CompanionKind, Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
@@ -26,14 +27,15 @@ import {
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, fishFeedsLeft, fishFeedNeed, FISH_FEED_HOURS, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
   FISH, fishOf, fishCapacity, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
-  petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, treeVariants, spotAvailable,
+  NOTE_AREA_R, NOTE_DECOYS, MAX_HIDDEN_NOTES, noteAreaCentre, noteAreas, noteSpotIsland, noteCircles, noteCircleAt, toWorld, type NoteCircle, HOME, FLOWER_ISLET, type IslandId,
+  petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, treeVariants,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS, type Wish,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
-  TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
+  TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, treeMoveOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS, playableWeather, forcedWeatherKind } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
-import { api, getPlayer, ApiError, BUILD, operator, operatorApi } from './net';
+import { api, getPlayer, ApiError, BUILD, operator, operatorApi, identityApi } from './net';
 import { setupNoticeCenter } from './notice-center';
 import { loadProgress } from './loading';
 import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
@@ -54,6 +56,7 @@ const syncMe = () => { me = operator.active && operator.viewAs ? operator.viewAs
 addEventListener('storage', (e) => {
   if (e.key !== 'gamecenter:player' && e.key !== 'garden:code' && e.key !== null) return;
   if (e.key === 'garden:code') code = e.newValue ?? '';
+  if (e.key === 'gamecenter:player' || e.key === null) { location.reload(); return; }
   syncMe(); garden = null; mysteriesUI.reset(); observationsUI.reset(); gardenObservations.reset(); dogFinds.sync('', '');
   document.querySelectorAll<HTMLElement>('.modal').forEach((el) => { el.hidden = true; });
   document.querySelectorAll('.mystery-discovery').forEach((el) => el.remove());
@@ -108,6 +111,37 @@ const partner = () => garden?.members.find((m) => m.id !== me) ?? null;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const uid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 12);
 const spotName = (id: string) => SPOTS.find((s) => s.id === id)?.name ?? '某个地方';
+/** A rough, friendly description of where a point is: the nearest landmark, never the exact spot. */
+const NOTE_LANDMARKS: { x: number; z: number; name: string }[] = [
+  { x: COTTAGE_AT.x, z: COTTAGE_AT.z, name: '小屋附近' },
+  { x: POND_CENTER.x, z: POND_CENTER.z, name: '池塘边' },
+  ...Array.from({ length: MAIN_PLOTS }, (_, i) => ({ x: plotCenter(i).x, z: plotCenter(i).z, name: '花圃附近' })),
+  { x: 5.2, z: -3.5, name: '大树附近' },
+  { x: 8.65, z: 4.85, name: '吊桥附近' },
+];
+function areaName(island: IslandId, x: number, z: number) {
+  if (island === FLOWER_ISLET) return '吊桥那边的小岛上';
+  if (island !== HOME) return '另一座岛上';
+  let best = '草地上', bestD = 4;
+  for (const l of NOTE_LANDMARKS) { const d = Math.hypot(l.x - x, l.z - z); if (d < bestD) { best = l.name; bestD = d; } }
+  return best;
+}
+/**
+ * Where a note is, in words: its old hiding spot, or (for a picked point) the area around its real circle.
+ * The partner's copy of an unfound note does not say which circle is real, so it gets no place name.
+ */
+const noteWhere = (n: Note) => (!n.place ? spotName(n.spot)
+  : n.place.island && n.place.cx !== undefined && n.place.cz !== undefined ? areaName(n.place.island, n.place.cx, n.place.cz) : '岛上');
+const groundY = (island: IslandId | undefined) => toWorld(island ?? HOME, 0, 0).y;
+/** Circles this viewer already searched without luck (kept on this device only), so they dim and are not retried. */
+const NOTE_GUESSES_KEY = 'garden:note-guesses';
+const noteGuesses = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(NOTE_GUESSES_KEY) ?? '[]') as string[]; } catch { return []; } })());
+const guessKey = (n: Note, c: NoteCircle) => `${n.id}@${c.x},${c.z}`;
+function rememberGuess(n: Note, c: NoteCircle) {
+  noteGuesses.add(guessKey(n, c));
+  const live = new Set((garden?.notes ?? []).filter((x) => !x.foundAt).map((x) => x.id));
+  try { localStorage.setItem(NOTE_GUESSES_KEY, JSON.stringify([...noteGuesses].filter((k) => live.has(k.split('@')[0])))); } catch { /* ignore */ }
+}
 const plotName = (i: number) => (i >= MAIN_PLOTS ? '小岛花圃' : '这块地');
 
 // ---------- rendering the garden ----------
@@ -124,7 +158,8 @@ function plantKey(p: Plant | null, t: number, fallen: boolean) {
 /** Partner's notes that are still hidden, and those that have been waiting long enough to sparkle. */
 const hiddenForMe = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by !== me);
 const mineHidden = () => (garden?.notes ?? []).filter((n) => !n.foundAt && n.by === me);
-const freeSpots = () => SPOTS.filter((s) => (!garden || spotAvailable(garden, s.id)) && !garden?.notes.some((n) => n.spot === s.id && !n.foundAt)).map((s) => s.id);
+/** Hiding a note: the point being chosen (tap, preview, then confirm) and the id the note will get. */
+let noteDraft: { id: string; at: Vector3 | null; island: IslandId | null } | null = null;
 
 const manorUI = setupManor({ garden: () => garden, me: () => me, now: () => now(), act: (a, ok, snd) => act(a, ok, snd), openInfo: (fn) => openInfo(fn), hideInfo: () => hideInfo(),
   openConstruction: () => { hideInfo(); noticeCenter.open('construction'); },
@@ -244,8 +279,19 @@ function render() {
     }
   }
   world.setTrees(garden.trees.map((x) => ({ id: x.id, kind: x.kind, island: x.island, x: x.x, z: x.z, stage: treeAge(x, t).stage, ready: treeShakeReady(garden!, x, me, t) })));
-  if (tool === 'sign' && signMode === 'note') world.showSpots(freeSpots(), 'pick');
-  else world.showSpots(hiddenForMe().filter((n) => t - n.at > 24 * HOUR).map((n) => n.spot), 'hint');
+  // notes in the old fixed hiding spots sparkle there; notes hidden at a picked point get a glowing circle
+  world.showSpots(hiddenForMe().filter((n) => !n.place).map((n) => n.spot), 'hint');
+  world.noteHints.setAreas(hiddenForMe().filter((n) => n.place).map((n) => {
+    const circles = noteCircles(n);
+    return {
+      id: n.id, r: NOTE_AREA_R,
+      circles: circles.map((c) => ({ ...c, dim: noteGuesses.has(guessKey(n, c)) })),
+      label: n.hint ? `✉ ${n.hint}` : circles.length > 1 ? '✉ 纸条在其中一个圈里' : '✉ 纸条就在这一圈里',
+    };
+  }));
+  world.noteHints.setOwn(tool === 'sign' && signMode === 'note'
+    ? mineHidden().filter((n) => n.place?.x !== undefined && n.place.z !== undefined).map((n) => ({ id: n.id, x: n.place!.x!, y: n.place!.y ?? groundY(n.place!.island), z: n.place!.z! }))
+    : []);
   world.setGift(giftReady(garden, me, t));
 
   // real weather from Buienradar (stored on the garden by the server)
@@ -343,8 +389,23 @@ addNeeds(() => {
   if (ripeStars.length) out.push({ id: 'harvest-starlight', tone: 'gold', priority: 76, text: `✦ ${stars(ripeStars.length)}开了 · 一键收获`, run: () => harvestPlots(ripeStars) });
   const notes = hiddenForMe();
   if (notes.length) out.push({ id: 'note', tone: 'love', priority: 60, text: `✉ TA 藏了 ${notes.length} 张纸条`, run: () => {
-    const hints = notes.map((n) => n.hint).filter(Boolean);
-    toast(hints.length ? `提示：${hints.join(' / ')}` : 'TA 没留提示，在岛上到处点点看吧（石头下、树叶里、花盆里……）', 'love', 5000);
+    // each tap shows the next note: fly over its circle (or old hiding spot) and say where it is
+    const n = notes[noteHintTurn++ % notes.length];
+    const said = n.hint ? `TA 的提示：「${n.hint}」` : 'TA 没留提示';
+    if (n.place) {
+      setTool('look');
+      // frame all of this note's circles, so the camera does not point at the real one
+      const cs = noteCircles(n), mx = cs.reduce((a, c) => a + c.x, 0) / cs.length, mz = cs.reduce((a, c) => a + c.z, 0) / cs.length;
+      const span = Math.max(0, ...cs.map((c) => Math.hypot(c.x - mx, c.z - mz))) + NOTE_AREA_R + 1.2;
+      world.lookNear(mx, Math.max(...cs.map((c) => c.y)), mz, span);
+      const left = cs.filter((c) => !noteGuesses.has(guessKey(n, c))).length;
+      toast(cs.length > 1 ? `${said}。岛上亮起了 ${cs.length} 个发光圈，纸条藏在其中一个里${left < cs.length ? `（还剩 ${left} 个没找过）` : ''}，点圈里任意地方试试`
+        : `${said}。点发光圈里任意地方就能找到`, 'love', 6000);
+    } else {
+      const sp = SPOT_POS[n.spot];
+      if (sp) world.lookNear(sp.p.x, Math.min(sp.p.y, 1), sp.p.z);
+      toast(`${said}。纸条藏在${spotName(n.spot)}，点一下闪光的地方`, 'love', 6000);
+    }
   } });
   const eaten = garden.seedLosses?.find((h) => h.at + 12 * HOUR > t);
   if (eaten) out.push({ id: 'seed-eaten', tone: '', priority: 35, text: '小鸟吃了种子 · 可以重新播种', run: () => { setTool('plant'); toast('空下来的花圃可以重新播种，喂饱宠物或放稻草人能护住种子'); } });
@@ -476,14 +537,17 @@ function noticeOperatorViews() {
   void act([{ op: 'ackOperatorViews' }]);
 }
 
+/** Another device is playing: stop polling until this one takes over (the page then reloads). */
+let deviceInactive = false;
+const isInactive = (e: unknown) => e instanceof ApiError && e.code === 'device_inactive';
 async function refresh(quiet = true) {
-  if (!code || busy) return;
+  if (!code || busy || deviceInactive) return;
   const playerId = getPlayer().id, gardenCode = code, revision = mutationRevision;
   try { const reply = await api.get(gardenCode); if (getPlayer().id === playerId && code === gardenCode && revision === mutationRevision) adopt(reply); }
   catch (e) {
     if (getPlayer().id !== playerId || code !== gardenCode) return;
     if (e instanceof ApiError && (e.status === 403 || e.status === 404)) { forget(); openWelcome(e.message); }
-    else if (!quiet) toast((e as Error).message, 'bad');
+    else if (!quiet && !isInactive(e)) toast((e as Error).message, 'bad');
   }
 }
 
@@ -523,7 +587,12 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
     if (action?.op === 'plant' || action?.op === 'water') at = world.toScreen(world.plantTop(action.op === 'plant' ? action.plot : action.plots[0]));
     mysteriesUI.discovery(before, reply.garden, at);
   }
-  catch (e) { toast((e as Error).message, 'bad'); busy = false; await refresh(false); return false; }
+  catch (e) {
+    busy = false;
+    // the dialog explains it; undo the optimistic change instead of asking the server again
+    if (isInactive(e)) { garden = before; render(); return false; }
+    toast((e as Error).message, 'bad'); await refresh(false); return false;
+  }
   finally { busy = false; if (!garden && code) void refresh(false); }
   return true;
 }
@@ -541,6 +610,7 @@ const TOOLS: Tool[] = ['look', 'plant', 'sign', 'feed', 'decor', 'dig'];
 let tool: Tool = 'look';
 let seed: SpeciesId = 'tulip';
 let signMode: 'sign' | 'note' = 'sign';
+let noteHintTurn = 0;
 /** What the decor tool is holding: a decoration, or a tree sapling (`tree:sakura`). */
 type Placeable = DecorKind | `tree:${TreeKind}`;
 let decorKind: Placeable | null = null;
@@ -567,6 +637,7 @@ function setTool(t: Tool) {
   document.body.dataset.tool = t;
   world.setPlotHints(t === 'plant');
   if (t !== 'decor') { decorKind = null; ghostAt = null; world.previewDecor(null); }
+  if (t !== 'sign' || signMode !== 'note') clearNoteDraft();
   if (t === 'sign') renderSignBar();
   if (t === 'decor') renderDecorBar();
   if (t === 'plant') renderSeeds();
@@ -577,7 +648,7 @@ function setTool(t: Tool) {
 function updateHint() {
   if (world.insideHome) { $('hint').textContent='WASD / 方向键走动 · 拖动画面转头 · 点击或 E 开合';return; }
   let h = HINTS[tool];
-  if (tool === 'sign') h = signMode === 'sign' ? '点一块地，在旁边插一块留言木牌' : '点一个绿色的「纸」标记，把纸条藏在那里';
+  if (tool === 'sign') h = signMode === 'sign' ? '点一块地，在旁边插一块留言木牌' : '点岛上任意地方选藏纸条的位置，选好后点「藏在这里」';
   if (tool === 'decor') h = decorKind ? '移动到想放的位置，点一下放下（手机上点两次）；按 R 或「旋转」转方向' : '选一件仓库里的装饰；在商店买更多';
   $('hint').textContent = h;
 }
@@ -618,8 +689,44 @@ $('seedBar').addEventListener('click', (e) => {
 function renderSignBar() {
   $('subBar').innerHTML = `
     <button class="seed wide${signMode === 'sign' ? ' on' : ''}" data-mode="sign"><b>插木牌</b><small>大家都看得到，读过后收起</small></button>
-    <button class="seed wide${signMode === 'note' ? ' on' : ''}" data-mode="note"><b>藏纸条</b><small>藏在岛上某处，等 TA 找到</small></button>
-    ${mineHidden().length ? `<div class="sub-note">你藏的 ${mineHidden().length} 张纸条还没被找到：${mineHidden().map((n) => esc(spotName(n.spot))).join('、')}</div>` : ''}`;
+    <button class="seed wide${signMode === 'note' ? ' on' : ''}" data-mode="note"><b>藏纸条</b><small>藏在岛上任意地方，TA 会看到提示</small></button>
+    ${signMode === 'note' ? noteDraftBar() : ''}
+    ${mineHidden().length ? `<div class="sub-note">你藏的 ${mineHidden().length} 张纸条还没被找到：${mineHidden().map((n) => esc(noteWhere(n))).join('、')}</div>` : ''}`;
+}
+function noteDraftOk() {
+  const d = noteDraft;
+  if (!d?.at || !d.island || !garden) return false;
+  return !garden.notes.some((n) => n.place?.x !== undefined && !n.foundAt && Math.hypot(n.place.x - d.at!.x, n.place.z! - d.at!.z) < 0.8);
+}
+function noteDraftBar() {
+  const d = noteDraft, ok = noteDraftOk();
+  const full = mineHidden().filter((n) => n.place).length >= MAX_HIDDEN_NOTES;
+  const status = full ? `你已经藏了 ${MAX_HIDDEN_NOTES} 张纸条，等 TA 找到几张再藏吧`
+    : !d?.at ? '点岛上任意地方：草地、树下、屋顶、池塘边都可以。'
+    : !d.island ? '这里不在岛上，换个地方吧。'
+    : ok ? `TA 会看到 ${1 + NOTE_DECOYS} 个发光圈：亮绿的是真的（在${areaName(d.island, d.at.x, d.at.z)}），淡的是障眼法。点「藏在这里」写纸条。` : '这里已经藏了一张纸条，换个地方吧。';
+  return `<div class="sub-note" role="status">${esc(status)}</div>
+    <button class="pill" data-note-confirm ${!ok || full ? 'disabled' : ''}>藏在这里</button>`;
+}
+function clearNoteDraft() {
+  if (!noteDraft) return;
+  noteDraft = null;
+  world.noteHints.setPreview(null, null, false);
+}
+/** Hiding a note: tap anywhere to move the preview; the circle shown is the one the partner will see. */
+function pickNoteSpot(x: number, y: number) {
+  if (!garden) return;
+  const at = world.pickPoint(x, y) ?? world.pickGround(x, y);
+  noteDraft ??= { id: uid(), at: null, island: null };
+  noteDraft.at = at;
+  noteDraft.island = at ? noteSpotIsland(garden, at.x, at.z) : null;
+  if (at && noteDraft.island) {
+    const ok = noteDraftOk(), c = noteAreaCentre(noteDraft.id, at.x, at.z);
+    // the same decoys the server will store (deterministic per note id and garden layout)
+    const decoys = noteAreas(garden, noteDraft.id, noteDraft.island, c.cx, c.cz).filter((q) => q.x !== c.cx || q.z !== c.cz);
+    world.noteHints.setPreview({ x: at.x, y: at.y, z: at.z, groundY: groundY(noteDraft.island) }, { x: c.cx, z: c.cz, r: NOTE_AREA_R }, ok, decoys);
+  } else world.noteHints.setPreview(at ? { x: at.x, y: at.y, z: at.z, groundY: at.y } : null, null, false);
+  renderSignBar();
 }
 function renderDecorBar() {
   if (!garden) return;
@@ -636,7 +743,8 @@ function renderDecorBar() {
 $('subBar').addEventListener('click', (e) => {
   const el = e.target as HTMLElement;
   const m = el.closest<HTMLElement>('[data-mode]');
-  if (m) { signMode = m.dataset.mode as 'sign' | 'note'; renderSignBar(); updateHint(); render(); return; }
+  if (m) { signMode = m.dataset.mode as 'sign' | 'note'; if (signMode !== 'note') clearNoteDraft(); renderSignBar(); updateHint(); render(); return; }
+  if (el.closest('[data-note-confirm]')) { if (noteDraft?.at && noteDraftOk()) openHide(); return; }
   const d = el.closest<HTMLElement>('[data-decor]');
   if (d) { decorKind = d.dataset.decor as Placeable; ghostAt = null; renderDecorBar(); updateHint(); return; }
   if (el.closest('[data-rot]')) { rotateGhost(); return; }
@@ -746,7 +854,8 @@ function showTree(id: string) {
       : '<p class="muted">今天已经摇过了，明天再来。</p>';
     return `<h3>${info.name}<small>${stageName}</small></h3>
       <div class="bar"><i style="width:${Math.round(age.f * 100)}%"></i></div>
-      <p class="muted">${info.blurb}。${nickOf(tr.by)}在 ${ago(tr.plantedAt)}种下的。</p>${shake}`;
+      <p class="muted">${info.blurb}。${nickOf(tr.by)}在 ${ago(tr.plantedAt)}种下的。</p>${shake}
+      <div class="btns"><button class="pill small" data-movetree="${tr.id}">搬到别处</button></div>`;
   });
 }
 
@@ -781,6 +890,7 @@ $('info').addEventListener('click', (e) => {
   const b = el.closest<HTMLElement>('button');
   if (!b) return;
   if (b.dataset.shake) { shakeTree(b.dataset.shake); setTimeout(() => showTree(b.dataset.shake!), 300); return; }
+  if (b.dataset.movetree) { startPetInteraction('tree', b.dataset.movetree); return; }
   if (b.dataset.chalk) { hideInfo(); openChalk(); return; }
   if (b.dataset.memos) { openSettings(); setTimeout(() => $('setMemos').scrollIntoView({ behavior: 'smooth', block: 'center' }), 120); return; }
   if (b.dataset.water) waterPlots([Number(b.dataset.water)]);
@@ -877,11 +987,19 @@ function claim(id: string) {
     h.kind === 'cat' ? sfx.meow : sfx.coin);
 }
 
-function findNote(n: Note) {
-  act([{ op: 'find', id: n.id }], undefined, sfx.paper).then((ok) => {
+function findNote(n: Note, at?: { x: number; z: number }, circle?: NoteCircle) {
+  act([{ op: 'find', id: n.id, ...(n.place && at ? { x: at.x, z: at.z } : {}) }], undefined, n.place ? undefined : sfx.paper).then((ok) => {
     if (!ok || !garden) return;
     const found = garden.notes.find((x) => x.id === n.id);
-    $('foundMeta').textContent = `${nickOf(n.by)} ${ago(n.at)}藏在${spotName(n.spot)}的纸条 · ✿ +5`;
+    if (n.place && found?.foundBy !== me) {
+      // one of the decoys: the server found nothing here
+      if (circle) rememberGuess(n, circle);
+      render();
+      toast('这里没有，换个发光圈找找', 'love');
+      return;
+    }
+    if (n.place) sfx.paper();
+    $('foundMeta').textContent = `${nickOf(n.by)} ${ago(n.at)}藏在${noteWhere(n)}的纸条 · ✿ +5`;
     $('foundText').textContent = found?.text ?? '';
     paintFound(found);
     $('foundModal').hidden = false;
@@ -1170,7 +1288,7 @@ function paintFound(note: Note | undefined) {
   if (paint.signoff) signoff.style.color = paint.signoffInk;
 }
 
-let signPlot = -1, digPlot = -1, hideSpot = '';
+let signPlot = -1, digPlot = -1;
 function plotAction(i: number) {
   if (!garden) return;
   if (!plotOpen(garden, i)) { openExpand(); return; }
@@ -1184,7 +1302,6 @@ function plotAction(i: number) {
         .then((ok) => { if (ok && seed === 'starlight') { seed = 'tulip'; renderSeeds(); } });
       break;
     case 'sign':
-      if (signMode === 'note') { toast('藏纸条要点绿色的「纸」标记'); return; }
       signPlot = i;
       $('signWhere').textContent = p ? `插在这株${speciesOf(p.species).name}旁边` : `插在${plotName(i)}旁边`;
       ($('signText') as HTMLTextAreaElement).value = '';
@@ -1205,9 +1322,9 @@ function plotAction(i: number) {
   }
 }
 
-function openHide(spot: string) {
-  hideSpot = spot;
-  $('noteWhere').textContent = `藏在${spotName(spot)}`;
+function openHide() {
+  if (!noteDraft?.at || !noteDraft.island) return;
+  $('noteWhere').textContent = `藏在你选的地方 · ${areaName(noteDraft.island, noteDraft.at.x, noteDraft.at.z)}`;
   noteText.value = '';
   ($('noteHint') as HTMLInputElement).value = '';
   syncStyleChoices();
@@ -1252,8 +1369,11 @@ $('noteOk').addEventListener('click', () => {
   $('noteModal').hidden = true;
   const styleIds: NoteStyleIds = {};
   for (const kind of NOTE_STYLE_KINDS) styleIds[kind] = noteChoice[kind];
-  act([{ op: 'hide', id: uid(), spot: hideSpot, text, hint: ($('noteHint') as HTMLInputElement).value, styleIds }], `藏好了，${spotName(hideSpot)}`, sfx.paper)
-    .then(() => { if (tool === 'sign') renderSignBar(); });
+  const d = noteDraft;
+  if (!d?.at || !d.island) return;
+  const where = areaName(d.island, d.at.x, d.at.z);
+  act([{ op: 'hide', id: d.id, x: d.at.x, y: d.at.y, z: d.at.z, text, hint: ($('noteHint') as HTMLInputElement).value, styleIds }], `藏好了，在${where}，等 TA 来找`, sfx.paper)
+    .then((ok) => { if (ok) clearNoteDraft(); if (tool === 'sign') renderSignBar(); render(); });
 });
 $('signStyles').addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-style-id]');
@@ -1292,7 +1412,7 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
   if (petInteraction && e.pointerType === 'mouse' && !down) {
-    if (!petInteraction.at) previewPetAt(world.pickPetGround(e.clientX, e.clientY));
+    if (!petInteraction.at) previewPetAt(pickInteractionGround(e.clientX, e.clientY));
     return;
   }
   if (down?.painting && e.pointerId === down.id) {
@@ -1332,7 +1452,7 @@ function tap(x: number, y: number, pointer: string) {
   }
   if (petInteraction) {
     if (petInteraction.pending) return;
-    petInteraction.at = world.pickPetGround(x, y);
+    petInteraction.at = pickInteractionGround(x, y);
     renderPetInteraction();
     return;
   }
@@ -1368,19 +1488,26 @@ function tap(x: number, y: number, pointer: string) {
     return;
   }
 
-  // hiding a note: pick one of the free spots
-  if (tool === 'sign' && signMode === 'note') {
-    const hit = world.pick(x, y);
-    const spot = hit?.kind === 'spot' ? hit.id! : world.spotAt(x, y, freeSpots());
-    if (spot) openHide(spot); else toast('点绿色的「纸」标记选一个藏的地方');
-    return;
-  }
+  // hiding a note: tap anywhere on an island to choose the point, then confirm in the bar
+  if (tool === 'sign' && signMode === 'note') { pickNoteSpot(x, y); return; }
 
-  // finding a note: clicking where the partner hid one
+  // finding a note: a tap anywhere inside a glowing circle, or on one of the old hiding spots
   const hidden = hiddenForMe();
   if (hidden.length && (tool === 'look' || tool === 'sign')) {
-    const spot = world.spotAt(x, y, hidden.map((n) => n.spot));
-    if (spot) { findNote(hidden.find((n) => n.spot === spot)!); return; }
+    // circles are drawn over everything on the grass, so test the tap against each circle's own ground plane
+    let inArea: { note: Note; index: number } | null = null, pt: Vector3 | null = null;
+    if (garden) for (const level of new Set(hidden.flatMap((n) => noteCircles(n).map((c) => c.y)))) {
+      const p = world.pickPlane(x, y, level), hit = p ? noteCircleAt(garden.notes, me, p.x, p.z, (n, c) => noteGuesses.has(guessKey(n, c))) : null;
+      if (hit && noteCircles(hit.note)[hit.index].y === level) { inArea = hit; pt = p; break; }
+    }
+    if (inArea && pt) {
+      const circle = noteCircles(inArea.note)[inArea.index];
+      if (noteGuesses.has(guessKey(inArea.note, circle))) { toast('这个圈已经找过了，去别的发光圈看看', 'love'); return; }
+      findNote(inArea.note, { x: pt.x, z: pt.z }, circle);
+      return;
+    }
+    const spot = world.spotAt(x, y, hidden.filter((n) => !n.place).map((n) => n.spot));
+    if (spot) { findNote(hidden.find((n) => n.spot === spot && !n.place)!); return; }
   }
 
   // digging for a mystery: the buried chest, the treasure map's X
@@ -1475,10 +1602,11 @@ function tap(x: number, y: number, pointer: string) {
       const tr = garden.trees.find((x) => x.id === hit.id);
       if (!tr) return;
       if (tool === 'dig') {
-        confirmBox(`挖起${treeOf(tr.kind).name}？`, '挖起来会变回一棵树苗放回仓库，重新种下后要从头长。', '挖起来', () => act([{ op: 'moveTree', id: tr.id }], '树苗放回仓库了', sfx.tap));
+        confirmBox(`挖起${treeOf(tr.kind).name}？`, '挖起来会变回一棵树苗放回仓库，重新种下后要从头长。想换个地方又不想重新长，用「看看」点这棵树，选「搬到别处」。', '挖起来', () => act([{ op: 'moveTree', id: tr.id }], '树苗放回仓库了', sfx.tap));
         return;
       }
-      if (treeShakeReady(garden, tr, me, now())) shakeTree(tr.id); else showTree(tr.id);
+      // a ready tree shakes first; its card (with 「搬到别处」) follows, as with the card's own shake button
+      if (treeShakeReady(garden, tr, me, now())) { shakeTree(tr.id); setTimeout(() => showTree(tr.id), 300); } else showTree(tr.id);
       return;
     }
     case 'sign': if (tool === 'look' || tool === 'sign') { openBoard(hit.id); return; } break;
@@ -1544,8 +1672,8 @@ function openBoard(focus?: string) {
     html: signCard(s, s.id === focus ? 'focus' : '', `<div class="meta"><b>${esc(nickOf(s.by))}</b> · ${ago(s.at)} · 木牌${signVisible(garden!, s) ? '' : '（已收起）'}</div>`),
   }));
   for (const n of garden.notes) {
-    if (n.foundAt) items.push({ at: n.foundAt, html: paperCard(`<b>${esc(nickOf(n.by))}</b> 藏在${esc(spotName(n.spot))}的纸条 · ${esc(nickOf(n.foundBy!))}${ago(n.foundAt)}找到`, n.text, n.styleIds, n.by) });
-    else if (n.by === me) items.push({ at: n.at, html: paperCard(`你藏在${esc(spotName(n.spot))}的纸条 · ${ago(n.at)} · TA 还没找到`, n.text, n.styleIds, n.by, 'pending') });
+    if (n.foundAt) items.push({ at: n.foundAt, html: paperCard(`<b>${esc(nickOf(n.by))}</b> 藏在${esc(noteWhere(n))}的纸条 · ${esc(nickOf(n.foundBy!))}${ago(n.foundAt)}找到`, n.text, n.styleIds, n.by) });
+    else if (n.by === me) items.push({ at: n.at, html: paperCard(`你藏在${esc(noteWhere(n))}的纸条 · ${ago(n.at)} · TA 还没找到`, n.text, n.styleIds, n.by, 'pending') });
   }
   items.sort((a, b) => b.at - a.at);
   $('boardList').innerHTML = items.length ? items.map((x) => x.html).join('')
@@ -1662,8 +1790,10 @@ function openExpand() {
     () => act([{ op: 'expand' }], '小岛开垦好了！', sfx.harvest));
 }
 
-// ---------- pet placement and aiming (the same select / confirm flow for touch and mouse) ----------
-let petInteraction: { kind: 'bed' | 'ball'; at: Vector3 | null; pending: boolean } | null = null;
+// ---------- moving the dog's bed or a tree, aiming the ball (the same select / confirm flow for touch and mouse) ----------
+let petInteraction: { kind: 'bed' | 'ball' | 'tree'; at: Vector3 | null; pending: boolean; treeId?: string } | null = null;
+/** Moving a tree only goes on the main island's grass; the dog's things can also go to the other islands. */
+const pickInteractionGround = (x: number, y: number) => petInteraction?.kind === 'tree' ? world.pickGround(x, y) : world.pickPetGround(x, y);
 
 function cancelPetInteraction() {
   if (!petInteraction) return;
@@ -1671,17 +1801,19 @@ function cancelPetInteraction() {
   delete document.body.dataset.petInteraction;
   world.dog.previewBed(null);
   world.dog.previewBall(null);
+  world.previewDecor(null);
   $('subBar').hidden = true;
   canvas.style.cursor = '';
   updateHint();
 }
 
-function startPetInteraction(kind: 'bed' | 'ball') {
-  if (!garden?.pet || busy) return;
+function startPetInteraction(kind: 'bed' | 'ball' | 'tree', treeId?: string) {
+  if (!garden || busy) return;
+  if (kind === 'tree' ? !garden.trees.some((t) => t.id === treeId) : !garden.pet) return;
   if (kind === 'ball' && petHungry(garden, now())) { toast('小狗饿得没力气玩了，先喂点吃的', 'bad'); return; }
   setTool('look');
   hideInfo();
-  petInteraction = { kind, at: null, pending: false };
+  petInteraction = { kind, at: null, pending: false, treeId };
   document.body.dataset.petInteraction = kind;
   canvas.style.cursor = 'crosshair';
   renderPetInteraction();
@@ -1689,6 +1821,12 @@ function startPetInteraction(kind: 'bed' | 'ball') {
 
 function previewPetAt(at: Vector3 | null) {
   if (!petInteraction || !garden) return false;
+  if (petInteraction.kind === 'tree') {
+    const tr = garden.trees.find((t) => t.id === petInteraction!.treeId);
+    const ok = !!tr && !!at && treeMoveOk(garden, tr.id, at.x, at.z);
+    if (tr && at) world.previewDecor(`tree:${tr.kind}`, at.x, at.z, 0, ok, treeAge(tr, now()).stage); else world.previewDecor(null);
+    return ok;
+  }
   const ok = !!at && (petInteraction.kind === 'bed' ? petBedSpotOk(garden, at.x, at.z) : ballSpotOk(garden, at.x, at.z));
   if (petInteraction.kind === 'bed') world.dog.previewBed(at, ok);
   else world.dog.previewBall(at, ok);
@@ -1700,11 +1838,14 @@ function renderPetInteraction() {
   const { kind, at, pending } = petInteraction;
   const ok = previewPetAt(at);
   $('hint').textContent = kind === 'bed' ? '点草地选择狗窝的新位置，绿色可以放；选好后点「放在这里」'
+    : kind === 'tree' ? '点草地选择树的新位置，绿色可以种；选好后点「种在这里」'
     : '点草地选择球的落点，弧线就是飞行轨迹；选好后点「扔到这里」';
   $('subBar').hidden = false;
-  const html = `<div class="sub-note"><div>${kind === 'bed' ? '点草地预览狗窝的位置，绿色可以放。' : '点草地选择落点，弧线就是球的飞行轨迹。'}</div>
-    <div role="status">${pending ? '正在保存…' : !at ? '选好位置后，再点下面的按钮确认。' : ok ? '位置已选好，可以确认或点别处调整。' : '这里不合适，请选空旷的草地。'}</div></div>
-    <button class="pill" data-pet-confirm ${!ok || pending ? 'disabled' : ''}>${kind === 'bed' ? '放在这里' : '扔到这里'}</button>
+  const lead = kind === 'bed' ? '点草地预览狗窝的位置，绿色可以放。' : kind === 'tree' ? '点草地预览树的新位置，绿色可以种。树会保留现在的大小。' : '点草地选择落点，弧线就是球的飞行轨迹。';
+  const bad = kind === 'tree' ? '这里种不下，树要离别的树、装饰和岛边远一点。' : '这里不合适，请选空旷的草地。';
+  const html = `<div class="sub-note"><div>${lead}</div>
+    <div role="status">${pending ? '正在保存…' : !at ? '选好位置后，再点下面的按钮确认。' : ok ? '位置已选好，可以确认或点别处调整。' : bad}</div></div>
+    <button class="pill" data-pet-confirm ${!ok || pending ? 'disabled' : ''}>${kind === 'bed' ? '放在这里' : kind === 'tree' ? '种在这里' : '扔到这里'}</button>
     <button class="pill" data-pet-cancel>取消</button>`;
   if ($('subBar').innerHTML !== html) $('subBar').innerHTML = html;
 }
@@ -1712,9 +1853,20 @@ function renderPetInteraction() {
 $('subBar').addEventListener('click', async (e) => {
   const el = e.target as HTMLElement;
   if (el.closest('[data-pet-cancel]')) { cancelPetInteraction(); return; }
-  if (!el.closest('[data-pet-confirm]') || !petInteraction?.at || petInteraction.pending || busy || !garden?.pet) return;
+  if (!el.closest('[data-pet-confirm]') || !petInteraction?.at || petInteraction.pending || busy || !garden) return;
   const interaction = petInteraction, { kind, at } = interaction;
-  if (!previewPetAt(at)) return;
+  if (kind === 'tree') {
+    const tr = garden.trees.find((t) => t.id === interaction.treeId);
+    if (!tr || !previewPetAt(at)) return;
+    interaction.pending = true;
+    renderPetInteraction();
+    const ok = await act([{ op: 'relocateTree', id: tr.id, x: at!.x, z: at!.z }], `${treeOf(tr.kind).name}搬好家了`, sfx.plant);
+    if (petInteraction !== interaction) return;
+    interaction.pending = false;
+    if (ok) cancelPetInteraction(); else renderPetInteraction();
+    return;
+  }
+  if (!garden.pet || !previewPetAt(at)) return;
   if (!(kind==='bed'?world.dog.canReach(at!):world.dog.canFetch(at!))) { toast('小狗走不到这里，换个更空旷的位置吧', 'bad'); return; }
   interaction.pending = true;
   renderPetInteraction();
@@ -2579,7 +2731,106 @@ $('btnShot').addEventListener('click', takePhoto);
 $('btnClean').addEventListener('click', () => { hideInfo(); closePops(); document.body.classList.add('clean'); });
 $('btnUnclean').addEventListener('click', () => document.body.classList.remove('clean'));
 
-// ---------- pairing ----------
+// ---------- device sign-in ----------
+let pairingEnabled = false;
+let pairExpiresAt = 0;
+function setPairingEnabled(enabled: boolean) {
+  pairingEnabled = enabled;
+  $('pairSettings').hidden = !enabled;
+  $('pairLogin').hidden = !enabled;
+  if (!enabled) { $('pairDisplay').hidden = true; $('pairForm').hidden = true; }
+}
+async function checkIdentity() {
+  try {
+    const status = await identityApi.status();
+    setPairingEnabled(status.enabled);
+    if (status.revoked) {
+      // this browser's credential was removed (device cap): keep a copy, start over and offer pairing
+      try {
+        localStorage.setItem('gamecenter:player:revoked', localStorage.getItem('gamecenter:player') ?? '');
+        localStorage.removeItem('gamecenter:player'); localStorage.removeItem(CODE_KEY);
+      } catch { /* storage blocked */ }
+      location.reload(); return;
+    }
+    if (status.enabled && !status.active) dispatchEvent(new CustomEvent('garden:device-inactive'));
+  } catch { setPairingEnabled(false); }
+}
+const inactiveDialog = $('deviceInactive') as HTMLDialogElement;
+inactiveDialog.addEventListener('cancel', (e) => e.preventDefault());
+addEventListener('garden:device-inactive', () => {
+  deviceInactive = true;
+  if (!inactiveDialog.open) inactiveDialog.showModal();
+});
+$('deviceContinue').addEventListener('click', async () => {
+  const button = $('deviceContinue') as HTMLButtonElement;
+  button.disabled = true;
+  try { await identityApi.takeover(); location.reload(); }
+  catch (e) { $('takeoverError').textContent = (e as Error).message; button.disabled = false; }
+});
+$('pairStart').addEventListener('click', async () => {
+  const button = $('pairStart') as HTMLButtonElement;
+  button.disabled = true; $('pairError').hidden = true;
+  try {
+    const pair = await identityApi.start();
+    pairExpiresAt = Date.now() + pair.expiresIn; // a TTL, so a skewed local clock can't expire it early
+    $('pairCode').textContent = pair.code;
+    $('pairDisplay').hidden = false;
+    updatePairCountdown();
+  } catch (e) {
+    if ((e as { status?: number }).status === 503) setPairingEnabled(false);
+    $('pairError').textContent = (e as Error).message; $('pairError').hidden = false;
+  } finally { button.disabled = false; }
+});
+function updatePairCountdown() {
+  if (!pairExpiresAt) return;
+  const seconds = Math.max(0, Math.ceil((pairExpiresAt - Date.now()) / 1000));
+  $('pairCountdown').textContent = seconds ? `有效期还剩 ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '配对码已过期，请重新生成';
+  ($('pairCopy') as HTMLButtonElement).disabled = !seconds;
+  if (!seconds) $('pairCode').textContent = '已过期';
+}
+setInterval(updatePairCountdown, 1000);
+$('pairCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('pairCode').textContent!); toast('配对码已复制'); }
+  catch { toast('请手动抄下配对码', 'bad'); }
+});
+$('pairLogin').addEventListener('click', () => {
+  if (!pairingEnabled) return;
+  $('createForm').hidden = true; $('joinForm').hidden = true;
+  document.querySelector<HTMLElement>('#welcome .tabs')!.hidden = true;
+  $('pairLogin').hidden = true; $('pairForm').hidden = false; $('welcomeErr').hidden = true;
+  $('pairInput').focus();
+});
+$('pairBack').addEventListener('click', () => { switchTab('create'); });
+/** Set just before reloading after a pairing-code sign-in: the next boot looks up the player's garden. */
+const PAIRED_KEY = 'garden:just-paired';
+function justPaired() {
+  try { return sessionStorage.getItem(PAIRED_KEY) === '1'; } catch { return false; }
+}
+async function recoverGarden() {
+  const { gardens } = await api.mine();
+  if (!gardens.length) { openWelcome('账号已登录，还没有花园，可以创建或加入。'); switchTab('create'); return; }
+  code = gardens[0].code;
+  await enter(await api.get(code), null);
+  // cleared only now: if loading failed (network, another device), a reload tries again
+  try { sessionStorage.removeItem(PAIRED_KEY); } catch { /* ignore */ }
+}
+$('pairForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const button = $('pairRedeem') as HTMLButtonElement;
+  button.disabled = true;
+  try {
+    // A consumed code cannot be retried. Reload after persisting so garden lookup can be retried independently.
+    await identityApi.redeem(($('pairInput') as HTMLInputElement).value);
+    localStorage.removeItem(CODE_KEY);
+    try { sessionStorage.setItem(PAIRED_KEY, '1'); } catch { /* storage blocked: the welcome page still works */ }
+    location.assign(location.pathname);
+  } catch (err) {
+    if ((err as { status?: number }).status === 503) { setPairingEnabled(false); switchTab('create'); }
+    $('welcomeErr').textContent = (err as Error).message; $('welcomeErr').hidden = false;
+  } finally { button.disabled = false; }
+});
+
+// ---------- garden invitations ----------
 const joinLink = () => new URL(`?join=${code}`, location.href.split('?')[0]).href;
 $('btnCode').addEventListener('click', () => {
   $('codeBig').textContent = code;
@@ -2599,6 +2850,8 @@ function openWelcome(err?: string, joinCode?: string) {
   if (joinCode) { switchTab('join'); ($('jCode') as HTMLInputElement).value = joinCode; }
 }
 function switchTab(t: 'create' | 'join') {
+  $('pairForm').hidden = true; $('pairLogin').hidden = !pairingEnabled;
+  document.querySelector<HTMLElement>('#welcome .tabs')!.hidden = false;
   document.querySelectorAll<HTMLButtonElement>('.tabs button[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   $('createForm').hidden = t !== 'create';
   $('joinForm').hidden = t !== 'join';
@@ -2731,9 +2984,10 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   setTool('look');
   const joinCode = q.get('join')?.toUpperCase().replace(/[^0-9A-Z]/g, '');
   if (operator.active) { code = ''; await operatorBoot(); return; }
+  void checkIdentity();
   try {
     if (joinCode && joinCode !== code) { openWelcome(undefined, joinCode); return; }
-    if (!code) { openWelcome(); return; }
+    if (!code) { if (justPaired()) await recoverGarden(); else openWelcome(); return; }
     const reply = await api.get(code);
     loadProgress.set('garden', 1);
     await enter(reply, null);
@@ -2745,6 +2999,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   } catch (e) {
     if (e instanceof ApiError && (e.status === 403 || e.status === 404)) { forget(); openWelcome(e.message); }
+    // another device is playing: only the "continue here" dialog shows; the garden itself is fine
+    else if (e instanceof ApiError && e.code === 'device_inactive') { /* dialog already open */ }
     else openWelcome((e as Error).message);
   } finally {
     loadProgress.finish();

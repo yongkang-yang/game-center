@@ -31,7 +31,31 @@ A game's API calls `gameDb('<slug>')`, which only reads `<SLUG>_DATABASE_URL`, s
 
 ## Players and cloud saves
 
-There is no login yet. Each browser gets an anonymous player id plus a secret (stored in `localStorage` as `gamecenter:player`, shared by every game on the site). The server stores only a SHA-256 hash of the secret. The **sync code** shown in a game's cloud panel carries id + secret, so entering it on another device continues the same progress. Newest save wins.
+Each browser gets an anonymous player id plus a secret (stored in `localStorage` as `gamecenter:player`, shared by every game on the site). The server stores only a SHA-256 hash of the secret. The **sync code** shown in a game's cloud panel carries id + secret, so entering it on another device continues the same progress. Newest save wins.
+
+## Optional device login
+
+Create a separate identity database and apply `db/identity.sql`, then configure
+`IDENTITY_DATABASE_URL` alongside the existing per-game database URLs. When this variable
+is unset, authentication behaves exactly as before and pairing entry points stay hidden.
+After enabling it, existing players migrate lazily on their next authenticated game request;
+keep all per-game `players` tables for game foreign keys and gradual rollout.
+
+Garden settings can generate a single-use, 10-minute login code. Enter it on the new
+device's Garden welcome screen to recover the same player and garden. Codes and secrets
+travel only in request bodies or headers; only SHA-256 hashes are stored. The newest
+paired device becomes active across games. Inactive devices can explicitly take over.
+The 80-character sync code still imports a shared device credential; use pairing for
+separate devices. Only ten non-revoked devices are retained per player.
+
+`api/identity.ts` handles status, pairing and takeover through `vercel.json` rewrites.
+The puzzle games' health routes are also rewritten to their save handlers, preserving
+responses while staying below Vercel Hobby's 12-function limit. Disabling the identity
+variable restores legacy credential checks; newly paired device secrets may not match
+older per-game legacy hashes, so keep the original sync credential for a rollback.
+
+Locally, `GARDEN_DEV_IDENTITY=1 npm run dev:garden:local` serves the real identity handler with an
+in-memory store; open `localhost:4321` and `127.0.0.1:4321` as two devices to try pairing and takeover.
 
 ## Adding a game
 

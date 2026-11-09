@@ -1,3 +1,4 @@
+import { devicePrompt } from '../../../lib/identity-client';
 import './style.css';
 import { Renderer } from './render/renderer';
 import {
@@ -366,15 +367,23 @@ async function boot() {
     return ok;
   }
 
+  let inactive = false;
+  const showInactive = devicePrompt(async (p) => {
+    player = p; setPlayer(p); inactive = false;
+    // newest save wins, as on any other sync: progress made on either device is not discarded
+    await syncFromCloud();
+  });
+  function pauseDevice(p = player) { inactive = true; setCloud('error'); showInactive(p); }
   let uploading = false;
   async function upload(keepalive = false) {
-    if (cloudState === 'offline' || cloudState === 'checking' || uploading) return;
+    if (inactive || cloudState === 'offline' || cloudState === 'checking' || uploading) return;
     save();
     if (lastJson === uploadedJson) { setCloud('synced'); return; }
     uploading = true;
     const snapshot = lastJson;
     const ok = await cloudSave(player, JSON.parse(snapshot), localSavedAt, keepalive);
     uploading = false;
+    if (ok === 'device_inactive') { pauseDevice(); return; }
     if (ok) { uploadedJson = snapshot; setCloud(lastJson === uploadedJson ? 'synced' : 'pending'); }
     else setCloud('error');
   }
@@ -383,6 +392,7 @@ async function boot() {
   async function syncFromCloud(force = false) {
     setCloud('checking');
     const res = await cloudLoad(player);
+    if (!res.ok && res.inactive) { pauseDevice(); return; }
     if (!res.ok) { setCloud(res.offline ? 'offline' : 'error'); if (!res.offline) toast(res.error, true); return; }
     const remote = res.save;
     if (remote && (force || remote.savedAt > localSavedAt + 1000)) {
@@ -440,8 +450,9 @@ async function boot() {
     const p = playerFromCode($<HTMLInputElement>('syncInput').value);
     const err = $('syncError');
     if (!p) { err.textContent = '同步码应该是 80 位字母和数字（可以带短横线），请检查后再试。'; err.hidden = false; return; }
-    if (p.id === player.id) { err.textContent = '这就是本机正在用的同步码。'; err.hidden = false; return; }
+    if (p.id === player.id && p.secret === player.secret) { err.textContent = '这就是本机正在用的同步码。'; err.hidden = false; return; }
     const res = await cloudLoad(p);
+    if (!res.ok && res.inactive) { pauseDevice(p); return; }
     if (!res.ok) { err.textContent = res.offline ? '现在连不上云存档，请稍后再试。' : res.error; err.hidden = false; return; }
     player = p; setPlayer(p);
     $('cloudModal').hidden = true;

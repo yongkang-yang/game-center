@@ -1,3 +1,4 @@
+import { devicePrompt } from '../../../lib/identity-client';
 import './style.css';
 import LEVELS_RAW from './levels.json';
 import { LevelData, Puzzle, fromLevel, starsFor } from './board';
@@ -514,9 +515,17 @@ function merge(newer: Save, older: Save): Save {
   return m;
 }
 
+let inactive = false;
+const showInactive = devicePrompt(async (p) => {
+  player = p; setPlayer(p); inactive = false;
+  // newest save wins, as on any other sync: progress made on either device is not discarded
+  await syncFromCloud();
+});
+function pauseDevice(p = player) { inactive = true; setCloud('error', '已在其他设备上登录'); showInactive(p); }
 async function syncFromCloud(replace = false) {
   setCloud('checking', '云存档…');
   const r = await cloudLoad(player);
+  if (!r.ok && r.inactive) { pauseDevice(); return; }
   if (!r.ok) { setCloud(r.offline ? 'offline' : 'error', r.offline ? '离线' : r.error); return; }
   const remote = r.save;
   if (remote && (replace || remote.savedAt > savedAt)) {
@@ -535,10 +544,11 @@ async function syncFromCloud(replace = false) {
 let uploadTimer = 0;
 function scheduleUpload() { clearTimeout(uploadTimer); uploadTimer = window.setTimeout(upload, 2500); }
 async function upload(keepalive = false) {
-  if (!dirty) return;
+  if (inactive || !dirty) return;
   dirty = false;
   setCloud('saving', '上传中');
   const ok = await cloudSave(player, save, savedAt, keepalive);
+  if (ok === 'device_inactive') { dirty = true; pauseDevice(); return; }
   if (ok) setCloud('ok', '已同步'); else { dirty = true; setCloud('offline', '离线'); }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') upload(true); });
@@ -560,6 +570,7 @@ $('useCode').addEventListener('click', async () => {
   const err = $('syncError');
   if (!p) { err.textContent = '同步码应该是 80 位（20 组 4 个字符）'; err.hidden = false; return; }
   const r = await cloudLoad(p);
+  if (!r.ok && r.inactive) { pauseDevice(p); return; }
   if (!r.ok) { err.textContent = r.error; err.hidden = false; return; }
   player = p; setPlayer(p);
   $('cloudModal').hidden = true;
