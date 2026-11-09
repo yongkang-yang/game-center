@@ -310,14 +310,20 @@ export function noteCircles(n: Note): NoteCircle[] {
   if (n.place?.cx !== undefined && n.place.cz !== undefined) return [{ x: n.place.cx, z: n.place.cz, y: n.place.island ? toWorld(n.place.island, 0, 0).y : 0 }];
   return [];
 }
-/** Which of the partner's circles (real or decoy) a tap at (x, z) landed in, nearest centre first. */
-export function noteCircleAt(notes: readonly Note[], who: string, x: number, z: number): { note: Note; index: number } | null {
-  let best: { note: Note; index: number } | null = null, bestD = Infinity;
+/** The nearest circle under (x, z). Circles for which `skip` returns true (already searched)
+ *  only win when no other circle is under the tap, so an overlapping searched circle never hides a fresh one. */
+export function noteCircleAt(notes: readonly Note[], who: string, x: number, z: number,
+  skip?: (n: Note, c: NoteCircle) => boolean): { note: Note; index: number } | null {
+  let best: { note: Note; index: number } | null = null, bestD = Infinity, bestSkipped = true;
   for (const n of notes) {
     if (n.foundAt || n.by === who || !n.place) continue;
     noteCircles(n).forEach((c, index) => {
       const d = Math.hypot(c.x - x, c.z - z);
-      if (d <= NOTE_AREA_R + NOTE_FIND_SLACK && d < bestD) { best = { note: n, index }; bestD = d; }
+      if (d > NOTE_AREA_R + NOTE_FIND_SLACK) return;
+      const skipped = !!skip?.(n, c);
+      if (best && skipped && !bestSkipped) return;
+      if (best && skipped === bestSkipped && d >= bestD) return;
+      best = { note: n, index }; bestD = d; bestSkipped = skipped;
     });
   }
   return best;

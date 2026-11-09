@@ -132,4 +132,17 @@ normalize(saved, now);
 apply(saved, { op: 'find', id: 'save' }, 'b', now);
 assert.equal(saved.notes[0].foundBy, 'b');
 
+// Overlapping circles: one already searched never hides a fresh one under the same tap.
+{
+  const circle = (x: number) => ({ x, z: 0, y: 0 });
+  const two = [
+    { id: 'o1', by: 'a', place: { areas: [circle(0)] } },
+    { id: 'o2', by: 'a', place: { areas: [circle(0.2)] } },
+  ] as unknown as Garden['notes'];
+  assert.equal(noteCircleAt(two, 'b', 0, 0)?.note.id, 'o1', 'without guesses the nearest circle wins');
+  const searched = (n: { id: string }) => n.id === 'o1';
+  assert.equal(noteCircleAt(two, 'b', 0, 0, searched)?.note.id, 'o2', 'a searched circle yields to a fresh one');
+  assert.equal(noteCircleAt(two, 'b', 0, 0, () => true)?.note.id, 'o1', 'all searched: still the nearest, so the tap can say so');
+}
+
 console.log('note hints ok');
