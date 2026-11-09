@@ -1108,7 +1108,7 @@ export class World {
   private petalFx: { m: Mesh; v: Vector3; t: number; spin: number }[] = [];
   private treeList: Parameters<World['setTrees']>[0] = [];
   setTrees(list: { id: string; kind: TreeKind; island?: IslandId; x: number; z: number; stage: 0 | 1 | 2; ready: boolean }[]) {
-    const key = list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}`).join('|');
+    const key = list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}:${t.island ?? HOME}:${t.x}:${t.z}`).join('|');
     if (this.trees.userData.key === key) return;
     this.trees.userData.key = key; this.treeList = list;
     const redo = () => { this.trees.userData.key = ''; this.setTrees(this.treeList); };
@@ -1224,18 +1224,31 @@ export class World {
   }
 
   private ghost: Object3D | null = null;
-  previewDecor(kind: DecorKind | `tree:${TreeKind}` | null, x = 0, z = 0, rot = 0, ok = true) {
-    if (this.ghost && (!kind || this.ghost.userData.kind !== kind)) { this.scene.remove(this.ghost); this.ghost = null; }
+  /** A see-through preview of what is being placed; `stage` shows a tree that is being moved at its real size. */
+  previewDecor(kind: DecorKind | `tree:${TreeKind}` | null, x = 0, z = 0, rot = 0, ok = true, stage: 0 | 1 | 2 = 0) {
+    const key = kind && kind.startsWith('tree:') ? `${kind}:${stage}` : kind;
+    if (this.ghost && (!key || this.ghost.userData.kind !== key)) { this.scene.remove(this.ghost); this.ghost = null; }
     if (!kind) return;
     if (!this.ghost) {
-      this.ghost = kind.startsWith('tree:') ? treeModel(kind.slice(5) as TreeKind, 0, 1, SEASON) : decorModel(kind as DecorKind, 1, this.lanternMat);
-      this.ghost.userData.kind = kind;
+      this.ghost = kind.startsWith('tree:') ? this.treeGhost(kind.slice(5) as TreeKind, stage) : decorModel(kind as DecorKind, 1, this.lanternMat);
+      this.ghost.userData.kind = key;
       this.ghost.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.material = (m.material as MeshStandardMaterial).clone(); (m.material as MeshStandardMaterial).transparent = true; (m.material as MeshStandardMaterial).opacity = 0.6; m.castShadow = false; } });
       this.scene.add(this.ghost);
     }
     this.ghost.position.set(x, 0, z);
     this.ghost.rotation.y = rot;
     this.ghost.traverse((o) => { const m = o as Mesh; if (m.isMesh) (m.material as MeshStandardMaterial).emissive?.set(ok ? '#1a4010' : '#601010'); });
+  }
+
+  /** The same model `setTrees` shows for this kind and stage (the code-built one until the model has loaded). */
+  private treeGhost(kind: TreeKind, stage: 0 | 1 | 2) {
+    const glb = stage && SEASON !== 'winter' ? cachedModel(`trees/${kind}`, () => {}, kind === 'maple' ? (o) => seasonMaple(o, SEASON) : undefined) : null;
+    if (!glb) return treeModel(kind, stage, 1, SEASON);
+    const m = glb.clone(true);
+    m.scale.setScalar(TREE_MODEL_SCALE[stage]);
+    const holder = new Group();
+    holder.add(m);
+    return holder;
   }
 
   private spotPosition(id: string) {

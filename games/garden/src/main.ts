@@ -31,7 +31,7 @@ import {
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, treeVariants,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS, type Wish,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
-  TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
+  TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, treeMoveOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS, playableWeather, forcedWeatherKind } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
@@ -854,7 +854,8 @@ function showTree(id: string) {
       : '<p class="muted">今天已经摇过了，明天再来。</p>';
     return `<h3>${info.name}<small>${stageName}</small></h3>
       <div class="bar"><i style="width:${Math.round(age.f * 100)}%"></i></div>
-      <p class="muted">${info.blurb}。${nickOf(tr.by)}在 ${ago(tr.plantedAt)}种下的。</p>${shake}`;
+      <p class="muted">${info.blurb}。${nickOf(tr.by)}在 ${ago(tr.plantedAt)}种下的。</p>${shake}
+      <div class="btns"><button class="pill small" data-movetree="${tr.id}">搬到别处</button></div>`;
   });
 }
 
@@ -889,6 +890,7 @@ $('info').addEventListener('click', (e) => {
   const b = el.closest<HTMLElement>('button');
   if (!b) return;
   if (b.dataset.shake) { shakeTree(b.dataset.shake); setTimeout(() => showTree(b.dataset.shake!), 300); return; }
+  if (b.dataset.movetree) { startPetInteraction('tree', b.dataset.movetree); return; }
   if (b.dataset.chalk) { hideInfo(); openChalk(); return; }
   if (b.dataset.memos) { openSettings(); setTimeout(() => $('setMemos').scrollIntoView({ behavior: 'smooth', block: 'center' }), 120); return; }
   if (b.dataset.water) waterPlots([Number(b.dataset.water)]);
@@ -1410,7 +1412,7 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
   if (petInteraction && e.pointerType === 'mouse' && !down) {
-    if (!petInteraction.at) previewPetAt(world.pickPetGround(e.clientX, e.clientY));
+    if (!petInteraction.at) previewPetAt(pickInteractionGround(e.clientX, e.clientY));
     return;
   }
   if (down?.painting && e.pointerId === down.id) {
@@ -1450,7 +1452,7 @@ function tap(x: number, y: number, pointer: string) {
   }
   if (petInteraction) {
     if (petInteraction.pending) return;
-    petInteraction.at = world.pickPetGround(x, y);
+    petInteraction.at = pickInteractionGround(x, y);
     renderPetInteraction();
     return;
   }
@@ -1600,10 +1602,11 @@ function tap(x: number, y: number, pointer: string) {
       const tr = garden.trees.find((x) => x.id === hit.id);
       if (!tr) return;
       if (tool === 'dig') {
-        confirmBox(`挖起${treeOf(tr.kind).name}？`, '挖起来会变回一棵树苗放回仓库，重新种下后要从头长。', '挖起来', () => act([{ op: 'moveTree', id: tr.id }], '树苗放回仓库了', sfx.tap));
+        confirmBox(`挖起${treeOf(tr.kind).name}？`, '挖起来会变回一棵树苗放回仓库，重新种下后要从头长。想换个地方又不想重新长，用「看看」点这棵树，选「搬到别处」。', '挖起来', () => act([{ op: 'moveTree', id: tr.id }], '树苗放回仓库了', sfx.tap));
         return;
       }
-      if (treeShakeReady(garden, tr, me, now())) shakeTree(tr.id); else showTree(tr.id);
+      // a ready tree shakes first; its card (with 「搬到别处」) follows, as with the card's own shake button
+      if (treeShakeReady(garden, tr, me, now())) { shakeTree(tr.id); setTimeout(() => showTree(tr.id), 300); } else showTree(tr.id);
       return;
     }
     case 'sign': if (tool === 'look' || tool === 'sign') { openBoard(hit.id); return; } break;
@@ -1787,8 +1790,10 @@ function openExpand() {
     () => act([{ op: 'expand' }], '小岛开垦好了！', sfx.harvest));
 }
 
-// ---------- pet placement and aiming (the same select / confirm flow for touch and mouse) ----------
-let petInteraction: { kind: 'bed' | 'ball'; at: Vector3 | null; pending: boolean } | null = null;
+// ---------- moving the dog's bed or a tree, aiming the ball (the same select / confirm flow for touch and mouse) ----------
+let petInteraction: { kind: 'bed' | 'ball' | 'tree'; at: Vector3 | null; pending: boolean; treeId?: string } | null = null;
+/** Moving a tree only goes on the main island's grass; the dog's things can also go to the other islands. */
+const pickInteractionGround = (x: number, y: number) => petInteraction?.kind === 'tree' ? world.pickGround(x, y) : world.pickPetGround(x, y);
 
 function cancelPetInteraction() {
   if (!petInteraction) return;
@@ -1796,17 +1801,19 @@ function cancelPetInteraction() {
   delete document.body.dataset.petInteraction;
   world.dog.previewBed(null);
   world.dog.previewBall(null);
+  world.previewDecor(null);
   $('subBar').hidden = true;
   canvas.style.cursor = '';
   updateHint();
 }
 
-function startPetInteraction(kind: 'bed' | 'ball') {
-  if (!garden?.pet || busy) return;
+function startPetInteraction(kind: 'bed' | 'ball' | 'tree', treeId?: string) {
+  if (!garden || busy) return;
+  if (kind === 'tree' ? !garden.trees.some((t) => t.id === treeId) : !garden.pet) return;
   if (kind === 'ball' && petHungry(garden, now())) { toast('小狗饿得没力气玩了，先喂点吃的', 'bad'); return; }
   setTool('look');
   hideInfo();
-  petInteraction = { kind, at: null, pending: false };
+  petInteraction = { kind, at: null, pending: false, treeId };
   document.body.dataset.petInteraction = kind;
   canvas.style.cursor = 'crosshair';
   renderPetInteraction();
@@ -1814,6 +1821,12 @@ function startPetInteraction(kind: 'bed' | 'ball') {
 
 function previewPetAt(at: Vector3 | null) {
   if (!petInteraction || !garden) return false;
+  if (petInteraction.kind === 'tree') {
+    const tr = garden.trees.find((t) => t.id === petInteraction!.treeId);
+    const ok = !!tr && !!at && treeMoveOk(garden, tr.id, at.x, at.z);
+    if (tr && at) world.previewDecor(`tree:${tr.kind}`, at.x, at.z, 0, ok, treeAge(tr, now()).stage); else world.previewDecor(null);
+    return ok;
+  }
   const ok = !!at && (petInteraction.kind === 'bed' ? petBedSpotOk(garden, at.x, at.z) : ballSpotOk(garden, at.x, at.z));
   if (petInteraction.kind === 'bed') world.dog.previewBed(at, ok);
   else world.dog.previewBall(at, ok);
@@ -1825,11 +1838,14 @@ function renderPetInteraction() {
   const { kind, at, pending } = petInteraction;
   const ok = previewPetAt(at);
   $('hint').textContent = kind === 'bed' ? '点草地选择狗窝的新位置，绿色可以放；选好后点「放在这里」'
+    : kind === 'tree' ? '点草地选择树的新位置，绿色可以种；选好后点「种在这里」'
     : '点草地选择球的落点，弧线就是飞行轨迹；选好后点「扔到这里」';
   $('subBar').hidden = false;
-  const html = `<div class="sub-note"><div>${kind === 'bed' ? '点草地预览狗窝的位置，绿色可以放。' : '点草地选择落点，弧线就是球的飞行轨迹。'}</div>
-    <div role="status">${pending ? '正在保存…' : !at ? '选好位置后，再点下面的按钮确认。' : ok ? '位置已选好，可以确认或点别处调整。' : '这里不合适，请选空旷的草地。'}</div></div>
-    <button class="pill" data-pet-confirm ${!ok || pending ? 'disabled' : ''}>${kind === 'bed' ? '放在这里' : '扔到这里'}</button>
+  const lead = kind === 'bed' ? '点草地预览狗窝的位置，绿色可以放。' : kind === 'tree' ? '点草地预览树的新位置，绿色可以种。树会保留现在的大小。' : '点草地选择落点，弧线就是球的飞行轨迹。';
+  const bad = kind === 'tree' ? '这里种不下，树要离别的树、装饰和岛边远一点。' : '这里不合适，请选空旷的草地。';
+  const html = `<div class="sub-note"><div>${lead}</div>
+    <div role="status">${pending ? '正在保存…' : !at ? '选好位置后，再点下面的按钮确认。' : ok ? '位置已选好，可以确认或点别处调整。' : bad}</div></div>
+    <button class="pill" data-pet-confirm ${!ok || pending ? 'disabled' : ''}>${kind === 'bed' ? '放在这里' : kind === 'tree' ? '种在这里' : '扔到这里'}</button>
     <button class="pill" data-pet-cancel>取消</button>`;
   if ($('subBar').innerHTML !== html) $('subBar').innerHTML = html;
 }
@@ -1837,9 +1853,20 @@ function renderPetInteraction() {
 $('subBar').addEventListener('click', async (e) => {
   const el = e.target as HTMLElement;
   if (el.closest('[data-pet-cancel]')) { cancelPetInteraction(); return; }
-  if (!el.closest('[data-pet-confirm]') || !petInteraction?.at || petInteraction.pending || busy || !garden?.pet) return;
+  if (!el.closest('[data-pet-confirm]') || !petInteraction?.at || petInteraction.pending || busy || !garden) return;
   const interaction = petInteraction, { kind, at } = interaction;
-  if (!previewPetAt(at)) return;
+  if (kind === 'tree') {
+    const tr = garden.trees.find((t) => t.id === interaction.treeId);
+    if (!tr || !previewPetAt(at)) return;
+    interaction.pending = true;
+    renderPetInteraction();
+    const ok = await act([{ op: 'relocateTree', id: tr.id, x: at!.x, z: at!.z }], `${treeOf(tr.kind).name}搬好家了`, sfx.plant);
+    if (petInteraction !== interaction) return;
+    interaction.pending = false;
+    if (ok) cancelPetInteraction(); else renderPetInteraction();
+    return;
+  }
+  if (!garden.pet || !previewPetAt(at)) return;
   if (!(kind==='bed'?world.dog.canReach(at!):world.dog.canFetch(at!))) { toast('小狗走不到这里，换个更空旷的位置吧', 'bad'); return; }
   interaction.pending = true;
   renderPetInteraction();

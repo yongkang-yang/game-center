@@ -183,6 +183,13 @@ export function treeSpotOk(g: Garden, x: number, z: number, ignore?: string) {
   if (g.decor.some((d) => Math.hypot(wxz(d).x - x, wxz(d).z - z) < 0.9)) return false;
   return true;
 }
+/** Moving a planted tree: the same room as planting (ignoring the tree itself), and somewhere new. */
+export function treeMoveOk(g: Garden, id: string, x: number, z: number) {
+  const t = g.trees.find((o) => o.id === id);
+  if (!t || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+  if (Math.hypot(wxz(t).x - x, wxz(t).z - z) < 0.3) return false;
+  return treeSpotOk(g, x, z, id);
+}
 export const MAX_DECOR = 30;
 
 /** Places where a paper note can be hidden. Positions live in the scene; names here. */
@@ -766,7 +773,10 @@ export type Action =
   | { op: 'pickup'; id: string }
   | { op: 'buyTree'; kind: TreeKind }
   | { op: 'plantTree'; id: string; kind: TreeKind; x: number; z: number }
+  /** Old clients' name for digging a tree back up into a sapling (growth starts over). */
   | { op: 'moveTree'; id: string }
+  /** Move a planted tree to another spot on the grass, keeping its kind, growth and shakes. */
+  | { op: 'relocateTree'; id: string; x: number; z: number }
   | { op: 'clearLandscape'; id: string }
   | { op: 'shakeTree'; id: string }
   | { op: 'expand' }
@@ -1747,6 +1757,14 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       if (!t) return;
       g.trees = g.trees.filter((x) => x !== t);
       g.saplings[t.kind] = (g.saplings[t.kind] ?? 0) + 1;
+      break;
+    }
+    case 'relocateTree': {
+      // a direct move: the tree keeps its id, kind, planting time (growth) and today's shakes; free, like the dog's bed
+      const t = g.trees.find((x) => x.id === a.id);
+      if (!t) throw new GardenError('这棵树不见了');
+      if (!treeMoveOk(g, t.id, a.x, a.z)) throw new GardenError('这里种不下，树要离别的树、装饰和岛边远一点');
+      Object.assign(t, onIslandPoint(g, a.x, a.z));
       break;
     }
     case 'shakeTree': {
