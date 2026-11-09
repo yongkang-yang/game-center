@@ -40,8 +40,9 @@ export async function POST(req: Request) {
       boards = await reconcile(sql, urls);
     } catch (e) {
       // Put the old URLs back so Plane's retry still sees (and reconciles) the wishes this item used to link.
-      // Same observedAt: a newer event that already replaced the row wins and is not undone.
-      await replaceItemLinks(sql, event.workitemId, oldUrls, observedAt).catch(() => {});
+      // Not for a deleted item: Plane no longer lists it, so a restored row would fail every later reconciliation.
+      // Same observedAt: a later event has already replaced the row and is not undone (barring one in the same millisecond).
+      if (!event.removed) await replaceItemLinks(sql, event.workitemId, oldUrls, observedAt).catch(() => {});
       throw e;
     }
     return json({ ok: true, wishes: urls.length, boards });
