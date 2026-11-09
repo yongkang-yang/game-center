@@ -1497,7 +1497,7 @@ function tap(x: number, y: number, pointer: string) {
     // circles are drawn over everything on the grass, so test the tap against each circle's own ground plane
     let inArea: { note: Note; index: number } | null = null, pt: Vector3 | null = null;
     if (garden) for (const level of new Set(hidden.flatMap((n) => noteCircles(n).map((c) => c.y)))) {
-      const p = world.pickPlane(x, y, level), hit = p ? noteCircleAt(garden.notes, me, p.x, p.z) : null;
+      const p = world.pickPlane(x, y, level), hit = p ? noteCircleAt(garden.notes, me, p.x, p.z, (n, c) => noteGuesses.has(guessKey(n, c))) : null;
       if (hit && noteCircles(hit.note)[hit.index].y === level) { inArea = hit; pt = p; break; }
     }
     if (inArea && pt) {
