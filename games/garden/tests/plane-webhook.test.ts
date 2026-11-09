@@ -14,6 +14,11 @@ assert.deepEqual(planeEvent(base), { workitemId: 'item' });
 assert.equal(planeEvent({ ...base, workspace_id: 'other' }), null);
 assert.equal(planeEvent({ ...base, data: { ...base.data, project_id: 'other' } }), null);
 assert.equal(planeEvent({ ...base, event: 'workitem.comment.created' }), null);
+// Only deleting the work item itself drops all its links; deleting one link must not.
+const prev = { project_id: PLANE_PROJECT };
+assert.deepEqual(planeEvent({ ...base, event: 'workitem.deleted', data: undefined, previous_attributes: { ...prev, id: 'item' } }), { workitemId: 'item', removed: true });
+assert.deepEqual(planeEvent({ ...base, event: 'workitem.link.deleted', data: undefined, previous_attributes: { ...prev, issue_id: 'item', url: 'https://github.com/yongkang-yang/game-center/issues/1' } }), { workitemId: 'item', url: 'https://github.com/yongkang-yang/game-center/issues/1' });
+assert.equal(planeEvent({ ...base, event: 'workitem.archived' })?.removed, undefined);
 assert.deepEqual(planeEvent({ ...base, event: 'workitem.link.created', data: { project_id: PLANE_PROJECT, issue_id: 'item', url: 'https://github.com/yongkang-yang/game-center/issues/1' } }), { workitemId: 'item', url: 'https://github.com/yongkang-yang/game-center/issues/1' });
 
 const originalFetch = globalThis.fetch;
