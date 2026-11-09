@@ -5,6 +5,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-08-device-login', date: '2026-11-08', title: '换台设备也能回到原来的花园', items: [
+    '开启配对登录后，可在花园设置中生成登录配对码，在新设备的欢迎页输入，就能继续照顾原来的花园。',
+    '同一时间只能在一台设备上玩；切换设备时，也可以选择在当前设备继续。',
+  ] },
   { id: '2026-11-05-note-hints', date: '2026-11-05', title: '小纸条更好找了', items: [
     '藏纸条时可以点岛上任意地方，预览好位置再点「藏在这里」写纸条',
     'TA 会在岛上看到三个发光圈和你留的提示，纸条就在其中一个圈里，在圈里任意地方点一下就能找找看，不用到处乱点',

@@ -66,11 +66,25 @@
     <span class="eyebrow">Game Center · <!--COUNT--> 款</span>
     <h1>游戏中心</h1>
     <p>自己做、自己玩的网页小游戏。进度会自动存到云端，换台电脑用同步码就能接着玩。</p>
+    <p id="deviceLoginHint" hidden>也可以在 <a href="/garden/" style="color:var(--amber)">Duet Garden</a> 的花园设置中生成配对码，在新设备登录。同一时间只能在一台设备上玩。</p>
   </header>
   <section class="shelf" aria-label="游戏列表">
 <!--GAMES-->
   </section>
   <footer>新游戏做好后会出现在这里。</footer>
 </main>
+<script>
+  // Discover optional device login without creating or changing a player on the hub.
+  (async () => {
+    try {
+      const player = JSON.parse(localStorage.getItem('gamecenter:player') || 'null');
+      if (!player?.id || !player?.secret) return;
+      const response = await fetch('/api/identity/status', { cache: 'no-store', headers: {
+        'x-player-id': player.id, 'x-player-secret': player.secret,
+      } });
+      if (response.ok && (await response.json()).enabled) document.getElementById('deviceLoginHint').hidden = false;
+    } catch { /* Optional hint stays hidden when the API or storage is unavailable. */ }
+  })();
+</script>
 </body>
 </html>
