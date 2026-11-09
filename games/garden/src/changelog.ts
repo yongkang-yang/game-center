@@ -5,6 +5,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-08-device-login', date: '2026-11-08', title: '换台设备也能回到原来的花园', items: [
+    '开启配对登录后，可在花园设置中生成登录配对码，在新设备的欢迎页输入，就能继续照顾原来的花园。',
+    '同一时间只能在一台设备上玩；切换设备时，也可以选择在当前设备继续。',
+  ] },
   { id: '2026-11-04-move-trees', date: '2026-11-04', title: '种下的树可以搬家了', items: [
     '用「看看」点一棵种下的树，选「搬到别处」，在草地上点一个绿色的位置，再点「种在这里」',
     '搬家不花花瓣，树会保留现在的大小和生长进度，今天摇过的也照样算数',

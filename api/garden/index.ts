@@ -1,6 +1,8 @@
 // Duet Garden API. One row per garden; both members' actions are applied here with the shared rules,
 // using optimistic concurrency (version column) so two people acting at once never overwrite each other.
 //   GET  /api/garden?code=XXXXXX           -> { garden, now }
+//   GET  /api/garden?mine=1                -> { gardens: [{ code, name }] }  (gardens this player belongs to,
+//        newest first, test gardens last; used after signing in on a new device with a pairing code)
 //   POST /api/garden { op: 'create', name, nick }       -> { code, garden, now }
 //   POST /api/garden { op: 'join', code, nick }         -> { code, garden, now }
 //   POST /api/garden { op: 'act', code, actions: [] }   -> { garden, now, observations }
@@ -27,7 +29,14 @@ export async function GET(req: Request) {
     const { id, secret } = readPlayer(req);
     const sql = gameDb('garden');
     await checkPlayer(sql, id, secret, true);
-    const code = normCode(new URL(req.url).searchParams.get('code'));
+    const params = new URL(req.url).searchParams;
+    if (params.has('mine')) {
+      const rows = await sql`SELECT code, state->>'name' AS name FROM gardens
+        WHERE state->'members' @> ${JSON.stringify([{ id }])}::jsonb
+        ORDER BY COALESCE((state->>'test') = 'true', false), updated_at DESC LIMIT 5`;
+      return json({ gardens: rows.map((r) => ({ code: String(r.code), name: String(r.name ?? '') })) });
+    }
+    const code = normCode(params.get('code'));
     const { g } = await load(sql, code);
     if (!g.members.some((m) => m.id === id)) throw new HttpError(403, '你还不是这个花园的成员');
     const at = Date.now() + (g.testSkew ?? 0); // only operator test gardens carry a skew
