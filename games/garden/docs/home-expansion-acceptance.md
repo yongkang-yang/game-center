@@ -1,4 +1,4 @@
-# BD-212 main-island expansion draft
+# DUET-4 main-island expansion draft
 
 Base: remote `main` at `817dd5e0080c50dfaa0655c71769bcfc3bee7942`.
 PRs #109, #110 and #111 are not included.
@@ -22,7 +22,7 @@ PRs #109, #110 and #111 are not included.
   stay unchanged. Rim stones and the associated note marker move locally together.
   Water is reserved during construction, and existing placed objects must be
   cleared by the player before starting; no saved object is automatically moved.
-- Fish capacity is 10/16. Seven existing BD-188 CC0 fish variants are copied from
+- Fish capacity is 10/16. Seven existing DUET-17 CC0 fish variants are copied from
   the library during build, compressed and loaded on demand, with shared decoded
   resources, skeletal clones and the previous procedural fallback. Ranchu reuses
   the existing goldfish. No fish GLB is newly authored.
@@ -32,7 +32,7 @@ PRs #109, #110 and #111 are not included.
 
 ## Delivered Lv2 exterior assets (October 21)
 
-BD-339/340/341 Hunyuan sources are reconstructed from Drive parts and verified
+DUET-30/340/341 Hunyuan sources are reconstructed from Drive parts and verified
 against their SHA-256 manifests. The reproducible `manor_from_ai.py` pipeline
 bakes vertex colors, removes textures, fits existing roots, removes the pond's
 solid inner floor, and exports flat-shaded detail/LOD files plus small cleaned
@@ -40,7 +40,7 @@ Blender sources. Raw 29-44 MB GLBs remain outside Git. The source manifest recor
 part IDs rather than inventing a single-file ID.
 
 The cottage project is now available. This is an exterior upgrade, NOT new rooms:
-BD-178 interior layout, entry flow and delayed furniture remain in use. A cheap
+DUET-94 interior layout, entry flow and delayed furniture remain in use. A cheap
 entry collider is aligned to the new porch. Tier changes replace the shell only.
 The pond retains the live stencil basin, water, fish, feeding and notes; the
 shore replaces temporary rim art after successful load. Failed loads retain the
@@ -90,5 +90,5 @@ index, never Git. The issue tracks final visual review.
 
 The scene exposes `world.homeModelSlots` as named tier anchors. Cottage and pond
 roots remain COTTAGE_AT and POND_CENTER. Lv2 now has delivered files under
-`public/models/manor/`; Lv3 remains reserved for BD-214. These are replacement
+`public/models/manor/`; Lv3 remains reserved for DUET-3. These are replacement
 variants, never four extra buildings. No saved object is removed or moved.

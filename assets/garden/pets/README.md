@@ -1,6 +1,6 @@
 # Garden companions and seed bird
 
-BD-188 follow-up authorized by the user on 2026-10-17. The earlier animal-library PRs #18 and #25 were already merged when this work started from main `6344573`.
+DUET-17 follow-up authorized by the user on 2026-10-17. The earlier animal-library PRs #18 and #25 were already merged when this work started from main `6344573`.
 
 The user supplied four static, textured Hunyuan exports, each with 50,000 triangles and no skeleton. These are the authorized source designs; no concept was regenerated. The orange cat's two tails are present in the supplied source and are preserved. No claim of CC0 or general third-party redistribution rights is made.
 
@@ -18,7 +18,7 @@ The repeatable Blender pipeline reuses `clean_ai_model.py` to bake base color in
 - `PetNavigation` contains the golden retriever's existing visibility graph, now shared by companion chase routes. Normal roaming validates the same ground segments, obstacles and bridges. Transform-only motion handles hopping, nibbling, basking, rolling and fleeing; there are no skeletal clips.
 - Wild rabbit/squirrel problems retain their existing meaning and dog protection. Companion rabbits/squirrels never become those problems. Cat visitor events stop spawning after adopting the orange cat; an already existing visitor's reward remains claimable through the existing event UI.
 - The bird is a wild seed pest and cannot be adopted. Its existing problem has a six-hour grace period. A fed dog or companion, a scarecrow, or manual problem removal protects the seed. An unattended bird consumes only its original ordinary seed-stage planting, once; an empty or replanted plot, a cut-back flower, grown foliage and the unique story flower are safe. The plot can immediately be sown again. Seeds are not stock items or paid consumables in this game's sowing system, so this changes neither the warehouse nor currency balances.
-- Loss notices use bounded `Garden.seedLosses`, not a new happening kind that would break older deployed clients. Both fields normalize safely for old saves. Ordinary care is separate from BD-282 discovery state and public story announcements.
+- Loss notices use bounded `Garden.seedLosses`, not a new happening kind that would break older deployed clients. Both fields normalize safely for old saves. Ordinary care is separate from DUET-89 discovery state and public story announcements.
 - `pet-model.ts` calls `loadModel()` only when an animal is instantiated in the scene, without a startup loading step. Decoded geometry is shared; Three.js LOD switches at 18 world units. Detached async results are ignored, independent fallbacks are released, and load failure keeps the garden usable.
 
 ## Review and reproduction

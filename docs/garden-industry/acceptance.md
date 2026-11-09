@@ -1,10 +1,10 @@
-# BD-216 implementation and acceptance
+# DUET-52 implementation and acceptance
 
 Current warehouse replacement: [processing, scope and acceptance](warehouse-replacement.md). Previous PR feedback: [sand source removal and unchanged glass dependencies](sand-dependencies.md), plus [collection bubbles, island garden and sawmill check](feedback.md). The final screenshots below include this update; station and trains are not placed in the scene.
 
 ## Delivered behaviour
 
-The existing BD-211 plan unlocks the factory island after the barn, with the same foundation stones, material deliveries, construction time and completion celebration. After the island is built, sawmill, brick kiln and glass workshop are three independent choices on the plan. Terrain, construction props and material icons use code geometry (route A). The warehouse and workshops reuse the user's supplied AI models (route C); no replacement factory models were generated.
+The existing DUET-43 plan unlocks the factory island after the barn, with the same foundation stones, material deliveries, construction time and completion celebration. After the island is built, sawmill, brick kiln and glass workshop are three independent choices on the plan. Terrain, construction props and material icons use code geometry (route A). The warehouse and workshops reuse the user's supplied AI models (route C); no replacement factory models were generated.
 
 Each workshop can hold four orders, including uncollected finished orders. It consumes inputs at order time, schedules work sequentially using server wall-clock timestamps, and credits shared stock only on collection. Offline completion does not require timers and never expires. A full warehouse leaves the finished order intact. Existing per-material warehouse caps remain 80 × warehouse level; the material panel lists every available raw/processed material, including zero stock. Both ordering and collection record the actor in the log and factory history.
 
@@ -14,7 +14,7 @@ Each workshop can hold four orders, including uncollected finished orders. It co
 | Brick kiln | 2 stone | 1 brick | 30 minutes |
 | Glass workshop | 3 sand | 1 glass | 2 hours |
 
-The factory beach and all usable sand-gathering interactions have been removed. Sand remains a warehouse ingredient for the unchanged glass recipe; there is currently no source for new sand in this delivery. Source acquisition belongs to BD-223. See the [complete dependency report](sand-dependencies.md). Existing farm and cleanup sources continue to supply wood, stone, milk, eggs and fertilizer.
+The factory beach and all usable sand-gathering interactions have been removed. Sand remains a warehouse ingredient for the unchanged glass recipe; there is currently no source for new sand in this delivery. Source acquisition belongs to DUET-157. See the [complete dependency report](sand-dependencies.md). Existing farm and cleanup sources continue to supply wood, stone, milk, eggs and fertilizer.
 
 ## Real supplied assets and measured budgets
 
@@ -33,7 +33,7 @@ All sixteen Drive parts were reassembled in part00/part01 order, and all eight c
 
 Blender route C converts the supplied PBR exports into texture-free face colours: sample base-colour UV texels into linear vertex colours, remove UVs, weld and decimate, average/quantize a solid colour per flat-shaded face, and export the `Col` vertex attribute. A new roughness-0.9, nonmetallic matte material replaces the original PBR material; all images and normal/metallic/roughness texture nodes are removed. Both Blender inspection and runtime GLB checks report zero textures. See the checked-in processing script and source README for reproduction.
 
-The provided locomotive + cargo wagon + flower wagon set totals 16,000 triangles and 500,064 bytes. The station and vehicles are static assets for BD-217. Wheel/cargo separation, coupler alignment, track gauge, dynamic train assembly and curve/station tests remain BD-217 work and are not claimed complete here.
+The provided locomotive + cargo wagon + flower wagon set totals 16,000 triangles and 500,064 bytes. The station and vehicles are static assets for DUET-44. Wheel/cargo separation, coupler alignment, track gauge, dynamic train assembly and curve/station tests remain DUET-44 work and are not claimed complete here.
 
 - [Cleaned sources, processing and coordinate notes](../../assets/garden/blender/industry/README.md)
 - [Original SHA256 manifest](../../assets/garden/blender/industry/SOURCE_SHA256SUMS.txt)
@@ -56,7 +56,7 @@ The current warehouse replacement was independently reviewed by `warehouse_visua
 
 The prior sand-removal review used a fresh agent, `industry_grass_review`, with no implementation history. It receives only the final 20 scene frames, the plant-water style reference, the three workshops' 24 reference/preview PNGs and AGENTS.md §2.3/2.4 verbatim. It receives no source, implementation narrative, budget data or previous review conclusions. The initial high-angle glass close-ups hid the furnace and shelves behind the eaves; lower front close-ups within the game's normal orbit limits resolved that blocking observation without changing model geometry or production rules. **Final review passed with no mandatory fixes.** Style, proportion, occlusion, desktop readability and night effects scored 4/5; 390px readability scored 3/5. Scores and suggestions are preserved in [independent-review-sand.md](independent-review-sand.md); the [initial delivery review](independent-review-initial.md) is archived separately.
 
-The screenshot review verifies visible style, proportions, occlusion, desktop/390px readability and night effects. It cannot verify material implementation, polygon/byte budgets, loading behaviour or performance; those are covered by the separate checks. Station/vehicle scene effects and BD-217 train motion are outside this delivery.
+The screenshot review verifies visible style, proportions, occlusion, desktop/390px readability and night effects. It cannot verify material implementation, polygon/byte budgets, loading behaviour or performance; those are covered by the separate checks. Station/vehicle scene effects and DUET-44 train motion are outside this delivery.
 
 ## Fixed camera evidence
 
