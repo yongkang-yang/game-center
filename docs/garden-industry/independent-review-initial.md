@@ -1,6 +1,6 @@
 > Archived initial review of commit f199c2a, before the PR feedback update. Original images are available in that commit.
 
-# BD-216 独立美术复审
+# DUET-52 独立美术复审
 
 审查者：`industry_acceptance_blind`，未参与制作，以空白上下文启动。
 

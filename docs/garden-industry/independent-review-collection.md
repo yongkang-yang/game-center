@@ -1,6 +1,6 @@
 > Archived review of commit 1b59780 before removal of the factory beach. Original images are retained in that commit.
 
-# BD-216 PR反馈后的独立美术复审
+# DUET-52 PR反馈后的独立美术复审
 
 审查者：`factory_feedback_visual`，未参与制作，以空白上下文启动。
 

@@ -1,4 +1,4 @@
-# BD-232 Nantianmen body integration
+# DUET-6 Nantianmen body integration
 
 The supplied `codex/bd-232-nantianmen-gate` branch was merged before implementation.
 Only the gate body is replaceable; `RAIL_CURVE`, `GATE_S`, the timber buffer, `homePark`,

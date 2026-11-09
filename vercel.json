@@ -3,7 +3,12 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/garden/archive.ts": { "maxDuration": 60 }
+    "api/garden/archive.ts": {
+      "maxDuration": 60
+    },
+    "api/garden/plane-hook.ts": {
+      "maxDuration": 60
+    }
   },
   "rewrites": [
     { "source": "/api/identity/status", "destination": "/api/identity?action=status" },
@@ -14,6 +19,14 @@
     { "source": "/api/woodslide/health", "destination": "/api/woodslide/save?view=health" }
   ],
   "headers": [
-    { "source": "/(.*)/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+    {
+      "source": "/(.*)/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
   ]
 }

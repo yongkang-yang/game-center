@@ -1,15 +1,14 @@
 // The garden's wish board. Each wish is a GitHub issue (user-facing); the developer groups wishes into
-// Linear issues by pasting the GitHub links into them. When such a Linear issue is scheduled or done, the
-// next sync labels / comments on / closes the GitHub issues, and the board shows 收到了 · 计划中 · 做好了.
+// Plane issues by pasting the GitHub links into them. When such a Plane issue is scheduled or done, the
+// Plane webhook labels / comments on / closes the GitHub issues, and the board shows 收到了 · 计划中 · 做好了.
 //   GET  /api/garden/wishes?code=XXXXXX            -> { wishes, linked }   (syncs states every few minutes)
 //   POST /api/garden/wishes { code, title, body, kind?, info? } -> { wishes, linked }   (opens a GitHub issue;
 //        kind 'bug' files a bug report labelled 'bug', with the device details in `info`)
-// Older wishes were filed straight into Linear; those keep following their Linear issue.
+// Older wishes were filed straight into Plane; those keep following their Plane issue.
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
 import { load, update, normCode } from '../../lib/garden-store.js';
-import { createIssue, issuesByIds, linearReady, linearStatesFor } from '../../lib/linear.js';
-import { githubReady, createGhIssue, wishStateOf } from '../../lib/github.js';
-import { pushProgress } from '../../lib/wish-sync.js';
+import { issuesByIds, planeReady } from '../../lib/plane.js';
+import { githubReady, createGhIssue, getGhIssue, wishStateOf } from '../../lib/github.js';
 import { normalize, Wish, Garden } from '../../games/garden/src/sim.js';
 import { issueFor, type BugInfo } from '../../games/garden/src/feedback.js';
 
@@ -24,12 +23,12 @@ async function member(req: Request, code: string) {
   normalize(g, Date.now());
   return { id, sql, g };
 }
-const reply = (g: Garden) => json({ wishes: g.wishes, linked: githubReady() || linearReady() });
+const reply = (g: Garden) => json({ wishes: g.wishes, linked: githubReady() });
 const final = (w: Wish) => w.stateType === 'completed' || w.stateType === 'canceled';
 
-/** Push Linear progress onto one GitHub issue and read back its state. */
-async function syncGithub(w: Wish, linked: string[] | undefined): Promise<Partial<Wish>> {
-  const issue = await pushProgress(Number(w.issueId), linked);
+/** Read GitHub status; only the authenticated Plane webhook pushes developer progress. */
+async function syncGithub(w: Wish): Promise<Partial<Wish>> {
+  const issue = await getGhIssue(Number(w.issueId));
   return { ...wishStateOf(issue), url: issue.html_url };
 }
 
@@ -43,18 +42,16 @@ export async function GET(req: Request) {
     const lin = stale.filter((w) => w.source !== 'github');
     const changes = new Map<string, Partial<Wish>>();
     if (gh.length && githubReady()) {
-      let links = new Map<string, string[]>();
-      try { links = await linearStatesFor(gh.map((w) => w.url)); } catch { /* Linear down: still read GitHub */ }
       for (const w of gh) {
-        try { changes.set(w.id, await syncGithub(w, links.get(w.url))); } catch { /* try again next time */ }
+        try { changes.set(w.id, await syncGithub(w)); } catch { /* try again next time */ }
       }
     }
-    if (lin.length && linearReady()) {
+    if (lin.length && planeReady()) {
       try {
         const found = await issuesByIds(lin.map((w) => w.issueId));
         for (const i of found) {
-          const w = lin.find((x) => x.issueId === i.id);
-          if (w) changes.set(w.id, { state: i.state.name, stateType: i.state.type, identifier: i.identifier, url: i.url });
+          const w = lin.find((x) => x.issueId === i.id || x.issueId === i.externalId);
+          if (w) changes.set(w.id, { issueId: i.id, state: i.state.name, stateType: i.state.type, identifier: i.identifier, url: i.url });
         }
       } catch { /* ignore */ }
     }
@@ -91,12 +88,9 @@ export async function POST(req: Request) {
         url: issue.html_url, ...wishStateOf(issue), checkedAt: now, source: 'github', ...(kind === 'bug' ? { kind } : {}),
       };
     } else {
-      const issue = await createIssue(post.title, post.body);
-      wish = {
-        id: issue.id.slice(0, 12), title, body: detail, by: id, at: now, issueId: issue.id, identifier: issue.identifier,
-        url: issue.url, state: issue.state.name, stateType: issue.state.type, checkedAt: now, ...(kind === 'bug' ? { kind } : {}),
-      };
+      throw new HttpError(503, '许愿板暂时无法提交，请稍后再试');
     }
+
     const { g: g2 } = await update(sql, code, (x, now) => {
       normalize(x, now);
       x.wishes.push(wish);

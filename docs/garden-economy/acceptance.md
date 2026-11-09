@@ -1,6 +1,6 @@
-# Garden economy ledger (BD-295)
+# Garden economy ledger (DUET-23)
 
-BD-296 implements the disabled encrypted R2 archive and isolated recovery workflow on top of this
+DUET-46 implements the disabled encrypted R2 archive and isolated recovery workflow on top of this
 ledger. See [archive.md](archive.md) for its migration, invariants, reproduction and activation checks.
 
 ## Scope and deployment
@@ -102,7 +102,7 @@ reference dimensions for logistics/factory/project drill-down beyond the detail 
 `balances` returns baseline, ledger balance, observed balance and discrepancy. Reasons/references
 apply to flows/events, not balance totals; filtering only a subset of flows cannot produce a complete balance.
 
-## Thirty-day window and the BD-296 handshake
+## Thirty-day window and the DUET-46 handshake
 
 Online detail queries use business time and reject older windows. All newly committed events,
 including old offline facts, are initially written; no event is discarded just because it is old.
@@ -110,7 +110,7 @@ Retention uses **UTC ingestion days** (`recorded_at`), so late business-time fac
 a newly recorded bucket rather than altering an old archived bucket. Without archival, old detail
 remains safely stored and archive lag/storage must be monitored.
 
-BD-296 must upload all rows for one `(garden_id,recorded_day)`, verify the object checksum/count
+DUET-46 must upload all rows for one `(garden_id,recorded_day)`, verify the object checksum/count
 and a restoration check, then register an immutable `garden_economy_archives` receipt with its
 object key, event count, SHA-256 and verification time. The canonical database-side SHA-256 is:
 
@@ -126,7 +126,7 @@ WHERE e.garden_id = :garden_id
   AND e.recorded_at < (:recorded_day::date + 1)::timestamp AT TIME ZONE 'UTC';
 ```
 
-This hashes every actual detail column, not merely precomputed business-event receipts. BD-296
+This hashes every actual detail column, not merely precomputed business-event receipts. DUET-46
 must preserve these values and either use this SQL canonicalization after restoration or an
 equivalent serialization; this is a logical dataset checksum, separate from an object-file checksum.
 

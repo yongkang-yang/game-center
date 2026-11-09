@@ -14,6 +14,6 @@ export async function GET() {
         github = r.ok ? 'ok' : `error ${r.status}`;
       } catch { github = 'unreachable'; }
     }
-    return json({ ok: true, database: row.db, players: row.players, gardens: row.gardens, github, linear: !!process.env.LINEAR_API_KEY, linearWebhook: !!process.env.LINEAR_WEBHOOK_SECRET });
+    return json({ ok: true, database: row.db, players: row.players, gardens: row.gardens, github, plane: !!process.env.PLANE_API_KEY, planeWebhook: !!process.env.PLANE_WEBHOOK_SECRET });
   } catch (e) { return fail(e); }
 }

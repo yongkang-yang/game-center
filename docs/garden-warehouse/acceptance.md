@@ -1,4 +1,4 @@
-# BD-230 central warehouse
+# DUET-53 central warehouse
 
 The toolbar's Warehouse button replaces the decoration entry. The five categories are raw materials, processed goods, farm goods, decorations, and special items/collections. This delivery adds no building, GLB, scene geometry, or startup model dependency. The existing factory-island building remains a loading/buffer location; its click opens the central warehouse UI.
 
@@ -21,7 +21,7 @@ New factory UI actions use `supplyFactory` and `dispatchFactory`:
 3. A completed order is the factory's output buffer. Dispatch checks total free SP, removes exactly that order and creates one inbound reservation in the same transaction. It is not yet part of current held quantity.
 4. At unloading, the reserved amount moves to central stock and the reservation is removed. Offline time and repeated reads produce the same balance. Cargo already reserved is never clamped or discarded on arrival.
 
-The first transport duration is 60 seconds in each direction. This is a storage-settlement baseline, not BD-231's per-line vehicle scheduler or BD-217's animated train. Resource-island production and its routes remain owned by their respective issues; this change does not invent their harvest operations. Catalogue sources explicitly mark those future locations as unavailable. Existing factory recipe availability (including the sand-dependent closed glass workshop) is preserved.
+The first transport duration is 60 seconds in each direction. This is a storage-settlement baseline, not DUET-13's per-line vehicle scheduler or DUET-44's animated train. Resource-island production and its routes remain owned by their respective issues; this change does not invent their harvest operations. Catalogue sources explicitly mark those future locations as unavailable. Existing factory recipe availability (including the sand-dependent closed glass workshop) is preserved.
 
 The old `queueFactory` and `collectFactory` wire operations remain accepted with their original immediate-input/direct-collection behavior for old deployed clients. They consume the same queue orders and canonical stock as new clients, so neither interface can collect an order twice. New UI exclusively uses transport. No queued legacy job's inputs are charged again.
 
@@ -33,7 +33,7 @@ Details show held quantity, SP, possible sources/uses, production location, paid
 
 Special-item metadata supports pills, spiritual objects, loot and zero-SP collections. Supply-chain/expedition features populate trusted source and use metadata and personal bags; client actions cannot create items, mark a bag returned, or grant knowledge. Only a safely returned owner's explicit `warehouseDeposit` transfers their chosen quantity to shared stock. Adventure loss settlement can only reduce the active personal bag, never central stock.
 
-`memberView` filters out other members' bags and unowned private item metadata. It removes uses beyond the requesting member's knowledge level from the actual API response and substitutes “用途尚未明晰”. Existing quest collectible visibility is retained. BD-245/247/238 will supply actual progression, rewards and return events; no new cultivation content is introduced here.
+`memberView` filters out other members' bags and unowned private item metadata. It removes uses beyond the requesting member's knowledge level from the actual API response and substitutes “用途尚未明晰”. Existing quest collectible visibility is retained. DUET-87/247/238 will supply actual progression, rewards and return events; no new cultivation content is introduced here.
 
 ## Verification
 
