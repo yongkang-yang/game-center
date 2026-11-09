@@ -1032,3 +1032,8 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
 
 /* The existing vine and petal styles should read as shapes, not only palette swaps. */
 .style-stamp { border-radius: 0; clip-path: polygon(50% 0, 64% 28%, 95% 20%, 82% 50%, 100% 70%, 67% 74%, 50% 100%, 33% 74%, 0 70%, 18% 50%, 5% 20%, 36% 28%); }
+
+/* Native modal focus and the top layer keep device takeover blocking every game panel. */
+#deviceInactive { position: fixed; inset: 0; margin: auto; height: fit-content; color: var(--ink, #493b32); border: 0; max-width: min(420px, calc(100vw - 32px)); }
+#deviceInactive::backdrop { background: rgba(40, 34, 30, .6); }
+#pairCode { font-size: clamp(24px, 7vw, 40px); overflow-wrap: anywhere; }

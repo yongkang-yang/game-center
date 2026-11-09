@@ -126,9 +126,22 @@
       <label>你的昵称<input id="jNick" maxlength="12" placeholder="比如：小橡树" required></label>
       <button class="primary">加入花园</button>
     </form>
+    <button type="button" id="pairLogin" class="pill" hidden>已有账号？用配对码登录</button>
+    <form id="pairForm" class="form" hidden>
+      <label>登录配对码<input id="pairInput" maxlength="24" placeholder="原设备设置中的 8 位码" autocomplete="off" spellcheck="false" required></label>
+      <button class="primary" id="pairRedeem">登录并找回花园</button>
+      <button type="button" class="pill" id="pairBack">返回创建或加入</button>
+    </form>
     <p id="welcomeErr" class="err" hidden></p>
   </div>
 </div>
+
+<dialog class="sheet small" id="deviceInactive" aria-labelledby="deviceTitle">
+  <h2 id="deviceTitle">已在其他设备上登录</h2>
+  <p>同一时间只能在一台设备上玩。要在这台设备继续吗？另一台设备会退出。</p>
+  <p class="err" id="takeoverError" role="status"></p>
+  <button class="primary" id="deviceContinue">在这台设备继续</button>
+</dialog>
 
 <div class="modal" id="questModal" hidden><div class="sheet quest-sheet" role="dialog" aria-modal="true" aria-labelledby="questTitle"><div class="row"><h2 id="questTitle">探索任务 · 花园秘境</h2><span class="spacer"></span><button class="pill" id="questClose" aria-label="关闭探索任务">关闭</button></div><p class="muted">在平凡的照料里，遇见岛上的秘密。</p><div id="questReward" class="quest-reward-receipt" role="status" aria-live="polite" hidden></div><div id="questBody"></div></div></div>
 
@@ -200,6 +213,18 @@
 <div class="modal" id="setModal" hidden>
   <div class="sheet">
     <h2>花园设置</h2>
+    <div id="pairSettings" hidden>
+      <h3 class="sec">我的设备</h3>
+      <p class="muted small-print">在另一台设备上登录同一个账号，接着照顾这座花园。</p>
+      <button type="button" class="pill" id="pairStart">在新设备登录</button>
+      <div id="pairDisplay" hidden>
+        <p class="muted small-print">在新设备的花园欢迎页选择「已有账号？用配对码登录」。仅把这个码交给你自己的设备。</p>
+        <div class="code" id="pairCode"></div>
+        <p id="pairCountdown" role="status"></p>
+        <button type="button" class="pill" id="pairCopy">复制配对码</button>
+      </div>
+      <p class="err" id="pairError" hidden></p>
+    </div>
     <h3 class="sec">花园名字</h3>
     <form class="row set-row" id="setNameForm"><input id="setName" maxlength="20" placeholder="我们的花园"><button class="primary small">保存</button></form>
     <h3 class="sec">成员</h3>
