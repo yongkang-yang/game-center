@@ -2,6 +2,7 @@
 import { GardenError, type Garden, type Weather, type WeatherKind } from './sim.js';
 import { have, store, take, warehouseCap } from './materials.js';
 import { ledger } from './economy.js';
+import { EMERGENCY_CATALOG } from './market.js';
 
 const DAY = 86_400_000;
 export type LighthouseLevel = 1 | 2 | 3;
@@ -9,8 +10,8 @@ export const TANK_CAPACITY = [0, 60, 80, 100] as const;
 export const POWER_RANGE = [0, 45, 70, 100] as const;
 export const POWER_BURN = [0, 10, 11, 12] as const; // units / ordinary-weather day: all nine combinations last 5–10 days
 export const LIGHTHOUSE_UPGRADE = { tank: [0, 0, 300, 800], power: [0, 0, 400, 900] } as const;
-// BD-292 can import this single price/validation rule for other emergency purchase entry points.
-export const EMERGENCY_FUEL_PRICE = 60;
+// BD-292 shares one emergency fuel price across warehouse and direct tank purchases.
+export const EMERGENCY_FUEL_PRICE = EMERGENCY_CATALOG.fuel;
 export const FUEL_BATCH_MAX = 100;
 export const WEATHER_EVIDENCE_TTL = 10 * 60_000;
 export interface NavigationPeriod {

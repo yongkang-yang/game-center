@@ -1,10 +1,13 @@
 // Trusted automatic shuttle scheduling. Region modules install lines after unlocking real depots.
 // No region/production is fabricated here, and there is deliberately no client dispatch action.
 import { rememberHarborDeliveries } from './harbor-progress.js';
+import { AIRPORT_CARGO, cargoRunwayReadyAt } from './airport-runway.js';
 import { settleHarbor, nextHarborEvent } from './harbor.js';
 import { GardenError, type Garden } from './sim.js';
 import { have, isMaterial, freeSP, SP, type MaterialId, type Stock } from './materials.js';
 import { nextRailwayEvent, settleRailwayAt } from './railway.js';
+import { nextSnowEvent, settleSnow } from './snow-island.js';
+import { nextTropicalEvent, settleTropical } from './tropical-island.js';
 import { nextVolcanoEvent, settleVolcano } from './volcano-island.js';
 import { nextResourceEvent, settleResourceIsland } from './resource-island.js';
 import { airFreight, departFreight, freightStorage, normalizeFreight, settleFreight,
@@ -19,6 +22,7 @@ export function installFreightLine(g: Garden, legs: [FreightLeg, FreightLeg], no
   for (const { route, limits } of legs) {
     if (!['flying-sailboat', 'lava-airship', 'cargo-plane', 'train', 'cable-car'].includes(route.vehicle)
       || !Number.isSafeInteger(route.milliseconds) || route.milliseconds <= 0
+      || route.turnaroundMilliseconds !== undefined && (!Number.isSafeInteger(route.turnaroundMilliseconds) || route.turnaroundMilliseconds < 0)
       || !Number.isFinite(route.distance) || route.distance < 0) throw new GardenError('航线配置无效');
     for (const [id, n] of Object.entries(limits)) if (!isMaterial(id) || !Number.isSafeInteger(n) || n! < 0) throw new GardenError('航次货物无效');
     freightStorage(g, route.from); freightStorage(g, route.to);
@@ -45,7 +49,12 @@ function manifest(g: Garden, leg: FreightLeg): Stock {
 }
 function attempt(g: Garden, line: FreightLine, now: number) {
   if (line.paused) { line.waiting = 'station'; return; }
-  const leg = line.legs[line.leg], route = leg.route, cargo = manifest(g, leg);
+  const leg = line.legs[line.leg], route = leg.route;
+  if (route.vehicle === 'cargo-plane' && (route.from === AIRPORT_CARGO || route.to === AIRPORT_CARGO)) {
+    const ready = cargoRunwayReadyAt(g, now, route.to === AIRPORT_CARGO ? route.milliseconds : 0);
+    if (ready > now) { line.readyAt = ready; line.waiting = 'runway'; return; }
+  }
+  const cargo = manifest(g, leg);
   if (!Object.keys(cargo).length && Object.entries(leg.limits).some(([id, limit]) => limit! > 0 && have(freightStorage(g, route.from), id as MaterialId) > 0)) {
     line.waiting = 'storage'; return;
   }
@@ -77,6 +86,8 @@ export function advanceFreight(g: Garden, now: number) {
       settleResourceIsland(g, at);
       settleHarbor(g, at);
       settleVolcano(g, at);
+      settleSnow(g, at);
+      if (settleTropical(g, at)) changed = true;
       // Stable tie order: arrivals/production, railway, then installed freight lines.
       // A train departure can reserve home space or unblock a waiting freight line.
       if (settleRailwayAt(g, at)) changed = true;
@@ -87,7 +98,7 @@ export function advanceFreight(g: Garden, now: number) {
           if (voyage.settledAt === undefined || Object.values(voyage.cargo).some((n) => n! > 0)) continue;
           delete line.voyage;
           line.leg = line.leg === 0 ? 1 : 0;
-          line.readyAt = Math.max(at, voyage.arrivesAt);
+          line.readyAt = Math.max(at, voyage.arrivesAt) + (voyage.route.turnaroundMilliseconds ?? 0);
           changed = true;
         }
         if (line.readyAt <= at) {
@@ -98,7 +109,7 @@ export function advanceFreight(g: Garden, now: number) {
       // A departure can free storage for another line at this same instant. Reach the same
       // stable state regardless of how often either member polls the garden.
     } while (changed);
-    let next = Math.min(nextResourceEvent(g, at, now), nextVolcanoEvent(g, at, now), nextRailwayEvent(g, at, now), nextHarborEvent(g, at, now));
+    let next = Math.min(nextTropicalEvent(g, at, now), nextSnowEvent(g, at, now), nextResourceEvent(g, at, now), nextVolcanoEvent(g, at, now), nextRailwayEvent(g, at, now), nextHarborEvent(g, at, now));
     for (const line of Object.values(g.freight.lines!)) {
       const arrival = line.voyage && g.freight.voyages.find((v) => v.id === line.voyage)?.arrivesAt;
       if (arrival && arrival > at) next = Math.min(next, arrival);

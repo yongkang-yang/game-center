@@ -17,7 +17,7 @@ import type { MaterialId } from './materials.js';
 
 /** Storage points per unit. The single source of truth for warehouse, depot and cargo capacity. */
 export const SP: Record<MaterialId, number> = {
-  wood: 2, stone: 2, sand: 1, ore: 2, obsidian: 2, sulfur: 1, crude: 2, seed: 1, ice: 1,
+  wood: 2, stone: 2, sand: 1, ore: 2, obsidian: 2, sulfur: 1, crude: 2, seed: 1, ice: 1, cold_ore: 2, jade: 2, spirit_herb: 1, spirit_wood: 2,
   plank: 2, brick: 2, glass: 1, metal: 1, cement: 2, steel: 3,
   asphalt: 2, fuel: 2, milk: 1, egg: 1, fertilizer: 1,
 };

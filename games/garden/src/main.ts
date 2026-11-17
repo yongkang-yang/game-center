@@ -1,6 +1,9 @@
-import { setupAirport } from './airport-ui';
+import { setupTropical } from './tropical-island-ui';
+import { setupAirport, airportPostcardsHtml } from './airport-ui';
+import { airportFishReserved } from './airport-operations';
 import { setupWarehouse } from './warehouse-ui';
 import { setupIndustry } from './industry-ui';
+import { setupSnow } from './snow-island-ui';
 import { setupVolcano } from './volcano-island-ui';
 import { setupResourceIsland } from './resource-island-ui';
 import { setupLighthouse } from './lighthouse-ui';
@@ -169,6 +172,7 @@ const mysteriesUI = setupMysteries({ state: () => ({ garden, me }), act: (action
 const warehouseUI = setupWarehouse({ garden: () => garden, me: () => me, now, act,
   place: (kind) => { if (world.insideHome) world.exitHome(); setTool('decor'); decorKind = kind; renderDecorBar(); updateHint(); },
   openShop: () => openShop('decor'), openPlan: () => manorUI.showPlan(),
+  openWorkshops: () => { void industryUI.onPick('workshops'); },
   openPort: () => { void volcanoUI.onPick('show'); }, openRefinery: () => { void industryUI.onPick('factory:refinery'); },
 });
 
@@ -179,9 +183,10 @@ const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act:
   followTrain: () => { world.followTrain(); $('btnReset').hidden = false; },
   collected: (id, material) => world.industry.collectFx(id, material),
 });
-const airportUI = setupAirport({ garden: () => garden, openInfo,
+const airportUI = setupAirport({ garden: () => garden, now, me: () => me, act, openInfo,
   visit: () => { hideInfo(); setView(`island:${(garden && shownIslands(garden).find((i) => i.theme === 'runway')?.id) ?? 'runway-1'}`); },
   replay: () => world.airport.replay(), construction: () => { hideInfo(); noticeCenter.open('construction'); },
+  album: () => { hideInfo(); noticeCenter.open('album'); },
 });
 const lighthouseUI = setupLighthouse({ garden: () => garden, now, act, openInfo,
   visit: () => { hideInfo(); setView('lighthouse'); },
@@ -195,6 +200,18 @@ const volcanoUI = setupVolcano({ garden: () => garden, me: () => me, now, act, o
   flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); },
   openWarehouse: () => warehouseUI.open(), openLighthouse: () => lighthouseUI.show(), sfx });
 
+const snowUI = setupSnow({ garden: () => garden, me: () => me, now, act: (a, ok, snd) => act(a, ok, snd),
+  openInfo, hideInfo, toast, openShop, sfx,
+  openConstruction: () => noticeCenter.open('construction'), openWarehouse: () => warehouseUI.open(),
+  flyToIsland: (id) => { if (world.insideHome) world.exitHome(); setView(`island:${id}`); },
+});
+
+const tropicalUI = setupTropical({ garden: () => garden, now, act, openInfo, hideInfo, toast, sfx,
+  openConstruction: () => noticeCenter.open('construction'), openWarehouse: () => warehouseUI.open(),
+  openLighthouse: () => lighthouseUI.show(), visitAirport: () => { hideInfo(); setView('island:runway-2'); },
+  flyToIsland: id => { if (world.insideHome) world.exitHome(); setView(`island:${id}`); },
+});
+
 function render() {
   if (!garden) return;
   mysteriesUI.render();
@@ -204,6 +221,8 @@ function render() {
   warehouseUI.render();
   resourceUI.sync();
   volcanoUI.sync();
+  snowUI.sync();
+  tropicalUI.sync();
   const night = world.night;
   setNight(night);
 
@@ -478,6 +497,9 @@ function testTools() {
     ['主岛：地皮完成', { kind: 'homeStage', state: 'land' }], ['主岛：池塘完成', { kind: 'homeStage', state: 'pond' }], ['主岛：二级全部完工', { kind: 'homeStage', state: 'complete' }], ['主岛三级：最终地皮', { kind: 'homeStage', state: 'lv3land' }], ['主岛三级：景观完工', { kind: 'homeStage', state: 'lv3complete' }], ['庄园：喷泉与木工房', { kind: 'homeStage', state: 'lv3amenities' }],
     ['当前工地完工', { kind: 'finishSite' }], ['全部升到最高级', { kind: 'maxLevels' }],
     ['时间 +6 小时', { kind: 'skip', hours: 6 }], ['时间 +1 天', { kind: 'skip', hours: 24 }],
+    ['工坊：一级配方', { kind: 'industry', level: 1 }],
+    ['工坊：二级批量', { kind: 'industry', level: 2 }],
+    ['工坊：三级批量', { kind: 'industry', level: 3 }],
     ['工业港：一级码头', { kind: 'harbor', state: 'lv1' }],
     ['工业港：二级平台', { kind: 'harbor', state: 'lv2' }],
     ['工业港：完整港区', { kind: 'harbor', state: 'lv3' }],
@@ -487,6 +509,13 @@ function testTools() {
     ['天气：晴天', { kind: 'weather', state: 'clear' }], ['天气：雷雨', { kind: 'weather', state: 'thunder' }],
     ['货运：复现雷雨货损', { kind: 'freight', state: 'storm' }],
     ['货运：验证断油停航', { kind: 'freight', state: 'outage' }],
+    ['热带岛：设施 Lv1', { kind: 'tropical', level: 1 }],
+    ['热带岛：设施 Lv2', { kind: 'tropical', level: 2 }],
+    ['热带岛：设施 Lv3', { kind: 'tropical', level: 3 }],
+    ['冰雪岛：设施 Lv1', { kind: 'snow', level: 1 }],
+    ['冰雪岛：设施 Lv2', { kind: 'snow', level: 2 }],
+    ['冰雪岛：设施 Lv3', { kind: 'snow', level: 3 }],
+    ['机场：航站楼与塔台', { kind: 'airport', state: 'ready' }],
     ['火山岛：设施 V1', { kind: 'volcano', level: 1 }],
     ['火山岛：设施 V2', { kind: 'volcano', level: 2 }],
     ['火山岛：设施 V3', { kind: 'volcano', level: 3 }],
@@ -763,7 +792,16 @@ let info: (() => void) | null = null;
 function openInfo(fn: () => string) {
   $('info').classList.remove('cleanup');
   world.landscape.highlight(null);
-  info = () => { $('infoBody').innerHTML = fn(); };
+  info = () => {
+    const focused = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
+    const field = focused?.dataset.airportField, start = focused?.selectionStart, end = focused?.selectionEnd;
+    $('infoBody').innerHTML = fn();
+    if (field) {
+      const next = [...$('infoBody').querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-airport-field]')].find(el => el.dataset.airportField === field);
+      next?.focus({ preventScroll: true });
+      if (next && 'setSelectionRange' in next && start != null) next.setSelectionRange(start, end ?? start);
+    }
+  };
   info();
   $('info').hidden = false;
 }
@@ -1562,6 +1600,8 @@ function tap(x: number, y: number, pointer: string) {
       return;
     case 'gift': openGift(); return;
     case 'industry': if (hit.id === 'airport') { airportUI.show(); return; } void industryUI.onPick(hit.id!); return;
+    case 'tropical': void tropicalUI.onPick(hit.id!); return;
+    case 'snow': void snowUI.onPick(hit.id!); return;
     case 'volcano': void volcanoUI.onPick(hit.id!); return;
     case 'resource': void resourceUI.onPick(hit.id!); return;
     // the first tap flies over to the lighthouse island; a tap there opens its panel
@@ -1717,7 +1757,7 @@ function renderShop() {
       }).join('') + `<p class="muted small-print">基础花种（雏菊、郁金香、薰衣草、百合、绣球、玫瑰、向日葵）一直免费。</p>`;
       break;
     case 'fish':
-      html = FISH.map((f) => card(f.name, `${f.blurb}${g.fish.some((x) => x.kind === f.kind) ? ' · 池塘里有' : ''}`, f.price, f.price ? '买一条' : '领一条', `data-fish="${f.kind}"`, g.fish.length >= fishCapacity(g), img(fishThumb(f.kind), f.name)))
+      html = FISH.map((f) => card(f.name, `${f.blurb}${g.fish.some((x) => x.kind === f.kind) ? ' · 池塘里有' : ''}`, f.price, f.price ? '买一条' : '领一条', `data-fish="${f.kind}"`, g.fish.length + airportFishReserved(g) >= fishCapacity(g), img(fishThumb(f.kind), f.name)))
         .join('') + `<p class="muted small-print">池塘最多 ${fishCapacity(garden!)} 条，现在 ${g.fish.length} 条。鱼要每天喂，不喂会不动，但不会死。</p>`;
       break;
     case 'decor':
@@ -2229,12 +2269,12 @@ $('giftOk').addEventListener('click', () => {
 });
 
 // ---------- 纪念册 (keepsake album, a page of the notice center) ----------
-type AlbumPage = 'overview' | 'flowers' | 'fish' | 'keepsakes' | 'built';
-const ALBUM_PAGES: [AlbumPage, string][] = [['overview', '概览'], ['flowers', '花'], ['fish', '鱼'], ['keepsakes', '收藏'], ['built', '扩建']];
+type AlbumPage = 'overview' | 'flowers' | 'fish' | 'keepsakes' | 'built' | 'postcards';
+const ALBUM_PAGES: [AlbumPage, string][] = [['overview', '概览'], ['flowers', '花'], ['fish', '鱼'], ['keepsakes', '收藏'], ['built', '扩建'], ['postcards', '明信片']];
 function albumHtml(page: AlbumPage) {
   if (!garden) return '';
   const a = garden.album;
-  const nav = `<nav class="seg mini album-tabs" aria-label="纪念册分类">${ALBUM_PAGES.map(([id, name]) => `<button data-album="${id}" class="${page === id ? 'on' : ''}" aria-pressed="${page === id}">${name}</button>`).join('')}</nav>`;
+  const nav = `<nav class="seg mini album-tabs" aria-label="纪念册分类">${ALBUM_PAGES.filter(([id]) => id !== 'postcards' || garden!.airport.postcards.length > 0).map(([id, name]) => `<button data-album="${id}" class="${page === id ? 'on' : ''}" aria-pressed="${page === id}">${name}</button>`).join('')}</nav>`;
   let body = '';
   if (page === 'overview') {
     const days = Math.max(1, Math.ceil((now() - garden.createdAt) / (24 * HOUR)));
@@ -2254,6 +2294,8 @@ function albumHtml(page: AlbumPage) {
     }).join('')}</div>`;
   } else if (page === 'fish') {
     body = `<div class="album">${FISH.map((f) => { const has = a.fishKinds.includes(f.kind); return `<div class="al${has ? '' : ' none'}"><b>${has ? f.name : '？？？'}</b><small>${has ? f.blurb : '还没养过'}</small></div>`; }).join('')}</div>`;
+  } else if (page === 'postcards') {
+    body = airportPostcardsHtml(garden);
   } else if (page === 'keepsakes') {
     body = collectionHtml(garden) || '<p class="muted small-print album-empty">探索时收好的小物件会按稀有度放在这里。</p>';
   } else {
@@ -2677,7 +2719,7 @@ for (const id of ['camSeg', 'islandSeg']) $(id).addEventListener('click', (e) =>
  * One button per place in the camera panel, added as each one opens: the islands the garden has (built or
  * under construction) and the lighthouse islet once the garden has a lighthouse.
  */
-const ISLAND_NAMES: Record<string, string> = { home: '主岛', 'flower-islet': '花圃小岛', farm: '农场岛', factory: '工厂岛', mine: '矿洞岛', runway: '跑道岛', 'resource-beach': '海滩山林岛', 'resource-volcano': '火山金属岛' };
+const ISLAND_NAMES: Record<string, string> = { home: '主岛', 'flower-islet': '花圃小岛', farm: '农场岛', factory: '工厂岛', mine: '矿洞岛', runway: '跑道岛', 'resource-beach': '海滩山林岛', 'resource-volcano': '火山金属岛', 'resource-snow': '冰雪矿产岛', 'resource-tropical': '热带种子岛' };
 let islandButtonsKey = '';
 function renderIslandButtons(list: Island[]) {
   // the three runway segments share one button that frames the whole airport

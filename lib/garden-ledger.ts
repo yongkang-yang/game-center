@@ -37,6 +37,7 @@ export function accountBalances(g: Garden, previous: AccountBalance[] = []): Acc
   if (g.railway?.trip) add(`shared:transit:rail-trip-${g.railway.trip.id}`, g.railway.trip.cargo);
   for (const [id, w] of Object.entries(g.freight?.depots ?? {})) add(`shared:depot:${id}`, w.stock);
   for (const v of g.freight?.voyages ?? []) add(`shared:transit:${v.id}`, v.cargo);
+  if (g.tropicalIsland?.bridge) add(`shared:transit:${g.tropicalIsland.bridge.id}`, g.tropicalIsland.bridge.cargo);
   // Fractional fuel is unbilled until the next whole-unit burn event. Preserve that remainder.
   const l = g.lighthouse, burned = l?.burned ?? 0;
   add('shared:lighthouse', { fuel: Math.round((l?.fuel ?? 60) + burned - Math.floor(burned + 1e-9)) });

@@ -6,7 +6,7 @@ import { DEPOT_SP } from './railway.js';
 import { SP, stockSP, have, take, store, freeSP, type MaterialId } from './materials.js';
 import { ledgerTransfer } from './warehouse.js';
 export const PLATFORM_IDS = ['sailboat', 'cable', 'airport'] as const;
-export const platformDepot = (id: PlatformId) => `harbor-${id}`;
+export function platformDepot(id: PlatformId) { return `harbor-${id}`; }
 export interface Harbor { handled: number; jobs: Partial<Record<PlatformId, { item: MaterialId; readyAt: number }>> }
 export const platformLevel = (g: Pick<Garden, 'expansion'>, id: PlatformId) => [3, 2, 1].find(n => isBuilt(g, platformProject(id, n))) ?? 0;
 export const harborInputRoom = (g: Garden) => {

@@ -5,6 +5,7 @@ import { have, take, isMaterial, materialOf, type MaterialId, type Stock, type W
 import { SP, freeSP, stockSP, isIncoming, specialSP, type StorageEntry } from './warehouse-capacity.js';
 import { ledger, actionEventId, type Account, type LedgerKind } from './economy.js';
 import { FACTORIES, factoryOf, factoryBuilt, ordersFor, queueFactory, type FactoryOrder } from './industry.js';
+import { SELL_PRICE, EMERGENCY_CATALOG } from './market.js';
 import { PROJECTS } from './expansion.js';
 
 export type WarehouseAction =
@@ -42,7 +43,7 @@ export function recordStorage(w: Warehouse, entry: Omit<StorageEntry, 'id'>) {
 }
 /** Actions whose ledger events are emitted explicitly (transfers/conversions), not by diffing. */
 const EXPLICIT_LEDGER_OPS = new Set<string>(['deliver', 'warehouseDonate', 'warehouseUpgrade', 'warehouseDeposit',
-  'supplyFactory', 'dispatchFactory', 'queueFactory', 'collectFactory', 'refuelLighthouse', 'sendRailway', 'emergencyPurchase', 'buildResourceFacility', 'buildVolcanoFacility']);
+  'supplyFactory', 'dispatchFactory', 'queueFactory', 'collectFactory', 'refuelLighthouse', 'sendRailway', 'emergencyPurchase', 'buildResourceFacility', 'buildVolcanoFacility', 'buildSnowFacility', 'airportTravel', 'airportImport', 'airportReceive', 'buyFreighter', 'buildTropicalFacility']);
 const DIFF_KIND: Partial<Record<string, LedgerKind>> = { deliver: 'donate' };
 /**
  * Ledger fallback for every other action: a balance that went up came from outside the garden
@@ -155,14 +156,13 @@ export function warehouseAction(g: Garden, a: WarehouseAction, who: string, now:
     // A queue slot, its paid inputs and its departure are one transaction. Legacy orders
     // already paid at enqueue time and must never be debited/imported again on migration.
     const order = queueFactory(g, a.factory, a.recipe, who, now);
-    const f = factoryOf(a.factory)!, recipe = f.recipes.find((r) => r.id === a.recipe)!;
-    order.inputs = { ...recipe.inputs };
+    const f = factoryOf(a.factory)!, inputs = order.inputs!;
     order.inputsArriveAt = now + FACTORY_TRANSIT_MS;
     const duration = order.readyAt - order.startedAt;
     order.startedAt = Math.max(order.startedAt, order.inputsArriveAt);
     order.readyAt = order.startedAt + duration;
-    ledgerTransfer(recipe.inputs, 'shared:warehouse', `shared:transit:input:${f.id}:${order.id}`, `delivery:input:${f.id}:${order.id}:depart`, now, who, 'supplyFactory', { order: order.id, factory: f.id });
-    c.deliveries.push({ id: `input:${f.id}:${order.id}`, destination: 'factory', stock: { ...recipe.inputs }, from: '主岛中央仓库',
+    ledgerTransfer(inputs, 'shared:warehouse', `shared:transit:input:${f.id}:${order.id}`, `delivery:input:${f.id}:${order.id}:depart`, now, who, 'supplyFactory', { order: order.id, factory: f.id });
+    c.deliveries.push({ id: `input:${f.id}:${order.id}`, destination: 'factory', stock: { ...inputs }, from: '主岛中央仓库',
       to: `工厂岛·${f.name}`, route: `主岛中央仓库 → 工厂岛·${f.name}`, departedAt: now, arrivesAt: order.inputsArriveAt, by: who });
   } else if (a.op === 'dispatchFactory') {
     const f = factoryOf(a.factory);
@@ -225,15 +225,16 @@ export function materialDetails(id: MaterialId) {
   if (id === 'wood') sources.unshift('海滩山林岛·伐木区');
   if (id === 'stone') sources.unshift('海滩山林岛·采石场');
   if (id === 'sand') sources.splice(0, 1, '海滩山林岛·采沙点');
-  if (['wood', 'stone', 'sand', 'ore', 'obsidian', 'sulfur', 'crude'].includes(id)) sources.push('主岛仓库·高价应急采购');
+  if (Object.hasOwn(EMERGENCY_CATALOG, id)) sources.push('主岛仓库·高价应急采购');
   const producers = FACTORIES.filter((f) => f.recipes.some((r) => r.output === id));
   for (const f of producers) sources.push(`工厂岛·${f.name}`);
   const uses = FACTORIES.filter((f) => f.recipes.some((r) => (r.inputs[id] ?? 0) > 0)).map((f) => f.name);
-  if (PROJECTS.some((p) => (p.materials[id] ?? 0) > 0)) uses.push('庄园扩建');
+  if (PROJECTS.some((p) => (p.materials[id] ?? 0) > 0)) uses.push('建设工程');
   if (Object.values(UPGRADE_COSTS).some((cost) => cost[id])) uses.push('仓库升级');
   if (id === 'fertilizer') uses.push('花圃施肥');
   if (id === 'milk') uses.push('留一杯热牛奶', '农场出售');
-  if (id === 'egg') uses.push('农场出售');
+  if (SELL_PRICE[id]) uses.push(`仓库出售（每件 ✿${SELL_PRICE[id]}）`);
+  if (id === 'fuel') uses.push('灯塔补油');
   return { sources: [...new Set(sources)], uses: uses.length ? uses : ['用途尚未明晰'],
     production: producers.map((f) => `工厂岛·${f.name}`).join('、') || sources[0] };
 }

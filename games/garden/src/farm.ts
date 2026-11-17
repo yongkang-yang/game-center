@@ -8,6 +8,8 @@ import type { Garden } from './sim.js';
 import { GardenError, dayOf, HOUR } from './sim.js';
 import { FARM, ISLAND_DESIGN, farmOutline } from './islands.js';
 import { have, store, take, freeSP, type MaterialId } from './materials.js';
+import { SELL_PRICE } from './market.js';
+export { SELL_PRICE };
 
 export type AnimalKind = 'hen' | 'pig' | 'cow';
 export interface Animal { id: string; kind: AnimalKind; name: string; fedAt: number; mood: number; moodAt: number }
@@ -132,8 +134,7 @@ function henWaypoint(x: number, z: number, tx: number, tz: number, built: readon
 }
 export const MAX_MANURE = 6;
 const MOOD_DAYS = 3;          // a happy animal slowly settles back to content over three days
-const MILK_SELL = 3, EGG_SELL = 2, FERT_SELL = 1;
-export const SELL_PRICE: Partial<Record<MaterialId, number>> = { milk: MILK_SELL, egg: EGG_SELL, fertilizer: FERT_SELL };
+const MILK_SELL = SELL_PRICE.milk!, EGG_SELL = SELL_PRICE.egg!, FERT_SELL = SELL_PRICE.fertilizer!;
 
 const farmLevel = (g: Pick<Garden, 'islands'>) => g.islands.find((i) => i.id === FARM)?.level ?? 0;
 export const hasFarm = (g: Pick<Garden, 'islands'>) => farmLevel(g) > 0;
@@ -268,11 +269,11 @@ export function drinkMilk(g: Garden, who: string) {
   if (!g.farm.cup || g.farm.cup.by === who) throw new GardenError('没有给你留的牛奶');
   g.farm.cup = null;
 }
-/** Sell a little produce for petals. */
+/** Sell surplus ordinary materials for petals. */
 export function sell(g: Garden, what: MaterialId, n: number) {
   const price = SELL_PRICE[what];
   if (!price) throw new GardenError('这个不收');
-  if (!Number.isInteger(n) || n <= 0) throw new GardenError('要卖多少？');
+  if (!Number.isSafeInteger(n) || n <= 0) throw new GardenError('要卖多少？');
   const k = Math.min(n, have(g.warehouse, what));
   if (!k) throw new GardenError('仓库里没有了');
   take(g.warehouse, what, k);

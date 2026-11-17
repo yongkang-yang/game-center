@@ -161,7 +161,9 @@ export class VolcanoIslandScene {
     const key = this.group.visible ? JSON.stringify([near, low, FACILITIES.map(id => [g.volcanoIsland.facilities[id].level, g.volcanoIsland.facilities[id].construction?.target]),
       !!g.freight.depots[producerDepot('oil')]?.stock.crude, !!g.freight.depots[MOORING]?.stock.crude]) : '';
     if (key !== this.key) { this.key = key; if (near) this.build(low); else this.clear(this.detail); }
-    this.detail.visible = near; this.distant.visible = !near;
+    this.detail.visible = near;
+    // Keep the large proxy out of the manor composition while retaining it around the transport routes.
+    this.distant.visible = !near && (target.distanceTo(this.group.position) < 44 || camera.distanceTo(this.group.position) < 52);
     if (near) this.visited = true;
     const shipNear = this.visited && this.airship.visible && (near || target.distanceTo(this.airship.position) < 16);
     const shipKey = `${this.airship.visible}:${shipNear}:${low}:${g.volcanoIsland.facilities.airship.level}`;

@@ -84,8 +84,8 @@ export class Post {
     this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
     this.ao = new SoftAO(scene, camera, size.x / 2, size.y / 2);
-    this.ao.blendIntensity = 0.85;
-    this.ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12, distanceFallOff: 1 });
+    this.ao.blendIntensity = 0.56;
+    this.ao.updateGtaoMaterial({ radius: 0.48, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12, distanceFallOff: 1 });
     this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     this.composer.addPass(this.ao);
     this.bloom = new UnrealBloomPass(new Vector2(size.x / 2, size.y / 2), 0.2, 0.25, 0.92);
@@ -99,15 +99,15 @@ export class Post {
     this.composer.setSize(w, h);
     this.grade.uniforms.aspect.value = w / h;
   }
-  /** night 0..1: lamps bloom more at night; the warm grade eases off a little. clear 0..1 (BD-336): crisper, more saturated clear day. */
+  /** Keep lamp glow and colour separation through the day/night cycle. */
   mood(night: number, overcast: number, clear = 0) {
     this.bloom.strength = 0.14 + 0.18 * night;
     this.bloom.threshold = 0.92 - 0.1 * night;
-    this.grade.uniforms.warmth.value = 1 - 0.35 * night - 0.25 * overcast - 0.3 * clear;
+    this.grade.uniforms.warmth.value = 1 - 0.35 * night - 0.25 * overcast - 0.14 * clear;
     // Daylight keeps a light, warm vignette and full color; a dusky blue frame and softer color only at night.
     this.grade.uniforms.vignette.value = 0.1 + 0.18 * night - 0.04 * clear;
     this.grade.uniforms.vigColor.value.set('#5a4a3c').lerp(VIG_NIGHT, night);
-    this.grade.uniforms.saturation.value = 1.04 - 0.11 * night + 0.1 * clear;
+    this.grade.uniforms.saturation.value = 0.97 - 0.05 * night + 0.025 * clear;
   }
   render() { this.composer.render(); }
 }

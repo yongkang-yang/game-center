@@ -12,6 +12,8 @@ export interface FreightRoute {
   id: string; vehicle: FreightVehicle; from: string; to: string; milliseconds: number;
   /** Farthest managed segment from the lighthouse, in scene metres. Airport takeoff/landing is separate. */
   distance: number; lighthouseManaged: boolean;
+  /** Optional fixed ground handling after this leg; old lines retain immediate turnaround. */
+  turnaroundMilliseconds?: number;
 }
 export interface Voyage {
   id: string; route: FreightRoute; departedAt: number; arrivesAt: number;
@@ -36,7 +38,7 @@ export interface FreightLeg { route: FreightRoute; limits: Stock; capacitySP?: n
 export interface FreightLine {
   legs: [FreightLeg, FreightLeg]; leg: 0 | 1; readyAt: number; voyage?: string;
   paused?: boolean;
-  waiting?: 'fuel' | 'storage' | 'cargo' | 'station';
+  waiting?: 'fuel' | 'storage' | 'cargo' | 'station' | 'runway';
 }
 export const emptyFreight = (): Freight => ({ version: 2, nextVoyage: 1, depots: {}, voyages: [], lines: {} });
 export function normalizeFreight(g: Garden) {
@@ -91,6 +93,7 @@ export function departFreight(g: Garden, route: FreightRoute, manifest: Stock, n
   if (!mayDepartFreight(g, route, now)) return null;
   if (!['flying-sailboat', 'lava-airship', 'cargo-plane', 'train', 'cable-car'].includes(route.vehicle)
     || !route.id || route.from === route.to || !Number.isFinite(route.milliseconds) || route.milliseconds <= 0
+    || route.turnaroundMilliseconds !== undefined && (!Number.isSafeInteger(route.turnaroundMilliseconds) || route.turnaroundMilliseconds < 0)
     || !Number.isFinite(route.distance) || route.distance < 0) throw new GardenError('航线配置无效');
   if (g.freight.voyages.some((v) => v.route.id === route.id && (v.settledAt === undefined || Object.values(v.cargo).some((n) => n! > 0)))) return null;
   const src = freightStorage(g, route.from), dst = freightStorage(g, route.to);
