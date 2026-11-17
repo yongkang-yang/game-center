@@ -84,7 +84,7 @@ function factoryLoad(g: Garden, at: number): { stock: Stock; raw: Stock; orders:
       Math.max(0, have(g.railway.depot, id) - (needed[id] ?? 0)), Math.floor(Math.min(room, home) / SP[id]));
     if (n > 0) { raw[id] = n; stock[id] = (stock[id] ?? 0) + n; room -= n * SP[id]; home -= n * SP[id]; }
   }
-  // Renewable volcanic minerals have no consuming recipe yet. Return surplus on the same
+  // Return renewable volcanic mineral surplus on the same
   // automatic train after finished orders, so they cannot permanently crowd out refining.
   for (const id of ['ore', 'obsidian', 'sulfur'] as const) {
     const n = Math.min(Math.max(0, have(g.railway.depot, id) - (needed[id] ?? 0)), Math.floor(Math.min(room, home) / SP[id]));
@@ -124,8 +124,9 @@ function supplyOrders(g: Garden, at: number) {
       ledgerTransfer(inputs, FACTORY_STATION, `shared:factory:${f.id}`, `order:${o.id}:supply`, at, o.by,
         'queueFactory', { order: o.id, factory: f.id });
       o.inputs = { ...inputs }; delete o.awaitingInputs;
+      const duration = o.readyAt - o.startedAt;
       o.startedAt = Math.max(at, previous);
-      o.readyAt = o.startedAt + f.recipes.find((r) => r.id === o.recipe)!.minutes * 60_000;
+      o.readyAt = o.startedAt + duration;
       previous = o.readyAt; changed = true;
     }
   }

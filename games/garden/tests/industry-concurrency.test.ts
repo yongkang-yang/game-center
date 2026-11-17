@@ -36,6 +36,19 @@ async function race(g: Garden, actions: Action[]) {
   const outcomes = await Promise.allSettled(['a', 'b'].map((who) => update(db.sql, 'TEST12', (copy, t) => applyRequest(copy, actions, who, `industry-race-${who}-0001`, t, applyAll))));
   return { outcomes, state: db.read() };
 }
+// Surplus trading and emergency fuel share the same optimistic transaction as all other actions.
+{
+  const g = make(); g.warehouse.stock = { ore: 1 }; g.petals = 0;
+  const { state, outcomes } = await race(g, [{ op: 'sell', what: 'ore', n: 1 }]);
+  assert.equal(outcomes.filter(x => x.status === 'fulfilled').length, 1);
+  assert.equal(state.petals, 2); assert.equal(have(state.warehouse, 'ore'), 0);
+}
+{
+  const g = make(); g.warehouse.stock = {}; g.petals = 60;
+  const { state, outcomes } = await race(g, [{ op: 'emergencyPurchase', item: 'fuel', n: 1 }]);
+  assert.equal(outcomes.filter(x => x.status === 'fulfilled').length, 1);
+  assert.equal(state.petals, 0); assert.equal(have(state.warehouse, 'fuel'), 1);
+}
 {
   const g = make(); store(g.warehouse, 'wood', 4);
   const { state, outcomes } = await race(g, [{ op: 'queueFactory', factory: 'sawmill', recipe: 'plank' }]);

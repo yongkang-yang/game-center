@@ -100,7 +100,7 @@ assert.equal(g.farm.cup, null);
 const petals = g.petals, eggs = have(g.warehouse, 'egg');
 apply(g, { op: 'sell', what: 'egg', n: 99 }, 'a', night);
 assert.equal(g.petals - petals, eggs * 2);
-assert.throws(() => apply(g, { op: 'sell', what: 'wood', n: 1 }, 'a', night), /不收/);
+assert.throws(() => apply(g, { op: 'sell', what: 'starlight_seed' as never, n: 1 }, 'a', night), /不收/);
 assert.ok(g.islands.find((i) => i.id === FARM)!.level === 3);
 
 // free-range hens: by day they wander the whole island (on grass, off the creek, clear of every building) and

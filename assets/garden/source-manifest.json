@@ -331,6 +331,542 @@
           "id": "1NS70Nm_AkkIRVvTAf0y26ootKuSMxL8r"
         }
       ]
+    },
+    {
+      "path": "work/snow-source/BD228_i3_gondola_Lv1.glb",
+      "sha256": "5f81374c2484c40e4609ef58051851d6fee984bd5f18f7c4f91d2fb110fcc2f9",
+      "bytes": 33455700,
+      "used_by": "games/garden/scripts/blender/snow_from_ai.py",
+      "plane": "DUET-31",
+      "drive_file_id": "1ZjkiGsS_b1jO_ILqj7F3LJzjd2h_dZ9w",
+      "drive_parts": [
+        {
+          "name": "BD228_i3_gondola_Lv1.glb.part00",
+          "id": "1FqaFEr5PtYTakFCDSguY-Ot1O5bX0qEg",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD228_i3_gondola_Lv1.glb.part01",
+          "id": "1lYl46WEwZ689oKgCkz2XwkEQ87d5hgx5",
+          "size_bytes": 12484180
+        }
+      ]
+    },
+    {
+      "path": "work/snow-source/BD228_i3_gondola_Lv2.glb",
+      "sha256": "141147eacc39248b75aab43b2aacf1027b5db93c0b62dd697d17ae8c154e84c9",
+      "bytes": 36568876,
+      "used_by": "games/garden/scripts/blender/snow_from_ai.py",
+      "plane": "DUET-31",
+      "drive_file_id": "17QoKHYKwdBYWpjMTywRIKECfsUZpXHCo",
+      "drive_parts": [
+        {
+          "name": "BD228_i3_gondola_Lv2.glb.part00",
+          "id": "1Pn4LSR5N15RovQyvsFhvAdiA-H5DzFir",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD228_i3_gondola_Lv2.glb.part01",
+          "id": "1ofK7r-nMcXaqjD7TdmJmN-7NiapbnJUd",
+          "size_bytes": 15597356
+        }
+      ]
+    },
+    {
+      "path": "work/snow-source/BD228_i3_gondola_Lv3.glb",
+      "sha256": "b77cec2e131a817e866c4b8ee6347949d83dd25e5061aad414b8bc9ee772107e",
+      "bytes": 40691660,
+      "used_by": "games/garden/scripts/blender/snow_from_ai.py",
+      "plane": "DUET-31",
+      "drive_file_id": "1qhSBaSpZPxvOK8BZ62lJA5KOTh5tmW4i",
+      "drive_parts": [
+        {
+          "name": "BD228_i3_gondola_Lv3.glb.part00",
+          "id": "1u-p44vJHuLh1TUjrXp8JHNtgBLPwMJob",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD228_i3_gondola_Lv3.glb.part01",
+          "id": "1KkPe5HU-2xzNaj7qUOCY01Ezoo-QiEMj",
+          "size_bytes": 19720140
+        }
+      ]
+    },
+    {
+      "path": "work/snow-source/BD228_i3_island_base.glb",
+      "sha256": "e8fd6265482f101cc33b507ae10053298ca964e79724f94e3e4f4192bef0f45a",
+      "bytes": 30511044,
+      "used_by": "games/garden/scripts/blender/snow_from_ai.py",
+      "plane": "DUET-31",
+      "drive_file_id": "1s-alo9dOGgfawKnE9_DS5A_-WQoV09sz",
+      "drive_parts": [
+        {
+          "name": "BD228_i3_island_base.glb.part00",
+          "id": "1NLJz8ccpVvWCSQbGzmVRgEJAjDmxwcML",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD228_i3_island_base.glb.part01",
+          "id": "1KOSBmFe1n74FAW__0U6UcvhJWEDRZpkw",
+          "size_bytes": 9539524
+        }
+      ]
+    },
+    {
+      "path": "work/snow-source/BD228_i3_mine_Lv1.glb",
+      "sha256": "848c8c331472d67b72282209cfa2f6d7ae5c269516a6a857bfa4213adacc9ab2",
+      "bytes": 34864524,
+      "used_by": "games/garden/scripts/blender/snow_from_ai.py",
+      "plane": "DUET-31",
+      "drive_file_id": "1nAKauFBgYlJ6kkUnzFt4s9FDSfu_kOx2",
+      "drive_parts": [
+        {
+          "name": "BD228_i3_mine_Lv1.glb.part00",
+          "id": "1U7g_XMvWDyqf49c5J_xHbKQzB_R16acR",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD228_i3_mine_Lv1.glb.part01",
+          "id": "13YmKxp6LCjW2e0oJW9UjHyiGKUJ7gwXG",
+          "size_bytes": 13893004
+        }
+      ]
+    },
+    {
+      "path": "work/snow-source/BD228_i3_mine_Lv2.glb",
+      "sha256": "debff383541de32b3430b339637c31dded4064bdb1a2de8fdc3ce568b9a48e11",
+      "bytes": 33942576,
+      "used_by": "games/garden/scripts/blender/snow_from_ai.py",
+      "plane": "DUET-31",
+      "drive_file_id": "10YlpOwqaleNGD0uTL_eLvxRC2jtZt87B",
+      "drive_parts": [
+        {
+          "name": "BD228_i3_mine_Lv2.glb.part00",
+          "id": "10SQyOBUmyi6ah5dasW-FzijySSG2qNBH",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD228_i3_mine_Lv2.glb.part01",
+          "id": "1fp6-LcwLYWiDQTOaZ4eXZR6NwPA5rek9",
+          "size_bytes": 12971056
+        }
+      ]
+    },
+    {
+      "path": "work/snow-source/BD228_i3_mine_Lv3.glb",
+      "sha256": "374f56e1ded383f399e4c042093832ddea66bc43a7927accf500c32eaaf2fda0",
+      "bytes": 38592340,
+      "used_by": "games/garden/scripts/blender/snow_from_ai.py",
+      "plane": "DUET-31",
+      "drive_file_id": "1GLO7izTeO6wWdEV-9X1B9dCyf1buLMpb",
+      "drive_parts": [
+        {
+          "name": "BD228_i3_mine_Lv3.glb.part00",
+          "id": "1jGegSIW_coIAZcARe6dbWrwXBx64ArCB",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD228_i3_mine_Lv3.glb.part01",
+          "id": "1lUXfe0xW8ymblS1gQhdBwmBuSEIzdGCl",
+          "size_bytes": 17620820
+        }
+      ]
+    },
+    {
+      "path": "work/snow-source/BD228_i3_mountain.glb",
+      "sha256": "cc6b057a30824e73e5ea22cbdf325ce964048125e36acb7f05769d9312a6b8bc",
+      "bytes": 33298396,
+      "used_by": "games/garden/scripts/blender/snow_from_ai.py",
+      "plane": "DUET-31",
+      "drive_file_id": "1G0ITWx7bDNBHipPAmXX85oPuavdyOmbx",
+      "drive_parts": [
+        {
+          "name": "BD228_i3_mountain.glb.part00",
+          "id": "191ls62J_FBmld7WG-Vlq6hT5OZseZVxF",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD228_i3_mountain.glb.part01",
+          "id": "1KQfZSkVzdInlHIxH5o2wBQO8Yn0XxJ_L",
+          "size_bytes": 12326876
+        }
+      ]
+    },
+    {
+      "path": "work/snow-source/BD228_i3_station_Lv1.glb",
+      "sha256": "22adeb7d7b9054e3693ee3c05cea66b04d34c348227e45c3983852092b73f24a",
+      "bytes": 34221692,
+      "used_by": "games/garden/scripts/blender/snow_from_ai.py",
+      "plane": "DUET-31",
+      "drive_file_id": "1GZYnQVfPQwJ9p5Ox1mny5bqDVCV7uiYc",
+      "drive_parts": [
+        {
+          "name": "BD228_i3_station_Lv1.glb.part00",
+          "id": "1Ga9OzyrNIiRUHljxO2f3NK7PpitNl1oh",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD228_i3_station_Lv1.glb.part01",
+          "id": "1DRdvrs-nJRASpF3ZaA2nSadKaxiAbaVN",
+          "size_bytes": 13250172
+        }
+      ]
+    },
+    {
+      "path": "work/snow-source/BD228_i3_station_Lv2.glb",
+      "sha256": "99701450cd5f066106ddc69340fa9d978626d06f5888ec51314abd0f6c9688cc",
+      "bytes": 33330156,
+      "used_by": "games/garden/scripts/blender/snow_from_ai.py",
+      "plane": "DUET-31",
+      "drive_file_id": "1h4oOoQY14MeqOt4vRXSTnF8hRI5KsnP1",
+      "drive_parts": [
+        {
+          "name": "BD228_i3_station_Lv2.glb.part00",
+          "id": "1xywrJbgvxEaxn-o8jtKIXgjX6L0gQV7f",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD228_i3_station_Lv2.glb.part01",
+          "id": "1Z3QqbefnA7W5XRWV2desx9Fh8gC_-UFg",
+          "size_bytes": 12358636
+        }
+      ]
+    },
+    {
+      "path": "work/snow-source/BD228_i3_station_Lv3.glb",
+      "sha256": "d472ebb67a0fbd589b22ab4f0b014afe8c6c76075bdf9b4b73c9640069c5bbd8",
+      "bytes": 35039552,
+      "used_by": "games/garden/scripts/blender/snow_from_ai.py",
+      "plane": "DUET-31",
+      "drive_file_id": "14oUN6QNwZxCJ-Q_RHJ37G_oVkw1rULI5",
+      "drive_parts": [
+        {
+          "name": "BD228_i3_station_Lv3.glb.part00",
+          "id": "1VXXD4kVeYOyaFoN5xbeD8EN95u4BLdHk",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD228_i3_station_Lv3.glb.part01",
+          "id": "1ttmfVVA8Buv1HH0mvZCcBh7kaI-PpgTm",
+          "size_bytes": 14068032
+        }
+      ]
+    },
+    {
+      "path": "work/airport-source/BD220_terminal_hunyuan_50k_v1.glb",
+      "sha256": "0a81f8ea978ea5f4b01f947af5c2b24b1e12f7b9d2f499874b2a84852579caee",
+      "bytes": 28557888,
+      "drive_file_id": "1XLG-zs-QyiYPvgo_4poEmOEWhQRS6jHC",
+      "used_by": "games/garden/scripts/blender/airport_buildings_from_ai.py",
+      "plane": "DUET-14"
+    },
+    {
+      "path": "work/airport-source/BD220_tower_hunyuan_50k_v1.glb",
+      "sha256": "37ec162db49ff7937adf6de3b138b9377e2f969303c853fc7427e6d8133de760",
+      "bytes": 32998476,
+      "drive_file_id": "13yMDpXl-Eby_gpUV2VzkArdu40DIrK_m",
+      "used_by": "games/garden/scripts/blender/airport_buildings_from_ai.py",
+      "plane": "DUET-14"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_cargo_dock.glb",
+      "sha256": "5f40926080b6839bc348902aae67035388f4fbaa7e25e808a8d43488d51c05ce",
+      "bytes": 40974788,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_cargo_dock.glb.00",
+          "id": "1TU7Q4Gdbnm4PAO_EaAIcrOtUX9XFgGUS",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_cargo_dock.glb.01",
+          "id": "1COROaSDKHr5O17iyLsLk9t0CuM5Pd6WA",
+          "size_bytes": 20003268
+        }
+      ],
+      "drive_file_id": "1ATPf0y25iFfkSCajNMLYNk8vZ0AJjncy"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_depot_Lv1.glb",
+      "sha256": "eeae39e08bcff9cd11eb3aa286c0fd36b6457d43f1ccd2d4fab09f5885f27c23",
+      "bytes": 35247056,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_depot_Lv1.glb00",
+          "id": "1bfB1DLQFsgmL5q5Cn1scDQ-d22iTBvqd",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_depot_Lv1.glb01",
+          "id": "1nA1PHXT0MzQRbiz-zaCYOx5HFD35B5zW",
+          "size_bytes": 14275536
+        }
+      ],
+      "drive_file_id": "18FacF0l6FhTTvX2cqze96pKuUOHe4U9F"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_depot_Lv2.glb",
+      "sha256": "1fe2501dc24a45cbd5781b6e508d7cc3326c5b93917c57adaf90dcff5fc659a4",
+      "bytes": 38795720,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_depot_Lv2.glb00",
+          "id": "1iok-iQGO7nl-rKk08J1VWQ4saYhTg5nC",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_depot_Lv2.glb01",
+          "id": "1SRne8VTSAemz4UpfPEKpqm3lGG8C3INx",
+          "size_bytes": 17824200
+        }
+      ],
+      "drive_file_id": "1sY2OckraPO9kkBdQOTgtM3TJb_aOAtOt"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_depot_Lv3.glb",
+      "sha256": "52c29aeb524888ba89af11d6094ba786f2103be3790d84e6e51a6649143bc99b",
+      "bytes": 38157812,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_depot_Lv3.glb00",
+          "id": "1riZ59e_clCoG0pGDxKh1dsk8auoKD9Db",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_depot_Lv3.glb01",
+          "id": "1fDgNNaYGAA2pfgAqelitg4785cKR66gI",
+          "size_bytes": 17186292
+        }
+      ],
+      "drive_file_id": "1elfNwlTYXD9fIrMKGYfYJVqGaVdWh3Ta"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_herb_Lv1.glb",
+      "sha256": "07dbee427b42ea50fb669c5f06928b8ca5ff91e9ff34dedabb95dd75c49bb1b1",
+      "bytes": 34440528,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_herb_Lv1.glb.part00",
+          "id": "1qp1nqwvf4oYSOcJCV-t3UnwJQUwtvPmg",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_herb_Lv1.glb.part01",
+          "id": "1X0I5t6SDaLBZ4aZO180YomiUreLo3LnW",
+          "size_bytes": 13469008
+        }
+      ],
+      "drive_file_id": "1cH3desVIpWnN6z-Ml-eohCva-rvcRRxB"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_herb_Lv2.glb",
+      "sha256": "8c7b13773d0e50bcd4376e884dfab8229923834da63880acbbbe524f759180bb",
+      "bytes": 39548268,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_herb_Lv2.glb.part00",
+          "id": "1_XVWsRXG3ATQWYohVEocu29ELVbmlPAt",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_herb_Lv2.glb.part01",
+          "id": "1mXOC6teBZMty8iXeI5uGRybDkzBhDNTf",
+          "size_bytes": 18576748
+        }
+      ],
+      "drive_file_id": "17e_i7yLgY_TfIEuv2N2mprF4FhwSZd2a"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_herb_Lv3.glb",
+      "sha256": "a743f99c056832967500e38513f1e54bdee9d001fb69e255e5a5ad1d1cc12892",
+      "bytes": 41338888,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_herb_Lv3.glb00",
+          "id": "1LlSuY6dSxooIFY_7g_mBT8r41nyokShC",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_herb_Lv3.glb01",
+          "id": "1bJHQDG6jLJscoY5Y39b5-lEpX9r0MJTb",
+          "size_bytes": 20367368
+        }
+      ],
+      "drive_file_id": "16qPCVv0jN9HAs8-uBlqHywvHuNDyCBD7"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_island_base.glb",
+      "sha256": "93cea32c6f9c6c1b99e14ea5772adad68d9472ee40ff4528d2667ef67ee4b532",
+      "bytes": 34114580,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_island_base.glb.part00",
+          "id": "1fbOyiTbtaRrFuKlQTb7J7T3OeRy2TQmv",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_island_base.glb.part01",
+          "id": "1psODtv0uySzv6nj66Eoewl2r_0wthXG7",
+          "size_bytes": 13143060
+        }
+      ],
+      "drive_file_id": "1lWgRLnfESmkx6lCcttSMKW3vr5Dt9uNo"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_jungle_hill.glb",
+      "sha256": "fb81498640f16996966dc21ba278d05c5a794d413fc4492dd7804defd4295bbb",
+      "bytes": 37080996,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_jungle_hill.glb.part00",
+          "id": "1FrQetjctEChe1b031n7krgFvL3vJZQnW",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_jungle_hill.glb.part01",
+          "id": "115EUU_PBhVfqshfcW_kOJ57d2LUK-mmB",
+          "size_bytes": 16109476
+        }
+      ],
+      "drive_file_id": "1n2HPuI7jgFtL4r6TJFqcA0jSOJpmlVf4"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_plane_base.glb",
+      "sha256": "c81aa100f56de6c9205edc86ace34f510d711abfc9410decfa6119495a0cb549",
+      "bytes": 28336892,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_plane_base.glb.part00",
+          "id": "1YoUjVyqtUhCoTGCvYgN8exEa3NTtPqLM",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_plane_base.glb.part01",
+          "id": "19qpJCoMTOSQCfbAoZNg9vKZFKSG0MU_T",
+          "size_bytes": 7365372
+        }
+      ],
+      "drive_file_id": "1jROLWjHwR82TVSZwfxclwzX4akT4gUSv"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_plane_cargopod.glb",
+      "sha256": "85d3a835d2c3f8947fc823f31f08dec074776e19c8449d1e2d986c20db10d016",
+      "bytes": 40785096,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_plane_cargopod.glb.00",
+          "id": "1TkUoI2OZrx_0FvsHLu-tvN0otBai-gDc",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_plane_cargopod.glb.01",
+          "id": "1DOKxSAGsABuvhAb9IBVOd5GF5Hxonxwo",
+          "size_bytes": 19813576
+        }
+      ],
+      "drive_file_id": "1qI5zpMp7gvmRLpcyLa6gsvdt2zrrAaFD"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_plane_engine.glb",
+      "sha256": "3db94174ffe7788d1d63f93a1626855855ba466b501007486908c8bee8d71b9e",
+      "bytes": 39685008,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_plane_engine.glb.00",
+          "id": "1_jeiz5a7WYR93PpAS11PT4H7FJ6Np3rp",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_plane_engine.glb.01",
+          "id": "1P_CkegGt9ZQVJsDiDrEHnjecuo0rpT9w",
+          "size_bytes": 18713488
+        }
+      ],
+      "drive_file_id": "13PTiLGuqcjiFDRwl5pSgqflBd5970tav"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_seed_Lv1.glb",
+      "sha256": "97e29d72c3f74baaf1ebbb7e960a61d3054de3e035208ab7ee86283ea5cd63f7",
+      "bytes": 32528756,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_seed_Lv1.glb.part00",
+          "id": "190gBktdj8I5_PR_ypNuPr0DJJKDRJ5IG",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_seed_Lv1.glb.part01",
+          "id": "1rZCSTWAPhf_ogENAgwEeclBCexto9lwI",
+          "size_bytes": 11557236
+        }
+      ],
+      "drive_file_id": "1ed3YjXfhDS4ILulDoIoLDvCJkSaVNXr_"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_seed_Lv2.glb",
+      "sha256": "10519cc287fcb420a3df1d788fe8640e04a552b336500cb502e3e9c29a87f245",
+      "bytes": 33593128,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_seed_Lv2.glb.part00",
+          "id": "1BBqmcl1-DhGEs8sVokqViWhvMlure72j",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_seed_Lv2.glb.part01",
+          "id": "1HYiuNAZkhDxp4qcSAkYFuflZnKvRbrVU",
+          "size_bytes": 12621608
+        }
+      ],
+      "drive_file_id": "1p4b5OFHx7DynCqA7fdhglWkxNK4g98Ld"
+    },
+    {
+      "path": "work/tropical-source/BD229_i4_seed_Lv3.glb",
+      "sha256": "d2f2c35835883f483a59d1f34b1a5d38eaeaf594b89c619effd75714f2a1a76a",
+      "bytes": 36507408,
+      "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
+      "plane": "DUET-40",
+      "drive_parts": [
+        {
+          "name": "BD229_i4_seed_Lv3.glb.part00",
+          "id": "1tMpphUj3AFMvyFr6f138_S0dv-EHFgof",
+          "size_bytes": 20971520
+        },
+        {
+          "name": "BD229_i4_seed_Lv3.glb.part01",
+          "id": "1eigSv5-Nc1h0XhqglRW1qXQVYBhR-5Vd",
+          "size_bytes": 15535888
+        }
+      ],
+      "drive_file_id": "13L756431EeVCggLxRNH7AYl_TaHyRkh8"
     }
   ],
   "storage": {

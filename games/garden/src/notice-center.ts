@@ -1,7 +1,7 @@
 import type { Action, Garden } from './sim';
 import { homeNews, unreadHomeNews, type HomeNewsEntry } from './home-news';
 
-type AlbumPage = 'overview' | 'flowers' | 'fish' | 'keepsakes' | 'built';
+type AlbumPage = 'overview' | 'flowers' | 'fish' | 'keepsakes' | 'built' | 'postcards';
 interface Context {
   garden: () => Garden | null;
   me: () => string;
