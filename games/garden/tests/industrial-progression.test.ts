@@ -24,7 +24,7 @@ const act = (g: Garden, actions: Parameters<typeof applyAll>[1], t = now) => app
 // The metal prerequisite for the cable station has a legal, acyclic production source.
 {
   const g = make();
-  build(g, 'factory', 'factory_2', 'resource-volcano', 'brick_kiln');
+  build(g, 'factory', 'factory_2', 'resource-volcano', 'sawmill', 'brick_kiln', 'glass_workshop');
   assert(availableProjects(g).some(p => p.id === 'blacksmith'));
   build(g, 'blacksmith', 'mixer');
   assert.equal(factoryLevel(g, 'blacksmith'), 1);

@@ -216,9 +216,12 @@ export class Fireworks {
   private bursts: Burst[] = [];
   private next = 0.5;
   active = false;
+  private celebration = 0;
+  celebrate() { this.celebration = 8; this.next = .2; }
   private calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   update(dt: number, night: boolean) {
-    if (this.active) {
+    this.celebration -= dt;
+    if (this.active || this.celebration > 0) {
       this.next -= dt;
       if (this.next <= 0) { this.spawn(night); this.next = (this.calm ? 5 : 1.3) + Math.random() * (this.calm ? 3 : 1.6); }
     }

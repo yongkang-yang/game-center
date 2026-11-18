@@ -21,7 +21,7 @@ import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, im
 import './style.css';
 import { Vector3 } from 'three';
 import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/world';
-import { homeFinalCompletion, POND_CENTER } from './home-expansion';
+import { homeFinalCompletion, liveHomeLv3Milestones, POND_CENTER } from './home-expansion';
 import { COTTAGE_AT } from './layout';
 import { buildPlant } from './scene/plants';
 import {
@@ -88,6 +88,7 @@ if (q.has('low') || (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 
 // ---------- state ----------
 let code = '';
 let garden: Garden | null = null;
+const seenManorCelebrations = new Set<string>();
 let offset = 0; // server clock - local clock
 const now = () => Date.now() + offset;
 try { code = localStorage.getItem(CODE_KEY) ?? ''; } catch { /* ignore */ }
@@ -277,17 +278,19 @@ function render() {
   { // the chalkboard by the door, and fireworks on birthdays / anniversaries
     const bt = boardToday(garden, t);
     world.board.set(bt, garden.chalk);
-    world.fireworks.active = bt.fireworks;
     const latestBuild = garden.expansion.built.at(-1);
-    if (bt.theme === 'build' && latestBuild && homeFinalCompletion(garden, latestBuild.project)) {
+    const completedHome = bt.theme === 'build' && latestBuild && homeFinalCompletion(garden, latestBuild.project);
+    world.fireworks.active = bt.fireworks && !completedHome && bt.big !== '主岛三级竣工啦';
+    if (completedHome && latestBuild.project !== 'home_landscape' && t - latestBuild.at < 60_000) {
       const key = `garden:home-lv2-celebrated:${code}:${latestBuild.at}`;
-      let seen = false;
-      try { seen = localStorage.getItem(key) === '1'; localStorage.setItem(key, '1'); } catch { /* Storage is optional. */ }
-      // Offline returners have the durable memory instead of restarting the global celebration.
-      world.fireworks.active = !seen && t - latestBuild.at < 60_000;
-      if (world.fireworks.active) setTimeout(() => { world.fireworks.active = false; }, 8000);
+      if (!seenManorCelebrations.has(key)) {
+        seenManorCelebrations.add(key);
+        let seen = false;
+        try { seen = localStorage.getItem(key) === '1'; localStorage.setItem(key, '1'); } catch { /* Storage is optional. */ }
+        if (!seen) world.fireworks.celebrate();
+      }
     }
-    if (bt.fireworks) {
+    if (bt.fireworks && bt.big !== '主岛三级竣工啦') {
       const key = `garden:festive:${code}`, today = String(dayOf(garden, t));
       let shown = '';
       try { shown = localStorage.getItem(key) ?? ''; } catch { /* ignore */ }
@@ -468,6 +471,19 @@ let busy = false;
 let mutationRevision = 0;
 let actionQueue: Promise<void> = Promise.resolve();
 let firstAdopt = true;
+/** Celebrate committed records once, after the server accepts the partner's action. */
+function announceManorMilestones(events: ReturnType<typeof liveHomeLv3Milestones>) {
+  for (const event of events) {
+    const key = `garden:celebration:${code}:${me}:${event.id}`;
+    if (seenManorCelebrations.has(key)) continue;
+    seenManorCelebrations.add(key);
+    let seen = false;
+    try { seen = localStorage.getItem(key) === '1'; localStorage.setItem(key, '1'); } catch { /* Storage is optional. */ }
+    if (seen) continue;
+    if (event.kind === 'completion') world.fireworks.celebrate();
+    toast(event.kind === 'completion' ? '🎆 主岛三级竣工啦！' : '🪨 主岛三级的奠基石放好啦！', 'love', 7000);
+  }
+}
 function adopt(reply: { garden: Garden; now: number }) {
   syncMe();
   if (firstAdopt) { firstAdopt = false; for (const h of reply.garden.happenings ?? []) if (h.kind === 'chase' && reply.now - h.at > 30 * 60_000) seenChase.add(h.id); }
@@ -475,27 +491,30 @@ function adopt(reply: { garden: Garden; now: number }) {
   $('hud').hidden = false;
   garden = reply.garden;
   offset = reply.now - Date.now();
+  const milestones = liveHomeLv3Milestones(reply.garden, reply.now);
   render();
+  announceManorMilestones(milestones);
   noticeOperatorViews();
   testTools();
 }
 
 /** In an operator's test garden: a small panel of shortcuts that skip the normal limits (server-checked). */
-let testPanel: HTMLElement | null = null;
+let testPanel: HTMLDetailsElement | null = null;
 function testTools() {
   const on = garden?.test === true && !operator.active;
   if (!on) { testPanel?.remove(); testPanel = null; return; }
   if (testPanel) return;
-  testPanel = document.createElement('div');
+  testPanel = document.createElement('details');
   testPanel.className = 'test-tools';
-  testPanel.style.cssText = 'position:fixed;right:12px;bottom:96px;z-index:40;display:flex;flex-direction:column;gap:6px;background:rgba(255,248,236,.95);border-radius:14px;padding:10px;box-shadow:0 4px 18px rgba(0,0,0,.18);font:600 12px/1.2 sans-serif;color:#3b2f25';
-  testPanel.innerHTML = '<div>🧪 测试花园</div>';
-  testPanel.style.maxHeight = '65vh';
-  testPanel.style.overflowY = 'auto';
+  testPanel.style.cssText = 'position:fixed;right:12px;bottom:96px;z-index:40;background:rgba(255,248,236,.95);border-radius:14px;padding:10px;box-shadow:0 4px 18px rgba(0,0,0,.18);font:600 12px/1.2 sans-serif;color:#3b2f25';
+  testPanel.innerHTML = '<summary>🧪 测试花园</summary>';
+  const controls = document.createElement('div');
+  controls.style.cssText = 'display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow-y:auto;margin-top:6px';
+  testPanel.append(controls);
   const cheats: [string, import('./test-garden').TestCheat][] = [
     ['补满花瓣', { kind: 'petals' }], ['装满仓库', { kind: 'materials' }], ['直接建成下一个扩建', { kind: 'buildNext' }],
-    ['主岛：地皮完成', { kind: 'homeStage', state: 'land' }], ['主岛：池塘完成', { kind: 'homeStage', state: 'pond' }], ['主岛：二级全部完工', { kind: 'homeStage', state: 'complete' }], ['主岛三级：最终地皮', { kind: 'homeStage', state: 'lv3land' }], ['主岛三级：景观完工', { kind: 'homeStage', state: 'lv3complete' }], ['庄园：喷泉与木工房', { kind: 'homeStage', state: 'lv3amenities' }],
-    ['当前工地完工', { kind: 'finishSite' }], ['全部升到最高级', { kind: 'maxLevels' }],
+    ['主岛：地皮完成', { kind: 'homeStage', state: 'land' }], ['主岛：池塘完成', { kind: 'homeStage', state: 'pond' }], ['主岛：二级全部完工', { kind: 'homeStage', state: 'complete' }], ['主岛三级：开放最终地皮', { kind: 'homeStage', state: 'lv3ready' }], ['主岛三级：最终地皮', { kind: 'homeStage', state: 'lv3land' }], ['主岛三级：景观完工', { kind: 'homeStage', state: 'lv3complete' }], ['庄园：选建的三处设施', { kind: 'homeStage', state: 'lv3amenities' }],
+    ['当前工地完工', { kind: 'finishSite' }], ['外围岛屿与设施升满', { kind: 'maxLevels' }],
     ['时间 +6 小时', { kind: 'skip', hours: 6 }], ['时间 +1 天', { kind: 'skip', hours: 24 }],
     ['工坊：一级配方', { kind: 'industry', level: 1 }],
     ['工坊：二级批量', { kind: 'industry', level: 2 }],
@@ -542,12 +561,12 @@ function testTools() {
     b.onclick = () => void run(b, async () => {
       const { message } = await operatorApi.cheat(code, cheat); toast(message); await refresh(false); return message;
     });
-    testPanel.appendChild(b);
+    controls.appendChild(b);
   }
   const inspect = document.createElement('button');
   inspect.textContent = '账本：查看测试花园余额与最近流水';
   inspect.onclick = () => void run(inspect, async () => JSON.stringify(await operatorApi.inspectTest(code), null, 2));
-  testPanel.append(inspect, result);
+  controls.append(inspect, result);
   document.body.appendChild(testPanel);
 }
 
@@ -1594,7 +1613,12 @@ function tap(x: number, y: number, pointer: string) {
     case 'landscape':
       if (tool === 'look' || tool === 'dig') showLandscape(hit.id!);
       return;
+    case 'construction': manorUI.showPlan(); return;
     case 'amenity':
+      if (hit.id === 'observatory') {
+        openInfo(() => '<h2>小观星台</h2><p>沿着小径来这里坐一会儿，等夜空中的星星亮起来。</p>');
+        return;
+      }
       if(hit.id==='fountain') {hideInfo();world.amenities.toggleFountain();sfx.water();return;}
       openInfo(()=>'<h2>木工作坊</h2><p>2份木头制作一个小花盆，做好后放入装饰仓库，可自由摆放。</p><button id=craftPlanter data-craft-planter=1 class=primary>制作花盆（木头 ×2）</button>');
       return;
@@ -2299,7 +2323,7 @@ function albumHtml(page: AlbumPage) {
   } else if (page === 'keepsakes') {
     body = collectionHtml(garden) || '<p class="muted small-print album-empty">探索时收好的小物件会按稀有度放在这里。</p>';
   } else {
-    body = garden.expansion.built.length ? manorUI.builtList(garden.expansion.built) : '<p class="muted small-print album-empty">还没有完成的扩建。</p>';
+    body = (garden.expansion.built.length || garden.expansion.lv3Foundation) ? manorUI.builtList(garden) : '<p class="muted small-print album-empty">还没有完成的扩建。</p>';
   }
   return nav + body;
 }

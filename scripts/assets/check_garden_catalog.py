@@ -68,7 +68,8 @@ def validate():
             license_value = item.get("license")
             if not license_value:
                 raise ValueError(f"Missing license provenance field for {name}/{asset_id}")
-            safe_file(item.get("file"))
+            if item.get("file") is not None or status != "reserved":
+                safe_file(item.get("file"))
             # Inventory entries can be incomplete. Approval cannot.
             if status in {"approved", "in-game"}:
                 if license_value in {"unverified", "unknown", "needs-review"}:

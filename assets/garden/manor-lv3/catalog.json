@@ -1,0 +1,56 @@
+[
+  {
+    "id": "home-cottage-lv3",
+    "name": "Lv3 cottage",
+    "world": "Main island",
+    "status": "reserved",
+    "license": "unverified",
+    "file": null,
+    "plane": "DUET-9"
+  },
+  {
+    "id": "home-pond-lv3",
+    "name": "Waterfall pond shore",
+    "world": "Main island",
+    "status": "reserved",
+    "license": "unverified",
+    "file": null,
+    "plane": "DUET-11"
+  },
+  {
+    "id": "home-boardwalk-lv3",
+    "name": "Lakeside boardwalk and dock",
+    "world": "Main island",
+    "status": "reserved",
+    "license": "unverified",
+    "file": null,
+    "plane": "DUET-8"
+  },
+  {
+    "id": "manor-observatory",
+    "name": "Observatory",
+    "world": "Main island",
+    "status": "reserved",
+    "license": "unverified",
+    "file": null,
+    "plane": "DUET-1"
+  },
+  {
+    "id": "manor-woodshop",
+    "name": "Woodshop",
+    "world": "Main island",
+    "status": "reserved",
+    "license": "unverified",
+    "file": null,
+    "plane": "DUET-12"
+  },
+  {
+    "id": "manor-fountain",
+    "name": "Fountain",
+    "world": "Main island",
+    "status": "reserved",
+    "license": "unverified",
+    "file": null,
+    "plane": "DUET-15"
+  }
+]

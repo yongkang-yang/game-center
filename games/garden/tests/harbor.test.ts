@@ -20,11 +20,12 @@ function fixture() {
 }
 {
   const g = fixture();
+  for (const project of ['sawmill', 'brick_kiln'] as const) g.expansion.built.push({ project, at: now, by: ['a'], names: ['A'] });
   assert.ok(availableProjects(g).some(p => p.id === 'sailboat_platform_1'));
   assert.ok(!availableProjects(g).some(p => p.id === 'cable_platform_1'));
   assert.throws(() => layStone(g, 'a', 'airport_platform_1', now));
   layStone(g, 'a', 'sailboat_platform_1', now);
-  for (const id of ['plank', 'brick', 'petals'] as const) deliver(g, id, 100, now, 'a');
+  for (const id of ['plank', 'brick', 'petals'] as const) deliver(g, id, 100, now, 'a', 'sailboat_platform_1');
   assert.equal(platformLevel(g, 'sailboat'), 0);
   assert.equal(settleExpansion(g, now + HOUR), null);
   settleExpansion(g, now + 12 * HOUR); assert.equal(platformLevel(g, 'sailboat'), 1);

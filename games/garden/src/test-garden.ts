@@ -1,24 +1,25 @@
 import { LANDSCAPE } from './landscape.js';
-import { amenityClear } from './manor-amenities.js';
+import { AMENITIES, amenityClear, amenityOccupied, type Amenity } from './manor-amenities.js';
 // Operator test gardens: ordinary gardens flagged `test`, where an operator can skip the usual limits to try
 // features (including expansions players cannot open yet). Cheats only ever run on a test garden, and only
 // through the operator endpoint (api/garden/operator.ts); a player's garden is never touched by them.
 import { GardenError, applyAll, applyWeather, type Garden } from './sim.js';
-import { PROJECTS, projectOf, isBuilt, settleExpansion, type ProjectId } from './expansion.js';
+import { PROJECTS, projectOf, isBuilt, settleExpansion, recordManorFoundation, type ProjectId } from './expansion.js';
 import { MATERIALS, freeSP, SP, store, have, type MaterialId } from './materials.js';
-import { ISLAND_DESIGN, MAX_LEVEL } from './islands.js';
+import { HOME, ISLAND_DESIGN, MAX_LEVEL } from './islands.js';
 import { TANK_CAPACITY, settleLighthouse } from './lighthouse.js';
 import { departFreight, settleFreight, type FreightRoute } from './lighthouse-freight.js';
 import { hasIndustry, factoryBuilt, ordersFor } from './industry.js';
 import { FACILITIES as SNOW_FACILITIES, SNOW, settleSnow } from './snow-island.js';
 import { FACILITIES as TROPICAL_FACILITIES, TROPICAL, settleTropical } from './tropical-island.js';
 import { FACILITIES as VOLCANO_FACILITIES, VOLCANO, settleVolcano } from './volcano-island.js';
+import { MANOR_LV3_OPTIONAL } from './home-expansion.js';
 import { LEG_MS } from './railway.js';
 
 export type TestCheat =
   | { kind: 'tropical'; level: 1 | 2 | 3 }
   | { kind: 'airport'; state: 'ready' }
-  | { kind: 'homeStage'; state: 'land' | 'pond' | 'complete' | 'lv3land' | 'lv3complete' | 'lv3amenities' }  | { kind: 'harbor'; state: 'lv1' | 'lv2' | 'lv3' }
+  | { kind: 'homeStage'; state: 'land' | 'pond' | 'complete' | 'lv3ready' | 'lv3land' | 'lv3complete' | 'lv3amenities' }  | { kind: 'harbor'; state: 'lv1' | 'lv2' | 'lv3' }
   | { kind: 'snow'; level: 1 | 2 | 3 }
   | { kind: 'industry'; level: 1 | 2 | 3 }
   | { kind: 'volcano'; level: 1 | 2 | 3 }
@@ -50,11 +51,19 @@ function finishSite(g: Garden, now: number) {
   const s = g.expansion.site;
   if (!s) throw new GardenError('现在没有在盖的东西');
   const p = projectOf(s.project)!;
+  const liveSite = Object.keys(s.stones).length > 0;
   for (const m of g.members) s.stones[m.id] ??= now;
+  if (liveSite) recordManorFoundation(g, now);
   s.delivered = { ...p.materials, petals: p.petals };
   s.startedAt = now - p.hours * 3600_000;
   s.readyAt = now;
   return settleExpansion(g, now);
+}
+
+function clearFixtureAmenityScenery(g: Garden) {
+  for (const item of LANDSCAPE) {
+    if (item.island === HOME && !amenityClear(g, item.x, item.z, item.radius) && !g.cleared.includes(item.id)) g.cleared.push(item.id);
+  }
 }
 
 export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
@@ -82,16 +91,25 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
     }
     case 'homeStage': {
       if (g.expansion.site) throw new GardenError('请先完成当前工地');
-      const ids: ProjectId[] = ['farm', 'home_land', ...(cheat.state === 'land' ? [] : ['home_pond'] as ProjectId[]), ...(['complete','lv3land','lv3complete','lv3amenities'].includes(cheat.state) ? ['home_cottage'] as ProjectId[] : [])];
-      if (cheat.state.startsWith('lv3')) ids.push('pigsty','barn','factory','sawmill','brick_kiln','home_final_land');
+      const lv3 = cheat.state.startsWith('lv3');
+      const ids: ProjectId[] = ['farm', 'home_land'];
+      if (cheat.state !== 'land') ids.push('home_pond');
+      if (cheat.state === 'complete' || lv3) ids.push('home_cottage');
+      if (lv3) ids.push('pigsty', 'barn', 'factory', 'sawmill', 'brick_kiln');
+      if (lv3 && cheat.state !== 'lv3ready') ids.push('home_final_land');
       if (cheat.state === 'lv3complete' || cheat.state === 'lv3amenities') ids.push('home_landscape');
-      if (cheat.state === 'lv3amenities') ids.push('manor_fountain','manor_woodshop');
+      if (cheat.state === 'lv3amenities') {
+        if ((Object.keys(AMENITIES) as Amenity[]).some(kind => !isBuilt(g, AMENITIES[kind].project) && amenityOccupied(g, kind))) {
+          throw new GardenError('规划用地上还有摆放物，请先移开再预览');
+        }
+        ids.push(...MANOR_LV3_OPTIONAL);
+      }
       for (const id of ids) if (!isBuilt(g, id)) {
         g.expansion.site = { project: id, openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
         finishSite(g, now);
       }
-      if(cheat.state==='lv3amenities') for(const item of LANDSCAPE) if(item.island==='home' && !amenityClear(g,item.x,item.z,item.radius) && !g.cleared.includes(item.id))g.cleared.push(item.id);
-      return cheat.state.startsWith('lv3') ? '主岛三级测试状态已准备好；普通花园尚未开放候选工程' : cheat.state === 'complete' ? '主岛二级全部完工，已启用新小屋外壳' : '主岛子工程测试状态已准备好';
+      if (cheat.state === 'lv3amenities') clearFixtureAmenityScenery(g);
+      return lv3 ? '主岛三级测试状态已准备好，可在「建设」查看当前计划' : cheat.state === 'complete' ? '主岛二级全部完工，已启用新小屋外壳' : '主岛子工程测试状态已准备好';
     }
     case 'harbor': {
       const level = Number(cheat.state.slice(-1));
@@ -171,17 +189,20 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
       if (!g.expansion.site) {
         const id = nextTestProject(g);
         if (!id) throw new GardenError('所有扩建都已经完成了');
+        const amenity = (Object.keys(AMENITIES) as Amenity[]).find(kind => AMENITIES[kind].project === id);
+        if (amenity && amenityOccupied(g, amenity)) throw new GardenError('规划用地上还有摆放物，请先移开再预览');
         g.expansion.site = { project: id, openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
       }
       const built = finishSite(g, now);
+      if (built && MANOR_LV3_OPTIONAL.some(id => id === built.project)) clearFixtureAmenityScenery(g);
       return `已建成：${projectOf(built!.project)!.name}`;
     }
     case 'maxLevels':
-      for (const i of g.islands) i.level = Math.max(i.level, MAX_LEVEL[i.theme] ?? i.level);
+      for (const i of g.islands.filter(i => i.id !== HOME)) i.level = Math.max(i.level, MAX_LEVEL[i.theme] ?? i.level);
       if (g.lighthouse) { g.lighthouse.tank = 3; g.lighthouse.power = 3; }
       if (g.railway) g.railway.level = 3;
       g.warehouse.level = 3;
-      return '岛屿、仓库、铁路和灯塔都已升到最高级';
+      return '外围岛屿、仓库、铁路和灯塔都已升到最高级';
     case 'lighthouseFuel':
       settleLighthouse(g, now);
       g.lighthouse.fuel = cheat.state === 'full' ? TANK_CAPACITY[g.lighthouse.tank] : cheat.state === 'low' ? 1 : 0;
@@ -247,7 +268,7 @@ export function validateTestCheat(value: unknown): asserts value is TestCheat {
     airport: ['ready'],
     harbor: ['lv1', 'lv2', 'lv3'],
     lighthouseFuel: ['full', 'empty', 'low'], weather: ['clear', 'thunder'], freight: ['storm', 'outage'],
-    railway: ['load', 'produce', 'advance'], warehouse: ['full', 'empty', 'delivery'], homeStage: ['land', 'pond', 'complete', 'lv3land', 'lv3complete', 'lv3amenities'],
+    railway: ['load', 'produce', 'advance'], warehouse: ['full', 'empty', 'delivery'], homeStage: ['land', 'pond', 'complete', 'lv3ready', 'lv3land', 'lv3complete', 'lv3amenities'],
   };
   if (typeof c.kind !== 'string') throw new GardenError('未知测试操作');
   if (Object.hasOwn(states, c.kind)) {

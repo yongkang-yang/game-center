@@ -19,6 +19,13 @@
       "note": "Runtime GLBs and integrated procedural airport components. Historical inventory entries still await provenance/style audit; reviewed entries link to external evidence so review screenshots stay out of Git."
     },
     {
+      "id": "manor-lv3",
+      "name": "Main-island Lv3 model mounts",
+      "status": "inventory",
+      "catalog": "assets/garden/manor-lv3/catalog.json",
+      "note": "Reserved mounts used by the game. The scene uses its existing or procedural fallback until an approved model is assigned."
+    },
+    {
       "id": "stylized-nature-megakit",
       "name": "Quaternius Stylized Nature MegaKit",
       "status": "research",

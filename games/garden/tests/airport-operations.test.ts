@@ -31,12 +31,13 @@ const act = (g: Garden, a: Action[], t = now, who = 'a') => applyAll(g, a, who, 
 {
   const g = make(); const opened = g.expansion.built.find(p => p.project === 'runway_3')!.at;
   g.expansion.built = g.expansion.built.filter(p => !['airport_terminal', 'airport_tower'].includes(p.project));
+  for (const project of ['brick_kiln', 'blacksmith', 'blacksmith_2'] as const) g.expansion.built.push({ project, at: now, by: ['a'], names: ['A'] });
   let t = now;
   for (const project of ['airport_terminal', 'airport_tower'] as const) {
     const p = projectOf(project)!; assert(availableProjects(g).some(x => x.id === project));
     g.warehouse.stock = { ...p.materials };
     act(g, [{ op: 'layStone', project }], t);
-    for (const what of [...Object.keys(p.materials), 'petals']) act(g, [{ op: 'deliver', what, n: 999 } as Action], t, 'b');
+    for (const what of [...Object.keys(p.materials), 'petals']) act(g, [{ op: 'deliver', project, what, n: 999 } as Action], t, 'b');
     assert.equal(g.expansion.site!.readyAt, null);
     act(g, [{ op: 'layStone', project }], t, 'b');
     t += p.hours * HOUR; tick(g, t + HOUR); assert(isBuilt(g, project)); t += HOUR;
