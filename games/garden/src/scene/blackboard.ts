@@ -5,14 +5,12 @@ import {
   PlaneGeometry, Points, PointsMaterial, SRGBColorSpace,
 } from 'three';
 import { Geo, P } from './artisan';
-import { CHALK_COLORS, CHALK_H, CHALK_SIZES, CHALK_W, type ChalkStroke } from '../sim';
+import { CHALK_COLORS, CHALK_H, CHALK_SIZES, CHALK_W, type BoardTheme, type BoardToday, type ChalkStroke } from '../sim';
 
 const W = CHALK_W, H = CHALK_H;
 
-export type Theme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary' | 'build' | 'flight';
-
 /** Little coloured-chalk drawings for special days. */
-function doodles(g: CanvasRenderingContext2D, theme: Theme) {
+function doodles(g: CanvasRenderingContext2D, theme: BoardTheme) {
   const heart = (x: number, y: number, s: number, c: string, fill = false) => {
     g.beginPath(); g.moveTo(x, y + s * 0.35);
     g.bezierCurveTo(x - s, y - s * 0.4, x - s * 0.3, y - s, x, y - s * 0.35);
@@ -52,29 +50,10 @@ function doodles(g: CanvasRenderingContext2D, theme: Theme) {
     case 'anniversary':
       for (const [x, y, c] of [[84, 66, '#f7a8c0'], [W - 84, 68, '#ffd27a'], [88, H - 54, '#b9a2f0'], [W - 90, H - 54, '#8fd0f0']] as const) { leaf(x - 20, y + 10, -0.5); flower(x, y, 16, c); }
       heart(W / 2, H - 40, 16, '#ff8fab', true); break;
-    case 'flight': {
-      bunting(['#ffd27a', '#8fd0f0', '#b9e48a']);
-      g.save(); g.translate(W - 105, H - 52); g.rotate(-.25);
-      g.fillStyle = '#f4f1e6'; g.beginPath();
-      for (const [x, y] of [[-48, 0], [-10, -8], [8, -36], [20, -36], [11, -6], [44, -3], [52, 4], [10, 10], [-6, 32], [-17, 32], [-10, 8], [-46, 10]]) g.lineTo(x, y);
-      g.closePath(); g.fill(); g.restore();
-      star(92, H - 60, 15, '#ffe08a'); star(132, H - 86, 9, '#8fd0f0'); break;
-    }
-    case 'build': { // the manor grew: bunting, a little house with a raised roof, a hammer and stars
-      bunting(['#ffd27a', '#8fd0f0', '#b9e48a', '#ff8fab']);
-      const hx = W - 102, hy = H - 40;
-      g.strokeStyle = '#f4f1e6'; g.lineWidth = 3.5;
-      g.strokeRect(hx - 30, hy - 30, 60, 34);
-      g.fillStyle = '#ff8fab'; g.globalAlpha = 0.75; g.beginPath(); g.moveTo(hx - 40, hy - 30); g.lineTo(hx, hy - 60); g.lineTo(hx + 40, hy - 30); g.closePath(); g.fill(); g.globalAlpha = 1;
-      g.fillStyle = '#ffe08a'; g.globalAlpha = 0.8; g.fillRect(hx - 8, hy - 14, 16, 18); g.globalAlpha = 1;
-      g.save(); g.translate(96, H - 52); g.rotate(-0.6); g.strokeStyle = '#d9b48a'; g.lineWidth = 6; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 44); g.stroke();
-      g.fillStyle = '#cfd6dd'; g.fillRect(-16, -8, 32, 14); g.restore();
-      star(150, H - 92, 11, '#ffe08a'); star(W - 160, H - 98, 9, '#fff3c4'); break;
-    }
   }
 }
 
-export interface BoardFace { small: string; big: string; sub: string; theme: Theme }
+export type BoardFace = Pick<BoardToday, 'small' | 'big' | 'sub' | 'theme'>;
 export interface Rect { x: number; y: number; w: number; h: number }
 
 /** Where today's words go on the slate (font, colour and the box chalk drawings keep clear of). */

@@ -9,14 +9,6 @@ export const homeTerrainLevel = (g: State) => Math.min(3, Math.max(g.islands.fin
 export const homePondLevel = (g: State) => homeDone(g, 'home_landscape') ? 3 : homeDone(g, 'home_pond') ? 2 : 1;
 export const homeComplete = (g: State) => ['home_land','home_cottage','home_pond'].every(id => homeDone(g, id as HomeProject));
 export const fishCapacity = (g: State) => homePondLevel(g) >= 2 ? 16 : 10;
-/** Only the last subproject celebrates the whole tier, regardless of the chosen order. */
-export function homeFinalCompletion(g: State, id: string) {
-  if (!homeProject(id)) return false;
-  if (id === 'home_landscape') return homeDone(g, 'home_final_land') && homeDone(g, 'home_landscape');
-  if (id === 'home_final_land' || !homeComplete(g)) return false;
-  return g.expansion.built.filter(b => ['home_land','home_cottage','home_pond'].includes(b.project)).at(-1)?.project === id;
-}
-
 export const POND_CENTER = { x: -4.7, z: 3.7 };
 /** Grow towards the new west/south lawn; the old garden-facing bank and centre stay fixed. */
 export function pondRadii(level: number, x: number, z: number) {
