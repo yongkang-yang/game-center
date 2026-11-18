@@ -1,7 +1,7 @@
 // Shared material catalogue/storage for manor construction and workshop production.
 // Raw-material sources belong to their feature; new sand acquisition is reserved for BD-223.
 import type { LandscapeItem } from './landscape.js';
-import { freeSP, SP, type StorageState } from './warehouse-capacity.js';
+import { freeSP, SP, type Cargo, type StorageState } from './warehouse-capacity.js';
 export { capacity, usedSP, reservedSP, freeSP, stockSP, SP, reserveInbound, releaseInbound, inboundOf } from './warehouse-capacity.js';
 
 export type MaterialId =
@@ -40,12 +40,12 @@ export const materialOf = (id: string) => MATERIALS.find((m) => m.id === id);
 export const isMaterial = (id: string): id is MaterialId => !!materialOf(id);
 
 export type Stock = Partial<Record<MaterialId, number>>;
-/** One canonical shared stock, migrated in place. Decorations remain in Garden.inventory. */
 /**
- * `inbound` holds every reservation of destination space, keyed by a business id (voyage, trip,
- * delivery). It is the single reservation model (economy-ledger.md): counted in SP by reservedSP().
+ * Material stock is the only stored balance that uses SP. Decorations live in Garden.inventory
+ * and shared special items live in central.special. Inbound cargo is keyed by movement ID
+ * (voyage, trip, delivery). reservedSP() counts only its materials.
  */
-export interface Warehouse { level: number; stock: Stock; capacitySP?: number; central?: StorageState; inbound?: Record<string, Partial<Record<string, number>>> }
+export interface Warehouse { level: number; stock: Stock; capacitySP?: number; central?: StorageState; inbound?: Record<string, Cargo> }
 export const emptyWarehouse = (): Warehouse => ({ level: 1, stock: {} });
 // Quantity limit for legacy callers (not an independent per-kind capacity).
 export const warehouseCap = (w: Warehouse, id: MaterialId) => have(w, id) + Math.floor(freeSP(w) / SP[id]);
