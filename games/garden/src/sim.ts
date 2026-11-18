@@ -3,11 +3,14 @@ import { have, take } from './materials.js';
 import { SECONDARY_COTTAGE, secondaryCottageVisible, secondaryCottageBlocks } from './secondary-cottage.js';
 import { readHomeNews, type HomeMemory } from './home-news.js';
 import { normalizeIndustry, queueFactory, collectFactory, factoryOf, type Industry } from './industry.js';
+import { normalizeAirport, settleAirport, startAirportTravel, startAirportImport, receiveAirportImport, addAirportDestination, noteAirportPostcard, airportFishReserved, type AirportOperations, type AirportAction } from './airport-operations.js';
+import { normalizeTropicalIsland, buyFreighter, buildTropicalFacility, type TropicalIsland } from './tropical-island.js';
 import { normalizeWarehouse, settleDeliveries, warehouseAction, recordStockChange, ledgerSnapshot, recordOverflow, ledgerProduction, ledgerTransfer, type WarehouseAction } from './warehouse.js';
 import { freeSP, stockSP } from './warehouse-capacity.js';
 import { normalizeLighthouse, refuelLighthouse, upgradeLighthouse, recordNavigationWeather, type Lighthouse } from './lighthouse.js';
 import { normalizeFreight, type Freight } from './lighthouse-freight.js';
 import { advanceFreight } from './freight-scheduler.js';
+import { normalizeSnowIsland, buildSnowFacility, type SnowIsland } from './snow-island.js';
 import { normalizeVolcanoIsland, buildVolcanoFacility, type VolcanoIsland } from './volcano-island.js';
 import { normalizeResourceIsland, buildResourceFacility, type ResourceIsland } from './resource-island.js';
 import { emergencyPurchase } from './emergency-purchase.js';
@@ -729,6 +732,9 @@ export interface Garden {
   resourceIsland: ResourceIsland;
   harbor?: import('./harbor.js').Harbor;
   volcanoIsland: VolcanoIsland;
+  snowIsland: SnowIsland;
+  airport: AirportOperations;
+  tropicalIsland: TropicalIsland;
   /** The manor's building plan: the current site and everything built so far. */
   expansion: Expansion;
   /** The farm island's animals and what they leave around (BD-201). */
@@ -736,6 +742,9 @@ export interface Garden {
 }
 
 export type Action =
+  | { op: 'buyFreighter' }
+  | { op: 'buildTropicalFacility'; facility: string; expected: number }
+  | AirportAction
   | { op: 'readHomeNews'; ids: string[] }
   | WarehouseAction
   | { op: 'refuelLighthouse'; source: 'warehouse' | 'emergency' | 'purchase'; n: number; id: string }
@@ -744,6 +753,7 @@ export type Action =
   | { op: 'sendRailway'; material: string; amount: number }
   | { op: 'setRailwaySafetyStock'; material: string; amount: number }
   | { op: 'upgradeRailway' }
+  | { op: 'buildSnowFacility'; facility: string; expected: number }
   | { op: 'buildVolcanoFacility'; facility: string; expected: number }
   | { op: 'buildResourceFacility'; facility: string; expected: number }
   | { op: 'emergencyPurchase'; item: string; n: number }
@@ -903,6 +913,9 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   normalizeRailway(g, now);
   normalizeResourceIsland(g, now);
   normalizeVolcanoIsland(g, now);
+  normalizeSnowIsland(g, now);
+  normalizeAirport(g);
+  normalizeTropicalIsland(g, now);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
@@ -1015,6 +1028,7 @@ export function tick(g: Garden, now: number) {
   if (built) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
   settleFarm(g, now);
   advanceFreight(g, now);
+  settleAirport(g, now);
 }
 
 /** One deadline per bird. No client position/animation can remove a plant or grant a story fact. */
@@ -1416,6 +1430,13 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
   const care = (kind: ExplorationKind, effectKey: string, units = 1, varieties: string[] = [], objectIds: string[] = []) =>
     emitExploration({ kind, effectKey, units, varieties, objectIds });
   switch (a.op) {
+    case 'buyFreighter': buyFreighter(g, who, now); break;
+    case 'buildTropicalFacility': buildTropicalFacility(g, a.facility, a.expected, who, now); break;
+    case 'airportTravel': startAirportTravel(g, a.destination, a.expected, who, now); break;
+    case 'airportImport': startAirportImport(g, a.item, a.expected, who, now); break;
+    case 'airportReceive': receiveAirportImport(g, a.id, who, now); break;
+    case 'airportDestination': addAirportDestination(g, a.name, a.hours, a.expected); break;
+    case 'airportPostcard': noteAirportPostcard(g, a.destination, a.text, who); break;
     case 'readHomeNews':
       if (!readHomeNews(g, who, a.ids)) throw new GardenError('这条消息暂时无法阅读');
       break;
@@ -1662,7 +1683,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'buyFish': {
       const f = FISH.find((x) => x.kind === a.kind);
       if (!f) throw new GardenError('没有这种鱼');
-      if (g.fish.length >= fishCapacity(g)) throw new GardenError(`池塘最多养 ${fishCapacity(g)} 条`);
+      if (g.fish.length + airportFishReserved(g) >= fishCapacity(g)) throw new GardenError(`池塘最多养 ${fishCapacity(g)} 条；进口中的鱼儿也留了位置`);
       spend(g, f.price);
       g.fish.push({ id: String(a.id).slice(0, 24), kind: f.kind, at: now, by: who });
       if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
@@ -1792,6 +1813,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'sendRailway': sendRailway(g, a.material, a.amount, now, who); break;
     case 'setRailwaySafetyStock': setRailwaySafetyStock(g, a.material, a.amount); break;
     case 'upgradeRailway': upgradeRailway(g, now); break;
+    case 'buildSnowFacility': buildSnowFacility(g, a.facility, a.expected, who, now); break;
     case 'buildVolcanoFacility': buildVolcanoFacility(g, a.facility, a.expected, who, now); break;
     case 'buildResourceFacility':
       buildResourceFacility(g, a.facility, a.expected, who, now);
@@ -1801,7 +1823,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'queueFactory': {
       const o = queueFactory(g, a.factory, a.recipe, who, now);
       // Legacy direct supply (older clients): no transit leg, inputs go straight to the factory.
-      if (!g.railway?.enabled) ledgerTransfer(factoryOf(a.factory)!.recipes.find((r) => r.id === a.recipe)!.inputs, 'shared:warehouse', `shared:factory:${a.factory}`, `order:${o.id}:supply`, now, who, 'queueFactory', { order: o.id, factory: a.factory });
+      if (!g.railway?.enabled) ledgerTransfer(o.inputs!, 'shared:warehouse', `shared:factory:${a.factory}`, `order:${o.id}:supply`, now, who, 'queueFactory', { order: o.id, factory: a.factory });
       pushLog(g, { by: who, kind: 'industry', at: now, what: `queue:${a.factory}:${o.output}:${o.amount}` }); break;
     }
     case 'refuelLighthouse':

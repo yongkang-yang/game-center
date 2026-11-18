@@ -84,7 +84,7 @@ function factoryLoad(g: Garden, at: number): { stock: Stock; raw: Stock; orders:
       Math.max(0, have(g.railway.depot, id) - (needed[id] ?? 0)), Math.floor(Math.min(room, home) / SP[id]));
     if (n > 0) { raw[id] = n; stock[id] = (stock[id] ?? 0) + n; room -= n * SP[id]; home -= n * SP[id]; }
   }
-  // Renewable volcanic minerals have no consuming recipe yet. Return surplus on the same
+  // Return renewable volcanic mineral surplus on the same
   // automatic train after finished orders, so they cannot permanently crowd out refining.
   for (const id of ['ore', 'obsidian', 'sulfur'] as const) {
     const n = Math.min(Math.max(0, have(g.railway.depot, id) - (needed[id] ?? 0)), Math.floor(Math.min(room, home) / SP[id]));
@@ -111,21 +111,30 @@ function factoryDemand(g: Garden): Stock {
   return demand;
 }
 
-/** Start unpaid requests only when every input has actually arrived. FIFO within each workshop. */
+/** Start unpaid requests only when every input has actually arrived. FIFO within each workshop,
+ * except that an order waiting for this workshop's own product (steel on metal, asphalt on cement)
+ * lets a later order that makes that product go first; otherwise the queue would wait forever. */
 function supplyOrders(g: Garden, at: number) {
   let changed = false;
   for (const f of FACTORIES) {
-    let previous = at;
-    for (const o of ordersFor(g, f.id)) {
-      if (!o.awaitingInputs) { previous = Math.max(previous, o.readyAt); continue; }
+    const queue = ordersFor(g, f.id);
+    // One order runs at a time, even when a later order starts before a skipped one.
+    let previous = queue.reduce((t, o) => o.awaitingInputs ? t : Math.max(t, o.readyAt), at);
+    for (const [index, o] of queue.entries()) {
+      if (!o.awaitingInputs) continue;
       const inputs = o.awaitingInputs;
-      if (Object.entries(inputs).some(([id, n]) => have(g.railway.depot, id as MaterialId) < n!)) break;
+      const missing = Object.entries(inputs).filter(([id, n]) => have(g.railway.depot, id as MaterialId) < n!).map(([id]) => id);
+      if (missing.length) {
+        if (queue.slice(index + 1).some(later => missing.includes(later.output))) continue;
+        break;
+      }
       for (const [id, n] of Object.entries(inputs) as [MaterialId, number][]) take(g.railway.depot, id, n);
       ledgerTransfer(inputs, FACTORY_STATION, `shared:factory:${f.id}`, `order:${o.id}:supply`, at, o.by,
         'queueFactory', { order: o.id, factory: f.id });
       o.inputs = { ...inputs }; delete o.awaitingInputs;
+      const duration = o.readyAt - o.startedAt;
       o.startedAt = Math.max(at, previous);
-      o.readyAt = o.startedAt + f.recipes.find((r) => r.id === o.recipe)!.minutes * 60_000;
+      o.readyAt = o.startedAt + duration;
       previous = o.readyAt; changed = true;
     }
   }

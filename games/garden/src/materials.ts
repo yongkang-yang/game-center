@@ -5,7 +5,7 @@ import { freeSP, SP, type StorageState } from './warehouse-capacity.js';
 export { capacity, usedSP, reservedSP, freeSP, stockSP, SP, reserveInbound, releaseInbound, inboundOf } from './warehouse-capacity.js';
 
 export type MaterialId =
-  | 'obsidian' | 'sulfur' | 'crude'
+  | 'obsidian' | 'sulfur' | 'crude' | 'cold_ore' | 'jade' | 'spirit_herb' | 'spirit_wood'
   | 'wood' | 'stone' | 'sand' | 'ore' | 'seed' | 'ice' | 'milk' | 'egg' | 'fertilizer' // tier 1
   | 'plank' | 'brick' | 'glass' | 'metal'                      // tier 2: workshop products
   | 'cement' | 'steel' | 'asphalt' | 'fuel';                   // tier 3: heavy materials (later)
@@ -14,22 +14,26 @@ export const MATERIALS: MaterialInfo[] = [
   { id: 'wood', name: '原木', icon: '🪵', tier: 1, from: '每日小惊喜、摇长大的树、整理灌木和旧树（整理过的地方过几天会再长出来）' },
   { id: 'stone', name: '石头', icon: '🪨', tier: 1, from: '每日小惊喜、整理石头和碎石（整理过的地方过几天会再长出来）' },
   { id: 'sand', name: '沙子', icon: '🏖️', tier: 1, from: '采沙点船运入库，或在仓库高价应急采购' },
-  { id: 'ore', name: '金属矿', icon: '⛏️', tier: 1, from: '火山金属岛矿场，经飞艇运回中央仓库' },
+  { id: 'ore', name: '金属矿', icon: '⛏️', tier: 1, from: '火山金属岛矿场，经飞艇到工业港；主岛所需由火车返仓' },
   { id: 'obsidian', name: '黑曜石', icon: '🪨', tier: 1, from: '火山金属岛矿场；用于后续高温工艺' },
   { id: 'sulfur', name: '硫磺', icon: '🟡', tier: 1, from: '火山金属岛矿场；用于后续工业配方' },
   { id: 'crude', name: '原油', icon: '🛢️', tier: 1, from: '火山岛油井，经飞艇到工业港锚台，送港内炼油工位；原油不能直接给灯塔加油' },
-  { id: 'seed', name: '种子', icon: '🌰', tier: 1, from: '资源岛种植区', soon: true },
-  { id: 'ice', name: '冰晶', icon: '🧊', tier: 1, from: '资源岛冰晶区', soon: true },
+  { id: 'seed', name: '种子', icon: '🌰', tier: 1, from: '热带种子采集区，经货机到机场、栈桥到工业港，再由火车返仓；不同于花圃品种解锁' },
+  { id: 'spirit_herb', name: '灵草', icon: '🌿', tier: 1, from: '热带培育区，经货机、机场栈桥与火车返仓；后续加工用途待开放' },
+  { id: 'spirit_wood', name: '灵木', icon: '🪵', tier: 1, from: '热带培育区，经货机、机场栈桥与火车返仓；后续加工用途待开放' },
+  { id: 'ice', name: '冰晶', icon: '🧊', tier: 1, from: '冰雪采矿点，经缆车到工业港，再由火车返仓' },
+  { id: 'cold_ore', name: '寒铁矿', icon: '⛏️', tier: 1, from: '冰雪采矿点，经缆车到工业港；后续高级工艺尚待开放' },
+  { id: 'jade', name: '寒玉', icon: '💎', tier: 1, from: '冰雪采矿点，经缆车到工业港；后续加工用途尚待开放' },
   { id: 'milk', name: '牛奶', icon: '🥛', tier: 1, from: '农场的奶牛' },
   { id: 'egg', name: '鸡蛋', icon: '🥚', tier: 1, from: '农场的母鸡' },
   { id: 'fertilizer', name: '肥料', icon: '💩', tier: 1, from: '清理猪圈' },
   { id: 'plank', name: '木板', icon: '🪚', tier: 2, from: '锯木坊' },
   { id: 'brick', name: '砖块', icon: '🧱', tier: 2, from: '砖窑' },
-  { id: 'glass', name: '玻璃', icon: '🪟', tier: 2, from: '玻璃坊', soon: true },
-  { id: 'metal', name: '金属件', icon: '🔩', tier: 2, from: '工厂', soon: true },
-  { id: 'cement', name: '水泥', icon: '🏗️', tier: 3, from: '工厂', soon: true },
-  { id: 'steel', name: '钢梁', icon: '🏗️', tier: 3, from: '工厂', soon: true },
-  { id: 'asphalt', name: '跑道沥青', icon: '🛣️', tier: 3, from: '工厂', soon: true },
+  { id: 'glass', name: '玻璃', icon: '🪟', tier: 2, from: '玻璃坊' },
+  { id: 'metal', name: '金属件', icon: '🔩', tier: 2, from: '铁匠铺' },
+  { id: 'cement', name: '水泥', icon: '🏗️', tier: 3, from: '混合站' },
+  { id: 'steel', name: '钢梁', icon: '🏗️', tier: 3, from: '铁匠铺' },
+  { id: 'asphalt', name: '跑道沥青', icon: '🛣️', tier: 3, from: '混合站' },
   { id: 'fuel', name: '精炼燃油', icon: '⛽', tier: 3, from: '工厂炼油后由火车返仓，或灯塔面板高价应急采购' },
 ];
 export const materialOf = (id: string) => MATERIALS.find((m) => m.id === id);

@@ -22,3 +22,7 @@ __pycache__/
 /assets/garden/blender/nantianmen-lv1-ai.glb
 /assets/garden/blender/nantianmen-lv2-ai.glb
 /assets/garden/blender/nantianmen-lv3-ai.glb
+
+/assets/garden/blender/snow/*.blend1
+/assets/garden/blender/airport/*.blend1
+/assets/garden/blender/tropical/*.blend1

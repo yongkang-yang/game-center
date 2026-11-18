@@ -10,11 +10,17 @@ import { ISLAND_DESIGN, MAX_LEVEL } from './islands.js';
 import { TANK_CAPACITY, settleLighthouse } from './lighthouse.js';
 import { departFreight, settleFreight, type FreightRoute } from './lighthouse-freight.js';
 import { hasIndustry, factoryBuilt, ordersFor } from './industry.js';
+import { FACILITIES as SNOW_FACILITIES, SNOW, settleSnow } from './snow-island.js';
+import { FACILITIES as TROPICAL_FACILITIES, TROPICAL, settleTropical } from './tropical-island.js';
 import { FACILITIES as VOLCANO_FACILITIES, VOLCANO, settleVolcano } from './volcano-island.js';
 import { LEG_MS } from './railway.js';
 
 export type TestCheat =
+  | { kind: 'tropical'; level: 1 | 2 | 3 }
+  | { kind: 'airport'; state: 'ready' }
   | { kind: 'homeStage'; state: 'land' | 'pond' | 'complete' | 'lv3land' | 'lv3complete' | 'lv3amenities' }  | { kind: 'harbor'; state: 'lv1' | 'lv2' | 'lv3' }
+  | { kind: 'snow'; level: 1 | 2 | 3 }
+  | { kind: 'industry'; level: 1 | 2 | 3 }
   | { kind: 'volcano'; level: 1 | 2 | 3 }
   | { kind: 'petals' }
   | { kind: 'materials' }
@@ -55,6 +61,25 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
   if (g.test !== true) throw new GardenError('只有测试花园可以这样做');
   validateTestCheat(cheat);
   switch (cheat.kind) {
+    case 'tropical': {
+      const ids: ProjectId[] = ['factory', 'factory_2', 'factory_3', 'resource-beach', 'resource-volcano', 'resource-snow', 'cable_platform_1', 'runway_1', 'runway_2', 'runway_3', 'airport_terminal', 'airport_tower', 'airport_platform_1', TROPICAL];
+      for (const project of ids) if (!isBuilt(g, project)) g.expansion.built.push({ project, at: now, by: [g.members[0].id], names: [g.members[0].nick] });
+      for (const id of ['factory', 'resource-snow', TROPICAL, 'runway-1', 'runway-2', 'runway-3']) if (!g.islands.some(i => i.id === id)) g.islands.push({ ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: id === 'factory' ? 3 : 1 });
+      g.islands.find(i => i.id === 'factory')!.level = 3; g.railway.enabled = true;
+      g.tropicalIsland.purchasedAt ??= now;
+      for (const id of TROPICAL_FACILITIES) {
+        const f = g.tropicalIsland.facilities[id];
+        if (f.level < cheat.level) f.construction = { target: cheat.level, startedAt: now, readyAt: now, by: g.members[0].id };
+      }
+      settleTropical(g, now);
+      return `热带采集、装卸与独立货机至少 Lv${cheat.level}；库存、生产序号、在途、桥面交接与旅行机任务保留`;
+    }
+    case 'airport': {
+      const ids: ProjectId[] = ['factory', 'glass_workshop', 'runway_1', 'runway_2', 'runway_3', 'airport_terminal', 'airport_tower'];
+      for (const project of ids) if (!isBuilt(g, project)) g.expansion.built.push({ project, at: now, by: [g.members[0].id], names: [g.members[0].nick] });
+      for (const id of ['runway-1', 'runway-2', 'runway-3'] as const) if (!g.islands.some(i => i.id === id)) g.islands.push({ ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: 1 });
+      return '机场航站楼与塔台已准备好；旅行、进口、明信片与其他在途货物保留';
+    }
     case 'homeStage': {
       if (g.expansion.site) throw new GardenError('请先完成当前工地');
       const ids: ProjectId[] = ['farm', 'home_land', ...(cheat.state === 'land' ? [] : ['home_pond'] as ProjectId[]), ...(['complete','lv3land','lv3complete','lv3amenities'].includes(cheat.state) ? ['home_cottage'] as ProjectId[] : [])];
@@ -93,6 +118,33 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
       settleVolcano(g, now);
       g.petals = TEST_PETALS; g.lighthouse.tank = 3; g.lighthouse.fuel = TANK_CAPACITY[3];
       return `火山岛设施至少 V${cheat.level}；本地库存、在途及生产序号保留，可推进时间查看物流`;
+    }
+    case 'snow': {
+      for (const project of ['factory', 'factory_2', 'resource-beach', 'resource-volcano', 'cable_platform_1', SNOW] as const) {
+        if (!isBuilt(g, project)) g.expansion.built.push({ project, at: now, by: [g.members[0].id], names: [g.members[0].nick] });
+      }
+      for (const id of ['factory', SNOW]) if (!g.islands.some(i => i.id === id)) g.islands.push({ ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: id === 'factory' ? 2 : 1 });
+      g.islands.find(i => i.id === 'factory')!.level = Math.max(2, g.islands.find(i => i.id === 'factory')!.level);
+      g.railway.enabled = true;
+      for (const id of SNOW_FACILITIES) {
+        const f = g.snowIsland.facilities[id];
+        if (f.level < cheat.level) f.construction = { target: cheat.level, startedAt: now, readyAt: now, by: g.members[0].id };
+      }
+      settleSnow(g, now);
+      return `冰雪设施至少 Lv${cheat.level}；已有库存、生产序号、订单与在途货物保留，可推进时间观察缆车`;
+    }
+    case 'industry': {
+      const ids: ProjectId[] = ['factory', 'factory_2', 'resource-beach', 'resource-volcano', 'brick_kiln', 'blacksmith', 'mixer', 'refinery'];
+      for (const id of ['blacksmith', 'mixer', 'refinery'] as const) {
+        for (let level = 2; level <= cheat.level; level++) ids.push(`${id}_${level}` as ProjectId);
+      }
+      for (const project of ids) if (!isBuilt(g, project)) g.expansion.built.push({ project, at: now, by: [g.members[0].id], names: [g.members[0].nick] });
+      if (!g.islands.some(i => i.id === 'factory')) g.islands.push({ ...ISLAND_DESIGN.factory, at: { ...ISLAND_DESIGN.factory.at }, level: 2 });
+      g.islands.find(i => i.id === 'factory')!.level = Math.max(2, g.islands.find(i => i.id === 'factory')!.level);
+      g.railway.enabled = true;
+      g.railway.depot.capacitySP ??= 160;
+      for (const [id, amount] of Object.entries({ ore: 12, brick: 9, stone: 12, crude: 6 })) store(g.railway.depot, id as MaterialId, Math.max(0, amount - have(g.railway.depot, id as MaterialId)));
+      return `港内工坊至少 Lv${cheat.level}，列车已开启；现有订单、库存与在途货物保留`;
     }
     case 'petals':
       g.petals = TEST_PETALS;
@@ -192,6 +244,7 @@ export function validateTestCheat(value: unknown): asserts value is TestCheat {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new GardenError('请选择测试操作');
   const c = value as Record<string, unknown>;
   const states: Record<string, readonly string[]> = {
+    airport: ['ready'],
     harbor: ['lv1', 'lv2', 'lv3'],
     lighthouseFuel: ['full', 'empty', 'low'], weather: ['clear', 'thunder'], freight: ['storm', 'outage'],
     railway: ['load', 'produce', 'advance'], warehouse: ['full', 'empty', 'delivery'], homeStage: ['land', 'pond', 'complete', 'lv3land', 'lv3complete', 'lv3amenities'],
@@ -199,7 +252,7 @@ export function validateTestCheat(value: unknown): asserts value is TestCheat {
   if (typeof c.kind !== 'string') throw new GardenError('未知测试操作');
   if (Object.hasOwn(states, c.kind)) {
     if (!states[c.kind].includes(c.state as string)) throw new GardenError('未知测试状态');
-  } else if (c.kind === 'volcano') {
+  } else if (c.kind === 'volcano' || c.kind === 'industry' || c.kind === 'snow' || c.kind === 'tropical') {
     if (![1, 2, 3].includes(c.level as number)) throw new GardenError('请选择 V1–V3');
   } else if (c.kind === 'skip') {
     if (typeof c.hours !== 'number' || !Number.isInteger(c.hours) || c.hours < 1 || c.hours > 720) throw new GardenError('跳过的时间要在 1 小时到 30 天之间');

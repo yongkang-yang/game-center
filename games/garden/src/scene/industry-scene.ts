@@ -112,7 +112,7 @@ export class IndustryScene {
     art.groundCover(planting, r, outline, 150, (x, z) =>
       pathDistance(x, z) < .55 ||
       (Math.abs(x - WAREHOUSE_AT.x) < 1.25 && Math.abs(z - WAREHOUSE_AT.z) < 1.2) ||
-      FACTORIES.some((f) => Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9));
+      FACTORIES.some((f) => !f.panelOnly && Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9));
     this.terrainRoot.add(this.geometry(planting));
   }
   private builds = 0;
@@ -155,7 +155,7 @@ export class IndustryScene {
       }
     }
     for (const f of FACTORIES) {
-      if (!factoryVisible(g, f.id) || f.id === 'refinery') continue;
+      if (f.panelOnly || !factoryVisible(g, f.id) || f.id === 'refinery') continue;
       if (!factoryBuilt(g, f.id)) {
         const geo = new Geo(); geo.box(f.x, .03, f.z, 2.4, .1, 2.1, P.stone);
         for (const dx of [-.9, .9]) geo.box(f.x + dx, .1, f.z, .1, .5, .1, P.wood);
@@ -188,7 +188,7 @@ export class IndustryScene {
       this.structures.add(this.geometry(geo, 'factory:refinery'));
       const sign = badge('油', '#aa795d', .5); sign.position.set(3.4, 1.55, -1.6); sign.userData.industry = 'factory:refinery'; this.structures.add(sign);
     }
-    if (site) {
+    if (site && !/^(blacksmith|mixer|refinery_)/.test(site.project)) {
       const f = FACTORIES.find((f) => f.id === site.project), x = f?.x ?? 0, z = f?.z ?? 0;
       const geo = new Geo();
       for (const dx of [-1.2, 1.2]) for (const dz of [-1, 1]) geo.box(x + dx, .08, z + dz, .09, 2, .09, P.wood);
@@ -200,7 +200,7 @@ export class IndustryScene {
   private buildMarks(g: Garden, now: number) {
     this.clear(this.marks); if (!hasIndustry(g)) return;
     for (const f of FACTORIES) {
-      if (!factoryVisible(g, f.id) || f.id === 'refinery') continue;
+      if (f.panelOnly || !factoryVisible(g, f.id) || f.id === 'refinery') continue;
       if (!factoryBuilt(g, f.id)) continue;
       const ready = readyOrders(g, f.id, now), height = (HEIGHTS.get(f.id) ?? f.height) + .55;
       if (this.showFactoryLabels) {

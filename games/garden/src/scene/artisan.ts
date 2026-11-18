@@ -72,6 +72,22 @@ export class Geo {
     m.translate(x, y, z);
     this.append(m, color);
   }
+  /** A low foundation centred on the local origin, with its seating surface at y = 0. */
+  plinth(w: number, d: number, depth: number, color: string) {
+    const bevel = .04;
+    const ring = (x: number, y: number, z: number): V3[] => [
+      [-x + bevel, y, -z], [-x, y, -z + bevel], [-x, y, z - bevel], [-x + bevel, y, z],
+      [x - bevel, y, z], [x, y, z - bevel], [x, y, -z + bevel], [x - bevel, y, -z],
+    ];
+    const base = ring(w / 2, -depth, d / 2), rim = ring(w / 2, -bevel, d / 2);
+    const top = ring(w / 2 - bevel, 0, d / 2 - bevel);
+    this.poly(top, color);
+    for (let i = 0; i < top.length; i++) {
+      const j = (i + 1) % top.length;
+      this.quad(base[i], base[j], rim[j], rim[i], color);
+      this.quad(rim[i], rim[j], top[j], top[i], color);
+    }
+  }
   /** Tapered cylinder from a to b (radius r at a, r2 at b). */
   cyl(a: V3, b: V3, r: number, color: string, n = 7, r2: number | null = null) {
     const av = V(a), bv = V(b), delta = bv.clone().sub(av), len = delta.length();
