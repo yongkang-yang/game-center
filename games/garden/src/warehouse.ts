@@ -2,7 +2,7 @@
 import type { Garden, Action } from './sim.js';
 import { GardenError } from './sim.js';
 import { have, take, isMaterial, materialOf, type MaterialId, type Stock, type Warehouse } from './materials.js';
-import { SP, freeSP, stockSP, isIncoming, specialSP, type StorageEntry } from './warehouse-capacity.js';
+import { SP, freeSP, stockSP, isIncoming, type StorageEntry } from './warehouse-capacity.js';
 import { ledger, actionEventId, type Account, type LedgerKind } from './economy.js';
 import { FACTORIES, factoryOf, factoryBuilt, ordersFor, queueFactory, type FactoryOrder } from './industry.js';
 import { SELL_PRICE, EMERGENCY_CATALOG } from './market.js';
@@ -105,7 +105,7 @@ export function settleDeliveries(w: Warehouse, now: number) {
       recordStorage(w, { at: d.arrivesAt, by: d.by, item: id, amount: 0, reason: `原料 ×${n} 抵达工厂输入缓冲`, route: d.route });
       continue;
     }
-    // Its capacity was paid for at dispatch; never cap/clamp it again at arrival.
+    // Material space was reserved at dispatch. Special items need no space.
     if (isMaterial(id)) w.stock[id] = have(w, id) + n;
     else c.special[id] = (c.special[id] ?? 0) + n;
     recordStorage(w, { at: d.arrivesAt, by: d.by, item: id, amount: n, reason: `${d.from}卸货入库`, route: d.route });
@@ -186,7 +186,7 @@ export function warehouseAction(g: Garden, a: WarehouseAction, who: string, now:
     if (!material && !info) throw new GardenError('没有这种物品');
     const stock = material ? bag.stock : bag.special;
     if (!Object.hasOwn(stock, a.item) || (stock[a.item as MaterialId] ?? 0) < a.n) throw new GardenError('行囊中数量不够');
-    if (a.n * (material ? SP[material] : specialSP(info)) > freeSP(w)) throw new GardenError('仓库空间不足，物品仍在个人行囊');
+    if (material && a.n * SP[material] > freeSP(w)) throw new GardenError('材料仓库空间不足，材料仍在个人行囊');
     stock[a.item as MaterialId]! -= a.n;
     ledgerTransfer({ [a.item]: a.n }, `personal:${who}:bag`, 'shared:warehouse', `act:${now}:${who}:warehouseDeposit`, now, who, 'warehouseDeposit');
     if (material) w.stock[material] = have(w, material) + a.n;
@@ -214,7 +214,8 @@ export function warehouseMemberView(w: Warehouse, who: string) {
   const known = c.knowledge[who] ?? 0;
   c.knowledge = { [who]: known };
   const visibleItems = new Set([...Object.keys(c.special), ...Object.keys(c.bags[who]?.special ?? {}), ...c.deliveries.flatMap((d) => Object.keys(d.stock))]);
-  c.items = Object.fromEntries(Object.entries(c.items).filter(([id]) => visibleItems.has(id)));
+  // Older clients treat missing SP as 1 when validating a deposit locally.
+  c.items = Object.fromEntries(Object.entries(c.items).filter(([id]) => visibleItems.has(id)).map(([id, item]) => [id, { ...item, sp: 0 }]));
   for (const it of Object.values(c.items)) {
     if (it.uses.some((u) => u.knowledge > known)) it.uses = [...it.uses.filter((u) => u.knowledge <= known), { text: '用途尚未明晰', knowledge: 0 }];
   }

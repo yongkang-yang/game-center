@@ -4,6 +4,12 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-18-warehouse-reminder', date: '2026-11-18', title: '满仓提醒更顺手了', items: [
+    '如果上次停在材料页，点满仓提醒会回到那一页，并保留选中的物品。',
+  ] },
+  { id: '2026-11-18-material-storage', date: '2026-11-18', title: '装饰和收藏随时都能收好', items: [
+    '装饰和收藏不占仓库容量。就算材料放满了，也能收回摆在花园里的装饰。',
+  ] },
   { id: '2026-11-18-chalk-and-fireworks', date: '2026-11-18', title: '黑板的字与竣工烟花', items: ['小黑板右上角原本写下的字又能看见了。赶上庄园竣工时，园里会放一小阵烟花。'] },
   { id: '2026-11-18-days-together-board', date: '2026-11-18', title: '小黑板记着在一起的日子', items: ['平日打开小黑板或公告中心，会先看到在一起第几天；特别的日子还有专属祝福，建设消息可以在纪事里回看。'] },
   { id: '2026-11-17-soft-light-surplus', date: '2026-11-17', title: '柔一点的阳光，更好整理的仓库', items: [
