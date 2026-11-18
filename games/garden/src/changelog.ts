@@ -4,6 +4,8 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-18-chalk-and-fireworks', date: '2026-11-18', title: '黑板的字与竣工烟花', items: ['小黑板右上角原本写下的字又能看见了。赶上庄园竣工时，园里会放一小阵烟花。'] },
+  { id: '2026-11-18-days-together-board', date: '2026-11-18', title: '小黑板记着在一起的日子', items: ['平日打开小黑板或公告中心，会先看到在一起第几天；特别的日子还有专属祝福，建设消息可以在纪事里回看。'] },
   { id: '2026-11-17-soft-light-surplus', date: '2026-11-17', title: '柔一点的阳光，更好整理的仓库', items: [
     '晴天的光影更柔和，几处设施的地基也贴合了地面。',
     '在仓库选中可出售的材料后，可以一次卖出多件，确认前会显示所得花瓣和腾出的空间。',

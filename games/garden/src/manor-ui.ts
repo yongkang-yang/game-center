@@ -40,7 +40,7 @@ export function setupManor(ctx: ManorContext) {
     const stones = homeSubproject(p.id) ? '' : g.members.map((m) => `<span class="stone${s.stones[m.id] ? ' on' : ''}">${s.stones[m.id] ? '🪨' : '◌'} ${esc(m.nick)}</span>`).join('');
     let body = '';
     if (s.startedAt && s.readyAt) {
-      body = `<p>正在施工，还要 <b>${hoursLeft(s.readyAt - t)}</b>。${homeProject(p.id) ? '三项工程都完成后，小黑板会一起庆祝' : '完工那天小黑板会庆祝 🎆'}</p>
+      body = `<p>正在施工，还要 <b>${hoursLeft(s.readyAt - t)}</b>。完工后可以在「纪事」里回看。</p>
         <div class="bar"><i style="width:${Math.round(buildProgress(s, t) * 100)}%"></i></div>`;
     } else {
       const left = remaining(s);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chalkTextError, chalkTextLines, chalkTextRect, sameChalkText, type ChalkText } from '../src/chalk-text';
+import { chalkTextError, chalkTextKeep, chalkTextLines, chalkTextRect, overlaps, sameChalkText, type ChalkText } from '../src/chalk-text';
 import { newGarden, join, applyAll, normalize, boardToday, type Action } from '../src/sim';
 const now = Date.UTC(2026, 9, 16, 8);
 const g = newGarden('花园', { id: 'a', nick: '甲' }, now, 0);
@@ -31,7 +31,7 @@ for (const bad of [{ text: '字'.repeat(81) }, { text: '\u0000' }, { size: 999 }
   assert.throws(() => save({ ...text, ...bad }, 4));
   assert.deepEqual(g.chalk, before);
 }
-for (const theme of ['birthday', 'anniversary', 'romance', 'hundred', 'build']) {
+for (const theme of ['birthday', 'anniversary', 'romance', 'hundred']) {
   assert.ok(chalkTextError(text, { ...boardToday(g, now), theme }), `${theme} reserves decoration`);
   assert.equal(chalkTextError({ ...text, text: '生日快乐', columns: 2, x: 8, y: 120, size: 14 }, { ...boardToday(g, now), theme }), '');
 }
@@ -63,3 +63,18 @@ applyAll(dated, [{ op: 'chalk', strokes: [], text: null, expectedRevision: 2 }],
 assert.equal(dated.chalk, null);
 assert.equal(dated.chalkRevision, 3);
 console.log('chalk text: calendar changes preserve unchanged text while drawing');
+
+// A client still showing the construction layout can save text in its top-right margin.
+const construction = newGarden('Review', { id: 'a', nick: 'A' }, now, 0);
+construction.memos = [{ id: 'together', title: '在一起', date: '2026-09-30', kind: 'together' }];
+construction.expansion.built.push({ project: 'home_pond', at: now, by: ['a'], names: ['A'] });
+const corner = { text: '爱', x: 462, y: 50, size: 14, columns: 2, c: 0 };
+assert.equal(chalkTextError(corner, { small: '二级扩建中', big: '池塘扩建', sub: 'A', theme: 'build' }), '');
+const face = boardToday(construction, now);
+assert.equal(face.theme, 'plain');
+assert.equal(face.big, '第 17 天');
+applyAll(construction, [{ op: 'chalk', strokes: [], text: corner, expectedRevision: 0 }], 'a', now);
+const reloaded = normalize(structuredClone(construction), now);
+assert.deepEqual(reloaded.chalk?.text, corner);
+assert.ok(!chalkTextKeep(face).some(r => overlaps(chalkTextRect(corner), r)), 'saved text clears the shared canvas clip');
+assert.ok(chalkTextError({ ...corner, x: 420 }, face), 'the heart still reserves space');
