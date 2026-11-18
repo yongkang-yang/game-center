@@ -15,12 +15,11 @@ export interface StorageEntry {
 }
 /** Future supply-chain features write trusted item metadata; wire actions cannot mint it. */
 export interface SpecialItem {
-  name: string; icon: string; kind: 'pill' | 'spirit' | 'loot' | 'collection'; sp: number;
+  name: string; icon: string; kind: 'pill' | 'spirit' | 'loot' | 'collection';
   category?: 'raw' | 'processed' | 'special';
   sources: string[]; uses: { text: string; knowledge: number }[];
 }
 export interface PersonalBag { returned: boolean; stock: Stock; special: Record<string, number> }
-export const specialSP = (item?: SpecialItem) => item?.kind === 'collection' ? 0 : item?.sp ?? 1;
 export interface StorageState {
   version: 1; location: 'home'; upgrade: Partial<Record<MaterialId | 'petals', number>>;
   deliveries: Delivery[]; history: StorageEntry[]; sequence: number;
@@ -28,12 +27,13 @@ export interface StorageState {
   bags: Record<string, PersonalBag>; knowledge: Record<string, number>;
 }
 export const capacity = (w: Warehouse) => w.capacitySP ?? STORAGE_CAPS[Math.min(2, Math.max(0, Math.floor(w.level || 1) - 1))];
-export const stockSP = (stock: Stock) => Object.entries(stock).reduce((n, [id, count]) => n + Math.max(0, count ?? 0) * (SP[id as MaterialId] ?? 1), 0);
-export const cargoSP = (w: Warehouse, stock: Cargo) => Object.entries(stock).reduce((n, [id, count]) => n + Math.max(0, count ?? 0) * (SP[id as MaterialId] ?? specialSP(w.central?.items[id])), 0);
-export const usedSP = (w: Warehouse) => stockSP(w.stock) + Object.entries(w.central?.special ?? {}).reduce((n, [id, count]) => n + count * specialSP(w.central?.items[id]), 0);
+/** Only material IDs in the SP table contribute, including when cargo contains special items. */
+export const stockSP = (stock: Cargo) => Object.entries(stock).reduce((n, [id, count]) =>
+  Object.hasOwn(SP, id) ? n + Math.max(0, count ?? 0) * SP[id as MaterialId] : n, 0);
+export const usedSP = (w: Warehouse) => stockSP(w.stock);
 export const isIncoming = (d: Delivery) => d.destination === 'home';
-export const reservedSP = (w: Warehouse) => (w.central?.deliveries ?? []).reduce((n, d) => n + (isIncoming(d) ? cargoSP(w, d.stock) : 0), 0)
-  + Object.values(w.inbound ?? {}).reduce((n, cargo) => n + cargoSP(w, cargo), 0);
+export const reservedSP = (w: Warehouse) => (w.central?.deliveries ?? []).reduce((n, d) => n + (isIncoming(d) ? stockSP(d.stock) : 0), 0)
+  + Object.values(w.inbound ?? {}).reduce((n, cargo) => n + stockSP(cargo), 0);
 /** Units of one item currently reserved for inbound movements (all keys). */
 export const inboundOf = (w: Warehouse, id: string) => Object.values(w.inbound ?? {}).reduce((n, cargo) => n + (cargo[id] ?? 0), 0);
 /** Reserves destination space for an inbound movement (voyage, train trip). Caller checks freeSP first. */
