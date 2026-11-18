@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { newGarden, join, apply, applyAll, tick, normalize, boardToday, HOUR, petWalkable, petPathClear, decorSpotOk, petBedSpotOk, DEFAULT_PET_BED } from '../src/sim';
 import { availableProjects, projectOf, remaining, stonesMissing, shownIslands, type ProjectId } from '../src/expansion';
-import { homeDone, homeComplete, homeTerrainLevel, homePondLevel, fishCapacity, pondPoint, inPond } from '../src/home-expansion';
+import { homeDone, homeComplete, homeTerrainLevel, homePondLevel, fishCapacity, pondPoint, inPond, ManorCelebration } from '../src/home-expansion';
 import { LINKS, linksFor, linkEnds, homeOutline } from '../src/islands';
 import { withLedger, type LedgerEvent } from '../src/economy';
 import { runTestCheat } from '../../../lib/garden-test-tools';
@@ -28,12 +28,18 @@ try {
   delete cottage.closed;
   for (const order of [['home_cottage', 'home_pond'], ['home_pond', 'home_cottage']] as const) {
     let g = make(), now = at;
+    const live = new ManorCelebration();
+    live.observe(g, now, 0);
     assert.ok(!availableProjects(g).some(p => p.id === 'home_land'));
     now = finish(g, 'farm', now);
+    live.observe(g, now, 1000);
+    assert.equal(live.active(1000), false, 'unrelated projects do not launch manor fireworks');
     assert.ok(availableProjects(g).some(p => p.id === 'home_land'));
     assert.ok(!homeDone(g, 'home_land') && fishCapacity(g) === 10);
     const before = structuredClone({ pet: g.pet, decor: g.decor, trees: g.trees, plots: g.plots });
     now = finish(g, 'home_land', now);
+    live.observe(g, now, 2000);
+    assert.equal(live.active(2000), false);
     assert.equal(g.islands.find(i => i.id === 'home')!.level, 1);
     assert.equal(homeTerrainLevel(g), 2); assert.equal(homePondLevel(g), 1);
     assert.deepEqual({pet:g.pet,decor:g.decor,trees:g.trees,plots:g.plots}, before);
@@ -41,15 +47,36 @@ try {
     assert.ok(order.every(id => availableProjects(g).some(p => p.id === id)));
     const events: LedgerEvent[] = [];
     withLedger(e => events.push(e), () => { now = finish(g, order[0], now); });
+    live.observe(g, now, 3000);
+    assert.equal(live.active(3000), false, 'an intermediate subproject does not launch fireworks');
     assert.equal(g.islands.find(i => i.id === 'home')!.level, 1);
     assert.ok(!boardToday(g,now).fireworks);
     assert.equal(events.filter(e => e.kind === 'donate').length, 3);
     assert.equal(new Set(events.map(e => e.id)).size, events.length);
     g = normalize(JSON.parse(JSON.stringify(g)), now);
+    const background = new ManorCelebration();
+    background.observe(g, now, 0);
+    background.pause();
+    const delayed = new ManorCelebration();
+    delayed.observe(g, now, 0);
     now = finish(g, order[1], now);
     assert.ok(homeComplete(g)); assert.equal(fishCapacity(g),16);
     assert.equal(g.islands.find(i => i.id === 'home')!.level,2);
     assert.ok(!boardToday(g,now).fireworks, 'finishing the manor tier does not trigger board fireworks');
+    live.observe(g, now + 1000, 4000);
+    assert.equal(live.active(4000), true, 'the online session sees scene fireworks from the final completion record');
+    live.observe(g, now + 3000, 6000);
+    assert.equal(live.active(11_999), true);
+    assert.equal(live.active(12_000), false, 'refreshing during playback does not extend it past eight seconds');
+    live.observe(g, now + 20_000, 23_000);
+    assert.equal(live.active(23_000), false, 'polling the same record after playback does not restart it');
+    for (const returning of [new ManorCelebration(), background]) {
+      returning.observe(g, now + 1000, 4000);
+      returning.observe(g, now + 2000, 5000);
+      assert.equal(returning.active(5000), false, 'returning players do not see a replay, even on an immediate return');
+    }
+    delayed.observe(g, now + 60_000, 60_000);
+    assert.equal(delayed.active(60_000), false, 'old records first observed late do not play during catch-up');
     const built = structuredClone(g.expansion.built);
     tick(g, now + 7*24*HOUR); tick(g, now + 7*24*HOUR);
     assert.deepEqual(g.expansion.built,built,'offline catch-up and replay never duplicate a completion');

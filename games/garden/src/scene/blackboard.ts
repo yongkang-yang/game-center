@@ -1,5 +1,5 @@
 import { chalkTextLines, chalkTextRect, chalkTextKeep, chalkTextError, CHALK_TEXT_FONT, type ChalkText } from '../chalk-text';
-// The little chalkboard on an easel by the cottage door, and fireworks for birthdays and anniversaries.
+// The little chalkboard on an easel by the cottage door, and fireworks above the island.
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending,
   PlaneGeometry, Points, PointsMaterial, SRGBColorSpace,
@@ -189,7 +189,7 @@ export class Blackboard {
 const COLORS = ['#ffd166', '#ff7aa2', '#7ad3ff', '#b28dff', '#9cff9c', '#ffffff', '#ffa36b'];
 interface Burst { pts: Points; vel: Float32Array; t: number }
 
-/** Bursts of sparks in the sky above the island, all day on special days. */
+/** Bursts of sparks in the sky above the island while a celebration is active. */
 export class Fireworks {
   group = new Group();
   private bursts: Burst[] = [];
