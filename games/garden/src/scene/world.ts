@@ -227,10 +227,10 @@ function clearPal(p: Pal, k: number): Pal {
   // The downward-facing garden camera mostly sees the horizon/lower dome, not skyTop.
   // Keep that part blue through ACES and the warm grade; blending pale blue with the
   // warm daytime horizon left too little blue and rendered nearly grey in high quality.
-  return { ...p, skyTop: mix(p.skyTop, '#557fbc', k * 0.72), skyHorizon: mix(p.skyHorizon, '#81b3e3', k),
-    sun: mix(p.sun, '#ffe0ba', k * 0.5), sunI: p.sunI * (1 - 0.14 * k), hemiSky: mix(p.hemiSky, '#dce9f7', k * 0.62),
-    hemiGround: mix(p.hemiGround, '#b6a083', k * 0.48), hemiI: p.hemiI * (1 + 0.16 * k),
-    sea: mix(p.sea, '#597fa8', k * 0.6) };
+  return { ...p, skyTop: mix(p.skyTop, '#3a78d0', k * 0.74), skyHorizon: mix(p.skyHorizon, '#76b1e6', k),
+    sun: mix(p.sun, '#ffdcb0', k * 0.5), sunI: p.sunI * (1 - 0.05 * k), hemiSky: mix(p.hemiSky, '#d2e3fb', k * 0.6),
+    hemiGround: mix(p.hemiGround, '#ab9277', k * 0.46), hemiI: p.hemiI * (1 + 0.1 * k),
+    sea: mix(p.sea, '#4a7cb0', k * 0.62), exposure: p.exposure + 0.005 * k };
 }
 
 function giftBox(): Group {
