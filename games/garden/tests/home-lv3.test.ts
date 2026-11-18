@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { newGarden,join,tick,HOUR } from '../src/sim';
-import { availableProjects,projectOf,settleExpansion } from '../src/expansion';
+import { newGarden, join, tick, apply, boardToday, HOUR, type MaterialId } from '../src/sim';
+import { availableProjects, projectOf } from '../src/expansion';
 import { homeTerrainLevel,homePondLevel,homeFinalCompletion } from '../src/home-expansion';
+import { homeNews } from '../src/home-news';
 import { runTestCheat } from '../../../lib/garden-test-tools';
 const now=Date.UTC(2026,9,21,12);
 const make=()=>{const g=newGarden('Review',{id:'a',nick:'A'},now);join(g,{id:'b',nick:'B'},now);return g;};
@@ -18,6 +19,53 @@ const n=g.expansion.built.length;runTestCheat(g,{kind:'homeStage',state:'lv3comp
 assert.deepEqual(projectOf('home_final_land')!.requires,['home_land','home_cottage','home_pond','factory','sawmill','brick_kiln']);
 assert.ok(!projectOf('home_landscape')!.requires.some(p=>p.includes('observatory')||p.includes('runway')));
 assert.equal(projectOf('home_final_land')!.petals+projectOf('home_landscape')!.petals,800);
+
+// Exercise the candidate phases through real site actions, without enabling them in the game.
+{
+  const route = make();
+  route.test = true;
+  runTestCheat(route, { kind: 'homeStage', state: 'complete' }, now);
+  route.test = false;
+  for (const project of ['pigsty', 'barn', 'factory', 'sawmill', 'brick_kiln'] as const) {
+    route.expansion.built.push({ project, at: now, by: [], names: [] });
+  }
+  const land = projectOf('home_final_land')!, landscape = projectOf('home_landscape')!;
+  assert.throws(() => apply(route, { op: 'layStone', project: land.id }, 'a', now), /暂时还不能/);
+  let at = now;
+  try {
+    delete land.closed;
+    delete landscape.closed;
+    assert.ok(availableProjects(route).some(p => p.id === land.id));
+    assert.ok(!availableProjects(route).some(p => p.id === landscape.id));
+    for (const project of [land, landscape]) {
+      route.petals = project.petals;
+      route.warehouse.stock = { ...project.materials };
+      apply(route, { op: 'layStone', project: project.id }, 'a', at);
+      for (const what of [...Object.keys(project.materials) as MaterialId[], 'petals' as const]) {
+        apply(route, { op: 'deliver', project: project.id, what, n: 999 }, 'b', at);
+      }
+      if (project === land) {
+        assert.equal(route.expansion.site!.startedAt, null);
+        apply(route, { op: 'layStone', project: project.id }, 'b', at);
+      }
+      at += project.hours * HOUR;
+      tick(route, at - 1);
+      assert.equal(route.islands.find(i => i.id === 'home')!.level, 2);
+      assert.ok(!homeNews(route, 'a').some(e => e.id.startsWith(`built:${project.id}:`)));
+      tick(route, at);
+      const level = project === land ? 2 : 3;
+      assert.equal(route.islands.find(i => i.id === 'home')!.level, level);
+      assert.equal(homeTerrainLevel(route), 3);
+      assert.equal(boardToday(route, at).fireworks, level === 3);
+      assert.equal(homeNews(route, 'a').filter(e => e.id === `built:${project.id}:${at}`).length, 1);
+    }
+    assert.equal(boardToday(route, at).big, '主岛三级竣工啦');
+    assert.ok(!route.expansion.built.some(b => b.project.startsWith('manor_')));
+  } finally {
+    land.closed = true;
+    landscape.closed = true;
+  }
+}
 console.log('Lv3: gated candidates, operator restriction, two phases, final tier, capped terrain, replay and dependencies passed');
 
 import { readFileSync,existsSync } from 'node:fs';

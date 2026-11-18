@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { newGarden, join, apply, applyAll, tick, normalize, boardToday, HOUR, petWalkable, petPathClear, decorSpotOk, petBedSpotOk, DEFAULT_PET_BED } from '../src/sim';
+import { newGarden, join, apply, tick, normalize, boardToday, HOUR, petWalkable, petPathClear, decorSpotOk, petBedSpotOk, DEFAULT_PET_BED, type Action } from '../src/sim';
 import { availableProjects, projectOf, remaining, stonesMissing, shownIslands, type ProjectId } from '../src/expansion';
 import { homeDone, homeComplete, homeTerrainLevel, homePondLevel, fishCapacity, pondPoint, inPond } from '../src/home-expansion';
 import { LINKS, linksFor, linkEnds, homeOutline } from '../src/islands';
 import { withLedger, type LedgerEvent } from '../src/economy';
+import { setupManor } from '../src/manor-ui';
 import { runTestCheat } from '../../../lib/garden-test-tools';
 
 const at = Date.UTC(2026, 9, 20, 10);
@@ -24,8 +25,7 @@ assert.equal(cottage.closed, undefined, 'delivered Lv2 shell unlocks the cottage
 const costs = ['home_land', 'home_cottage', 'home_pond'].map(id => projectOf(id)!);
 assert.deepEqual(costs.map(p => [p.petals, p.materials.wood, p.materials.stone, p.hours]), [[120,20,14,18],[160,26,10,24],[110,10,20,12]]);
 // Exercise both formal orders without bypassing any other production prerequisite.
-try {
-  delete cottage.closed;
+{
   for (const order of [['home_cottage', 'home_pond'], ['home_pond', 'home_cottage']] as const) {
     let g = make(), now = at;
     assert.ok(!availableProjects(g).some(p => p.id === 'home_land'));
@@ -55,16 +55,52 @@ try {
     assert.deepEqual(g.expansion.built,built,'offline catch-up and replay never duplicate a completion');
     assert.throws(() => apply(g,{op:'layStone',project:order[1]},'b',now),/已经盖好/);
   }
-} finally { cottage.closed = true; }
+}
 // A single global site also blocks the other player from starting a second subproject.
 {
   const g = make(); g.test=true; runTestCheat(g,{kind:'homeStage',state:'land'},at);
   apply(g,{op:'layStone',project:'home_pond'},'a',at);
+  assert.deepEqual(availableProjects(g), []);
   assert.deepEqual(stonesMissing(g),[], 'no repeated two-player foundation for a subproject');
   assert.throws(()=>apply(g,{op:'layStone',project:'pigsty'},'b',at),/正在盖/);
   assert.ok(remaining(g.expansion.site!).petals);
   assert.ok(!decorSpotOk(-6.5,4.5,g), 'new water is reserved while the pond is under construction');
   assert.ok(!petBedSpotOk(g,-6.5,4.5), 'the dog bed cannot be put into future water');
+}
+
+// The construction panel describes the applicable ceremony and sends the project shown on the button.
+{
+  const g = make();
+  g.test = true;
+  runTestCheat(g, { kind: 'homeStage', state: 'land' }, at);
+  const calls: { actions: Action[]; message?: string }[] = [];
+  const button = { disabled: false, dataset: { manor: '' } };
+  const doc = Object.assign(new EventTarget(), { closest: () => button });
+  Object.defineProperty(globalThis, 'document', { value: doc, configurable: true });
+  const noop = () => {};
+  try {
+    const panel = setupManor({
+      garden: () => g, now: () => at, me: () => 'a',
+      act: async (actions, message) => { calls.push({ actions, message }); return true; },
+      openInfo: noop, hideInfo: noop, toast: noop, openConstruction: noop, openShop: noop, flyToIsland: noop,
+      sfx: { tap: noop, coin: noop, harvest: noop },
+    });
+    assert.match(panel.planHtml(), /子工程可以由一人发起/);
+    button.dataset.manor = 'stone:home_cottage';
+    doc.dispatchEvent(new Event('click'));
+    assert.deepEqual(calls.pop(), { actions: [{ op: 'layStone', project: 'home_cottage' }], message: '子工程已发起' });
+    apply(g, { op: 'layStone', project: 'home_cottage' }, 'a', at);
+    g.warehouse.stock = { wood: 1 };
+    const donation = /data-manor="(deliver:home_cottage:wood:26)"/.exec(panel.planHtml());
+    assert.ok(donation);
+    button.dataset.manor = donation[1];
+    doc.dispatchEvent(new Event('click'));
+    assert.deepEqual(calls.pop()?.actions, [{ op: 'deliver', project: 'home_cottage', what: 'wood', n: 1 }]);
+    g.expansion.site = { project: 'home_final_land', openedAt: at, stones: {}, delivered: {}, startedAt: at, readyAt: at + 24 * HOUR };
+    assert.match(panel.planHtml(), /小黑板会在完工当天更新/);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'document');
+  }
 }
 // Expand only bridge home endpoints; satellite endpoints and legacy constants remain unchanged.
 {

@@ -47,6 +47,18 @@ assert.ok(unreadHomeNews(g, 'a').some(e => e.category === 'messages'), 'reading 
 assert.ok(unreadHomeNews(g, 'b').some(e => e.id === built.id));
 assert.equal(boardToday(g, now + farm.hours * HOUR).theme, 'build');
 
+// Records credit the stored opener without implying the partner opened a subproject.
+{
+  const manor = structuredClone(g);
+  manor.expansion.built.push(
+    { project: 'home_cottage', at: now + 2 * HOUR, by: ['a'], names: ['甲'] },
+    { project: 'home_pond', at: now + 3 * HOUR, by: [], names: [] },
+  );
+  const records = homeNews(manor, 'a');
+  assert.equal(records.find(e => e.id === `built:home_cottage:${now + 2 * HOUR}`)?.items[0], '甲发起的小屋扩建完工了。');
+  assert.equal(records.find(e => e.id === `built:home_pond:${now + 3 * HOUR}`)?.items[0], '池塘扩建完工了。');
+}
+
 // Failed batches roll back reads; transport replay cannot clobber the partner's read set.
 const before = structuredClone(g.newsRead);
 assert.throws(() => applyStoryRequest(g, [{ op: 'readHomeNews', ids: [built.id] }, { op: 'layStone', project: 'glass_workshop' }], 'b', 'rollback-read-00001', now));

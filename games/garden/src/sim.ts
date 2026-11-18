@@ -816,7 +816,7 @@ export type Action =
   | { op: 'setMemos'; memos: Memo[] }
   | { op: 'chalk'; strokes: ChalkStroke[]; text?: ChalkText | null; expectedRevision?: number }
   | { op: 'layStone'; project: ProjectId }
-  | { op: 'deliver'; what: MaterialId | 'petals'; n: number }
+  | { op: 'deliver'; what: MaterialId | 'petals'; n: number; project?: ProjectId }
   | { op: 'feedAnimals'; kind: AnimalKind }
   | { op: 'petAnimal'; id: string }
   | { op: 'milk' }
@@ -1844,7 +1844,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       break;
     case 'deliver':
       if (a.what !== 'petals' && !isMaterial(a.what)) throw new GardenError('没有这种材料');
-      deliver(g, a.what, a.n, now, who);
+      deliver(g, a.what, a.n, now, who, a.project);
       break;
     case 'feedAnimals': feedAnimals(g, a.kind, now); pushLog(g, { by: who, kind: 'farm', at: now, what: `feed:${a.kind}` }); break;
     case 'petAnimal': petAnimal(g, a.id, now); break;
