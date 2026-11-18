@@ -144,7 +144,6 @@ export const sfx = {
   gift() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.4, 'triangle', 0.09, i * 0.08)); },
   tap() { tone(900, 0.05, 'sine', 0.06); },
   bad() { tone(220, 0.18, 'sawtooth', 0.05, 0, -60); },
-  meow() { tone(700, 0.35, 'sawtooth', 0.05, 0, 400); tone(1100, 0.3, 'sawtooth', 0.04, 0.2, -500); },
 };
 
 /** Call from any user gesture: unlocks audio (browsers block it until then) and starts the ambient bed. */

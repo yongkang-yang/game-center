@@ -346,7 +346,7 @@ export const PROBLEMS: Record<ProblemKind, { name: string; icon: string; desc: s
   weeds: { name: '杂草', icon: '草', desc: '杂草在抢养分，长得慢了一半', fix: '拔草', rate: 0.5 },
   snail: { name: '蜗牛', icon: '蜗', desc: '夜里爬来一只蜗牛，正在啃叶子', fix: '把蜗牛请走', rate: 0 },
   mildew: { name: '白粉病', icon: '病', desc: '叶子上长了一层白粉，需要修剪', fix: '修剪病叶', rate: 0 },
-  bird: { name: '偷种子的鸟', icon: '鸟', desc: '小鸟正在找种子，六小时内赶走或喂饱宠物可护住种子', fix: '把鸟赶走', rate: 0 },
+  bird: { name: '偷种子的鸟', icon: '鸟', desc: '小鸟正在找种子，六小时内赶走或喂饱小狗可护住种子', fix: '把鸟赶走', rate: 0 },
   rabbit: { name: '偷吃的兔子', icon: '兔', desc: '一只野兔在啃叶子', fix: '把兔子赶走', rate: 0 },
   squirrel: { name: '刨土的松鼠', icon: '鼠', desc: '一只松鼠在这里刨坑藏坚果，把苗刨松了', fix: '把松鼠赶走', rate: 0.3 },
   frost: { name: '霜冻', icon: '霜', desc: '夜里结霜了，所有植物都冻得不长了', fix: '给植物盖上布', rate: 0 },
@@ -355,18 +355,17 @@ export const PROBLEMS: Record<ProblemKind, { name: string; icon: string; desc: s
   algae: { name: '藻类爆发', icon: '藻', desc: '池面长满了绿藻', fix: '捞掉绿藻', rate: 1 },
 };
 
-export type HappeningKind = 'bees' | 'rainbow' | 'fireflies' | 'cat' | 'rain' | 'storm' | 'drought' | 'migrants' | 'chase' | 'dig' | 'realrain';
-export interface Happening { guard?: 'dog' | CompanionKind; id: string; kind: HappeningKind; at: number; until: number; claimedBy?: string[]; what?: string; plot?: number }
+export type HappeningKind = 'bees' | 'rainbow' | 'fireflies' | 'rain' | 'storm' | 'drought' | 'migrants' | 'chase' | 'dig' | 'realrain';
+export interface Happening { guard?: 'dog' | 'squirrel' | 'rabbit' | 'orange-cat'; id: string; kind: HappeningKind | 'cat'; at: number; until: number; claimedBy?: string[]; what?: string; plot?: number }
 export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; reward: number }> = {
   bees: { name: '蜜蜂来授粉', desc: '一群蜜蜂来过，几株花苞长得更快了', reward: 0 },
   rainbow: { name: '彩虹', desc: '雨后出了彩虹，点一下彩虹许个愿吧', reward: 10 },
   fireflies: { name: '萤火虫之夜', desc: '今晚有萤火虫在花园里飞', reward: 5 },
-  cat: { name: '流浪猫来访', desc: '一只橘猫来花园里晒太阳，摸摸它吧', reward: 5 },
   rain: { name: '下了一场雨', desc: '所有植物都喝饱了水', reward: 0 },
   storm: { name: '暴风雨', desc: '刮了一场暴风雨，浇透了花园，也吹倒了东西', reward: 0 },
   drought: { name: '热浪', desc: '接下来两天很热，浇一次水只能撑平时的一半', reward: 0 },
   migrants: { name: '候鸟路过', desc: '一群候鸟在小岛上歇脚', reward: 3 },
-  chase: { name: '宠物看家', desc: '宠物把来捣乱的小动物赶跑了', reward: 0 },
+  chase: { name: '小狗看家', desc: '小狗把来捣乱的小动物赶跑了', reward: 0 },
   dig: { name: '小狗挖到了宝贝', desc: '小狗在草地里刨出了一个小包裹，点它看看', reward: 8 },
   realrain: { name: '下雨了', desc: '外面真的下雨了，花园里的植物都喝饱了水', reward: 0 },
 };
@@ -374,22 +373,9 @@ export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; rew
 export type LogKind = 'industry' | 'farm' | 'build' | 'landscape' | 'tree' | 'gift' | 'pet' | 'wish' | 'plant' | 'water' | 'clear' | 'sign' | 'join' | 'create' | 'harvest' | 'feed' | 'fix' | 'buy' | 'note' | 'found' | 'decor' | 'claim';
 export interface LogEntry { by: string; kind: LogKind; at: number; plot?: number; species?: SpeciesId; what?: string }
 
-// ---------- companion pets (independent of dog health, work schedules and stories) ----------
-export const COMPANIONS = [
-  { kind: 'squirrel', name: '松鼠', icon: '🐿️', food: '坚果', blurb: '会蹦跳、啃坚果，也会帮忙赶鸟' },
-  { kind: 'rabbit', name: '兔子', icon: '🐇', food: '青草', blurb: '会跳跃、啃青草，也会帮忙赶鸟' },
-  { kind: 'orange-cat', name: '橘猫', icon: '🐈', food: '猫粮', blurb: '会散步、晒太阳，摸摸会打滚，也会帮忙赶鸟' },
-] as const;
-export type CompanionKind = typeof COMPANIONS[number]['kind'];
-export interface Companion {
-  adoptedAt: number; by: string; fedUntil: number; petted: Record<string, number>;
-}
-export const companionOf = (kind: string) => COMPANIONS.find((p) => p.kind === kind);
 export const BIRD_FEED_HOURS = 6;
-/** Named pets are never pest problems. Only the dog continues to repel wild rabbits/squirrels. */
-export function birdGuard(g: Garden, now: number): 'dog' | CompanionKind | null {
-  if (petGuards(g, now)) return 'dog';
-  return COMPANIONS.find((p) => (g.companions?.[p.kind]?.fedUntil ?? -Infinity) >= now)?.kind ?? null;
+export function birdGuard(g: Garden, now: number): 'dog' | null {
+  return petGuards(g, now) ? 'dog' : null;
 }
 
 // ---------- pet ----------
@@ -706,7 +692,8 @@ export interface Garden {
   album: Album;
   daily: Record<string, number>; // member id -> local day number of the last opened daily surprise
   pet: Pet | null;
-  companions?: Partial<Record<CompanionKind, Companion>>;
+  /** Legacy companion records pass through save reads and writes unchanged. */
+  companions?: unknown;
   /** Bounded ordinary-care notices; older clients safely ignore this field. No story or ledger data. */
   seedLosses?: { id: string; plot: number; at: number }[];
   loc: Loc | null;              // where the weather comes from (null = weather off)
@@ -797,7 +784,7 @@ export type Action =
   | { op: 'shakeTree'; id: string }
   | { op: 'expand' }
   | { op: 'daily' }
-  | { op: 'adoptCompanion' | 'feedCompanion' | 'petCompanion'; kind: CompanionKind }
+  | { op: 'adoptCompanion' | 'feedCompanion' | 'petCompanion'; kind: string } // Older clients may still send these.
   | { op: 'adopt'; name: string }
   | { op: 'feedPet'; food?: PetFoodId }
   | { op: 'petPet' }
@@ -880,7 +867,6 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.lastTick ??= Math.max(g.createdAt, now - 2 * WINDOW);
   g.album ??= emptyAlbum();
   g.daily ??= {};
-  g.companions ??= {};
   g.seedLosses = (g.seedLosses ?? []).filter((x) => x.at > now - 3 * 24 * HOUR).slice(-20);
   if (g.pet === undefined) g.pet = null;
   if (g.pet) g.pet.bed ??= { ...DEFAULT_PET_BED };
@@ -1096,10 +1082,9 @@ function roll(g: Garden, t: number) {
     if (night && growing.length) opts.push([2, () => addProblem('snail', pick(growing).i)]);
     if (leafy.length) opts.push([1, () => addProblem('mildew', pick(leafy).i)]);
     const seeds = planted.filter((x) => x.p.species !== 'starlight' && !x.p.cut && stage(x.p) <= 1 && free(x.i));
-    const guarded = petGuards(g, t);
+    const guard = birdGuard(g, t);
     const critter = (kind: ProblemKind, i: number) => {
       // a fed dog chases the animal off before it does any harm
-      const guard = kind === 'bird' ? birdGuard(g, t) : guarded ? 'dog' : null;
       if (guard) { addHappening('chase', 4, kind, i); g.happenings[g.happenings.length - 1].guard = guard; } else addProblem(kind, i);
     };
     if (seeds.length && !g.decor.some((d) => d.kind === 'scarecrow')) opts.push([3, () => critter('bird', pick(seeds).i)]);
@@ -1129,7 +1114,6 @@ function roll(g: Garden, t: number) {
     }]);
     if (!night) opts.push([1, () => { addHappening('rainbow', 3); }]);
     if (night) opts.push([3, () => addHappening('fireflies', 6)]);
-    if (!g.companions?.['orange-cat']) opts.push([2, () => addHappening('cat', 12)]);
     if (!real) opts.push([2, () => { addHappening('rain', 3); waterAll(g, t); }]);
     if (g.pet && g.pet.affection >= 40 && !night) opts.push([1, () => addHappening('dig', 12)]);
     if (!night && [3, 4, 9, 10, 11].includes(month)) opts.push([1, () => addHappening('migrants', 6)]);
@@ -1661,13 +1645,12 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     }
     case 'claim': {
       const h = g.happenings.find((x) => x.id === a.id);
-      if (!h || h.until < now) throw new GardenError('已经结束了');
+      if (!h || h.kind === 'cat' || h.until < now) throw new GardenError('已经结束了');
       h.claimedBy ??= [];
       if (h.claimedBy.includes(who)) return;
       h.claimedBy.push(who);
       g.petals += HAPPENINGS[h.kind].reward;
       g.album.claimed++;
-      if (h.kind === 'cat') care('cat', `cat:${h.id}`, 1, ['cat'], [h.id]);
       pushLog(g, { by: who, kind: 'claim', at: now, what: h.kind });
       break;
     }
@@ -1890,25 +1873,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     }
     case 'adoptCompanion':
     case 'feedCompanion':
-    case 'petCompanion': {
-      const def = companionOf(a.kind);
-      if (!def) throw new GardenError('没有这种宠物');
-      const pets = g.companions ??= {};
-      const p = pets[def.kind];
-      if (a.op === 'adoptCompanion') {
-        if (p) return; // two members/retries adopt the same shared companion only once
-        pets[def.kind] = { adoptedAt: now, by: who, fedUntil: now + 24 * HOUR, petted: {} };
-        pushLog(g, { by: who, kind: 'pet', at: now, what: `adopt:${def.kind}` });
-      } else {
-        if (!p) throw new GardenError('还没有领养它');
-        if (a.op === 'feedCompanion') {
-          if (p.fedUntil > now + 12 * HOUR) throw new GardenError('它还饱着，晚点再喂');
-          p.fedUntil = Math.min(now + 36 * HOUR, Math.max(p.fedUntil, now) + 24 * HOUR);
-        } else p.petted[who] = now;
-      }
-      settleBirds(g, now);
-      break;
-    }
+    case 'petCompanion': throw new GardenError('这项宠物照料已结束，请刷新花园');
     case 'adopt': {
       if (g.pet) throw new GardenError('已经有一只小狗了');
       const name = a.name.trim().slice(0, 10);

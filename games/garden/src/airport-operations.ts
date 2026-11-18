@@ -1,5 +1,5 @@
 // DUET-14: shared passenger missions, separate from resource-freighter ownership and scheduling.
-import { GardenError, COMPANIONS, FISH, SPECIES, type Garden, type SpeciesId } from './sim.js';
+import { GardenError, FISH, SPECIES, type Garden, type SpeciesId } from './sim.js';
 import { airportOpened, isBuilt } from './expansion.js';
 import { fishCapacity } from './home-expansion.js';
 import { ledger } from './economy.js';
@@ -18,6 +18,7 @@ export interface AirportOperations {
   mission?: AirportMission;
   postcards: Postcard[];
   lastArrival?: AirportMission;
+  retiredPetMission?: AirportMission;
   reception?: { id: number; item: string; at: number };
 }
 export type AirportAction =
@@ -28,18 +29,25 @@ export type AirportAction =
   | { op: 'airportPostcard'; destination: string; text: string };
 export const emptyAirport = (): AirportOperations => ({ version: 1, nextMission: 1, nextDestination: 1,
   destinations: [{ id: 'rotterdam', name: '鹿特丹', hours: 24 }, { id: 'amsterdam', name: '阿姆斯特丹', hours: 48 }], postcards: [] });
-export function normalizeAirport(g: Garden) { g.airport ??= emptyAirport(); }
+export function normalizeAirport(g: Garden) {
+  g.airport ??= emptyAirport();
+  const mission = g.airport.mission;
+  // These imports were free. Preserve the booking and release the plane without a reception.
+  if (mission?.kind === 'import' && mission.item.startsWith('pet:')) {
+    g.airport.retiredPetMission = mission;
+    delete g.airport.mission;
+  }
+}
 export const airportReady = (g: Garden) => !!airportOpened(g) && isBuilt(g, 'airport_terminal') && isBuilt(g, 'airport_tower');
 export function airportImports() {
   return [
-    ...COMPANIONS.map(p => ({ id: `pet:${p.kind}`, name: p.name, price: 0, hours: 24 })),
     ...FISH.map(f => ({ id: `fish:${f.kind}`, name: f.name, price: f.price, hours: 24 })),
     ...SPECIES.filter(s => s.price > 0).map(s => ({ id: `flower:${s.id}`, name: `${s.name}种子`, price: s.price, hours: 48 })),
   ];
 }
 export function importOwned(g: Garden, item: string) {
   const [type, kind] = item.split(':');
-  return type === 'pet' ? !!g.companions?.[kind as keyof NonNullable<Garden['companions']>] : type === 'flower' ? g.species.includes(kind as SpeciesId) : false;
+  return type === 'flower' && g.species.includes(kind as SpeciesId);
 }
 /** Fish reserve a living pond slot, independently of material-storage SP. */
 export const airportFishReserved = (g: Pick<Garden, 'airport'>) => g.airport?.mission?.kind === 'import' && g.airport.mission.item.startsWith('fish:') ? 1 : 0;
@@ -73,7 +81,7 @@ export function startAirportTravel(g: Garden, destination: string, expected: num
 export function startAirportImport(g: Garden, item: string, expected: number, who: string, now: number) {
   if (!freshMission(g, expected, who, now)) return;
   const def = airportImports().find(d => d.id === item);
-  if (!def) throw new GardenError('暂时不能进口这个伙伴或种子');
+  if (!def) throw new GardenError('暂时不能进口这个品种');
   if (importOwned(g, item)) throw new GardenError('已经在花园里了');
   if (item.startsWith('fish:') && g.fish.length >= fishCapacity(g)) throw new GardenError('池塘没有空位，先扩建池塘');
   dispatch(g, { id: expected, kind: 'import', item, cost: def.price, by: who, departedAt: now, arrivesAt: now + def.hours * HOUR });
@@ -105,10 +113,6 @@ export function receiveAirportImport(g: Garden, id: number, who: string, now: nu
     g.petals += m.cost;
     ledger({ id: `airport:mission:${m.id}:refund`, at: now, kind: 'create', resource: 'petals', amount: m.cost,
       from: 'source:airport-refund', to: 'shared:petals', actor: who, reason: 'airport-duplicate-refund' });
-  } else if (type === 'pet') {
-    const def = COMPANIONS.find(p => p.kind === kind);
-    if (!def) throw new GardenError('这个伙伴暂时不能接机');
-    (g.companions ??= {})[def.kind] = { adoptedAt: now, by: who, fedUntil: now + 24 * HOUR, petted: {} };
   } else if (type === 'fish') {
     const def = FISH.find(f => f.kind === kind);
     if (!def || g.fish.length >= fishCapacity(g)) throw new GardenError('池塘暂时没有空位，航班会安全等候');
