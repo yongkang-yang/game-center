@@ -3034,7 +3034,11 @@ function frame(t: number) {
   if (judging && !world.lowQuality && document.visibilityState === 'visible' && pacer.sample(dt, idle)) {
     // Slow at these settings: fewer pixels first (keeps shadows and the warm grade), low quality last.
     if (world.stepDown()) console.info('[garden] lowered resolution');
-    else { world.setQuality(true); console.info('[garden] switched to low quality'); }
+    else {
+      world.setQuality(true);
+      if (garden) world.setHomeExpansion(garden);
+      console.info('[garden] switched to low quality');
+    }
     pacer.hold(60);
   }
   requestAnimationFrame(frame);

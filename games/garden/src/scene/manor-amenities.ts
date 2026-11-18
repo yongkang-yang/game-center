@@ -2,7 +2,7 @@ import { CylinderGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
 import { AMENITIES, builtAmenities, type Amenity } from '../manor-amenities';
 import type { Garden } from '../sim';
 import { Geo, P } from './artisan';
-import { loadManorModel, mountManorModel } from './manor-model';
+import { disposeManorMesh, loadManorModel, mountManorModel } from './manor-model';
 
 function placeholder(kind: Amenity) {
   const geo = new Geo();
@@ -35,6 +35,7 @@ function placeholder(kind: Amenity) {
 export class ManorAmenities {
   readonly group = new Group();
   private active = new Map<Amenity, Group>();
+  private lowDetail = false;
   private water: Mesh[] = [];
   private running = true;
 
@@ -44,22 +45,20 @@ export class ManorAmenities {
     for (const water of this.water) water.visible = this.running;
   }
 
-  sync(g: Garden) {
+  sync(g: Garden, low: boolean) {
     const built = builtAmenities(g);
+    const detailChanged = low !== this.lowDetail;
+    this.lowDetail = low;
     for (const kind of Object.keys(AMENITIES) as Amenity[]) {
       const active = this.active.get(kind);
-      if (!built.includes(kind)) {
-        if (!active) continue;
+      const present = built.includes(kind);
+      if (active && (!present || detailChanged)) {
+        if (kind === 'fountain') this.clearWater();
         active.removeFromParent();
-        active.traverse(node => { if (node instanceof Mesh) node.geometry.dispose(); });
+        active.traverse(disposeManorMesh);
         this.active.delete(kind);
-        if (kind === 'fountain') {
-          for (const water of this.water) (water.material as MeshStandardMaterial).dispose();
-          this.water = [];
-        }
-        continue;
       }
-      if (active) continue;
+      if (!present || this.active.has(kind)) continue;
       const a = AMENITIES[kind], root = new Group(), anchor = new Group();
       root.position.set(a.x, 0, a.z);
       root.userData.amenity = kind;
@@ -67,18 +66,36 @@ export class ManorAmenities {
       anchor.name = slot;
       anchor.add(placeholder(kind));
       root.add(anchor);
-      if (kind === 'fountain') this.addWater(root);
+      if (kind === 'fountain') this.addWater(root, false);
       this.active.set(kind, root);
       this.group.add(root);
-      void loadManorModel(slot).then(model => {
-        if (model && this.active.get(kind) === root) mountManorModel(anchor, model.scene);
+      void loadManorModel(slot, low).then(model => {
+        if (!model) return;
+        if (this.active.get(kind) !== root) { model.scene.traverse(disposeManorMesh); return; }
+        mountManorModel(anchor, model.scene);
+        if (kind === 'fountain') {
+          this.clearWater();
+          this.addWater(root, true);
+        }
       });
     }
   }
 
-  private addWater(root: Group) {
+  private clearWater() {
+    if (!this.water.length) return;
+    for (const water of this.water) {
+      water.removeFromParent();
+      water.geometry.dispose();
+    }
+    (this.water[0].material as MeshStandardMaterial).dispose();
+    this.water = [];
+  }
+
+  private addWater(root: Group, imported: boolean) {
     const material = new MeshStandardMaterial({ color: '#8acbdc', transparent: true, opacity: .73, roughness: .18 });
-    for (const [y, radius, height] of [[.30, .52, .02], [.77, .27, .02], [1.06, .14, .02], [1.17, .014, .22]]) {
+    const levels = imported ? [[.24, .49, .018], [.72, .27, .018], [1.03, .14, .018], [1.17, .014, .28]]
+      : [[.30, .52, .02], [.77, .27, .02], [1.06, .14, .02], [1.17, .014, .22]];
+    for (const [y, radius, height] of levels) {
       const water = new Mesh(new CylinderGeometry(radius, radius, height, 12), material);
       water.position.y = y;
       water.visible = this.running;

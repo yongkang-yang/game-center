@@ -10,11 +10,11 @@
 // variable the endpoint does not exist (404). Nothing the operator does in the page is ever written back.
 import { gameDb, json, fail, sha256, HttpError, readPlayer, checkPlayer } from '../../lib/game-db.js';
 import { update, normCode } from '../../lib/garden-store.js';
-import { memberView } from '../../lib/garden-mysteries.js';
 import { applyAll, normalize, recordOperatorView, newGarden, GardenError } from '../../games/garden/src/sim.js';
 import { validateTestCheat } from '../../games/garden/src/test-garden.js';
 import { inspectTestLedger, runTestCheat } from '../../lib/garden-test-tools.js';
 import type { Sql } from '../../lib/garden-store.js';
+import { gardenClientView, requireSupportedGardenSite } from '../../lib/garden-site-compatibility.js';
 
 const ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ALPHA[b & 31]).join('');
@@ -42,15 +42,20 @@ export async function GET(req: Request) {
     const reason = String(url.searchParams.get('reason') ?? '').trim();
     if ([...reason].length < 2 || [...reason].length > 80) throw new HttpError(400, '请写明查看原因（2-80 字），玩家会看到这条原因');
     const at = Date.now(), id = crypto.randomUUID();
+    const supportedSites = req.headers.get('x-garden-sites');
     // Tell the members first (404 for an unknown code): the visit goes into the garden itself, the only
     // change this endpoint makes to a garden. Then the audit row, before any garden content is returned.
-    const { g } = await update(sql, code, (x, now) => { normalize(x, now); recordOperatorView(x, id, now, reason); });
+    const { g } = await update(sql, code, (x, now) => {
+      requireSupportedGardenSite(x, supportedSites, at);
+      normalize(x, now);
+      recordOperatorView(x, id, now, reason);
+    });
     await sql`CREATE TABLE IF NOT EXISTS garden_operator_access (id uuid PRIMARY KEY, code text NOT NULL, reason text NOT NULL, at timestamptz NOT NULL DEFAULT now())`;
     await sql`INSERT INTO garden_operator_access (id, code, reason) VALUES (${id}, ${code}, ${reason})`;
     const viewAs = g.members[0]?.id;
     if (!viewAs) throw new HttpError(404, '这个花园还没有成员');
     applyAll(g, [], viewAs, at); // settle to now in memory only
-    return json({ garden: memberView(g, viewAs), now: at, viewAs });
+    return json({ garden: gardenClientView(g, viewAs, supportedSites), now: at, viewAs });
   } catch (e) { return fail(e); }
 }
 

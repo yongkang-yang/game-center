@@ -682,14 +682,15 @@ export class World {
 
   /** Rebuild only terrain geometry; saved objects, cottage and navigation origins are untouched. */
   setHomeExpansion(g: Garden) {
-    this.amenities.sync(g);
+    const low = this.low || this.camera.aspect < .75;
+    this.amenities.sync(g, low);
     this.manorLandscape.sync(g);
     const level = homeTerrainLevel(g), pondLevel = homePondLevel(g);
-    this.secondaryCottage.sync(g, this.low || this.camera.aspect < .75);
+    this.secondaryCottage.sync(g, low);
     this.landscape.setSecondaryCottage(secondaryCottageVisible(g));
     this.pond.onArtChanged = loaded => this.landscape.setPondArt(loaded);
-    this.pond.setLevel(pondLevel);
-    this.home.setExteriorLevel(homeLv3Complete(g) ? 3 : homeDone(g, 'home_cottage') ? 2 : 1);
+    this.pond.setLevel(pondLevel, low);
+    this.home.setExteriorLevel(homeLv3Complete(g) ? 3 : homeDone(g, 'home_cottage') ? 2 : 1, low);
     this.landscape.setHomeLevels(level, pondLevel);
     if (level === this.homeTerrainLevel) return;
     this.homeTerrainLevel = level;

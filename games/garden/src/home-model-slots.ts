@@ -5,7 +5,6 @@ import { POND_CENTER, inPond } from './home-expansion.js';
 /** Level-aware user-supplied art anchors. Tier variants replace one another, never coexist.
  * Keep the existing roots and gameplay exclusion footprints; concept images do
  * not authorize moving saved objects or inventing larger collision envelopes.
- * Lv2 files are delivered; Lv3 remains reserved until its expansion PR.
  */
 export const HOME_MODEL_SLOTS = [
   { id: 'home-cottage-lv2', asset: 'BD212_cottage_Lv2', kind: 'cottage', level: 2,
@@ -24,14 +23,13 @@ export function inHomeModelSlotCore(x: number, z: number) {
 }
 
 export type ManorModelSlot = 'home-cottage-lv3' | 'home-pond-lv3' | 'home-boardwalk-lv3'
-  | 'manor-observatory' | 'manor-woodshop' | 'manor-fountain';
+  | 'home-pond-boat' | 'manor-observatory' | 'manor-woodshop' | 'manor-fountain';
 
 const PUBLIC_ROOT = 'games/garden/public/';
-const catalog: readonly { id: string; status: string; file: string | null }[] = entries;
 /** Only approved runtime files turn a reserved mount into a download. */
-export function manorModelPath(slot: ManorModelSlot) {
-  const entry = catalog.find(e => e.id === slot);
-  const file: string | null | undefined = entry?.file;
+export function manorModelPath(slot: ManorModelSlot, low = false) {
+  const entry = entries.find(e => e.id === slot);
+  const file = low && entry?.lod ? entry.lod : entry?.file;
   if (entry && ['approved', 'in-game'].includes(entry.status) && file?.startsWith(`${PUBLIC_ROOT}models/`) && file.endsWith('.glb')) {
     return file.slice(PUBLIC_ROOT.length);
   }

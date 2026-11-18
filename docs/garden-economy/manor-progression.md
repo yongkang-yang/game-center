@@ -1,12 +1,12 @@
 # Main island progression and economy audit
 
-The ordinary route currently reaches **manor Lv2**. The two required Lv3 phases and all three optional amenities are available in operator-created test gardens. Ordinary gardens share one disabled release switch. With the switch enabled, every required material has an existing source and staged donations fit the starter warehouse. The full candidate route from a new garden, including the farm and industry prerequisites, costs **2,020 petals and 198 construction hours** before optional spending.
+The ordinary route reaches **manor Lv3** and offers the optional fountain and woodshop after landscaping. The observatory remains limited to operator-created test gardens until its model is imported. Every required material has an existing source, and staged donations fit the starter warehouse. The route from a new garden, including the farm and industry prerequisites, costs **2,020 petals and 198 construction hours** before optional spending.
 
 This audit uses the DUET-158 rules supplied with the task, the [Lv2 acceptance notes](../../games/garden/docs/home-expansion-acceptance.md), the [Lv3 acceptance notes](../../games/garden/docs/home-lv3-acceptance.md), and the current [construction rules](../../games/garden/src/expansion.ts). Run `npm run audit:garden:economy` for the `manor` section with per-project bills, SP, gates, foundation rules, and totals. Figures come from code and test fixtures. They describe no production balances or observed player completion times.
 
 ## Project order and costs
 
-The farm unlocks two branches. The manor branch is outer land → cottage and pond in either order. The industry branch is pigsty → barn → factory island → sawmill and brick kiln in either order. The branches can be interleaved across visits while sharing one construction site. Full Lv2 and both workshops qualify the garden for the candidate final land project, then landscaping completes the candidate Lv3. The small secondary cottage is part of landscaping and appears when its footprint is clear. Fountain, woodshop and observatory all follow landscaping and can be built in any order once the release switch is enabled.
+The farm unlocks two branches. The manor branch is outer land → cottage and pond in either order. The industry branch is pigsty → barn → factory island → sawmill and brick kiln in either order. The branches can be interleaved across visits while sharing one construction site. Full Lv2 and both workshops qualify the garden for final land, then landscaping completes Lv3. The small secondary cottage is part of landscaping and appears when its footprint is clear. Fountain and woodshop follow landscaping and can be built in either order. Test gardens can also build the observatory after landscaping.
 
 Numbers in parentheses are SP for the whole material line. The largest line shows the peak if each material type is stocked and donated separately. Every project can also be donated a unit at a time, with 2 SP as the largest individual unit across the route. Petals use the shared balance and take up zero warehouse space.
 
@@ -27,21 +27,21 @@ Numbers in parentheses are SP for the whole material line. The largest line show
 | Lv2 manor projects only | 390 | 56 wood, 44 stone (200 SP) | 54 h |
 | Lv2 from a new garden, including farm | 540 | 80 wood, 62 stone (284 SP) | 66 h |
 | Additional industry prerequisites | 680 | 106 wood, 74 stone, 14 eggs, 14 fertilizer (388 SP) | 84 h |
-| Two candidate Lv3 phases | 800 | 20 planks, 15 bricks, 20 stone (110 SP) | 48 h |
-| New garden through candidate Lv3 | 2,020 | 186 wood, 156 stone, 14 eggs, 14 fertilizer, 20 planks, 15 bricks (782 SP) | 198 h |
-| All optional candidates | 460 | 20 planks, 12 bricks, 34 stone (132 SP) | 40 h |
+| Two required Lv3 phases | 800 | 20 planks, 15 bricks, 20 stone (110 SP) | 48 h |
+| New garden through Lv3 | 2,020 | 186 wood, 156 stone, 14 eggs, 14 fertilizer, 20 planks, 15 bricks (782 SP) | 198 h |
+| All optional projects, including the test-only observatory | 460 | 20 planks, 12 bricks, 34 stone (132 SP) | 40 h |
 
-### For user approval
+### Approved bills
 
-The first four rows retain the earlier candidate figures. The observatory is a new optional candidate. Each bill fits the 100 SP warehouse on its own. Both required phases can accept staged donations while production and other stock use that space. The optional 200 SP warehouse can already be purchased after both workshops are built.
+The user approved all five bills and build durations on 2026-11-18. Each bill fits the 100 SP warehouse on its own. Both required phases can accept staged donations while production and other stock use that space. The optional 200 SP warehouse can already be purchased after both workshops are built.
 
-| Project | Direct prerequisites | Candidate petals | Candidate materials (SP by line) | Total / largest line | Candidate build hours | Reasoning |
+| Project | Direct prerequisites | Petals | Materials (SP by line) | Total / largest line | Build hours | Reasoning |
 | --- | --- | ---: | --- | ---: | ---: | --- |
 | Final land (`home_final_land`) | Complete Lv2, factory island, sawmill, brick kiln | 400 | 10 planks (20), 8 bricks (16), 12 stone (24) | 60 / 24 SP | 24 | The largest of the two required material bills uses both unlocked workshops. One day of build time makes the terrain change observable on the next visit. |
 | Landscaping (`home_landscape`) | Final land | 400 | 10 planks (20), 7 bricks (14), 8 stone (16) | 50 / 20 SP | 24 | Reuses the same workshops and has a lighter material bill for the path and pond work. The second one-day build leaves time to see the final lawn before landscaping changes it. |
 | Fountain (`manor_fountain`), optional | Landscaping, clear footprint | 120 | 16 stone (32), 4 bricks (8) | 40 / 32 SP | 12 | A small stone-led project uses an established raw material and a short kiln batch. |
 | Woodshop (`manor_woodshop`), optional | Landscaping, clear footprint | 160 | 12 planks (24), 8 stone (16) | 40 / 24 SP | 12 | The wood-heavy bill uses the sawmill already required for Lv3. The half-day build matches the fountain's. |
-| Observatory (`manor_observatory`), optional | Landscaping, clear footprint | 180 | 8 planks (16), 8 bricks (16), 10 stone (20) | 52 / 20 SP | 16 | A slightly larger optional build draws on both workshops while keeping ports, glass and airport supply outside the manor route. |
+| Observatory (`manor_observatory`), test-only | Landscaping, clear footprint | 180 | 8 planks (16), 8 bricks (16), 10 stone (20) | 52 / 20 SP | 16 | A slightly larger optional build draws on both workshops while keeping ports, glass and airport supply outside the manor route. |
 
 ### How materials reach the site
 
@@ -63,7 +63,7 @@ With railway disabled, the sawmill and kiln can use the shared warehouse for ord
 - A full daily gift needs 4–6 free SP to store every offered material. Petals and decorations still arrive when space runs out. Original cleanup requires room for the full material reward. Regrown cleanup and mature-tree shaking can still grant petals if their material yield overflows. Eggs and fertilizer can be collected after making room, and workshop output can wait for warehouse space. Donations and surplus sales can make room when competing stocks or reservations fill the warehouse.
 - The manor dependency graph is acyclic, and each project on the recommended route has a source for its materials. The pond's footprint check can postpone opening until affected decorations, trees or the dog bed are moved. Optional buildings can be opened after their own footprints are clear. Plot markers leave those sites available for player placement until a project is opened. Existing objects persist through completion.
 - The optional Lv1 sailboat platform (`sailboat_platform_1`) previously became available as soon as the factory island finished. It needs eight planks and eight bricks, and neither material is available through emergency purchases. Opening that site before building the sawmill and brick kiln occupied the only site and blocked both workshops and further manor construction. The shared start check now requires a completed producer with the relevant recipe unlocked or an emergency-purchase source for every material. Both workshops can be built first, then the platform can accept staged donations. The check applies when opening a site and preserves existing site records.
-- `MANOR_LV3_RELEASE_ENABLED` gates the two phases and all three optional projects in both the plan query and the opening action. Only authorized operator tooling can create flagged test gardens or apply fixtures. Active legacy sites can still receive donations and settle.
+- `MANOR_LV3_RELEASE_ENABLED` is enabled for both phases, the fountain and the woodshop. The plan query and opening action keep the observatory test-only. Only authorized operator tooling can create flagged test gardens or apply fixtures. Active legacy sites can still receive donations and settle.
 
 ## Pacing
 
@@ -76,9 +76,9 @@ For a conservative steady-income scenario, assume two daily gift claims, space f
 | Bill | Wood days | Stone days | Petal days, gifts only | Petal days, gifts plus assumed flowers | Build hours |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Lv2 with farm, 80 wood and 62 stone | 32 | 26 | 27 | 12 | 66 |
-| Candidate Lv3 only, workshops already built, 40 wood and 50 stone including inputs | 16 | 21 | 42 | 19 | 48 |
-| New garden through candidate Lv3, 226 wood and 186 stone including inputs | 89 | 76 | 104 | 47 | 198 |
-| All optional projects after Lv3, 40 wood and 58 stone including inputs | 16 | 24 | 24 | 11 | 40 |
+| Lv3 only, workshops already built, 40 wood and 50 stone including inputs | 16 | 21 | 42 | 19 | 48 |
+| New garden through Lv3, 226 wood and 186 stone including inputs | 89 | 76 | 104 | 47 | 198 |
+| All optional projects after Lv3, including the test-only observatory, 40 wood and 58 stone including inputs | 16 | 24 | 24 | 11 | 40 |
 
 With regular animal care and collection, three fed hens give about 3 baseline eggs per laying day and two pigs give 2 manure per elapsed farm day up to a pen cap of 6. The industry path needs 14 eggs (about five baseline laying days) and 14 fertilizer (about seven production days after pigsty). Those clocks start only after the sources exist and can run during other savings and builds.
 
@@ -88,12 +88,12 @@ Twenty planks require 100 minutes of sawmill time and 15 bricks require 7.5 kiln
 
 | Area | Worktree baseline | Current implementation |
 | --- | --- | --- |
-| Projects | `home_final_land` and `home_landscape` had individual closed flags. Fountain and woodshop had independent projects and footprints. | One release switch covers all five projects. A small observatory joins the two optional projects. Only the two required records earn Lv3. |
+| Projects | `home_final_land` and `home_landscape` had individual closed flags. Fountain and woodshop had independent projects and footprints. | One release switch opens both required phases, the fountain and the woodshop. The observatory is test-only. Only the two required records earn Lv3. |
 | Test tools | `lv3land`, `lv3complete` and `lv3amenities` seeded finished projects. The regular construction actions still refused Lv3. | `lv3ready` sets up complete Lv2 and both workshops. Operator-created test gardens can follow the real project sequence and retain all three quick presets. |
-| Level and terrain | The final ring already reused the expanded outline and capped terrain at Lv3. The construction label updated after land finished. Terrain and placement used different ring levels. | Opening final land shows the Lv3 in-progress label. Its completion unlocks the existing final outline and allows decoration placement on the final lawn. Landscaping alone completes the tier once final land is built. Existing coordinates and footprints persist. |
-| Scene | The pond and cottage loaders used fixed Lv3 filenames. The pond had a boardwalk draft, and the separate guest cottage already waited for an empty footprint. There was no perimeter path, reservation dressing, or home Lv3 site geometry. | A flush perimeter path, procedural lakeside deck and dock, a waterfall placeholder and rim dressing form the scenery layer. Reserved plots are visible after landscaping. The worksite shows stones, deliveries and active work. The existing guest cottage still waits for a clear footprint. |
+| Level and terrain | The final ring already reused the expanded outline and capped terrain at Lv3. The construction label updated after land finished. Terrain and placement used different ring levels. | Opening final land shows the Lv3 in-progress label. Its completion unlocks the existing final outline and allows decoration placement on the final lawn. Landscaping alone completes the tier once final land is built. Existing coordinates and earned terrain persist. Legacy terrain is recovered from the saved island level before the completed tier is derived from project records. |
+| Scene | The pond and cottage loaders used fixed Lv3 filenames. The pond had a boardwalk draft, and the separate guest cottage already waited for an empty footprint. There was no perimeter path, reservation dressing, or home Lv3 site geometry. | A flush perimeter path, lakeside boardwalk, waterfall shore and rim dressing form the scenery layer. Reserved plots are visible after landscaping. The worksite shows stones, deliveries and active work. The existing guest cottage still waits for a clear footprint. |
 | Camera | The manor overview already scaled rough island bounds and had a portrait adjustment. The home close-up reused the original distance. | Final terrain uses perspective fitting for both the overview and home-only view. The fit includes the island edge and vertical silhouette at desktop and 390px widths. A pond preset lets the capture script use a repeatable close-up. |
-| Asset hooks | The worktree contained draft binaries and two named home anchors. The six planned models are awaiting delivery for this task. | A reserved catalog maps all six assets to lazy mounts. The cottage keeps the Lv2 shell, while shore, dock and amenity placeholders are procedural. Missing or failed downloads keep the corresponding fallback visible. |
+| Asset hooks | The existing cottage, pond, boardwalk, boat, fountain and woodshop GLBs had been replaced by fallbacks in the new mounts. | The catalog loads those six assets and their low-detail variants. The observatory has a reserved mount. Failed downloads keep the corresponding fallback visible. |
 
 ## Tier display and completion records
 
@@ -107,8 +107,9 @@ Twenty planks require 100 minutes of sawmill time and 15 bricks require 7.5 kiln
 
 - **Shared site availability and donations.** The available-project query and opening action both enforce the site lock and the material-source check. Donation buttons send the project displayed when the button was rendered, and the server rejects stale targets before withdrawing petals or materials. Older clients can donate to the first site. After any project completes, a request without a project prompts the player to refresh because it could refer to an earlier site. Existing saves load through `normalize()` and the ledger continues to identify each donation by project, material and cumulative amount.
 - **Construction panel and completion copy.** The construction panel distinguishes a single-opener subproject from a foundation ceremony and directs players to the album's expansion chronicle after completion. The chronicle and notice center both retain a record even when a birthday or anniversary takes precedence on the blackboard. Completion notices credit a single stored opener as the opener, use joint copy for two listed names, and use neutral copy when names are absent. Notice IDs stay stable for existing read state.
+- **Older pages.** New clients send their supported project IDs. The API returns a refresh response before sending a construction site the receiving page cannot render. Older pages can still display a legacy outer ring from the island level in their snapshot. Completed projects remain in the expansion chronicle.
 - Regression coverage lives in [industry.test.ts](../../games/garden/tests/industry.test.ts), [airport.test.ts](../../games/garden/tests/airport.test.ts), [expansion.test.ts](../../games/garden/tests/expansion.test.ts), [home-expansion.test.ts](../../games/garden/tests/home-expansion.test.ts), [home-lv3.test.ts](../../games/garden/tests/home-lv3.test.ts), and [home-news.test.ts](../../games/garden/tests/home-news.test.ts). The existing operator-only fixtures remain available for reviewing closed stages.
 
 ## Release decision
 
-Approve or revise each bill and duration in the [For user approval](#for-user-approval) table before enabling `MANOR_LV3_RELEASE_ENABLED`. The required route and the optional amounts can be compared against ledger samples from gardens with both workshops. The code and model placeholders are ready for test-garden review.
+The [approved bills](#approved-bills) retain all five amounts and durations. The release opens final land, landscaping, the fountain and the woodshop. The observatory remains test-only pending model import.

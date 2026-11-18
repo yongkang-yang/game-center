@@ -6,14 +6,14 @@
 // GARDEN_DEV_IDENTITY=1 turns on device sign-in (pairing codes, one active device) with an in-memory identity
 // store and the real api/identity.ts handler; try it with two browser profiles. Otherwise identity is off.
 import { applyStoryRequest } from '../lib/garden-stories.ts';
-import { memberView } from '../lib/garden-mysteries.ts';
+import { gardenClientView, requireSupportedGardenSite } from '../lib/garden-site-compatibility.ts';
 import { requireTestGarden, runTestCheat } from '../lib/garden-test-tools.ts';
 import { accountBalances } from '../lib/garden-ledger.ts';
 import http from 'node:http'; import { readFileSync, existsSync, statSync } from 'node:fs'; import { join as pjoin, extname } from 'node:path';
 import { newGarden, join, applyAll, normalize, Garden, applyWeather, speciesOf, recordOperatorView } from '../games/garden/src/sim.ts';
 import { weatherFrom, listStations } from '../games/garden/src/weather.ts';
 import { GET as identityGET, POST as identityPOST } from '../api/identity.ts';
-import { checkPlayer, fail, setIdentityStoreForTests } from '../lib/game-db.ts';
+import { checkPlayer, fail, HttpError, setIdentityStoreForTests } from '../lib/game-db.ts';
 import { MemoryStore } from '../lib/identity-memory-store.ts';
 const devIdentity = process.env.GARDEN_DEV_IDENTITY === '1';
 setIdentityStoreForTests(devIdentity ? new MemoryStore() : null);
@@ -42,8 +42,9 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url!, 'http://x');
   let body = ''; for await (const c of req) body += c;
   const id = String(req.headers['x-player-id'] ?? '');
+  const supportedSites = req.headers['x-garden-sites']?.toString();
   const now = Date.now() + skew;
-  const reply = async (out: Response) => { res.writeHead(out.status, { 'content-type': 'application/json' }); res.end(await out.text()); };
+  const reply = async (out: Response) => { res.writeHead(out.status, Object.fromEntries(out.headers)); res.end(await out.text()); };
   if (url.pathname.startsWith('/api/identity/')) {
     if (!devIdentity) return url.pathname === '/api/identity/status' ? send(res, 200, { enabled: false, active: true }) : send(res, 503, { error: '配对登录还没有开启' });
     const headers = new Headers();
@@ -105,9 +106,10 @@ http.createServer(async (req, res) => {
     const c = String(url.searchParams.get('code')), reason = String(url.searchParams.get('reason') ?? '').trim();
     const g = gardens.get(c); if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
     if ([...reason].length < 2) return send(res, 400, { error: '请写明查看原因（2-80 字），玩家会看到这条原因' });
+    try { requireSupportedGardenSite(g, supportedSites, now); } catch (e) { return reply(fail(e)); }
     normalize(g, now); recordOperatorView(g, crypto.randomUUID(), now, reason);
     const view = structuredClone(g), viewAs = view.members[0].id; applyAll(view, [], viewAs, now);
-    return send(res, 200, { garden: memberView(view, viewAs), now, viewAs });
+    return send(res, 200, { garden: gardenClientView(view, viewAs, supportedSites), now, viewAs });
   }
   if (url.pathname === '/api/garden') {
     const tg = gardens.get(String(req.method === 'GET' ? url.searchParams.get('code') : (() => { try { return JSON.parse(body).code; } catch { return ''; } })()));
@@ -115,23 +117,27 @@ http.createServer(async (req, res) => {
     try {
       if (req.method === 'GET') {
         if (url.searchParams.has('mine')) return send(res, 200, { gardens: [...gardens].filter(([, g]) => g.members.some((m) => m.id === id)).reverse().map(([code, g]) => ({ code, name: g.name })) });
-        const g = gardens.get(String(url.searchParams.get('code')));
-        if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
-        if (!g.members.some((m) => m.id === id)) return send(res, 403, { error: '你还不是这个花园的成员' });
+        if (!tg) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
+        if (!tg.members.some((m) => m.id === id)) return send(res, 403, { error: '你还不是这个花园的成员' });
+        const g = structuredClone(tg);
         normalize(g, now);
         applyAll(g, [], id, now);
+        requireSupportedGardenSite(g, supportedSites);
         if (g.loc && (!g.weather || now - g.weather.at > 600_000)) { const w = weatherFrom(feed(), g.loc.lat, g.loc.lon, now); if (w) applyWeather(g, w, now); }
-        return send(res, 200, { garden: memberView(g, id), now });
+        gardens.set(String(url.searchParams.get('code')), g);
+        return send(res, 200, { garden: gardenClientView(g, id, supportedSites), now });
       }
       const b = JSON.parse(body);
-      if (b.op === 'create') { const code = Math.random().toString(36).slice(2, 8).toUpperCase(); const g = newGarden(b.name, { id, nick: b.nick }, now, b.tz ?? 0); gardens.set(code, g); return send(res, 200, { code, garden: memberView(g, id), now }); }
+      if (b.op === 'create') { const code = Math.random().toString(36).slice(2, 8).toUpperCase(); const g = newGarden(b.name, { id, nick: b.nick }, now, b.tz ?? 0); gardens.set(code, g); return send(res, 200, { code, garden: gardenClientView(g, id, supportedSites), now }); }
       const g = gardens.get(b.code); if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
       const copy = structuredClone(g);
       if (b.op === 'join') { normalize(copy, now); join(copy, { id, nick: b.nick }, now); }
+      else if (copy.members.some(m => m.id === id)) requireSupportedGardenSite(copy, supportedSites, now);
       const observations = b.op === 'join' ? [] : applyStoryRequest(copy, b.actions ?? [], id, String(b.requestId ?? ''), now);
+      requireSupportedGardenSite(copy, supportedSites);
       gardens.set(b.code, copy);
-      return send(res, 200, { code: b.code, garden: memberView(copy, id), now, observations });
-    } catch (e) { return send(res, 400, { error: (e as Error).message }); }
+      return send(res, 200, { code: b.code, garden: gardenClientView(copy, id, supportedSites), now, observations });
+    } catch (e) { return e instanceof HttpError ? reply(fail(e)) : send(res, 400, { error: (e as Error).message }); }
   }
   let p = pjoin(dist, decodeURIComponent(url.pathname)); if (existsSync(p) && statSync(p).isDirectory()) p = pjoin(p, 'index.html');
   if (!existsSync(p)) { res.writeHead(404); return res.end(); }
