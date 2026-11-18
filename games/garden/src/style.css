@@ -960,6 +960,11 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
 .wh-detail-head h3 { margin: 0; font-size: 16px; }
 .wh-detail-head small { font-size: 12px; color: var(--muted); }
 .wh-detail-head .pill.small { margin: 0; }
+.wh-sale { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0 10px; margin-bottom: 10px; border-bottom: 1px solid var(--paper-line); }
+.wh-sale label, .wh-sale small { font-size: 12px; }
+.wh-sale select { font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--paper-line); border-radius: 8px; padding: 5px 8px; }
+.wh-sale small { flex-basis: 100%; color: var(--muted); }
+.wh-sale button { margin: 0; }
 .warehouse-panel .warehouse-detail dl { grid-template-columns: 44px 1fr; gap: 6px 10px; font-size: 12.5px; }
 .warehouse-panel .warehouse-detail dt { font-weight: 700; }
 .wh-more { margin-top: 8px; border-top: 1px dashed var(--paper-line); padding-top: 6px; font-size: 12.5px; }
@@ -1045,3 +1050,14 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
 #deviceInactive { position: fixed; inset: 0; margin: auto; height: fit-content; color: var(--ink, #493b32); border: 0; max-width: min(420px, calc(100vw - 32px)); }
 #deviceInactive::backdrop { background: rgba(40, 34, 30, .6); }
 #pairCode { font-size: clamp(24px, 7vw, 40px); overflow-wrap: anywhere; }
+
+/* Shared typographic keepsakes; no destination illustration is implied. */
+.airport-postcard { margin: 14px 0; padding: 18px; border: 2px solid #d9ccb4; border-radius: 12px; background: #fff8e9; box-shadow: 0 3px 0 #e7dece; overflow-wrap: anywhere; }
+.airport-postcard h4 { margin: 12px 0; font-size: 1.5rem; color: #496d78; }
+.airport-postcard small { letter-spacing: .03em; color: #85755e; }
+.airport-note { border-top: 1px dashed #d9ccb4; padding-top: 8px; white-space: pre-wrap; }
+[data-airport-form] { display: grid; gap: 10px; margin: 16px 0; }
+[data-airport-form] label { display: grid; gap: 6px; }
+[data-airport-form] input, [data-airport-form] textarea, [data-airport-form] select { box-sizing: border-box; width: 100%; min-width: 0; padding: 9px; border: 1px solid #d9ccb4; border-radius: 8px; font: inherit; background: #fffdf7; color: inherit; }
+[data-airport-form] textarea { min-height: 82px; resize: vertical; }
+.info button:disabled, .info button:disabled:hover, .info button:disabled:active { opacity: .48; cursor: default; box-shadow: none; transform: none; filter: none; }

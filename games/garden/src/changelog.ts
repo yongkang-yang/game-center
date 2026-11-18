@@ -1,10 +1,29 @@
-// 玩家可见的「最近更新」(新到旧)，只写已公开的操作与画面变化。
-// 禁止包含尚未发现的区域、人物、剧情、解锁条件、任务步骤、掉落与结局。
-// 隐藏剧情的设计记录不要放在这个会随客户端一起发布的文件中。
-// 每次发布可见变化，人工检查文字后在顶部添加新 id，避免从代码/issue 自动生成。
+// Player-visible updates, newest first. Only describe public operational and visual changes.
+// Exclude undiscovered locations, characters, stories, unlocks, rewards and endings.
+// Review each explicit notice ID and its copy before publishing.
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-17-soft-light-surplus', date: '2026-11-17', title: '柔一点的阳光，更好整理的仓库', items: [
+    '晴天的光影更柔和，几处设施的地基也贴合了地面。',
+    '在仓库选中可出售的材料后，可以一次卖出多件，确认前会显示所得花瓣和腾出的空间。',
+  ] },
+  { id: '2026-11-17-cargo-handoff', date: '2026-11-17', title: '货物交接更清楚了', items: [
+    '已开放的货运面板会分开显示接收暂存、交接进度与目的仓空间。',
+    '等待装卸、停航和仓满会分别说明；货物会安全留在当前站点或途中等候。',
+  ] },
+  { id: '2026-11-17-panel-writing', date: '2026-11-17', title: '写下的话更容易保存', items: [
+    '可留言的纪念卡会保留两人各自写下的话，回看时一起显示。',
+    '相关面板刷新时会保留正在输入的文字和光标，方便慢慢写完。',
+  ] },
+  { id: '2026-11-17-transport-status', date: '2026-11-17', title: '运输进度更清楚了', items: [
+    '已开放的采集设施可以查看本地库存、装卸能力和在途货物，各项升级的作用分别列出。',
+    '仓满时货物会安全等候；仓库里的来源与价格说明也补充完整了。',
+  ] },
+  { id: '2026-11-17-storage-trade', date: '2026-11-17', title: '仓库里的余料有了去处', items: [
+    '仓库可以出售多余的普通材料，详情里能看到来源、用途与每件售价。',
+    '应急采购会显示单价、数量和总价；空间不足时整笔保留，不会扣款后丢失材料。',
+  ] },
   { id: '2026-11-08-device-login', date: '2026-11-08', title: '换台设备也能回到原来的花园', items: [
     '开启配对登录后，可在花园设置中生成登录配对码，在新设备的欢迎页输入，就能继续照顾原来的花园。',
     '同一时间只能在一台设备上玩；切换设备时，也可以选择在当前设备继续。',

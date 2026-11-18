@@ -6,13 +6,26 @@ import { isBuilt, projectOf, type ProjectId } from './expansion.js';
 import { have, store, take, warehouseCap, type MaterialId, type Stock } from './materials.js';
 import { ledgerTransfer } from './warehouse.js';
 
-export type FactoryId = 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'refinery';
+export type AdvancedFactory = 'blacksmith' | 'mixer' | 'refinery';
+export type FactoryId = 'sawmill' | 'brick_kiln' | 'glass_workshop' | AdvancedFactory;
 export interface FactoryInfo {
   id: FactoryId; name: string; x: number; z: number; height: number;
+  /** Operated from the port panel until the dedicated building asset has passed art review. */
+  panelOnly?: boolean;
   recipes: Recipe[];
 }
-export interface Recipe { id: string; name: string; inputs: Stock; output: MaterialId; amount: number; minutes: number }
+export interface Recipe { id: string; name: string; inputs: Stock; output: MaterialId; amount: number; minutes: number; level?: number }
 export const FACTORIES: FactoryInfo[] = [
+  { id: 'blacksmith', name: '铁匠铺', x: 0, z: 0, height: 0, panelOnly: true,
+    recipes: [
+      { id: 'metal', name: '锻造金属件', inputs: { ore: 2 }, output: 'metal', amount: 1, minutes: 120 },
+      { id: 'steel', name: '锻造钢梁', inputs: { metal: 2 }, output: 'steel', amount: 1, minutes: 720, level: 2 },
+    ] },
+  { id: 'mixer', name: '混合站', x: 0, z: 0, height: 0, panelOnly: true,
+    recipes: [
+      { id: 'cement', name: '拌制水泥', inputs: { brick: 2, stone: 2 }, output: 'cement', amount: 2, minutes: 720 },
+      { id: 'asphalt', name: '拌制跑道沥青', inputs: { cement: 2, stone: 2 }, output: 'asphalt', amount: 2, minutes: 720, level: 2 },
+    ] },
   { id: 'refinery', name: '炼油设施', x: 2, z: -2.5, height: 2.4,
     recipes: [{ id: 'fuel', name: '精炼燃油', inputs: { crude: 2 }, output: 'fuel', amount: 1, minutes: 30 }] },
   { id: 'sawmill', name: '锯木坊', x: -2.6, z: -1.8, height: 2.8,
@@ -45,8 +58,23 @@ export function normalizeIndustry(g: Garden) {
   delete (g.industry as Industry & { sandDays?: Record<string, number> }).sandDays;
   g.industry.nextOrder ??= 1;
 }
-export const factoryVisible = (g: Garden, id: FactoryId) => id !== 'refinery' || isBuilt(g, 'factory_2');
+export const factoryVisible = (g: Garden, id: FactoryId) => !advancedFactory(id) || isBuilt(g, 'factory_2');
 export const factoryOf = (id: string) => FACTORIES.find((f) => f.id === id);
+export const ADVANCED_FACTORIES = ['blacksmith', 'mixer', 'refinery'] as const;
+export const advancedFactory = (id: FactoryId): id is AdvancedFactory => (ADVANCED_FACTORIES as readonly string[]).includes(id);
+export function factoryLevel(g: Garden, id: FactoryId) {
+  if (!factoryBuilt(g, id)) return 0;
+  return advancedFactory(id) ? [3, 2].find(n => isBuilt(g, `${id}_${n}` as ProjectId)) ?? 1 : 1;
+}
+/** Snapshot tuning when ordering; upgrades never rewrite paid work or its schedule. */
+export function recipeFor(g: Garden, id: FactoryId, recipe: Recipe): Recipe {
+  const level = factoryLevel(g, id), batch = advancedFactory(id) ? Math.max(1, level) : 1;
+  const inputs = Object.fromEntries(Object.entries(recipe.inputs).map(([item, n]) => [item, n! * batch]));
+  return { ...recipe, inputs, amount: recipe.amount * batch,
+    minutes: recipe.minutes * (advancedFactory(id) ? [1, .8, .6][Math.max(0, level - 1)] : 1) };
+}
+export const availableRecipes = (g: Garden, id: FactoryId) => factoryOf(id)!.recipes
+  .filter(r => (r.level ?? 1) <= factoryLevel(g, id)).map(r => recipeFor(g, id, r));
 export const hasIndustry = (g: Garden) => isBuilt(g, 'factory');
 export const factoryBuilt = (g: Garden, id: FactoryId) => hasIndustry(g) && isBuilt(g, id as ProjectId);
 /** A workshop that can't be started yet (see `closed` in expansion.ts). */
@@ -61,7 +89,7 @@ export function queueFactory(g: Garden, factory: string, recipe: string, who: st
   if (!f) throw new GardenError('没有这间工厂');
   if (!factoryBuilt(g, f.id)) throw new GardenError('先在小黑板的「建设」栏建好这间工厂');
   if (f.id === 'refinery' && !g.railway.enabled) throw new GardenError('先启用火车，精炼燃油需要列车返仓');
-  const r = f.recipes.find((x) => x.id === recipe);
+  const r = availableRecipes(g, f.id).find((x) => x.id === recipe);
   if (!r) throw new GardenError('这间工厂不能做这个订单');
   const queue = ordersFor(g, f.id);
   if (queue.length >= QUEUE_CAP) throw new GardenError('队列满了，先收取做好的材料吧');
@@ -72,7 +100,8 @@ export function queueFactory(g: Garden, factory: string, recipe: string, who: st
     if (!waiting && have(source, id) < n) throw new GardenError('原料不够了，先去仓库看看');
   }
   if (!waiting) for (const [id, n] of Object.entries(r.inputs) as [MaterialId, number][]) take(source, id, n);
-  const start = Math.max(now, queue.at(-1)?.readyAt ?? now);
+  // A skipped waiting order can finish after the queue tail; never overlap any scheduled order.
+  const start = queue.reduce((t, o) => Math.max(t, o.readyAt), now);
   const order: FactoryOrder = { id: `order-${g.industry.nextOrder++}`, recipe: r.id, output: r.output,
     amount: r.amount, by: who, orderedAt: now, startedAt: start, readyAt: start + r.minutes * 60_000,
     inputs: { ...r.inputs }, ...(waiting ? { awaitingInputs: { ...r.inputs } } : {}) };

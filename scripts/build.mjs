@@ -1,3 +1,6 @@
+import { prepareSnowModel } from './prepare-snow-models.mjs';
+import { checkSnowModels } from './check-snow-models.mjs';
+import { checkTropicalModels } from './check-tropical-models.mjs';
 import { checkGateModels } from './check-gate-models.mjs';
 import { prepareGateModel } from './prepare-gate-model.mjs';
 import { checkAirportModels } from './check-airport-models.mjs';
@@ -95,7 +98,9 @@ for (const file of glbs) {
   if (doc.getRoot().listExtensionsUsed().some((e) => e.extensionName === 'EXT_meshopt_compression')) continue;
   const gate = file.startsWith(resolve(dist, 'garden/models/gate') + '/');
   if (gate) await prepareGateModel(doc);
-  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: gate ? 'high' : 'medium', ...(gate ? { quantizePosition: 12 } : {}) }));
+  const snow = file.startsWith(resolve(dist, 'garden/models/snow') + '/');
+  if (snow) await prepareSnowModel(doc);
+  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: gate || snow ? 'high' : 'medium', ...(gate || snow ? { quantizePosition: 12 } : {}) }));
   await io.write(file, doc);
   console.log(`  glb ${file.slice(dist.length + 1)}: ${(before / 1024).toFixed(0)} KB → ${(statSync(file).size / 1024).toFixed(0)} KB`);
 }
@@ -112,6 +117,8 @@ await checkPetModels(resolve(dist, 'garden/models/pets'));
 await checkIndustryModels(resolve(dist, 'garden/models/industry'));
 await checkLighthouseModels(resolve(dist, 'garden/models/lighthouse'));
 await checkGateModels(resolve(dist, 'garden/models/gate'));
+await checkSnowModels(resolve(dist, 'garden/models/snow'));
+await checkTropicalModels(resolve(dist, 'garden/models/tropical'));
 
 // Hub: inject one card per game into the template.
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
