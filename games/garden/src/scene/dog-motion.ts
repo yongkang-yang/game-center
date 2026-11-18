@@ -5,9 +5,17 @@ const ARRIVAL_DISTANCE = .075;
 const TURN_RATE = 4.8;
 const ACCELERATION = 3.4;
 const BRAKING = 5.5;
+const GAZE_YAW = .46;
+const GAZE_PITCH_UP = -.24;
+const GAZE_PITCH_DOWN = .30;
+export const DOG_EAR_SWING = .055;
+
+export function dogTurnDelta(heading: number, target: number) {
+  return MathUtils.euclideanModulo(target - heading + Math.PI, 2 * Math.PI) - Math.PI;
+}
 
 export function dogTurn(heading: number, target: number, dt: number) {
-  const difference = MathUtils.euclideanModulo(target - heading + Math.PI, 2 * Math.PI) - Math.PI;
+  const difference = dogTurnDelta(heading, target);
   return heading + MathUtils.clamp(difference, -TURN_RATE * dt, TURN_RATE * dt);
 }
 
@@ -41,7 +49,11 @@ export function isDogGait(clip: string): clip is DogGaitClip {
 export function dogLookAngles(dx: number, dy: number, dz: number, heading: number, out: Vector2) {
   const yaw = MathUtils.euclideanModulo(Math.atan2(dx, dz) - heading + Math.PI, 2 * Math.PI) - Math.PI;
   const horizontal = Math.max(.25, Math.hypot(dx, dz));
-  return out.set(MathUtils.clamp(yaw, -.52, .52), MathUtils.clamp(-Math.atan2(dy, horizontal), -.24, .32));
+  return dogLimitGaze(yaw, -Math.atan2(dy, horizontal), out);
+}
+
+export function dogLimitGaze(yaw: number, pitch: number, out: Vector2) {
+  return out.set(MathUtils.clamp(yaw, -GAZE_YAW, GAZE_YAW), MathUtils.clamp(pitch, GAZE_PITCH_UP, GAZE_PITCH_DOWN));
 }
 
 export function dogIdleMode(roll: number) {
