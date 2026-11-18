@@ -12,7 +12,7 @@ assert.throws(()=>runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at),/æµ
 g.test=true;runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at);
 const n=g.expansion.built.length;runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at);assert.equal(g.expansion.built.length,n);
 for (const { project } of Object.values(AMENITIES)) {
-  assert.equal(projectClosed({}, projectOf(project)!), true);
+  assert.equal(projectClosed({}, projectOf(project)!), project === 'manor_observatory');
   assert.deepEqual(projectOf(project)!.requires, ['home_landscape']);
   assert.ok(g.expansion.built.some(b => b.project === project));
 }
@@ -45,7 +45,7 @@ for(const a of Object.values(AMENITIES)){
 }
 const fresh=newGarden('fresh',{id:'a',nick:'A'},at);fresh.expansion.site={project:'manor_fountain',openedAt:at,stones:{},delivered:{},startedAt:null,readyAt:null};
 assert.equal(amenityClear(fresh,AMENITIES.fountain.x,AMENITIES.fountain.z),false);
-console.log('amenities: test-only idempotent fixture, closed independent unlocks, bounded paid crafting, ledger and footprint protection passed');
+console.log('amenities: test-only idempotent fixture, released independent unlocks, bounded paid crafting, ledger and footprint protection passed');
 
 import {NodeIO} from '@gltf-transform/core';
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions';

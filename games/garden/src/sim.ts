@@ -35,7 +35,7 @@ export * from './islands.js';
 import { regrown, regrowReward } from './regrow.js';
 export { regrown, regrowReward, treeVariants, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
 import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
-import { homeDone, homeLv3Milestones, homeTerrainLevel, homeProject, homeFinalCompletion, homePondLevel, manorLv3Optional, fishCapacity, inPond } from './home-expansion.js';
+import { homeDone, homeLv3Milestones, homeTerrainLevel, homeProject, homeFinalCompletion, homePondLevel, manorLv3Optional, fishCapacity, inPond, syncHomeProgress } from './home-expansion.js';
 export { fishCapacity } from './home-expansion.js';
 import { emptyExpansion, settleExpansion, shownIslands, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
@@ -859,6 +859,8 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   for (const s of STARTERS) if (!g.species.includes(s)) g.species.push(s); // new free flowers reach old gardens too
   g.isletOpen ??= false;
   g.islands = normalizeIslands(g.islands);
+  g.expansion ??= emptyExpansion();
+  syncHomeProgress(g);
   g.fish ??= [{ id: 'f0', kind: 'ryukin', at: now, by: g.members[0]?.id ?? '' }, { id: 'f1', kind: 'ryukin', at: now, by: g.members[0]?.id ?? '' }];
   g.fedUntil ??= now + FEED_HOURS * HOUR;
   g.decor ??= [];
@@ -908,7 +910,6 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.chalkRevision ??= 0;
   g.warehouse ??= emptyWarehouse();
   g.warehouse.stock ??= {};
-  g.expansion ??= emptyExpansion();
   g.farm ??= emptyFarm();
   normalizeIndustry(g);
   normalizeWarehouse(g.warehouse);

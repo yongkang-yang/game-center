@@ -4,7 +4,7 @@ import { AMENITIES, amenityOccupied, inAmenity, type Amenity } from './manor-ame
 // anyone delivers materials, then half a day to a day of work, and a celebration on the blackboard.
 // Shared by the browser and the API. Completion happens in `settleExpansion`, called from `tick`, so the
 // browser's preview and the server agree on the moment.
-import { homeComplete, homeLv3Complete, homeTerrainLevel, manorLv3Available, manorLv3Project, inPond } from './home-expansion.js';
+import { homeTerrainLevel, manorLv3Available, manorLv3Project, inPond, syncHomeProgress } from './home-expansion.js';
 import { deliveredToHarbor } from './harbor-progress.js';
 import { HARBOR_PROJECTS } from './harbor-projects.js';
 import type { Garden } from './sim.js';
@@ -40,7 +40,7 @@ export const PROJECTS: ProjectInfo[] = [
   // BD-212 first-pass test prices; final balance remains subject to BD-295 evidence.
   { id: 'home_land', name: '主岛地皮外扩', blurb: '沿旧花园外缘长出一圈草地，原来的家与花圃留在原地', island: HOME, level: 1, petals: 120, materials: { wood: 20, stone: 14 }, hours: 18, requires: ['farm'] },
   // Route D requires the user's expanded cottage in the existing Blender source before opening this step.
-  // Candidate Lv3 figures. Ordinary gardens share the release switch in home-expansion.ts.
+  // Approved Lv3 bills. The observatory remains test-only until its model is integrated.
   { id: 'manor_fountain', name: '庭院喷泉', blurb: '独立选建的石砌喷泉，点水盘切换水景', island: HOME, level: 3, petals: 120, materials: { stone: 16, brick: 4 }, hours: 12, requires: ['home_landscape'] },
   { id: 'manor_woodshop', name: '木工作坊', blurb: '在工作台把木料做成可自由摆放的小花盆', island: HOME, level: 3, petals: 160, materials: { plank: 12, stone: 8 }, hours: 12, requires: ['home_landscape'] },
   { id: 'manor_observatory', name: '小观星台', blurb: '独立选建的小观星台，给两个人留一处看夜空的地方', island: HOME, level: 3, petals: 180, materials: { plank: 8, brick: 8, stone: 10 }, hours: 16, requires: ['home_landscape'] },
@@ -120,7 +120,7 @@ function missingMaterialSource(g: Pick<Garden, 'expansion'>, p: ProjectInfo) {
 }
 
 export const projectClosed = (g: Partial<Pick<Garden, 'test'>>, p: ProjectInfo) =>
-  p.closed === true || (manorLv3Project(p.id) && !manorLv3Available(g));
+  p.closed === true || (p.id === 'manor_observatory' ? g.test !== true : manorLv3Project(p.id) && !manorLv3Available(g));
 
 function projectStartError(g: ProjectGarden, p: ProjectInfo) {
   if (isBuilt(g, p.id)) return '这一项已经盖好啦';
@@ -206,7 +206,8 @@ export function settleExpansion(g: Garden, now: number) {
   g.expansion.built.push(built);
   g.expansion.site = null;
   const island = g.islands.find((i) => i.id === p.island);
-  if (island) island.level = p.island === HOME ? (homeLv3Complete(g) ? 3 : homeComplete(g) ? 2 : island.level) : Math.max(island.level, p.level);
+  if (p.island === HOME) syncHomeProgress(g);
+  else if (island) island.level = Math.max(island.level, p.level);
   else if (ISLAND_DESIGN[p.island]) g.islands.push({ ...ISLAND_DESIGN[p.island], at: { ...ISLAND_DESIGN[p.island].at }, level: p.level });
   return built;
 }

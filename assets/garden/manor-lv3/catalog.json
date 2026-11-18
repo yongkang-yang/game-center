@@ -3,28 +3,53 @@
     "id": "home-cottage-lv3",
     "name": "Lv3 cottage",
     "world": "Main island",
-    "status": "reserved",
-    "license": "unverified",
-    "file": null,
-    "plane": "DUET-9"
+    "status": "in-game",
+    "license": "own-work",
+    "file": "games/garden/public/models/manor/cottage-lv3.glb",
+    "plane": "DUET-9",
+    "lod": "games/garden/public/models/manor/cottage-lv3.lod.glb",
+    "source": "User-generated Hunyuan BD-342, recorded in assets/garden/source-manifest.json.",
+    "source_file": "assets/garden/blender/manor/cottage-lv3.blend",
+    "preview_url": "https://drive.google.com/file/d/1f0YUXIGKpRUsEnV4CHVzeykTcXLHOGNY/view"
   },
   {
     "id": "home-pond-lv3",
     "name": "Waterfall pond shore",
     "world": "Main island",
-    "status": "reserved",
-    "license": "unverified",
-    "file": null,
-    "plane": "DUET-11"
+    "status": "in-game",
+    "license": "own-work",
+    "file": "games/garden/public/models/manor/pond-lv3.glb",
+    "plane": "DUET-11",
+    "lod": "games/garden/public/models/manor/pond-lv3.lod.glb",
+    "source": "User-generated Hunyuan BD-343, recorded in assets/garden/source-manifest.json.",
+    "source_file": "assets/garden/blender/manor/pond-lv3.blend",
+    "preview_url": "https://drive.google.com/file/d/1bFCYI9hk_n3qXlOTG_8mPXduxcoXZDdD/view"
   },
   {
     "id": "home-boardwalk-lv3",
     "name": "Lakeside boardwalk and dock",
     "world": "Main island",
-    "status": "reserved",
-    "license": "unverified",
-    "file": null,
-    "plane": "DUET-8"
+    "status": "in-game",
+    "license": "own-work",
+    "file": "games/garden/public/models/manor/pond-boardwalk.glb",
+    "plane": "DUET-8",
+    "lod": "games/garden/public/models/manor/pond-boardwalk.lod.glb",
+    "source": "User-generated Hunyuan BD-344, recorded in assets/garden/source-manifest.json.",
+    "source_file": "assets/garden/blender/manor/pond-boardwalk.blend",
+    "preview_url": "https://drive.google.com/file/d/1bFCYI9hk_n3qXlOTG_8mPXduxcoXZDdD/view"
+  },
+  {
+    "id": "home-pond-boat",
+    "name": "Pond rowboat",
+    "world": "Main island",
+    "plane": "DUET-8",
+    "status": "in-game",
+    "license": "own-work",
+    "file": "games/garden/public/models/manor/pond-boat.glb",
+    "lod": "games/garden/public/models/manor/pond-boat.lod.glb",
+    "source": "User-generated Hunyuan BD-345, recorded in assets/garden/source-manifest.json.",
+    "source_file": "assets/garden/blender/manor/pond-boat.blend",
+    "preview_url": "https://drive.google.com/file/d/1bFCYI9hk_n3qXlOTG_8mPXduxcoXZDdD/view"
   },
   {
     "id": "manor-observatory",
@@ -39,18 +64,26 @@
     "id": "manor-woodshop",
     "name": "Woodshop",
     "world": "Main island",
-    "status": "reserved",
-    "license": "unverified",
-    "file": null,
-    "plane": "DUET-12"
+    "status": "in-game",
+    "license": "own-work",
+    "file": "games/garden/public/models/manor/woodshop.glb",
+    "plane": "DUET-12",
+    "lod": "games/garden/public/models/manor/woodshop.lod.glb",
+    "source": "User-generated Hunyuan BD-348, recorded in assets/garden/source-manifest.json.",
+    "source_file": "assets/garden/blender/manor/woodshop.blend",
+    "preview_url": "https://drive.google.com/file/d/1sULC5EQBmKKx4l9yfoxLjtLCZJUvsJZq/view"
   },
   {
     "id": "manor-fountain",
     "name": "Fountain",
     "world": "Main island",
-    "status": "reserved",
-    "license": "unverified",
-    "file": null,
-    "plane": "DUET-15"
+    "status": "in-game",
+    "license": "own-work",
+    "file": "games/garden/public/models/manor/fountain.glb",
+    "plane": "DUET-15",
+    "lod": "games/garden/public/models/manor/fountain.lod.glb",
+    "source": "User-generated Hunyuan BD-346, recorded in assets/garden/source-manifest.json.",
+    "source_file": "assets/garden/blender/manor/fountain.blend",
+    "preview_url": "https://drive.google.com/file/d/1sULC5EQBmKKx4l9yfoxLjtLCZJUvsJZq/view"
   }
 ]

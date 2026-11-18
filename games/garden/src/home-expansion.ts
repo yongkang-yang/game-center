@@ -1,8 +1,9 @@
 import type { Garden } from './sim.js';
+import { HOME } from './islands.js';
 
 export const HOME_PROJECTS = ['home_land', 'home_cottage', 'home_pond', 'home_final_land', 'home_landscape'] as const;
 export type HomeProject = typeof HOME_PROJECTS[number];
-export const MANOR_LV3_RELEASE_ENABLED = false;
+export const MANOR_LV3_RELEASE_ENABLED = true;
 export const MANOR_LV3_REQUIRED = ['home_final_land', 'home_landscape'] as const;
 export const MANOR_LV3_OPTIONAL = ['manor_fountain', 'manor_woodshop', 'manor_observatory'] as const;
 export const manorLv3Optional = (id: string) => MANOR_LV3_OPTIONAL.some(project => project === id);
@@ -18,7 +19,19 @@ export function homeTierLabel(g: State) {
   if (homeComplete(g)) return '主岛 Lv.2';
   return homeDone(g, 'home_land') || g.expansion.site?.project === 'home_land' ? '二级扩建中' : '主岛 Lv.1';
 }
-export const homeTerrainLevel = (g: State) => Math.min(3, Math.max(g.islands.find(i => i.id === 'home')?.level ?? 1, homeDone(g, 'home_final_land') ? 3 : homeDone(g, 'home_land') ? 2 : 1));
+export function homeTerrainLevel(g: State) {
+  const island = g.islands.find(i => i.id === HOME);
+  const earned = homeDone(g, 'home_final_land') ? 3 : homeDone(g, 'home_land') ? 2 : 1;
+  return Math.min(3, Math.max(island?.terrainLevel ?? 1, island?.level ?? 1, earned));
+}
+
+/** Older saves stored the footprint in island.level, including test gardens with a pre-grown ring. */
+export function syncHomeProgress(g: State) {
+  const island = g.islands.find(i => i.id === HOME);
+  if (!island) return;
+  island.terrainLevel = homeTerrainLevel(g);
+  island.level = homeLv3Complete(g) ? 3 : homeComplete(g) ? 2 : 1;
+}
 export const homePondLevel = (g: State) => homeLv3Complete(g) ? 3 : homeDone(g, 'home_pond') ? 2 : 1;
 export const homeComplete = (g: State) => ['home_land','home_cottage','home_pond'].every(id => homeDone(g, id as HomeProject));
 export const fishCapacity = (g: State) => homePondLevel(g) >= 2 ? 16 : 10;

@@ -1,4 +1,4 @@
-import { loadManorModel } from './manor-model';
+import { disposeManorMesh, loadManorModel } from './manor-model';
 import {
   AmbientLight, Box3, BoxGeometry, PropertyBinding, Group, Mesh, MeshBasicMaterial, Object3D, PointLight,
   Raycaster, Vector3, CanvasTexture, SRGBColorSpace, type MeshStandardMaterial,
@@ -73,14 +73,18 @@ export class CottageHome {
   private shell: Group | null = null;
   private shellPending: Promise<void> | null = null;
   private exteriorLevel = 1;
+  private lowExterior = false;
   private shellRevision = 0;
-  private displayedShell: 'base' | 'lv2' | 'lv3' | null = null;
+  private displayedShell: 'base' | 'lv2' | 'lv3' | 'lv3-lod' | null = null;
   onExteriorChanged: (() => void) | null = null;
 
-  setExteriorLevel(level: number) {
+  setExteriorLevel(level: number, low = false) {
     const next = Math.min(3, Math.max(1, level));
-    if (next === this.exteriorLevel) return;
-    this.exteriorLevel = next; this.shellPending = null;
+    const lowExterior = next === 3 && low;
+    if (next === this.exteriorLevel && lowExterior === this.lowExterior) return;
+    this.exteriorLevel = next;
+    this.lowExterior = lowExterior;
+    this.shellPending = null;
     void this.ensureShell();
   }
   private shellGlow: MeshStandardMaterial[] = [];
@@ -111,14 +115,13 @@ export class CottageHome {
   ensureShell(): Promise<void> {
     if (this.shellPending) return this.shellPending;
     const revision = ++this.shellRevision;
-    const level = this.exteriorLevel, upgraded = level >= 2;
+    const level = this.exteriorLevel, low = this.lowExterior, upgraded = level >= 2;
     this.shellPending = (async () => {
-      const preferred = level === 3 ? await loadManorModel('home-cottage-lv3') : null;
+      const preferred = level === 3 ? await loadManorModel('home-cottage-lv3', low, 'cottage') : null;
       if (revision !== this.shellRevision) return;
-      const variant = preferred ? 'lv3' : upgraded ? 'lv2' : 'base';
+      const variant = preferred ? (low ? 'lv3-lod' : 'lv3') : upgraded ? 'lv2' : 'base';
       if (this.shell && variant === this.displayedShell) return;
       const gltf = preferred ?? await loadModel(upgraded ? './models/manor/cottage-lv2.glb' : './models/interior/cottage-shell.glb', 'cottage');
-      if (preferred) loadProgress.set('cottage', 1);
       if (revision !== this.shellRevision) return;
       const shell = gltf.scene;
       const glow: MeshStandardMaterial[] = [];
@@ -150,6 +153,7 @@ export class CottageHome {
       shell.add(body, door);
       this.porch = { door: new Vector3(d.x, floor, d.z), floorY: floor };
       this.shell?.removeFromParent();
+      this.shell?.traverse(disposeManorMesh);
       this.shellGlow = upgraded ? [] : glow;
       this.shell = shell;
       this.displayedShell = variant;

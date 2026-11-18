@@ -1,8 +1,9 @@
 # Main-island Lv3 acceptance
 
 The [manor progression audit](../../../docs/garden-economy/manor-progression.md)
-documents the DUET-158 route, the baseline inventory, and the candidate prices
-and durations. All five new projects share the disabled release switch.
+documents the DUET-158 route and the approved prices and durations. Final land,
+landscaping, the fountain and the woodshop are open to ordinary gardens. The
+observatory remains test-only pending model import.
 
 ## Progression review
 
@@ -20,16 +21,16 @@ placed them. Occupied optional plots require clearance before starting work.
 
 ## Art mounts
 
-The [reserved model catalog](../../../assets/garden/manor-lv3/catalog.json)
-lists the six future deliveries. Only an approved or in-game entry with a runtime
-file under `games/garden/public/models/` activates a download. Unassigned mounts
-use the Lv2 cottage shell or the procedural shore, dock and amenity geometry.
-Existing draft binaries stay in the repository and these mounts do not request
-them. DUET-18's existing guest cottage uses its own exterior and clear-footprint
-rule.
+The [model catalog](../../../assets/garden/manor-lv3/catalog.json) lists six
+existing models and their low-detail variants for portrait and low-quality
+views. When a download fails, the cottage uses its Lv2 shell and the pond,
+boardwalk, rowboat, fountain and woodshop retain procedural geometry. The
+observatory remains the sole unassigned mount. DUET-18's guest cottage uses its
+own exterior and clear-footprint rule.
 
 Cottage art uses the existing home position and rotation. Pond shore art mounts
-at the pond center. The boardwalk uses the local `BOARDWALK_MOUNT` transform. The three amenity models use the centers in `AMENITIES`. Preserve the existing protected
+at the pond center. The boardwalk and rowboat use their existing pond-local
+transforms. The fountain and woodshop use the centers in `AMENITIES`. Preserve the existing protected
 bounds and entry coordinates when replacing placeholders. Keep the pond as the
 live basin for fish and water interactions.
 

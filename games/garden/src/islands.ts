@@ -15,9 +15,9 @@ export interface Island {
   id: IslandId;
   theme: IslandTheme;
   region: Region;
-  /** Grows outward with each expansion (the main island goes up to 3); 1 for now. */
+  /** Completed expansion tier. */
   level: number;
-  /** Derived footprint during a tier's subprojects; never a completed tier. */
+  /** Main island's earned footprint, including land projects and legacy test terrain. */
   terrainLevel?: number;
   /** World position of the island's local origin (y is its grass level) and its turn about +Y. */
   at: Vec3;

@@ -4,6 +4,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-18-manor-expansion', date: '2026-11-18', title: '主岛可以扩到最终大小了', items: [
+    '主岛现在可以再扩出一圈草地，原有的布置会留在原地。',
+  ] },
   { id: '2026-11-18-construction-progress', date: '2026-11-18', title: '建设进度更清楚了', items: [
     '在「建设」里可以一起查看庄园等级和已开放工程的进度。',
   ] },

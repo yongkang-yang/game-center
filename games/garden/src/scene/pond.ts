@@ -4,12 +4,12 @@
 // The island cap is one coarse mesh, so the hole is cut with the stencil buffer instead of geometry: an
 // invisible lid at ground level marks the opening (only where nothing nearer covers it), then the basin's
 // inside faces draw there ignoring the ground's depth, then fish, reeds and food draw normally inside.
-import { BASE_MAT, METAL_MAT, GLOW_MAT, Geo, Rand } from './artisan';
+import { Geo, P, Rand } from './artisan';
 import { tree } from './scenery';
 import { pondPoint, pondRadii } from '../home-expansion';
 import { loadModel } from '../loading';
 import { BOARDWALK_MOUNT, manorBoardwalk, manorWaterfallShore } from './manor-landscape';
-import { loadManorModel, mountManorModel } from './manor-model';
+import { disposeManorMesh, loadManorModel, mountManorModel } from './manor-model';
 import type { ManorModelSlot } from '../home-model-slots';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { AnimationMixer, Box3, Object3D } from 'three';
@@ -104,6 +104,7 @@ export class Pond {
   private fishMat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, side: DoubleSide });
 
   private level = 1;
+  private lowDetail = false;
   private manorArt = new Group();
   private artGeneration = 0;
   private cascade: Mesh | null = null;
@@ -114,7 +115,7 @@ export class Pond {
     const generation = ++this.artGeneration;
     if (this.level < 2) return;
     if (this.level === 3) {
-      const shore = new Group(), boardwalk = new Group();
+      const shore = new Group(), boardwalk = new Group(), boat = new Group();
       const { x, y, z, rotationY } = BOARDWALK_MOUNT;
       boardwalk.position.set(x, y, z);
       boardwalk.rotation.y = rotationY;
@@ -124,17 +125,31 @@ export class Pond {
       walk.applyMatrix4(boardwalk.matrix.clone().invert());
       shore.add(manorWaterfallShore());
       boardwalk.add(walk);
-      this.manorArt.add(shore, boardwalk);
+      boat.position.set(-.75, .18, .97);
+      boat.scale.setScalar(.7);
+      boat.rotation.y = .45;
+      const hull = new Geo();
+      hull.ell(0, .075, 0, .28, .10, .47, P.woodmid, 8, 3);
+      hull.box(0, .15, -.06, .37, .035, .12, P.woodlight);
+      boat.add(hull.toGroup({ receive: true }));
+      this.manorArt.add(shore, boardwalk, boat);
       this.manorArt.traverse(node => { node.userData.pond = true; if (node instanceof Mesh) node.renderOrder = 1.4; });
-      const mount = async (slot: ManorModelSlot, anchor: Group) => {
+      const mount = async (slot: ManorModelSlot, anchor: Group, scale = 1) => {
         anchor.name = slot;
-        const model = await loadManorModel(slot);
-        if (!model || generation !== this.artGeneration) return;
+        const model = await loadManorModel(slot, this.lowDetail);
+        if (!model) return;
+        if (generation !== this.artGeneration) { model.scene.traverse(disposeManorMesh); return; }
+        model.scene.scale.setScalar(scale);
         mountManorModel(anchor, model.scene);
         anchor.traverse(o => { o.userData.pond = true; if (o instanceof Mesh) o.renderOrder = 1.4; });
-        if (anchor === shore) this.onArtChanged?.(true);
+        if (anchor === shore) {
+          this.onArtChanged?.(true);
+          this.addCascade();
+        }
       };
-      await Promise.all([mount('home-pond-lv3', shore), mount('home-boardwalk-lv3', boardwalk)]);
+      await Promise.all([
+        mount('home-pond-lv3', shore), mount('home-boardwalk-lv3', boardwalk, 1.45), mount('home-pond-boat', boat),
+      ]);
       return;
     }
     try {
@@ -158,10 +173,16 @@ export class Pond {
         }
       });
       this.onArtChanged?.(true);
-      // Animated water ribbon from the high back ledge into the existing live basin.
-      const ribbon = new Mesh(new BoxGeometry(.15,.25,.035), new MeshStandardMaterial({color:'#8ed7e5',transparent:true,opacity:.75,roughness:.2}));
-      ribbon.position.set(-.08,.38,-1.01); this.manorArt.add(ribbon); this.cascade = ribbon;
+      this.addCascade();
     } catch { /* Preserve the functional basin and removable stones on load failure. */ }
+  }
+  private addCascade() {
+    // Animated water ribbon from the high back ledge into the existing live basin.
+    const ribbon = new Mesh(new BoxGeometry(.15,.25,.035), new MeshStandardMaterial({color:'#8ed7e5',transparent:true,opacity:.75,roughness:.2}));
+    ribbon.position.set(-.08,.38,-1.01);
+    ribbon.userData.pond = true;
+    this.manorArt.add(ribbon);
+    this.cascade = ribbon;
   }
   get currentLevel() { return this.level; }
   constructor(level = 1, loadArt = true) {
@@ -220,15 +241,25 @@ export class Pond {
     geometry.computeVertexNormals();
   }
 
-  setLevel(level: number) {
-    if (level === this.level) return;
+  setLevel(level: number, low = false) {
+    const lowDetail = level === 3 && low;
+    if (level === this.level) {
+      if (lowDetail === this.lowDetail) return;
+      this.lowDetail = lowDetail;
+      this.manorArt.traverse(disposeManorMesh);
+      this.manorArt.clear();
+      this.cascade = null;
+      this.onArtChanged?.(false);
+      void this.loadManorArt();
+      return;
+    }
     // Keep the public group and all fish objects. Replace the basin, lid and surface only.
-    this.level = level; this.artGeneration++; this.onArtChanged?.(false);
+    this.level = level; this.lowDetail = lowDetail; this.onArtChanged?.(false);
     const replacement = new Pond(level, false);
     for (const child of [...this.group.children]) {
       if (this.fish.some(f => f.mesh === child)) continue;
       this.group.remove(child);
-      child.traverse(o => { if ((o as Mesh).isMesh) { const m = o as Mesh; m.geometry.dispose(); const mats = Array.isArray(m.material) ? m.material : [m.material]; mats.forEach(mat => { if (mat !== BASE_MAT && mat !== METAL_MAT && mat !== GLOW_MAT) mat.dispose(); }); } });
+      child.traverse(disposeManorMesh);
     }
     this.group.add(...[...replacement.group.children]);
     replacement.fishMat.dispose(); replacement.rippleMat.dispose();
