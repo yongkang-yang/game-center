@@ -421,6 +421,11 @@ console.log('settings tests passed');
   b = boardToday(d, at('2026-11-16T10:00:00Z')); assert.equal(b.big, '初见 2 周年');
   b = boardToday(d, at('2026-08-23T10:00:00Z')); assert.equal(b.big, '康宝生日快乐'); assert(!/岁/.test(b.big + b.sub + b.small), 'no ages'); assert(b.fireworks); assert.equal(b.theme, 'birthday');
   b = boardToday(d, at('2026-12-07T10:00:00Z')); assert.equal(b.big, '鱼宝生日快乐'); assert.equal(b.sub, '在一起第 484 天');
+  // Construction on the same day does not mask day-count milestones.
+  d.expansion.built.push(
+    { project: 'farm', at: at('2025-11-18T09:00:00Z'), by: ['a'], names: ['A'] },
+    { project: 'runway_3', at: at('2027-01-12T09:00:00Z'), by: ['a'], names: ['A'] },
+  );
   // round and sweet day counts: day 100 = 2025-11-18, day 520 = 2027-01-12, 521, 1314 = 2029-03-16
   b = boardToday(d, at('2025-11-18T10:00:00Z')); assert.equal(b.big, '第 100 天'); assert.equal(b.theme, 'hundred'); assert(b.fireworks);
   b = boardToday(d, at('2027-01-12T10:00:00Z')); assert.equal(b.big, '第 520 天'); assert.equal(b.small, '我爱你'); assert.equal(b.theme, 'romance');

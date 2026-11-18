@@ -31,7 +31,7 @@ for (const bad of [{ text: '字'.repeat(81) }, { text: '\u0000' }, { size: 999 }
   assert.throws(() => save({ ...text, ...bad }, 4));
   assert.deepEqual(g.chalk, before);
 }
-for (const theme of ['birthday', 'anniversary', 'romance', 'hundred', 'build']) {
+for (const theme of ['birthday', 'anniversary', 'romance', 'hundred']) {
   assert.ok(chalkTextError(text, { ...boardToday(g, now), theme }), `${theme} reserves decoration`);
   assert.equal(chalkTextError({ ...text, text: '生日快乐', columns: 2, x: 8, y: 120, size: 14 }, { ...boardToday(g, now), theme }), '');
 }

@@ -20,7 +20,7 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   assert.deepEqual(availableProjects(g).map((p) => p.id), ['farm'], 'the farm comes first');
 }
 
-// ---- the whole flow: stones from both, deliveries from anyone, half a day of work, a celebration ----
+// ---- the whole flow: stones from both, deliveries from anyone, half a day of work ----
 {
   const g = make();
   const farm = projectOf('farm')!;
@@ -60,11 +60,9 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   assert.deepEqual(g.expansion.built.map((b) => [b.project, b.names.join('&')]), [['farm', '甲&乙']], 'both names go in the album');
   const island = g.islands.find((i) => i.id === FARM)!;
   assert.equal(island.level, 1, 'the farm island appears');
-  const board = boardToday(g, done);
-  assert.equal(board.theme, 'build');
-  assert.equal(board.big, '农场岛');
-  assert.ok(board.fireworks, 'fireworks on completion day');
-  assert.notEqual(boardToday(g, done + 30 * HOUR).theme, 'build', 'the next day the board is back to normal');
+  assert.deepEqual(boardToday(g, done), {
+    small: '', big: '今天也要开心', sub: '', theme: 'plain', fireworks: false, together: null, events: [],
+  }, 'the fallback still applies on a completion day without a together date');
   assert.deepEqual(availableProjects(g).map((p) => p.id), ['home_land', 'pigsty']);
   // the next step raises the same island's level
   const pig = projectOf('pigsty')!;
@@ -138,4 +136,4 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
 }
 
 assert.ok(PROJECTS.every((p) => p.hours >= 12 && p.hours <= 24), 'building takes half a day to a day');
-console.log('expansion: warehouse, plan, foundation stones, deliveries, building time, completion on the blackboard and pacing passed');
+console.log('expansion: warehouse, plan, foundation stones, deliveries, building time, blackboard fallback and pacing passed');

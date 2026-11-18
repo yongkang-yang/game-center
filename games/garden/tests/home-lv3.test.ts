@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { newGarden,join,tick,HOUR } from '../src/sim';
 import { availableProjects,projectOf,settleExpansion } from '../src/expansion';
-import { homeTerrainLevel,homePondLevel,homeFinalCompletion } from '../src/home-expansion';
+import { homeTerrainLevel,homePondLevel } from '../src/home-expansion';
+import { homeNews } from '../src/home-news';
 import { runTestCheat } from '../../../lib/garden-test-tools';
 const now=Date.UTC(2026,9,21,12);
 const make=()=>{const g=newGarden('Review',{id:'a',nick:'A'},now);join(g,{id:'b',nick:'B'},now);return g;};
@@ -13,7 +14,7 @@ assert.equal(homeTerrainLevel(g),3);assert.equal(g.islands.find(i=>i.id==='home'
 assert.ok(!availableProjects(g).some(p=>p.id==='home_landscape'),'unapproved candidate prices stay closed');
 runTestCheat(g,{kind:'homeStage',state:'lv3complete'},now);
 assert.equal(g.islands.find(i=>i.id==='home')!.level,3);assert.equal(homePondLevel(g),3);
-assert.equal(homeFinalCompletion(g,'home_landscape'),true);
+assert.ok(homeNews(g,'a').some(e=>e.id.startsWith('built:home_landscape:') && e.category==='memories'));
 const n=g.expansion.built.length;runTestCheat(g,{kind:'homeStage',state:'lv3complete'},now);assert.equal(g.expansion.built.length,n);
 assert.deepEqual(projectOf('home_final_land')!.requires,['home_land','home_cottage','home_pond','factory','sawmill','brick_kiln']);
 assert.ok(!projectOf('home_landscape')!.requires.some(p=>p.includes('observatory')||p.includes('runway')));
