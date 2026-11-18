@@ -3,7 +3,7 @@ import type { Garden } from '../sim';
 import { ISLAND_DESIGN } from '../islands';
 import { SNOW, SNOW_LINE, STATION_DEPOT, FACILITIES, HANDLING_RATE, hasSnow } from '../snow-island';
 import { SP } from '../materials';
-import { SNOW_PADS, SNOW_DECK, SNOW_CABLE_FROM, SNOW_CABLE_TO } from '../snow-island-assets';
+import { SNOW_PADS, SNOW_DECK, SNOW_CABLE_FROM, SNOW_CABLE_TO, SNOW_GROUND_Y } from '../snow-island-assets';
 import { loadModel } from '../loading';
 import { Geo, P } from './artisan';
 import { badge } from './props';
@@ -21,6 +21,64 @@ export const snowCableCurve = () => {
   middle.y -= .45;
   return new CatmullRomCurve3([a, middle, b]);
 };
+type Point = { x: number; y: number; z: number };
+/** Hanger length of the placeholder gondola shown before (or instead of) the supplied model. */
+const FALLBACK_HANG = 1.05;
+const level = (t: Vector3) => new Vector3(t.x, 0, t.z).normalize();
+/** A storybook timber portal at a cable end: legs on stone footings straddle the gondola path. */
+function cablePortal(geo: Geo, end: Point, ground: number, along: Vector3) {
+  const side = new Vector3(-along.z, 0, along.x);
+  const at = (s: number, y: number): [number, number, number] => [end.x + side.x * s, y, end.z + side.z * s];
+  const top = end.y + .34;
+  for (const s of [-1, 1]) {
+    geo.ell(...at(s * .98, ground + .05), .27, .2, .27, '#9fb3c2', 6, 3);
+    geo.cyl(at(s * .98, ground), at(s * .8, top + .06), .12, '#8a6a50', 6, .085);
+    // Knee braces give the frame the same joinery as the station's timber.
+    geo.cyl(at(s * .84, top - .5), at(s * .42, top), .045, '#7a5c44', 5);
+  }
+  const brace = ground + (top - ground) * .45;
+  geo.cyl(at(-.92, brace), at(.92, brace), .05, '#7a5c44', 5);
+  geo.cyl(at(-1.08, top), at(1.08, top), .1, '#6f533d', 6);
+  // A continuous snow ridge resting on the beam (not loose caps).
+  geo.cyl(at(-1.02, top + .1), at(1.02, top + .1), .07, '#eef3f6', 5);
+  geo.cyl([end.x, top, end.z], [end.x, end.y + .19, end.z], .035, '#5f6f7a', 5);
+}
+/** Timber landing under the docked gondola at the island end; its deck meets the gondola floor. */
+function cableLanding(geo: Geo, end: Point, ground: number, along: Vector3, deck: number) {
+  const side = new Vector3(-along.z, 0, along.x), yaw = snowCableYaw(along);
+  const at = (a: number, s: number): [number, number] => [end.x + along.x * a + side.x * s, end.z + along.z * a + side.z * s];
+  const p3 = (a: number, s: number, y: number): [number, number, number] => { const [px, pz] = at(a, s); return [px, y, pz]; };
+  const [x, z] = at(0, 0);
+  geo.box(x, deck - .12, z, 2, .12, 1.3, '#a5805c', yaw);
+  for (let a = -.66; a < .7; a += .33) { const [sx, sz] = at(a, 0); geo.box(sx, deck - .004, sz, .025, .01, 1.26, '#8a6a4c', yaw); }
+  for (const s of [-.62, .62]) {
+    const [ex, ez] = at(0, s); geo.box(ex, deck, ez, 2, .05, .08, '#7c5d43', yaw);
+    // Low railings along both long sides; the ends stay open for the station path and the steps.
+    for (const a of [-.9, -.3, .3, .9]) geo.cyl(p3(a, s, deck), p3(a, s, deck + .32), .028, '#7c5d43', 5);
+    geo.cyl(p3(-.95, s, deck + .32), p3(.95, s, deck + .32), .03, '#8a6a50', 5);
+  }
+  for (const a of [-.85, .85]) for (const s of [-.52, .52]) {
+    geo.ell(...p3(a, s, ground + .02), .11, .08, .11, '#9fb3c2', 6, 3);
+    geo.cyl(p3(a, s, ground - .05), p3(a, s, deck - .12), .06, '#7a5c44', 5);
+  }
+  // Plank treads on two stringers down the port-facing end, clear of the portal legs and the station.
+  const steps = Math.max(1, Math.round((deck - ground) / .2)), rise = (deck - ground) / (steps + 1);
+  for (const s of [-.42, .42]) geo.cyl(p3(1, s, deck - .1), p3(1 + (steps + .3) * .3, s, ground - .02), .045, '#7a5c44', 5);
+  for (let i = 1; i <= steps; i++) { const [sx, sz] = at(1 + (i - .5) * .3, 0); geo.box(sx, deck - i * rise - .05, sz, .28, .05, .9, '#a5805c', yaw); }
+}
+/** A continuous low-poly snowbank ring whose inner edge tucks under a sunk station deck. */
+function snowbank(geo: Geo, ground: number) {
+  const n = 28, ring = (k: number, rx: number, rz: number, y: (j: number) => number) => Array.from({ length: n }, (_, j) => {
+    const a = j / n * Math.PI * 2, w = 1 + .05 * Math.sin(j * 2.7 + k);
+    return [Math.cos(a) * rx * w, y(j), Math.sin(a) * rz * w] as [number, number, number];
+  });
+  const inner = ring(1, 1.5, 1.4, () => ground + .18), crest = ring(2, 1.9, 1.78, j => ground + .3 + .07 * Math.sin(j * 1.9)), outer = ring(3, 2.4, 2.25, () => ground - .04);
+  for (let j = 0; j < n; j++) {
+    const k = (j + 1) % n;
+    geo.quad(inner[j], inner[k], crest[k], crest[j], j % 2 ? '#e9eef3' : '#e2eaf0');
+    geo.quad(crest[j], crest[k], outer[k], outer[j], j % 3 ? '#e6edf2' : '#dbe5ed');
+  }
+}
 function disposeModel(root: Object3D) {
   root.traverse(o => { if (o instanceof Mesh) {
     o.geometry.dispose();
@@ -51,8 +109,10 @@ export class SnowIslandScene {
   private vehicleKey = '';
   private garden?: Garden;
   private clock = 0;
-  private cableHeight = 2;
+  private cableHeight = FALLBACK_HANG;
   private curve = snowCableCurve();
+  private landing = new Group();
+  private landingKey = '';
   private cargoKey = '';
   constructor(scene: Group | import('three').Scene, private glow: MeshStandardMaterial) {
     this.group.name = 'snow-island'; this.group.userData.snow = 'show';
@@ -81,12 +141,9 @@ export class SnowIslandScene {
       wire.name = 'snow-fixed-cable'; this.connectors.add(wire);
       // Independent line supports meet the fixed cable; the supplied station mesh stays unchanged.
       const support = new Geo();
-      // The island pylon feet sit slightly into the snow deck (world y ≈ -0.45) instead of above it.
-      for (const [end, bottom] of [[SNOW_CABLE_FROM, -.6], [SNOW_CABLE_TO, 1.8]] as const) {
-        for (const side of [-.45, .45]) support.cyl([end.x + side, bottom, end.z], [end.x + side, end.y, end.z], .085, '#adc6d5', 7);
-        support.cyl([end.x - .6, end.y, end.z], [end.x + .6, end.y, end.z], .1, '#c4dce7', 7);
-      }
-      this.connectors.add(support.toGroup({ cast: true }));
+      cablePortal(support, SNOW_CABLE_FROM, SNOW_GROUND_Y, level(this.curve.getTangentAt(0)));
+      cablePortal(support, SNOW_CABLE_TO, 1.8, level(this.curve.getTangentAt(1)));
+      this.connectors.add(support.toGroup({ cast: true }), this.landing);
       const holder = new Group(); holder.position.copy(vec(SNOW_CABLE_FROM));
       holder.rotation.y = snowCableYaw(this.curve.getTangentAt(0)); holder.add(this.drive);
       this.drive.add(new Mesh(new TorusGeometry(.18, .035, 4, 12), new MeshStandardMaterial({ color: '#7799b1', roughness: .85 })));
@@ -130,9 +187,9 @@ export class SnowIslandScene {
       root.name = `snow-${id}-mount`; root.position.set(pad.x, pad.y, pad.z); this.detail.add(root);
       const shape = new Group(); root.add(shape);
       if (id === 'station' && f.level) {
-        const foundation = new Geo();
-        foundation.plinth(3.62, 3.42, .13, '#d2dde5');
-        root.add(foundation.toGroup({ cast: true, receive: true }));
+        // The sunk rocky base meets the snow under a continuous snowbank instead of a flat slab.
+        const drifts = new Geo(); snowbank(drifts, SNOW_GROUND_Y - ISLAND_DESIGN[SNOW].at.y - pad.y);
+        root.add(drifts.toGroup({ cast: false, receive: true }));
         shape.scale.setScalar(.96);
       }
       if (f.level) this.mount(`${id}_lv${f.level}`, shape, low);
@@ -173,10 +230,20 @@ export class SnowIslandScene {
     if (vehicleKey !== this.vehicleKey) {
       this.vehicleKey = vehicleKey; this.clear(this.cableShape, true);
       if (this.cable.visible) {
-        const geo = new Geo(); geo.box(0, 0, 0, 1.1, .7, 1.1, '#a7cadb');
-        for (const x of [-.5, .5]) geo.cyl([x, .6, 0], [0, 2, 0], .04, '#91aab8', 5);
-        this.cableShape.add(geo.toGroup({ cast: true })); this.cableHeight = 2;
+        const geo = new Geo(); geo.box(0, 0, 0, 1.1, .62, 1.1, '#a7cadb');
+        for (const x of [-.5, .5]) geo.cyl([x, .55, 0], [0, FALLBACK_HANG, 0], .04, '#91aab8', 5);
+        this.cableShape.add(geo.toGroup({ cast: true })); this.cableHeight = FALLBACK_HANG;
         if (vehicleNear) this.mount(`gondola_lv${g.snowIsland.facilities.cable.level}`, this.cableShape, low, true);
+      }
+    }
+    // The landing deck follows the docked gondola's floor (the three gondolas differ in height).
+    const landingKey = this.cable.visible ? this.cableHeight.toFixed(2) : '';
+    if (landingKey !== this.landingKey) {
+      this.landingKey = landingKey; this.landing.traverse(o => { if (o instanceof Mesh) o.geometry.dispose(); }); this.landing.clear();
+      if (landingKey) {
+        const geo = new Geo(), deck = Math.max(SNOW_GROUND_Y + .22, SNOW_CABLE_FROM.y - this.cableHeight - .02);
+        cableLanding(geo, SNOW_CABLE_FROM, SNOW_GROUND_Y, level(this.curve.getTangentAt(0)), deck);
+        this.landing.add(geo.toGroup({ cast: true, receive: true }));
       }
     }
     const cargoKey = JSON.stringify([this.cable.visible, !!voyage && Object.values(voyage.cargo).some(n => n! > 0)]);

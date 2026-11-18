@@ -154,11 +154,12 @@ for (const level of [1, 2, 3] as const) {
   assert(rail.dot(direction) > .999999, 'the supplied local-X hanger rail follows the fixed cable');
   assert(a.toArray().every((n, i) => Math.abs(n - [SNOW_CABLE_FROM.x, SNOW_CABLE_FROM.y, SNOW_CABLE_FROM.z][i]) < 1e-8));
   assert(b.toArray().every((n, i) => Math.abs(n - [SNOW_CABLE_TO.x, SNOW_CABLE_TO.y, SNOW_CABLE_TO.z][i]) < 1e-8));
-  // Island pylons (±0.45 m, radius 0.085) stay clear of the 3.62 × 3.42 m station foundation.
-  const at = ISLAND_DESIGN[SNOW].at, pad = SNOW_PADS.station;
-  for (const side of [-.45, .45]) {
-    const x = SNOW_CABLE_FROM.x + side - at.x - pad.x, z = SNOW_CABLE_FROM.z - at.z - pad.z;
-    assert(Math.abs(x) > 1.81 + .085 || Math.abs(z) > 1.71 + .085, 'cable pylons stand outside the station foundation');
+  // The island landing (2 × 1.3 m deck, portal feet ±0.98 m) stays clear of the sunk station and its drift ring.
+  const at = ISLAND_DESIGN[SNOW].at, pad = SNOW_PADS.station, along = curve.getTangentAt(0).setY(0).normalize();
+  const side = new Vector3(-along.z, 0, along.x), centre = new Vector3(at.x + pad.x, 0, at.z + pad.z);
+  for (const [a, s] of [[-1, -.65], [-1, .65], [1, -.65], [1, .65], [0, -1.25], [0, 1.25]]) {
+    const p = new Vector3(SNOW_CABLE_FROM.x, 0, SNOW_CABLE_FROM.z).addScaledVector(along, a).addScaledVector(side, s).sub(centre);
+    assert((p.x / 2.46) ** 2 + (p.z / 2.26) ** 2 > 1, 'cable landing stands outside the station drifts');
   }
 }
 console.log('snow: tiers, migration, seven-day clock/ledger parity, cable outage independence, reservations, upgrades, purchases and CAS passed');

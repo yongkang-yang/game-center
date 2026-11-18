@@ -1,8 +1,8 @@
 # Building fit, softer light and warehouse surplus
 
-The visual changes retain the existing storybook low-poly style. A softer sunny key, stronger sky fill, a pastel sky, lighter contact shadows and less saturated grading reduce contrast in the existing render paths. No rendering passes or asset downloads were added.
+The visual changes retain the existing storybook low-poly style. Clear daylight keeps the BD-336 blue sky and near-original colour saturation; a slightly softer sun key, a little more sky fill, wider shadow edges and lighter ambient occlusion (blend 0.7 instead of 0.85) soften contrast without the grey haze of an earlier draft. Night grading is unchanged in character. No rendering passes or asset downloads were added.
 
-The tropical seed and herb facilities now sit on supported pads. The loading station moves from the outer ledge to the open pad near the landing strip. All three levels share the measured foundations and use the same placements in detail and LOD. The snow station clears the neighbouring rock while its cable endpoints stay fixed. The airport terminal foundation fits inside the existing apron. All of these changes reuse the approved GLBs.
+The tropical seed and herb facilities now sit on supported pads. The loading station moves from the outer ledge to the open pad near the landing strip. All three levels share the measured foundations and use the same placements in detail and LOD. The snow station is sunk so the rocky icicle base supplied with each station model sits in the snow, ringed by low drifts instead of a flat slab. The island end of the cable moves past the station to a timber portal on stone footings with a landing deck and steps; the deck height follows each gondola level so a docked gondola rests on it, and sampled clearance along the cable stays positive for all three gondolas. The airport terminal foundation fits inside the existing apron. All of these changes reuse the approved GLBs.
 
 ## Warehouse
 
