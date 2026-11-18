@@ -47,9 +47,10 @@ function requireReady(g: Garden) { if (!airportReady(g)) throw new GardenError('
 function freshMission(g: Garden, expected: number, who: string, now: number) {
   if (!Number.isSafeInteger(expected) || expected < 1 || expected > g.airport.nextMission) throw new GardenError('航班状态变了，请刷新');
   if (expected < g.airport.nextMission) {
-    // Only the same member's retry is a no-op; the other member's request for that slot must not report success.
-    if ([g.airport.mission, g.airport.lastArrival].find(m => m?.id === expected)?.by === who) return false;
-    throw new GardenError('另一位刚刚安排了航班，请刷新后再看');
+    // A retry is a no-op. Only a slot just taken by the other member (still current or last) is reported.
+    const placed = [g.airport.mission, g.airport.lastArrival].find(m => m?.id === expected);
+    if (placed && placed.by !== who) throw new GardenError('另一位刚刚安排了航班，请刷新后再看');
+    return false;
   }
   requireReady(g);
   if (g.airport.mission) throw new GardenError('旅行机正在执行任务，回来并接机后再出发');

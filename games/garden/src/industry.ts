@@ -100,7 +100,8 @@ export function queueFactory(g: Garden, factory: string, recipe: string, who: st
     if (!waiting && have(source, id) < n) throw new GardenError('原料不够了，先去仓库看看');
   }
   if (!waiting) for (const [id, n] of Object.entries(r.inputs) as [MaterialId, number][]) take(source, id, n);
-  const start = Math.max(now, queue.at(-1)?.readyAt ?? now);
+  // A skipped waiting order can finish after the queue tail; never overlap any scheduled order.
+  const start = queue.reduce((t, o) => Math.max(t, o.readyAt), now);
   const order: FactoryOrder = { id: `order-${g.industry.nextOrder++}`, recipe: r.id, output: r.output,
     amount: r.amount, by: who, orderedAt: now, startedAt: start, readyAt: start + r.minutes * 60_000,
     inputs: { ...r.inputs }, ...(waiting ? { awaitingInputs: { ...r.inputs } } : {}) };

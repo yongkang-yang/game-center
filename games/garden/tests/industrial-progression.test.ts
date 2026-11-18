@@ -70,6 +70,19 @@ const act = (g: Garden, actions: Parameters<typeof applyAll>[1], t = now) => app
   assert.equal(have(g.warehouse, 'asphalt'), 4);
   assert.equal(ordersFor(g, 'blacksmith').length + ordersFor(g, 'mixer').length, 0);
 }
+// A later order supplied directly still waits for the skipped order that now finishes last.
+{
+  const g = make(); build(g, 'factory', 'mixer', 'mixer_2');
+  g.railway.enabled = true; g.railway.depot.stock = { brick: 8, stone: 12 };
+  for (const recipe of ['asphalt', 'cement', 'cement'] as const) act(g, [{ op: 'queueFactory', factory: 'mixer', recipe }]);
+  let t = now;
+  while (ordersFor(g, 'mixer')[0].awaitingInputs && t < now + 96 * HOUR) tick(g, t += 10 * 60_000);
+  const stock = g.railway.depot.stock; stock.brick = (stock.brick ?? 0) + 4; stock.stone = (stock.stone ?? 0) + 4;
+  act(g, [{ op: 'queueFactory', factory: 'mixer', recipe: 'cement' }], t);
+  const started = ordersFor(g, 'mixer').filter(o => !o.awaitingInputs).sort((a, b) => a.startedAt - b.startedAt);
+  assert(started.some(o => o.recipe === 'asphalt') && started.length >= 2);
+  for (let i = 1; i < started.length; i++) assert(started[i].startedAt >= started[i - 1].readyAt, 'mixer orders never overlap');
+}
 
 // Each newly available recipe traverses the actual train and ledger, without credit at order time.
 for (const [factory, recipe] of [['blacksmith', 'metal'], ['blacksmith', 'steel'], ['mixer', 'cement'], ['mixer', 'asphalt'], ['refinery', 'fuel']] as const) {
