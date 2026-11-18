@@ -4,6 +4,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-18-warehouse-deposits', date: '2026-11-18', title: '行囊入库更清楚了', items: [
+    '返乡后，行囊里的材料在对应的材料页入库，收藏在收藏页共享。点满仓提醒会保留当前的材料页和选中的物品。',
+  ] },
   { id: '2026-11-18-material-storage', date: '2026-11-18', title: '装饰和收藏随时都能收好', items: [
     '仓库容量只计算材料。材料放满了，装饰照样能收回，收藏也能照常入库。',
   ] },

@@ -214,7 +214,8 @@ export function warehouseMemberView(w: Warehouse, who: string) {
   const known = c.knowledge[who] ?? 0;
   c.knowledge = { [who]: known };
   const visibleItems = new Set([...Object.keys(c.special), ...Object.keys(c.bags[who]?.special ?? {}), ...c.deliveries.flatMap((d) => Object.keys(d.stock))]);
-  c.items = Object.fromEntries(Object.entries(c.items).filter(([id]) => visibleItems.has(id)));
+  // Older clients treat missing SP as 1 when validating a deposit locally.
+  c.items = Object.fromEntries(Object.entries(c.items).filter(([id]) => visibleItems.has(id)).map(([id, item]) => [id, { ...item, sp: 0 }]));
   for (const it of Object.values(c.items)) {
     if (it.uses.some((u) => u.knowledge > known)) it.uses = [...it.uses.filter((u) => u.knowledge <= known), { text: '用途尚未明晰', knowledge: 0 }];
   }

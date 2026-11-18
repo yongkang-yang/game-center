@@ -145,6 +145,23 @@ function factory(g: Garden) { g.expansion.built = ['factory', 'sawmill'].map((pr
   assert.deepEqual(events, [{ id: `act:${now + 1}:a:warehouseDeposit:elixir`, at: now + 1, kind: 'transfer',
     resource: 'elixir', amount: 1, from: 'personal:a:bag', to: 'shared:warehouse', actor: 'a', reason: 'warehouseDeposit', ref: undefined }]);
 }
+// Old clients use the API's item metadata in their pre-request capacity check.
+{
+  const g = make(), c = g.warehouse.central!;
+  store(g.warehouse, 'stone', 50);
+  const elixir = { name: 'Elixir', icon: '✦', kind: 'pill' as const, sp: 5, sources: [], uses: [] };
+  c.items.elixir = elixir;
+  c.items.charm = { name: 'Charm', icon: '✧', kind: 'spirit', sources: [], uses: [] };
+  c.bags.a = { returned: true, stock: {}, special: { elixir: 1, charm: 1 } };
+  const before = structuredClone(g);
+  const { items, bags } = JSON.parse(JSON.stringify(memberView(g, 'a'))).warehouse.central;
+  assert.equal(freeSP(g.warehouse), 0);
+  for (const id of Object.keys(bags.a.special)) {
+    assert.equal(items[id].sp ?? 1, 0, `${id} must fit under the old client's capacity check`);
+  }
+  assert.deepEqual(memberView(g, 'b').warehouse.central!.items, {}, 'the other member cannot see personal bag metadata');
+  assert.deepEqual(g, before, 'building the response leaves both legacy and current metadata intact');
+}
 // Entire request rolls back when a later action fails; receipts make donations idempotent.
 {
   const g = make(); store(g.warehouse, 'plank', 3);
@@ -237,7 +254,9 @@ console.log('warehouse transport: input/output buffer conservation, request iden
   assert.equal(reservedSP(w), 0);
   assert.equal(store(w, 'stone', 50), 50);
   assert.equal(freeSP(w), 0);
-  assert.ok(memberView(g, 'a').warehouse.central!.items.pill);
+  const { items } = JSON.parse(JSON.stringify(memberView(g, 'a'))).warehouse.central;
+  assert.equal(items.pill.sp, 0);
+  assert.equal(items.keepsake.sp, 0);
   const events: LedgerEvent[] = [];
   withLedger((event) => events.push(event), () => { normalize(g, arrival); normalize(g, arrival); });
   assert.equal(c.special.pill, 3); assert.equal(c.special.keepsake, 2);
@@ -268,16 +287,16 @@ console.log('warehouse transport: input/output buffer conservation, request iden
   normalize(state, Date.now() + HOUR); assert.equal(have(state.warehouse, 'plank'), 1);
 }
 
-// A full material warehouse shows capacity controls on material tabs and keeps the collection action available.
+// Personal bag deposits are grouped by tab and require room only for materials.
 {
   const g = make(), w = g.warehouse, c = w.central!;
   g.inventory = {};
   g.decor = [];
   c.items.keepsake = { name: 'Keepsake', icon: '✦', kind: 'loot', sources: [], uses: [] };
   c.special.keepsake = 40;
-  c.bags.a = { returned: true, stock: {}, special: { keepsake: 1 } };
+  c.bags.a = { returned: true, stock: { wood: 1, plank: 1, milk: 1 }, special: { keepsake: 1 } };
   const modal = Object.assign(new EventTarget(), { hidden: true });
-  const body = Object.assign(new EventTarget(), { innerHTML: '' });
+  const body = Object.assign(new EventTarget(), { innerHTML: '', querySelector: () => null });
   const needs = Object.assign(new EventTarget(), { innerHTML: '' });
   const elements = {
     warehouseModal: modal, warehouseBody: body, btnWarehouse: Object.assign(new EventTarget(), { setAttribute() {} }),
@@ -308,16 +327,45 @@ console.log('warehouse transport: input/output buffer conservation, request iden
     ui.open();
     assert.match(body.innerHTML, /材料仓储容量 100 \/ 100 SP/);
     assert.match(body.innerHTML, /data-wh-quick-sell/);
+    for (const [tab, item] of ['wood', 'plank', 'milk'].entries()) {
+      click(body, { whTab: String(tab) });
+      assert.deepEqual([...body.innerHTML.matchAll(/data-wh-deposit="([^"]+)"/g)].map((match) => match[1]), [item]);
+      assert.match(body.innerHTML, new RegExp(`材料仓库空间不足</small></span><button[^>]+data-wh-deposit="${item}" disabled>材料入库 1 个`));
+    }
     for (const tab of ['3', '4']) {
       click(body, { whTab: tab });
-      assert.doesNotMatch(body.innerHTML, /\bSP\b|wh-cap|warehouse-notice|data-wh-quick-sell|data-wh-upgrade/);
+      assert.doesNotMatch(body.innerHTML, /\bSP\b|wh-cap|warehouse-notice|data-wh-quick-sell|data-wh-upgrade|材料仓库空间不足|材料入库/);
     }
     assert.match(body.innerHTML, /Keepsake ×40/);
-    assert.match(body.innerHTML, /data-wh-deposit="keepsake"\s*>/);
+    assert.deepEqual([...body.innerHTML.matchAll(/data-wh-deposit="([^"]+)"/g)].map((match) => match[1]), ['keepsake']);
+    assert.match(body.innerHTML, /data-wh-deposit="keepsake"\s*>共享入库 1 个/);
+
+    c.bags.a.returned = false;
+    ui.render();
+    assert.match(body.innerHTML, /data-wh-deposit="keepsake" disabled>/);
+    c.bags.a.returned = true;
+
+    // The reminder redirects from collections, then preserves an existing material selection.
     renderNeeds(needHost);
     assert.match(needs.innerHTML, /材料仓库已满/);
     click(needs, { need: 'warehouse-full' });
-    assert.match(body.innerHTML, /材料仓储容量 100 \/ 100 SP/);
+    assert.match(body.innerHTML, /data-wh-tab="0" aria-pressed="true"/);
+    take(w, 'stone', 1);
+    ui.render();
+    assert.match(body.innerHTML, /data-wh-deposit="wood"\s*>材料入库 1 个/);
+
+    w.stock = { milk: 100 };
+    click(body, { whTab: '2' });
+    click(body, { whItem: 'milk' });
+    renderNeeds(needHost);
+    click(needs, { need: 'warehouse-full' });
+    assert.match(body.innerHTML, /data-wh-tab="2" aria-pressed="true"/);
+    assert.match(body.innerHTML, /data-wh-item="milk" aria-pressed="true"/);
+    assert.match(body.innerHTML, /data-wh-sell="milk"/);
+
+    click(body, { whItem: 'egg' });
+    click(needs, { need: 'warehouse-full' });
+    assert.match(body.innerHTML, /data-wh-item="egg" aria-pressed="true"/);
   } finally {
     if (previous) Object.defineProperty(globalThis, 'document', previous);
     else Reflect.deleteProperty(globalThis, 'document');
