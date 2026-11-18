@@ -21,7 +21,7 @@ import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, im
 import './style.css';
 import { Vector3 } from 'three';
 import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/world';
-import { POND_CENTER } from './home-expansion';
+import { ManorCelebration, POND_CENTER } from './home-expansion';
 import { COTTAGE_AT } from './layout';
 import { buildPlant } from './scene/plants';
 import {
@@ -61,6 +61,7 @@ addEventListener('storage', (e) => {
   if (e.key === 'garden:code') code = e.newValue ?? '';
   if (e.key === 'gamecenter:player' || e.key === null) { location.reload(); return; }
   syncMe(); garden = null; mysteriesUI.reset(); observationsUI.reset(); gardenObservations.reset(); dogFinds.sync('', '');
+  manorCelebration.pause();
   document.querySelectorAll<HTMLElement>('.modal').forEach((el) => { el.hidden = true; });
   document.querySelectorAll('.mystery-discovery').forEach((el) => el.remove());
   $('hud').hidden = true; void refresh(false);
@@ -90,6 +91,8 @@ let code = '';
 let garden: Garden | null = null;
 let offset = 0; // server clock - local clock
 const now = () => Date.now() + offset;
+const manorCelebration = new ManorCelebration();
+let calendarFireworks = false;
 try { code = localStorage.getItem(CODE_KEY) ?? ''; } catch { /* ignore */ }
 
 function toast(msg: string, kind: '' | 'bad' | 'love' = '', ms = 3200) {
@@ -277,7 +280,8 @@ function render() {
   { // The chalkboard by the door, with fireworks on commemorative days.
     const bt = boardToday(garden, t);
     world.board.set(bt, garden.chalk);
-    world.fireworks.active = bt.fireworks;
+    calendarFireworks = bt.fireworks;
+    if (!document.hidden && navigator.onLine && !deviceInactive) manorCelebration.observe(garden, t, performance.now());
     if (bt.fireworks) {
       const key = `garden:festive:${code}`, today = String(dayOf(garden, t));
       let shown = '';
@@ -619,6 +623,7 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
 
 function forget() {
   code = ''; garden = null; mysteriesUI.reset(); observationsUI.reset(); dogFinds.sync('', '');
+  manorCelebration.pause();
   if (operator.active) return; // the operator's own saved garden is never touched
   try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
 }
@@ -2792,6 +2797,7 @@ const inactiveDialog = $('deviceInactive') as HTMLDialogElement;
 inactiveDialog.addEventListener('cancel', (e) => e.preventDefault());
 addEventListener('garden:device-inactive', () => {
   deviceInactive = true;
+  manorCelebration.pause();
   if (!inactiveDialog.open) inactiveDialog.showModal();
 });
 $('deviceContinue').addEventListener('click', async () => {
@@ -2994,6 +3000,7 @@ function frame(t: number) {
   // A delayed first frame may have a timestamp from before module initialization finished.
   const dt = Math.max(0, (t - last) / 1000);
   last = t;
+  world.fireworks.active = !!garden && (calendarFireworks || manorCelebration.active(t));
   world.update(Math.min(0.1, dt));
   positionBoardAccess();
   if(world.insideHome)updateHomeTarget();
@@ -3009,7 +3016,11 @@ function frame(t: number) {
 requestAnimationFrame(frame);
 setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 20_000);
 setInterval(render, 60_000); // growth, thirst and events move with the clock
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) manorCelebration.pause();
+  else refresh();
+});
+addEventListener('offline', () => manorCelebration.pause());
 
 // ---------- boot ----------
 (async () => {
