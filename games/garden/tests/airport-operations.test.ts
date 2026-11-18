@@ -69,9 +69,14 @@ const act = (g: Garden, a: Action[], t = now, who = 'a') => applyAll(g, a, who, 
   act(g, [{ op: 'airportDestination', name: 'Kyoto <3', hours: 48, expected: 1 }]);
   act(g, [{ op: 'airportDestination', name: 'Kyoto <3', hours: 48, expected: 1 }]);
   assert.equal(g.airport.destinations.length, 3);
+  // The other member's different city for the same slot is reported, not silently dropped.
+  assert.throws(() => act(g, [{ op: 'airportDestination', name: 'Lisbon', hours: 24, expected: 1 }], now, 'b'), /刷新/);
   act(g, [{ op: 'airportTravel', destination: 'place-1', expected: 1 }]);
   assert.equal(g.airport.mission!.arrivesAt, now + 48 * HOUR); assert.equal(g.petals, p - TRAVEL_PRICE);
   assert.throws(() => act(g, [{ op: 'airportImport', item: 'pet:rabbit', expected: 2 }]), /正在执行/);
+  // Same member's retry is a no-op; the other member's request for the taken slot is not reported as booked.
+  act(g, [{ op: 'airportTravel', destination: 'place-1', expected: 1 }]);
+  assert.throws(() => act(g, [{ op: 'airportImport', item: 'pet:rabbit', expected: 1 }], now, 'b'), /刷新/);
   const saved = structuredClone(g.airport); applyTestCheat(g, { kind: 'airport', state: 'ready' }, now);
   assert.deepEqual(g.airport, saved, 'repeated setup preserves paid work and keepsakes');
 }
@@ -113,14 +118,18 @@ async function race(initial: Garden, actions: Action[]) {
     if (v[2] !== version) return []; state = JSON.parse(v[0] as string); return [{ version: ++version }];
   }) as unknown as Sql;
   const outcomes = await Promise.allSettled(['a', 'b'].map(who => update(sql, 'AIR123', (copy, t) => applyStoryRequest(copy, actions, who, `airport-race-${who}-001`, t))));
-  assert(outcomes.every(r => r.status === 'fulfilled')); return state;
+  return { state, outcomes };
 }
 {
   const g = make(); g.petals = TRAVEL_PRICE;
-  const state = await race(g, [{ op: 'airportTravel', destination: 'rotterdam', expected: 1 }]);
+  const { state, outcomes } = await race(g, [{ op: 'airportTravel', destination: 'rotterdam', expected: 1 }]);
   assert.equal(state.petals, 0); assert.equal(state.airport.nextMission, 2); assert.equal(state.airport.mission?.id, 1);
+  // The member who lost the slot is told so instead of seeing a false booking confirmation.
+  assert.equal(outcomes.filter(r => r.status === 'fulfilled').length, 1);
+  assert.match(String((outcomes.find(r => r.status === 'rejected') as PromiseRejectedResult).reason), /刷新/);
   const q = make(); act(q, [{ op: 'airportImport', item: 'pet:rabbit', expected: 1 }], now - 24 * HOUR);
-  const arrived = await race(q, [{ op: 'airportReceive', id: 1 }]);
+  const { state: arrived, outcomes: received } = await race(q, [{ op: 'airportReceive', id: 1 }]);
+  assert(received.every(r => r.status === 'fulfilled'));
   assert(arrived.companions?.rabbit); assert.equal(arrived.airport.mission, undefined); assert.equal(arrived.airport.nextMission, 2);
 }
 {

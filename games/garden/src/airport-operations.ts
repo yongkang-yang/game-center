@@ -44,9 +44,13 @@ export function importOwned(g: Garden, item: string) {
 /** Fish reserve a living pond slot, independently of material-storage SP. */
 export const airportFishReserved = (g: Pick<Garden, 'airport'>) => g.airport?.mission?.kind === 'import' && g.airport.mission.item.startsWith('fish:') ? 1 : 0;
 function requireReady(g: Garden) { if (!airportReady(g)) throw new GardenError('先建好三段跑道、航站楼与塔台'); }
-function freshMission(g: Garden, expected: number, now: number) {
+function freshMission(g: Garden, expected: number, who: string, now: number) {
   if (!Number.isSafeInteger(expected) || expected < 1 || expected > g.airport.nextMission) throw new GardenError('航班状态变了，请刷新');
-  if (expected < g.airport.nextMission) return false;
+  if (expected < g.airport.nextMission) {
+    // Only the same member's retry is a no-op; the other member's request for that slot must not report success.
+    if ([g.airport.mission, g.airport.lastArrival].find(m => m?.id === expected)?.by === who) return false;
+    throw new GardenError('另一位刚刚安排了航班，请刷新后再看');
+  }
   requireReady(g);
   if (g.airport.mission) throw new GardenError('旅行机正在执行任务，回来并接机后再出发');
   if (passengerRunwayReadyAt(g, now) > now) throw new GardenError('货机正在起降，请稍等一会儿再安排旅行机');
@@ -59,14 +63,14 @@ function dispatch(g: Garden, mission: AirportMission) {
     from: 'shared:petals', to: 'sink:airport', actor: mission.by, reason: 'airport-dispatch' });
 }
 export function startAirportTravel(g: Garden, destination: string, expected: number, who: string, now: number) {
-  if (!freshMission(g, expected, now)) return;
+  if (!freshMission(g, expected, who, now)) return;
   const d = g.airport.destinations.find(d => d.id === destination);
   if (!d) throw new GardenError('没有这个旅行目的地');
   const seed = (['rainbow', 'bluerose'] as const).find(id => !g.species.includes(id));
   dispatch(g, { id: expected, kind: 'travel', destination: { ...d }, seed, cost: TRAVEL_PRICE, by: who, departedAt: now, arrivesAt: now + d.hours * HOUR });
 }
 export function startAirportImport(g: Garden, item: string, expected: number, who: string, now: number) {
-  if (!freshMission(g, expected, now)) return;
+  if (!freshMission(g, expected, who, now)) return;
   const def = airportImports().find(d => d.id === item);
   if (!def) throw new GardenError('暂时不能进口这个伙伴或种子');
   if (importOwned(g, item)) throw new GardenError('已经在花园里了');
@@ -119,7 +123,11 @@ export function receiveAirportImport(g: Garden, id: number, who: string, now: nu
 export function addAirportDestination(g: Garden, name: string, hours: number, expected: number) {
   requireReady(g);
   if (!Number.isSafeInteger(expected) || expected < 1 || expected > g.airport.nextDestination) throw new GardenError('目的地列表变了，请刷新');
-  if (expected < g.airport.nextDestination) return;
+  if (expected < g.airport.nextDestination) {
+    // A retry of the same city is a no-op; a different city sent at the same time must not be dropped silently.
+    if (typeof name === 'string' && g.airport.destinations.find(d => d.id === `place-${expected}`)?.name === name.trim()) return;
+    throw new GardenError('目的地列表刚刚更新了，请刷新后再添加');
+  }
   if (typeof name !== 'string' || !name.trim() || name.trim().length > 24 || ![24, 48].includes(hours)) throw new GardenError('目的地需要 1–24 个字，旅行时长为一天或两天');
   if (g.airport.destinations.length >= MAX_DESTINATIONS) throw new GardenError('已经记下十二个目的地了');
   if (g.airport.destinations.some(d => d.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase())) throw new GardenError('已经有这个目的地了');

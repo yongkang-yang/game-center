@@ -81,7 +81,8 @@ export class SnowIslandScene {
       wire.name = 'snow-fixed-cable'; this.connectors.add(wire);
       // Independent line supports meet the fixed cable; the supplied station mesh stays unchanged.
       const support = new Geo();
-      for (const [end, bottom] of [[SNOW_CABLE_FROM, -.3], [SNOW_CABLE_TO, 1.8]] as const) {
+      // The island pylon feet sit slightly into the snow deck (world y ≈ -0.45) instead of above it.
+      for (const [end, bottom] of [[SNOW_CABLE_FROM, -.6], [SNOW_CABLE_TO, 1.8]] as const) {
         for (const side of [-.45, .45]) support.cyl([end.x + side, bottom, end.z], [end.x + side, end.y, end.z], .085, '#adc6d5', 7);
         support.cyl([end.x - .6, end.y, end.z], [end.x + .6, end.y, end.z], .1, '#c4dce7', 7);
       }

@@ -55,6 +55,22 @@ const act = (g: Garden, actions: Parameters<typeof applyAll>[1], t = now) => app
   assert.equal(ordersFor(saved, 'blacksmith')[0].readyAt, o.readyAt);
 }
 
+// Steel/asphalt queued before the metal/cement they need do not block the orders that make it.
+{
+  const g = make(); build(g, 'factory', 'blacksmith', 'blacksmith_2', 'mixer', 'mixer_2');
+  g.railway.enabled = true; g.railway.depot.stock = { ore: 8, brick: 4, stone: 8 };
+  for (const [factory, recipe] of [['blacksmith', 'steel'], ['blacksmith', 'metal'], ['blacksmith', 'metal'], ['mixer', 'asphalt'], ['mixer', 'cement']] as const)
+    act(g, [{ op: 'queueFactory', factory, recipe }]);
+  tick(g, now + 60_000);
+  const [steel, first, second] = ordersFor(g, 'blacksmith');
+  assert(steel.awaitingInputs && !first.awaitingInputs && !second.awaitingInputs);
+  assert.equal(second.startedAt, first.readyAt, 'one blacksmith order runs at a time');
+  for (let h = 1; h <= 96; h++) tick(g, now + h * HOUR);
+  assert.equal(have(g.warehouse, 'steel'), 2);
+  assert.equal(have(g.warehouse, 'asphalt'), 4);
+  assert.equal(ordersFor(g, 'blacksmith').length + ordersFor(g, 'mixer').length, 0);
+}
+
 // Each newly available recipe traverses the actual train and ledger, without credit at order time.
 for (const [factory, recipe] of [['blacksmith', 'metal'], ['blacksmith', 'steel'], ['mixer', 'cement'], ['mixer', 'asphalt'], ['refinery', 'fuel']] as const) {
   const g = make(); build(g, 'factory', factory, `${factory}_2`);
