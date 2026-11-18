@@ -119,7 +119,7 @@ assert.equal(JSON.stringify(rejected), beforeReject);
 assert.throws(() => act(rejected, [{ op: 'observe', place: 'future-palace' } as unknown as Action]), /无法观察/);
 assert.equal(rejected.exploration, undefined);
 
-// Fish, dog caps, a missing pet, and a cat that was or was not met.
+// Fish, dog caps, a missing pet, and retired cat encounters.
 const animals = make();
 assert.throws(() => act(animals, [{ op: 'feed' }]), /饱着/);
 assert.equal(animals.exploration, undefined);
@@ -159,14 +159,12 @@ assert.equal(stat(animals, 'ball')?.operations, PLAYS_COUNTED);
 assert.throws(() => act(animals, [{ op: 'claim', id: 'no-such-cat' }]), /结束/);
 assert.equal(stat(animals, 'cat'), undefined);
 animals.happenings.push({ id: 'cat-1', kind: 'cat', at: now, until: now + day, claimedBy: [] });
-act(animals, [{ op: 'claim', id: 'cat-1' }]);
-act(animals, [{ op: 'claim', id: 'cat-1' }]);
-act(animals, [{ op: 'claim', id: 'cat-1' }], 'b');
-assert.equal(stat(animals, 'cat')?.operations, 1);
-assert.equal(stat(animals, 'cat', 'b')?.operations, 1);
+const oldCat = structuredClone(animals.happenings.at(-1));
+assert.throws(() => act(animals, [{ op: 'claim', id: 'cat-1' }]), /结束/);
+assert.deepEqual(animals.happenings.at(-1), oldCat);
 animals.happenings.push({ id: 'rainbow-1', kind: 'rainbow', at: now, until: now + day, claimedBy: [] });
 act(animals, [{ op: 'claim', id: 'rainbow-1' }]);
-assert.equal(stat(animals, 'cat')?.operations, 1);
+assert.equal(stat(animals, 'cat'), undefined);
 
 // Notes, signs, shaking a grown tree, and a same-request pet replay.
 const notes = make();

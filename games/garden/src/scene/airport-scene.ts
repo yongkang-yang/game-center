@@ -7,7 +7,6 @@ import { Geo, P, BASE_MAT, METAL_MAT, GLOW_MAT } from './artisan';
 import { cachedModel } from './model-cache';
 import { island, type Season } from './scenery';
 import { AirportBuildings } from './airport-buildings';
-import { petModel, type AnimalModelKind } from './pet-model';
 import { passengerFlight, PASSENGER_STAND } from '../airport-passenger-flight';
 import { hasFreighter } from '../tropical-island';
 import { CARGO_APRON } from '../tropical-island-assets';
@@ -213,14 +212,14 @@ export class AirportScene {
     this.detailed.visible = close; this.distant.visible = !close;
     this.buildings.update(this.g, close, low, night);
     const now = this.previewNow ?? Date.now() + this.clock, received = this.g.airport?.reception;
-    const receptionVisible = close && !!received && now >= received.at && now < received.at + 20_000;
+    const receptionVisible = close && !!received && !received.item.startsWith('pet:') && now >= received.at && now < received.at + 20_000;
     const arrivalKey = receptionVisible ? String(received!.id) : '';
     if (arrivalKey !== this.arrivalKey) {
       this.arrivalKey = arrivalKey; this.clear(this.arrival);
       if (receptionVisible) {
-        const [type, kind] = received!.item.split(':');
-        if (type === 'pet') this.arrival.add(petModel(kind as AnimalModelKind));
-        else { const parcel = new Geo(); parcel.box(0, .25, 0, .5, .5, .5, '#a8c8ba'); this.arrival.add(parcel.toGroup({ cast: true })); }
+        const parcel = new Geo();
+        parcel.box(0, .25, 0, .5, .5, .5, '#a8c8ba');
+        this.arrival.add(parcel.toGroup({ cast: true }));
       }
     }
     if (receptionVisible) {

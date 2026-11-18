@@ -153,7 +153,7 @@ const GRANTS: readonly StyleGrant[] = [
   { id: 'paper:flower-language', requirement: '亲自收获两种不同的花就能解锁', kind: 'paper', when: (member) => varieties(member, 'harvest') >= 2 },
   { id: 'paper:paw', requirement: '喂一次宠物就能解锁', kind: 'paper', when: (member) => count(member, 'feedPet', 'operations') >= 1 },
   { id: 'paper:water', requirement: '喂一次鱼就能解锁', kind: 'paper', when: (member) => count(member, 'feedFish', 'operations') >= 1 },
-  { id: 'paper:cat', requirement: '摸一次来访的橘猫就能解锁', kind: 'paper', when: (member) => count(member, 'cat', 'operations') >= 1 },
+  { id: 'paper:cat', requirement: '累计摸摸小狗三次就能解锁', kind: 'paper', when: (member) => count(member, 'cat', 'operations') >= 1 || count(member, 'pet', 'operations') >= 3 },
   { id: 'paper:folded-flower', requirement: '藏一张纸条就能解锁', kind: 'paper', when: (member) => count(member, 'hideNote', 'operations') >= 1 },
   // No third-star counter exists on the base. This follows the member's own opened starlight.
   { id: 'paper:starlight', requirement: '在双星任务中亲自完成一次开花步骤就能解锁', kind: 'paper', when: (_member, garden, who) => contributed(garden, who, 'two_stars', 'bloom') >= 1 },
