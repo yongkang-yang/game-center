@@ -21,7 +21,7 @@ import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, im
 import './style.css';
 import { Vector3 } from 'three';
 import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/world';
-import { homeFinalCompletion, POND_CENTER } from './home-expansion';
+import { ManorCelebration, POND_CENTER } from './home-expansion';
 import { COTTAGE_AT } from './layout';
 import { buildPlant } from './scene/plants';
 import {
@@ -61,6 +61,7 @@ addEventListener('storage', (e) => {
   if (e.key === 'garden:code') code = e.newValue ?? '';
   if (e.key === 'gamecenter:player' || e.key === null) { location.reload(); return; }
   syncMe(); garden = null; mysteriesUI.reset(); observationsUI.reset(); gardenObservations.reset(); dogFinds.sync('', '');
+  manorCelebration.pause();
   document.querySelectorAll<HTMLElement>('.modal').forEach((el) => { el.hidden = true; });
   document.querySelectorAll('.mystery-discovery').forEach((el) => el.remove());
   $('hud').hidden = true; void refresh(false);
@@ -90,6 +91,8 @@ let code = '';
 let garden: Garden | null = null;
 let offset = 0; // server clock - local clock
 const now = () => Date.now() + offset;
+const manorCelebration = new ManorCelebration();
+let calendarFireworks = false;
 try { code = localStorage.getItem(CODE_KEY) ?? ''; } catch { /* ignore */ }
 
 function toast(msg: string, kind: '' | 'bad' | 'love' = '', ms = 3200) {
@@ -274,19 +277,11 @@ function render() {
   { const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me && x.status === 'active');
     world.setQuestMarks({ mound: q?.presentation?.digSpot, chest: q?.presentation?.chest }); }
   world.setLandscape(garden.cleared, regrown(garden, t), treeVariants(garden, t));
-  { // the chalkboard by the door, and fireworks on birthdays / anniversaries
+  { // The chalkboard by the door, with fireworks on commemorative days.
     const bt = boardToday(garden, t);
     world.board.set(bt, garden.chalk);
-    world.fireworks.active = bt.fireworks;
-    const latestBuild = garden.expansion.built.at(-1);
-    if (bt.theme === 'build' && latestBuild && homeFinalCompletion(garden, latestBuild.project)) {
-      const key = `garden:home-lv2-celebrated:${code}:${latestBuild.at}`;
-      let seen = false;
-      try { seen = localStorage.getItem(key) === '1'; localStorage.setItem(key, '1'); } catch { /* Storage is optional. */ }
-      // Offline returners have the durable memory instead of restarting the global celebration.
-      world.fireworks.active = !seen && t - latestBuild.at < 60_000;
-      if (world.fireworks.active) setTimeout(() => { world.fireworks.active = false; }, 8000);
-    }
+    calendarFireworks = bt.fireworks;
+    if (!document.hidden && navigator.onLine && !deviceInactive) manorCelebration.observe(garden, t, performance.now());
     if (bt.fireworks) {
       const key = `garden:festive:${code}`, today = String(dayOf(garden, t));
       let shown = '';
@@ -628,6 +623,7 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
 
 function forget() {
   code = ''; garden = null; mysteriesUI.reset(); observationsUI.reset(); dogFinds.sync('', '');
+  manorCelebration.pause();
   if (operator.active) return; // the operator's own saved garden is never touched
   try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
 }
@@ -911,7 +907,7 @@ function boardHomeHtml() {
       ${days ? `<ul class="days">${days}</ul>` : '<p class="muted small-print">还没有记下日子，点「编辑日子」添加纪念日和生日。</p>'}
       ${garden.chalk ? `<p class="muted small-print">黑板上的作品是${esc(nickOf(garden.chalk.by))}${ago(garden.chalk.at)}留下的。</p>` : ''}`;
 }
-function showBoardCard() { hideInfo(); noticeCenter.open('home'); }
+function showBoardCard() { hideInfo(); noticeCenter.open(); }
 
 function showDecor(id: string) {
   openInfo(() => {
@@ -2586,7 +2582,7 @@ const noticeCenter = setupNoticeCenter({ garden: () => garden, me: () => me, hom
   unreadChanged: count => world.mailbox.setUnread(count),
 });
 function syncNewsDot() { noticeCenter.sync(); }
-$('btnNews').addEventListener('click', () => { hideInfo(); noticeCenter.open('messages'); });
+$('btnNews').addEventListener('click', showBoardCard);
 $('boardRead').addEventListener('click', showBoardCard);
 function openMailbox() { hideInfo(); noticeCenter.open('unread'); }
 $('mailboxAccess').addEventListener('click', openMailbox);
@@ -2801,6 +2797,7 @@ const inactiveDialog = $('deviceInactive') as HTMLDialogElement;
 inactiveDialog.addEventListener('cancel', (e) => e.preventDefault());
 addEventListener('garden:device-inactive', () => {
   deviceInactive = true;
+  manorCelebration.pause();
   if (!inactiveDialog.open) inactiveDialog.showModal();
 });
 $('deviceContinue').addEventListener('click', async () => {
@@ -3003,6 +3000,7 @@ function frame(t: number) {
   // A delayed first frame may have a timestamp from before module initialization finished.
   const dt = Math.max(0, (t - last) / 1000);
   last = t;
+  world.fireworks.active = !!garden && (calendarFireworks || manorCelebration.active(t));
   world.update(Math.min(0.1, dt));
   positionBoardAccess();
   if(world.insideHome)updateHomeTarget();
@@ -3018,7 +3016,11 @@ function frame(t: number) {
 requestAnimationFrame(frame);
 setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 20_000);
 setInterval(render, 60_000); // growth, thirst and events move with the clock
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) manorCelebration.pause();
+  else refresh();
+});
+addEventListener('offline', () => manorCelebration.pause());
 
 // ---------- boot ----------
 (async () => {
