@@ -93,10 +93,15 @@ await page.request.post(base + '/api/dev/js', { data: `const c=g.warehouse.centr
 await page.evaluate(() => garden.refresh()); await page.locator('[data-wh-tab="4"]').click();
 assert.match(await page.locator('#warehouseBody').innerText(), /用途尚未明晰/);
 assert.ok(!(await page.evaluate(() => JSON.stringify(garden.state.warehouse))).includes('上界秘密用途'));
+const depositWood = page.locator('#warehouseBody [data-wh-deposit="wood"]');
+assert.equal(await depositWood.count(), 0, 'Collections must not show the raw-material deposit');
 await page.screenshot({ path: out + '/warehouse-special-mobile.png' });
-await page.locator('[data-wh-deposit="wood"]').click();
+await page.getByRole('button', { name: '原料', exact: true }).click();
+const woodBeforeDeposit = await page.evaluate(() => garden.state.warehouse.stock.wood ?? 0);
+await depositWood.click();
 await drainActions();
 await page.waitForFunction(() => garden.state.warehouse.central.bags[garden.state.members[0].id].stock.wood === 1);
+assert.equal(await page.evaluate(() => garden.state.warehouse.stock.wood), woodBeforeDeposit + 1);
 console.log('factory UI input and return');
 await page.locator('#warehouseClose').click();
 const beforeProduction = await page.evaluate(() => ({wood:garden.state.warehouse.stock.wood,plank:garden.state.warehouse.stock.plank}));
