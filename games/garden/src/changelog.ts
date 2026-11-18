@@ -4,6 +4,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-18-construction-records', date: '2026-11-18', title: '工地提示更清楚了', items: [
+    '建设面板会说明怎样发起工程。如果工地已切换，花瓣和材料会保留，等你在当前工地重新送出。',
+  ] },
   { id: '2026-11-17-soft-light-surplus', date: '2026-11-17', title: '柔一点的阳光，更好整理的仓库', items: [
     '晴天的光影更柔和，几处设施的地基也贴合了地面。',
     '在仓库选中可出售的材料后，可以一次卖出多件，确认前会显示所得花瓣和腾出的空间。',

@@ -100,6 +100,7 @@ export const emptyExpansion = (): Expansion => ({ site: null, built: [] });
 export const isBuilt = (g: Pick<Garden, 'expansion'>, id: ProjectId) => g.expansion.built.some((b) => b.project === id);
 /** Projects that can be started now (their prerequisites are done and nothing else is being built). */
 export function availableProjects(g: Pick<Garden, 'expansion'> & Partial<Pick<Garden, 'islands' | 'warehouse' | 'freight' | 'tropicalIsland'>>) {
+  if (g.expansion.site) return [];
   return PROJECTS.filter((p) => !p.closed && !isBuilt(g, p.id) && p.requires.every((r) => isBuilt(g, r)) && (!p.airportStart || airportSupplyReady(g)) && (!p.harborDelivery || deliveredToHarbor(g, p.harborDelivery)) && (!p.freighter || g.tropicalIsland?.purchasedAt !== undefined && g.tropicalIsland.facilities.plane.level > 0));
 }
 /** Two working satellites and a real first delivery from the tier-three economy. */
@@ -183,9 +184,10 @@ export function layStone(g: Garden, who: string, project: ProjectId, now: number
 }
 
 /** Bring petals or materials from the warehouse to the site (as much as is still needed and you have). */
-export function deliver(g: Garden, what: MaterialId | 'petals', n: number, now: number, who: string | null = null) {
+export function deliver(g: Garden, what: MaterialId | 'petals', n: number, now: number, who: string | null = null, project?: ProjectId) {
   const s = g.expansion.site;
   if (!s) throw new GardenError('现在没有在盖的东西');
+  if (project !== undefined && s.project !== project) throw new GardenError('工地已经换了，请查看当前工程再送材料');
   if (s.startedAt) throw new GardenError('材料都送齐了，正在施工');
   const need = remaining(s)[what] ?? 0;
   if (!need) throw new GardenError('这样已经够了');

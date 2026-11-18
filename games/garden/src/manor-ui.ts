@@ -2,9 +2,9 @@
 // 建设 page), the site, the animals' cards and the farm's chips in
 // 「花园需要你」. Everything goes through `act` like the rest of the garden.
 import {
-  type Garden, type Action, type MaterialId, type AnimalKind, type Built, MATERIALS, materialOf, warehouseCap, have,
-  projectOf, availableProjects, remaining, stonesMissing, buildProgress, deliveredShare, isBuilt,
-  ANIMALS, animalState, canMilk, hensOut, farmHas, hasFarm, farmNight, SELL_PRICE, HOUR,
+  type Garden, type Action, type MaterialId, type AnimalKind, type Built, materialOf, have,
+  projectOf, availableProjects, remaining, stonesMissing, buildProgress, deliveredShare,
+  ANIMALS, animalState, canMilk, hensOut, farmHas, hasFarm, farmNight, HOUR,
 } from './sim';
 import { homeProject, homeComplete, homeDone } from './home-expansion';
 import { homeSubproject } from './expansion';
@@ -40,7 +40,7 @@ export function setupManor(ctx: ManorContext) {
     const stones = homeSubproject(p.id) ? '' : g.members.map((m) => `<span class="stone${s.stones[m.id] ? ' on' : ''}">${s.stones[m.id] ? '🪨' : '◌'} ${esc(m.nick)}</span>`).join('');
     let body = '';
     if (s.startedAt && s.readyAt) {
-      body = `<p>正在施工，还要 <b>${hoursLeft(s.readyAt - t)}</b>。${homeProject(p.id) ? '三项工程都完成后，小黑板会一起庆祝' : '完工那天小黑板会庆祝 🎆'}</p>
+      body = `<p>正在施工，还要 <b>${hoursLeft(s.readyAt - t)}</b>。${homeProject(p.id) ? '小黑板会在完工当天更新' : '完工那天小黑板会庆祝 🎆'}</p>
         <div class="bar"><i style="width:${Math.round(buildProgress(s, t) * 100)}%"></i></div>`;
     } else {
       const left = remaining(s);
@@ -49,7 +49,7 @@ export function setupManor(ctx: ManorContext) {
         // short of a material: say where it comes from, so an empty-looking garden isn't a dead end
         const from = id !== 'petals' && mine < n ? materialOf(id)?.from : '';
         return `<div class="need"><span>${icon(id)} ${label(id)} 还差 <b>${n}</b> <small class="muted">（有 ${mine}）</small>${from ? `<br><small class="muted">从哪来：${esc(from)}</small>` : ''}</span>
-          <button class="primary small${k ? '' : ' off'}" data-manor="deliver:${id}:${n}" ${k ? '' : 'disabled'}>送 ${k || ''}</button></div>`;
+          <button class="primary small${k ? '' : ' off'}" data-manor="deliver:${p.id}:${id}:${n}" ${k ? '' : 'disabled'}>送 ${k || ''}</button></div>`;
       }).join('');
       body = `<div class="bar"><i style="width:${Math.round(deliveredShare(s) * 100)}%"></i></div>
         ${items || '<p>材料都送齐了</p>'}
@@ -69,7 +69,7 @@ export function setupManor(ctx: ManorContext) {
       parts.push(next.length ? next.map((p) => `<div class="item"><div class="item-t"><b>${esc(p.name)}</b><small>${esc(p.blurb)}<br>需要 ${costLine(p)} · 工期约 ${p.hours} 小时</small></div>
         <button class="primary small" data-manor="stone:${p.id}">${homeSubproject(p.id) ? '开始子工程' : '放奠基石开工'}</button></div>`).join('')
         : '<p class="muted">目前没有可开始的建设，先享受花园吧 ✿</p>');
-      parts.push('<p class="muted small-print">两个人各放一块奠基石才能动工；材料谁都可以送，一点一点送也行。</p>');
+      if (next.length) parts.push('<p class="muted small-print">需要奠基的工程由每位成员各放一块奠基石，子工程可以由一人发起。材料谁都可以分批送。</p>');
     }
     // finished projects are kept in 纪念册 › 扩建; here just a count
     if (g.expansion.built.length) parts.push(`<p class="muted small-print">已经建成 ${g.expansion.built.length} 处，在「纪念册 · 扩建」里回看。</p>`);
@@ -105,13 +105,19 @@ export function setupManor(ctx: ManorContext) {
   async function run(cmd: string) {
     const g = ctx.garden();
     if (!g) return;
-    const [k, a, b] = cmd.split(':');
+    const [k, a, b, count] = cmd.split(':');
     switch (k) {
-      case 'stone': await ctx.act([{ op: 'layStone', project: a as never }], '奠基石放好了', ctx.sfx.harvest); break;
+      case 'stone': {
+        const project = projectOf(a);
+        if (project) await ctx.act([{ op: 'layStone', project: project.id }], homeSubproject(project.id) ? '子工程已发起' : '奠基石放好了', ctx.sfx.harvest);
+        break;
+      }
       case 'deliver': {
-        const have_ = a === 'petals' ? g.petals : have(g.warehouse, a as MaterialId);
-        const n = Math.min(Number(b), have_);
-        if (n > 0) await ctx.act([{ op: 'deliver', what: a as never, n }], `送去了 ${icon(a as MaterialId | 'petals')} ${n}`, ctx.sfx.coin);
+        const project = projectOf(a);
+        const what = b as MaterialId | 'petals';
+        const stock = what === 'petals' ? g.petals : have(g.warehouse, what);
+        const n = Math.min(Number(count), stock);
+        if (project && n > 0) await ctx.act([{ op: 'deliver', project: project.id, what, n }], `送去了 ${icon(what)} ${n}`, ctx.sfx.coin);
         break;
       }
       case 'sell': await ctx.act([{ op: 'sell', what: a as MaterialId, n: 1 }], `卖掉了一个${label(a as MaterialId)}`, ctx.sfx.coin); break;
