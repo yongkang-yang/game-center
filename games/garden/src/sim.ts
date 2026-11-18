@@ -28,14 +28,14 @@ export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
 import { avatarOk } from './avatars.js';
 import {
-  HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, ISLET_BEDS, normalizeIslands, defaultIslands, islandAt, insideIsland, islandDisc, toLocal, toWorld,
+  HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, ISLET_BEDS, normalizeIslands, defaultIslands, homeOutline, islandAt, insideIsland, islandDisc, toLocal, toWorld,
   alongLink, linkDeckY, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
 } from './islands.js';
 export * from './islands.js';
 import { regrown, regrowReward } from './regrow.js';
 export { regrown, regrowReward, treeVariants, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
 import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
-import { homeDone, homeProject, homeFinalCompletion, homePondLevel, fishCapacity, inPond } from './home-expansion.js';
+import { homeDone, homeLv3Milestones, homeTerrainLevel, homeProject, homeFinalCompletion, homePondLevel, manorLv3Optional, fishCapacity, inPond } from './home-expansion.js';
 export { fishCapacity } from './home-expansion.js';
 import { emptyExpansion, settleExpansion, shownIslands, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
@@ -592,12 +592,17 @@ export function boardToday(g: Garden, now: number): BoardToday {
   }
   const ms = dayMilestone(together);
   // the manor grew today: the board says so all day, with fireworks (birthdays and anniversaries still come first)
-  const built = (g.expansion?.built ?? []).filter((b) => localDate(g, b.at).day === today.day).at(-1);
+  const builds = (g.expansion?.built ?? []).filter(b => localDate(g, b.at).day === today.day);
+  const built = builds.filter(b => !manorLv3Optional(b.project)).at(-1) ?? builds.at(-1);
+  const foundation = homeLv3Milestones(g).find(e => e.kind === 'foundation' && localDate(g, e.at).day === today.day);
+  if (!events.length && foundation && (!built || foundation.at > built.at)) {
+    return { small: '三级扩建中', big: foundation.title, sub: foundation.names.filter(Boolean).join(' & '), theme: 'build', fireworks: false, together, events };
+  }
   if (built && !events.length) {
     const p = projectOf(built.project);
     if (homeProject(built.project)) return { small: homeFinalCompletion(g, built.project) ? '庄园扩建完成' : (built.project.startsWith('home_final') || built.project === 'home_landscape' ? '三级扩建中' : '二级扩建中'), big: homeFinalCompletion(g, built.project) ? (built.project === 'home_landscape' ? '主岛三级竣工啦' : '主岛二级竣工啦') : p?.name ?? '子工程完工', sub: built.names.filter(Boolean).join(' & '), theme: 'build', fireworks: homeFinalCompletion(g, built.project), together, events };
     if (built.project === 'runway_3') return { small: '云间的纪念日', big: '跑道通航啦', sub: built.names.filter(Boolean).join(' & '), theme: 'flight', fireworks: true, together, events };
-    return { small: '庄园扩建完成', big: p?.name ?? '新地方', sub: built.names.filter(Boolean).join(' & ') + (countLine ? ` · ${countLine}` : ''), theme: 'build', fireworks: true, together, events };
+    return { small: '庄园扩建完成', big: p?.name ?? '新地方', sub: built.names.filter(Boolean).join(' & ') + (countLine ? ` · ${countLine}` : ''), theme: 'build', fireworks: !manorLv3Optional(built.project), together, events };
   }
   if (events.length) {
     const e = events[0];
@@ -1393,9 +1398,13 @@ function placeStarterDecor(g: Garden) {
     else g.inventory[s.kind] = (g.inventory[s.kind] ?? 0) + 1;
   }
 }
+const finalLawnOutline = homeOutline(3);
 export function decorSpotOk(x: number, z: number, g: LandscapeState & Partial<Pick<Garden, 'islands' | 'expansion'>> = {}) {
-  const ring = g.islands && g.expansion && homeDone(g as Garden, 'home_land') ? 1.5 : 0;
+  const ring = g.islands && g.expansion ? 1.5 * (homeTerrainLevel({ islands: g.islands, expansion: g.expansion }) - 1) : 0;
   if ((x / (7.9 + ring)) ** 2 + (z / (6.9 + ring)) ** 2 > 1) return false;
+  // Newly placeable ground stays inside the rendered turf, including its narrow inlets.
+  if (ring === 3 && (x / 9.4) ** 2 + (z / 8.4) ** 2 > 1
+    && Math.hypot(x, z) > finalLawnOutline(Math.atan2(z, x)) * .94 - .08) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
   if (!amenityClear(g, x, z, .7)) return false;
   if (inCottage(x, z, 0.3) || secondaryCottageBlocks(g,x,z,.9)) return false;

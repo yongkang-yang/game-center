@@ -1,3 +1,4 @@
+import { loadManorModel } from './manor-model';
 import {
   AmbientLight, Box3, BoxGeometry, PropertyBinding, Group, Mesh, MeshBasicMaterial, Object3D, PointLight,
   Raycaster, Vector3, CanvasTexture, SRGBColorSpace, type MeshStandardMaterial,
@@ -73,6 +74,7 @@ export class CottageHome {
   private shellPending: Promise<void> | null = null;
   private exteriorLevel = 1;
   private shellRevision = 0;
+  private displayedShell: 'base' | 'lv2' | 'lv3' | null = null;
   onExteriorChanged: (() => void) | null = null;
 
   setExteriorLevel(level: number) {
@@ -108,12 +110,18 @@ export class CottageHome {
   /** Loads the detailed exterior. Failing is fine: the walk-in model's own exterior stays. */
   ensureShell(): Promise<void> {
     if (this.shellPending) return this.shellPending;
-    this.shellGlow = [];
-    const revision = ++this.shellRevision, upgraded = this.exteriorLevel >= 2;
+    const revision = ++this.shellRevision;
+    const level = this.exteriorLevel, upgraded = level >= 2;
     this.shellPending = (async () => {
-      const gltf = await loadModel(upgraded ? `./models/manor/cottage-lv${this.exteriorLevel}.glb` : './models/interior/cottage-shell.glb', 'cottage');
+      const preferred = level === 3 ? await loadManorModel('home-cottage-lv3') : null;
+      if (revision !== this.shellRevision) return;
+      const variant = preferred ? 'lv3' : upgraded ? 'lv2' : 'base';
+      if (this.shell && variant === this.displayedShell) return;
+      const gltf = preferred ?? await loadModel(upgraded ? './models/manor/cottage-lv2.glb' : './models/interior/cottage-shell.glb', 'cottage');
+      if (preferred) loadProgress.set('cottage', 1);
       if (revision !== this.shellRevision) return;
       const shell = gltf.scene;
+      const glow: MeshStandardMaterial[] = [];
       shell.name = 'cottage_shell';
       shell.traverse(object => {
         if (!(object instanceof Mesh)) return;
@@ -121,11 +129,11 @@ export class CottageHome {
         object.material = (object.material as MeshStandardMaterial).clone();
         const material = object.material as MeshStandardMaterial;
         const mask = material.map && glassMask(material.map.image as CanvasImageSource & { width: number; height: number });
-        if (mask) { material.emissiveMap = mask; material.emissive.set('#ffc56e'); material.emissiveIntensity = 0; this.shellGlow.push(material); }
+        if (mask) { material.emissiveMap = mask; material.emissive.set('#ffc56e'); material.emissiveIntensity = 0; glow.push(material); }
       });
       // The porch as measured by cottage_shell_from_ai.py (door plane, porch floor). Taps never test the
       // 150k-triangle mesh: a cheap invisible collider stands for the house and a box for the door.
-      const info: ShellInfo | null = upgraded ? { porch: { door: { x: this.exteriorLevel >= 3 ? .07 : 0, z: 1.29, width: .66, height: 1.15 }, floorY: .17 } } : await fetch('./models/interior/cottage-shell.json').then(r => r.ok ? r.json() : null).catch(() => null);
+      const info: ShellInfo | null = upgraded ? { porch: { door: { x: preferred ? .07 : 0, z: 1.29, width: .66, height: 1.15 }, floorY: .17 } } : await fetch('./models/interior/cottage-shell.json').then(r => r.ok ? r.json() : null).catch(() => null);
       if (revision !== this.shellRevision) return;
       shell.updateMatrixWorld(true);
       const box = new Box3().setFromObject(shell);
@@ -142,8 +150,9 @@ export class CottageHome {
       shell.add(body, door);
       this.porch = { door: new Vector3(d.x, floor, d.z), floorY: floor };
       this.shell?.removeFromParent();
-      this.shellGlow = upgraded ? [] : this.shellGlow;
+      this.shellGlow = upgraded ? [] : glow;
       this.shell = shell;
+      this.displayedShell = variant;
       this.group.add(shell);
       if (this.fallback.parent) { this.group.remove(this.fallback); }
       this.applyVisibility();

@@ -4,8 +4,14 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-18-construction-progress', date: '2026-11-18', title: '建设进度更清楚了', items: [
+    '在「建设」里可以一起查看庄园等级和已开放工程的进度。',
+  ] },
+  { id: '2026-11-18-construction-supply', date: '2026-11-18', title: '建设与捐献更安心', items: [
+    '材料有了来源才会开放工程。旧页面无法确认捐献去向时，会请你刷新，花瓣和材料会保留。完工后可在纪念册回看。',
+  ] },
   { id: '2026-11-18-construction-records', date: '2026-11-18', title: '工地提示更清楚了', items: [
-    '建设面板会说明怎样发起工程。如果工地已切换，花瓣和材料会保留，等你在当前工地重新送出。',
+    '建设面板会说明怎样发起工程。新版页面上，若送出时工地已经切换，这次捐献的花瓣和材料会保留。',
   ] },
   { id: '2026-11-17-soft-light-surplus', date: '2026-11-17', title: '柔一点的阳光，更好整理的仓库', items: [
     '晴天的光影更柔和，几处设施的地基也贴合了地面。',

@@ -5,6 +5,7 @@ import { PROJECTS, availableProjects, remaining, stonesMissing, buildProgress, p
 import { landscapeMaterials, warehouseCap, have, store } from '../src/materials';
 import { LANDSCAPE } from '../src/landscape';
 import { FARM } from '../src/islands';
+import { applyStoryRequest } from '../../../lib/garden-stories';
 
 const t0 = Date.UTC(2026, 9, 16, 9);
 const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0); join(g, { id: 'b', nick: '乙' }, t0); return g; };
@@ -73,7 +74,7 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   apply(g, { op: 'layStone', project: 'pigsty' }, 'b', done);
   for (const [id, n] of Object.entries(pig.materials)) store(g.warehouse, id as never, n!);
   g.petals += pig.petals;
-  for (const what of [...Object.keys(pig.materials), 'petals']) apply(g, { op: 'deliver', what: what as never, n: 999 }, 'a', done);
+  for (const what of [...Object.keys(pig.materials), 'petals']) apply(g, { op: 'deliver', project: 'pigsty', what: what as never, n: 999 }, 'a', done);
   tick(g, done + pig.hours * HOUR + 1);
   assert.equal(g.islands.find((i) => i.id === FARM)!.level, 2);
   // a server round trip keeps it all
@@ -82,25 +83,28 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   assert.deepEqual(again.islands, g.islands);
 }
 
-// A delayed donation from a completed site must not pay the next project.
+// A delayed donation from a completed site must not pay the next project, even from an older client.
 {
   const g = make();
   g.petals = 500;
   const farm = projectOf('farm')!;
   for (const [what, n] of Object.entries(farm.materials)) store(g.warehouse, what as 'wood' | 'stone', n!);
   for (const who of ['a', 'b']) apply(g, { op: 'layStone', project: 'farm' }, who, t0);
-  for (const what of ['wood', 'stone', 'petals'] as const) apply(g, { op: 'deliver', project: 'farm', what, n: 999 }, 'a', t0);
+  applyStoryRequest(g, [{ op: 'deliver', what: 'wood', n: 999 }], 'a', '', t0);
+  assert.equal(g.expansion.site!.delivered.wood, farm.materials.wood, 'legacy requests work on the first site');
+  for (const what of ['stone', 'petals'] as const) apply(g, { op: 'deliver', project: 'farm', what, n: 999 }, 'a', t0);
   const done = t0 + farm.hours * HOUR;
   applyAll(g, [{ op: 'layStone', project: 'home_land' }], 'b', done);
   store(g.warehouse, 'wood', 3);
   for (const what of ['wood', 'petals'] as const) {
     const before = structuredClone(g);
-    assert.throws(() => apply(g, { op: 'deliver', project: 'farm', what, n: 3 }, 'a', done), /工地已经换了/);
+    assert.throws(() => applyStoryRequest(g, [{ op: 'deliver', project: 'farm', what, n: 3 }], 'a', `stale-farm-${what}`, done), /工地已经换了/);
+    assert.throws(() => applyStoryRequest(g, [{ op: 'deliver', what, n: 3 }], 'a', '', done), /请刷新页面/);
     assert.deepEqual(g, before, 'rejected donations preserve the new site and balances');
   }
-  apply(g, { op: 'deliver', project: 'home_land', what: 'wood', n: 1 }, 'a', done);
-  apply(g, { op: 'deliver', what: 'wood', n: 1 }, 'b', done);
-  assert.equal(g.expansion.site!.delivered.wood, 2, 'older clients can still donate');
+  applyStoryRequest(g, [{ op: 'deliver', project: 'home_land', what: 'wood', n: 1 }], 'a', 'current-home-land', done);
+  assert.equal(g.expansion.site!.delivered.wood, 1);
+  assert.equal(have(g.warehouse, 'wood'), 2);
 }
 
 // The factory island's bill exceeds Lv1 capacity. Stage donations through the real warehouse.

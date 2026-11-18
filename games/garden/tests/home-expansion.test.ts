@@ -5,6 +5,7 @@ import { homeDone, homeComplete, homeTerrainLevel, homePondLevel, fishCapacity, 
 import { LINKS, linksFor, linkEnds, homeOutline } from '../src/islands';
 import { withLedger, type LedgerEvent } from '../src/economy';
 import { setupManor } from '../src/manor-ui';
+import { homeNews } from '../src/home-news';
 import { runTestCheat } from '../../../lib/garden-test-tools';
 
 const at = Date.UTC(2026, 9, 20, 10);
@@ -13,7 +14,7 @@ function finish(g: ReturnType<typeof make>, id: ProjectId, now: number) {
   const p = projectOf(id)!;
   g.petals += p.petals; g.warehouse.stock = { ...p.materials };
   apply(g, { op: 'layStone', project: id }, 'a', now);
-  for (const what of [...Object.keys(p.materials), 'petals']) apply(g, { op: 'deliver', what: what as never, n: 999 }, 'a', now);
+  for (const what of [...Object.keys(p.materials), 'petals']) apply(g, { op: 'deliver', project: id, what: what as never, n: 999 }, 'a', now);
   if (stonesMissing(g).length) apply(g, { op: 'layStone', project: id }, 'b', now);
   const ready = now + p.hours * HOUR;
   tick(g, ready - 1); assert.ok(g.expansion.site);
@@ -96,8 +97,22 @@ assert.deepEqual(costs.map(p => [p.petals, p.materials.wood, p.materials.stone, 
     button.dataset.manor = donation[1];
     doc.dispatchEvent(new Event('click'));
     assert.deepEqual(calls.pop()?.actions, [{ op: 'deliver', project: 'home_cottage', what: 'wood', n: 1 }]);
-    g.expansion.site = { project: 'home_final_land', openedAt: at, stones: {}, delivered: {}, startedAt: at, readyAt: at + 24 * HOUR };
-    assert.match(panel.planHtml(), /小黑板会在完工当天更新/);
+
+    g.memos = [{ id: 'birthday', kind: 'birthday', title: 'A', date: '2000-10-21' }];
+    g.petals = cottage.petals;
+    g.warehouse.stock = { ...cottage.materials };
+    for (const what of ['wood', 'stone', 'petals'] as const) {
+      apply(g, { op: 'deliver', project: 'home_cottage', what, n: 999 }, 'a', at);
+    }
+    assert.match(panel.planHtml(), /完工后可在「纪念册 · 扩建」回看/);
+    assert.doesNotMatch(panel.planHtml(), /小黑板/);
+    const ready = at + cottage.hours * HOUR;
+    assert.equal(g.expansion.site!.readyAt, ready);
+    tick(g, ready);
+    assert.equal(boardToday(g, ready).theme, 'birthday');
+    assert.notEqual(boardToday(g, ready + 24 * HOUR).theme, 'build');
+    assert.ok(homeNews(g, 'a').some(e => e.id === `built:home_cottage:${ready}`));
+    assert.match(panel.builtList(g), /小屋扩建/);
   } finally {
     Reflect.deleteProperty(globalThis, 'document');
   }

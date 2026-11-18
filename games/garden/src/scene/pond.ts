@@ -4,10 +4,13 @@
 // The island cap is one coarse mesh, so the hole is cut with the stencil buffer instead of geometry: an
 // invisible lid at ground level marks the opening (only where nothing nearer covers it), then the basin's
 // inside faces draw there ignoring the ground's depth, then fish, reeds and food draw normally inside.
-import { Geo, Rand } from './artisan';
+import { BASE_MAT, METAL_MAT, GLOW_MAT, Geo, Rand } from './artisan';
 import { tree } from './scenery';
 import { pondPoint, pondRadii } from '../home-expansion';
 import { loadModel } from '../loading';
+import { BOARDWALK_MOUNT, manorBoardwalk, manorWaterfallShore } from './manor-landscape';
+import { loadManorModel, mountManorModel } from './manor-model';
+import type { ManorModelSlot } from '../home-model-slots';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { AnimationMixer, Box3, Object3D } from 'three';
 import { gpuPond } from './grass';
@@ -110,21 +113,50 @@ export class Pond {
   private async loadManorArt() {
     const generation = ++this.artGeneration;
     if (this.level < 2) return;
+    if (this.level === 3) {
+      const shore = new Group(), boardwalk = new Group();
+      const { x, y, z, rotationY } = BOARDWALK_MOUNT;
+      boardwalk.position.set(x, y, z);
+      boardwalk.rotation.y = rotationY;
+      // The procedural deck follows the actual waterline in pond-local coordinates.
+      const walk = manorBoardwalk();
+      boardwalk.updateMatrix();
+      walk.applyMatrix4(boardwalk.matrix.clone().invert());
+      shore.add(manorWaterfallShore());
+      boardwalk.add(walk);
+      this.manorArt.add(shore, boardwalk);
+      this.manorArt.traverse(node => { node.userData.pond = true; if (node instanceof Mesh) node.renderOrder = 1.4; });
+      const mount = async (slot: ManorModelSlot, anchor: Group) => {
+        anchor.name = slot;
+        const model = await loadManorModel(slot);
+        if (!model || generation !== this.artGeneration) return;
+        mountManorModel(anchor, model.scene);
+        anchor.traverse(o => { o.userData.pond = true; if (o instanceof Mesh) o.renderOrder = 1.4; });
+        if (anchor === shore) this.onArtChanged?.(true);
+      };
+      await Promise.all([mount('home-pond-lv3', shore), mount('home-boardwalk-lv3', boardwalk)]);
+      return;
+    }
     try {
-      const [shore, bridge] = await Promise.all([loadModel(`./models/manor/pond-lv${this.level >= 3 ? 3 : 2}.glb`), loadModel(this.level >= 3 ? './models/manor/pond-boardwalk.glb' : './models/manor/pond-bridge.glb')]);
-      if (generation !== this.artGeneration || this.level < 2) return;
-      const bank = shore.scene.clone(true), crossing = bridge.scene.clone(true);
-      crossing.position.set(-1.12,.20,.05); crossing.rotation.y = Math.PI / 2;
-      if (this.level >= 3) {
-        crossing.position.set(-1.05,.31,.14); crossing.rotation.y = .12; crossing.scale.setScalar(1.45);
-        const boat = (await loadModel('./models/manor/pond-boat.glb')).scene.clone(true);
-        if (generation !== this.artGeneration) return;
-        boat.position.set(-.75,.18,.97); boat.scale.setScalar(.7); boat.rotation.y = .45; this.manorArt.add(boat);
-      }
+      const [shore, bridge] = await Promise.all([loadModel('./models/manor/pond-lv2.glb'), loadModel('./models/manor/pond-bridge.glb')]);
+      if (generation !== this.artGeneration) return;
+      const bank = shore.scene, crossing = bridge.scene;
+      crossing.position.set(-1.12, .20, .05);
+      crossing.rotation.y = Math.PI / 2;
       this.manorArt.add(bank, crossing);
-      const islandTree = new Geo(); tree(islandTree, new Rand(341), 0, 0, .31, ['#f2b8c6','#f6c9d3','#eaa3b6','#f9dbe1'], false);
-      const blossom = islandTree.toGroup(); blossom.position.y = .28; this.manorArt.add(blossom);
-      this.manorArt.traverse(o => { o.userData.pond = true; if (o instanceof Mesh) { o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone(); o.geometry = o.geometry.clone(); o.castShadow = true; o.receiveShadow = true; o.renderOrder = 1.4; } });
+      const islandTree = new Geo();
+      tree(islandTree, new Rand(341), 0, 0, .31, ['#f2b8c6','#f6c9d3','#eaa3b6','#f9dbe1'], false);
+      const blossom = islandTree.toGroup();
+      blossom.position.y = .28;
+      this.manorArt.add(blossom);
+      this.manorArt.traverse(o => {
+        o.userData.pond = true;
+        if (o instanceof Mesh) {
+          o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone();
+          o.castShadow = o.receiveShadow = true;
+          o.renderOrder = 1.4;
+        }
+      });
       this.onArtChanged?.(true);
       // Animated water ribbon from the high back ledge into the existing live basin.
       const ribbon = new Mesh(new BoxGeometry(.15,.25,.035), new MeshStandardMaterial({color:'#8ed7e5',transparent:true,opacity:.75,roughness:.2}));
@@ -132,7 +164,7 @@ export class Pond {
     } catch { /* Preserve the functional basin and removable stones on load failure. */ }
   }
   get currentLevel() { return this.level; }
-  constructor(level = 1) {
+  constructor(level = 1, loadArt = true) {
     this.level = level;
     const r = rng(404);
     const parts: BufferGeometry[] = [];
@@ -164,7 +196,6 @@ export class Pond {
     gpuPond(this.waterMat);
     this.water = new Mesh(wg, this.waterMat);
     this.water.position.y = SURFACE;
-    if (level >= 3) this.water.scale.set(.92,1,.92);
     this.water.renderOrder = 2;
     // a soft white foam line along the rim, breathing slowly
     const fg = new RingGeometry(0.9, 1.0, 40, 1);
@@ -177,7 +208,7 @@ export class Pond {
     this.group.add(this.water, this.algae, this.foam);
     this.group.position.copy(POND_C);
     this.group.add(this.manorArt);
-    void this.loadManorArt();
+    if (loadArt) void this.loadManorArt();
   }
 
   private shape(geometry: BufferGeometry) {
@@ -193,16 +224,16 @@ export class Pond {
     if (level === this.level) return;
     // Keep the public group and all fish objects. Replace the basin, lid and surface only.
     this.level = level; this.artGeneration++; this.onArtChanged?.(false);
-    const replacement = new Pond(level);
+    const replacement = new Pond(level, false);
     for (const child of [...this.group.children]) {
       if (this.fish.some(f => f.mesh === child)) continue;
       this.group.remove(child);
-      child.traverse(o => { if ((o as Mesh).isMesh) { const m = o as Mesh; m.geometry.dispose(); const mats = Array.isArray(m.material) ? m.material : [m.material]; mats.forEach(mat => mat.dispose()); } });
+      child.traverse(o => { if ((o as Mesh).isMesh) { const m = o as Mesh; m.geometry.dispose(); const mats = Array.isArray(m.material) ? m.material : [m.material]; mats.forEach(mat => { if (mat !== BASE_MAT && mat !== METAL_MAT && mat !== GLOW_MAT) mat.dispose(); }); } });
     }
     this.group.add(...[...replacement.group.children]);
     replacement.fishMat.dispose(); replacement.rippleMat.dispose();
     this.water = replacement.water; this.waterMat = replacement.waterMat;
-    replacement.artGeneration++; this.manorArt = replacement.manorArt; this.cascade = null;
+    this.manorArt = replacement.manorArt; this.cascade = null;
     void this.loadManorArt();
     this.algae = replacement.algae; this.foam = replacement.foam; this.foamMat = replacement.foamMat;
     this.food = []; this.ripples = [];

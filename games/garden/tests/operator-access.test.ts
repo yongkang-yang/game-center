@@ -10,6 +10,7 @@ import type { LedgerEvent } from '../src/economy.js';
 import { capacity, usedSP, reservedSP, have } from '../src/materials.js';
 import { settleFreight } from '../src/lighthouse-freight.js';
 import { settleRailway } from '../src/railway.js';
+import { availableProjects } from '../src/expansion.js';
 
 const at = Date.UTC(2026, 9, 18, 12), token = 'operator-test-token-000000000000';
 const saved = process.env.GARDEN_OPERATOR_TOKEN, realNow = Date.now;
@@ -93,7 +94,13 @@ try {
   assert.equal((await operatorPOST(new Request('https://garden.test', { method: 'POST', headers: { 'x-operator-token': token }, body: '{' }), () => sql)).status, 400);
   assert.equal((await post({ op: 'x', payload: 'a'.repeat(4001) })).status, 413);
 
+  const lv3Preview = { op: 'cheat', code: 'ABCDEF', cheat: { kind: 'homeStage', state: 'lv3ready' } };
+  assert.equal((await post(lv3Preview, null)).status, 401);
+  assert.equal((await post(lv3Preview, 'wrong')).status, 401);
+  assert.equal(queries, 0);
+
   const actions: TestCheat[] = [
+    ...(['lv3ready', 'lv3land', 'lv3complete', 'lv3amenities'] as const).map(state => ({ kind: 'homeStage' as const, state })),
     { kind: 'homeStage', state: 'land' }, { kind: 'homeStage', state: 'pond' }, { kind: 'homeStage', state: 'complete' },
     { kind: 'volcano', level: 1 }, { kind: 'volcano', level: 3 },
     { kind: 'petals' }, { kind: 'materials' }, { kind: 'buildNext' }, { kind: 'finishSite' }, { kind: 'maxLevels' },
@@ -111,6 +118,17 @@ try {
     assert.equal((await post({ op: 'inspectTest', code: 'ABCDEF' })).status, 403);
     assert.equal(writes, 0, 'ordinary gardens are refused before normalize or UPDATE');
   }
+  reset();
+  await cheat({ kind: 'homeStage', state: 'lv3ready' });
+  assert.ok(availableProjects(garden).some(p => p.id === 'home_final_land'));
+  assert.equal(garden.expansion.site, null);
+  await cheat({ kind: 'homeStage', state: 'lv3land' });
+  assert.ok(availableProjects(garden).some(p => p.id === 'home_landscape'));
+  await cheat({ kind: 'homeStage', state: 'lv3complete' });
+  assert.ok(availableProjects(garden).some(p => p.id === 'manor_observatory'));
+  await cheat({ kind: 'homeStage', state: 'lv3amenities' });
+  assert.ok(garden.expansion.built.some(b => b.project === 'manor_observatory'));
+
   reset();
   assert.equal((await post({ op: 'cheat', code: 'ZZZZZZ', cheat: { kind: 'petals' } })).status, 404);
   assert.equal((await post({ op: 'inspectTest', code: 'ZZZZZZ' })).status, 404);

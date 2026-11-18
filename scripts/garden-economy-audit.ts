@@ -2,7 +2,7 @@
 import { MATERIALS, type MaterialId, type Stock, SP, stockSP, landscapeMaterials } from '../games/garden/src/materials';
 import { FACTORIES, recipeFor } from '../games/garden/src/industry';
 import { SELL_PRICE, EMERGENCY_CATALOG } from '../games/garden/src/market';
-import { PROJECTS, projectOf, homeSubproject, type ProjectId, type ProjectInfo } from '../games/garden/src/expansion';
+import { PROJECTS, projectOf, homeSubproject, projectClosed, type ProjectId, type ProjectInfo } from '../games/garden/src/expansion';
 import { materialDetails, UPGRADE_COSTS } from '../games/garden/src/warehouse';
 import { STORAGE_CAPS } from '../games/garden/src/warehouse-capacity';
 import { newGarden } from '../games/garden/src/sim';
@@ -51,9 +51,10 @@ function projectTotals(projects: ProjectInfo[]) {
 }
 function manorStage(projects: ProjectInfo[]) {
   return {
-    projects: projects.map(({ id, requires, petals, materials, hours, closed }) => {
+    projects: projects.map(project => {
+      const { id, requires, petals, materials, hours } = project;
       const lineSP = Object.fromEntries(Object.entries(materials).map(([item, n]) => [item, n! * SP[item as MaterialId]]));
-      return { id, requires, closed: !!closed, petals, hours, materials, lineSP, materialsSP: stockSP(materials),
+      return { id, requires, closed: projectClosed({}, project), petals, hours, materials, lineSP, materialsSP: stockSP(materials),
         maxSingleMaterialLineSP: Math.max(...Object.values(lineSP)), stagedSingleUnitSP: Math.max(...Object.keys(materials).map(id => SP[id as MaterialId])),
         foundation: homeSubproject(id) ? 'single opener' : 'one stone per member' };
     }),

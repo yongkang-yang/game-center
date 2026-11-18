@@ -21,6 +21,9 @@ for (const project of ['farm', 'pigsty', 'barn', 'factory'] as const) g.expansio
 for (const id of ['farm', 'factory']) g.islands.push({ ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: id === 'farm' ? 3 : 1 });
 assert(!availableProjects(g).some(p => p.id === 'runway_1'), 'no dead-end site before tier-three supply');
 g.warehouse.stock = { cement: 24, asphalt: 18, steel: 12 };
+for (const project of ['mixer', 'blacksmith'] as const) g.expansion.built.push({ project, at: start, by: ['a', 'b'], names: ['A', 'B'] });
+assert(!availableProjects(g).some(p => p.id === 'runway_1'), 'the required steel and asphalt recipes are locked at level one');
+for (const project of ['mixer_2', 'blacksmith_2'] as const) g.expansion.built.push({ project, at: start, by: ['a', 'b'], names: ['A', 'B'] });
 assert(availableProjects(g).some(p => p.id === 'runway_1'));
 const noSatellites = structuredClone(g); noSatellites.islands = noSatellites.islands.filter(i => i.region === 'manor' && i.theme !== 'farm');
 assert(!availableProjects(noSatellites).some(p => p.id === 'runway_1'));
@@ -34,7 +37,7 @@ for (const n of [1, 2, 3] as const) {
   assert(shownIslands(g).some(i => i.id === `runway-${n}` && i.level === 0));
   assert.throws(() => apply(g, { op: 'layStone', project }, 'a', now), /已经放过/);
   for (const what of ['cement', 'steel', 'asphalt', 'petals'] as const)
-    withLedger(e => events.push(e), () => apply(g, { op: 'deliver', what, n: 999 }, 'b', now));
+    withLedger(e => events.push(e), () => apply(g, { op: 'deliver', project, what, n: 999 }, 'b', now));
   assert.equal(g.expansion.site!.startedAt, null, 'each member has an independent foundation stone');
   apply(g, { op: 'layStone', project }, 'b', now);
   assert.deepEqual(g.warehouse.stock, {}, 'paid materials leave the single shared warehouse');
