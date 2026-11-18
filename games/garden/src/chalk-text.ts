@@ -33,7 +33,8 @@ export function chalkTextKeep(b: ChalkFace): ChalkRect[] {
   for (const [text, y, size] of [[b.small, 384 * .2 + (b.theme === 'birthday' ? 26 : 0), 40], [b.big, b.theme === 'birthday' ? 192 : 384 * .48, 92], [b.sub, 384 * .74, 38]] as const) {
     if (text) result.push({ x: 65, y: y - size * .62 - 12, w: 382, h: size * 1.24 + 24 });
   }
-  if (b.theme === 'plain') result.push({ x: 396, y: 30, w: 80, h: 68 });
+  // Keep the heart's reservation inside the old construction theme's right edge (x = 462).
+  if (b.theme === 'plain') result.push({ x: 396, y: 30, w: 66, h: 68 });
   else result.push({ x: 50, y: 0, w: 412, h: 105 }, { x: 50, y: 292, w: 412, h: 92 });
   return result;
 }
