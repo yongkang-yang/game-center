@@ -3,7 +3,7 @@ import { Scene, Vector3 } from 'three';
 import { DogFindSession, ORDINARY_FINDS } from '../src/dog-finds';
 import { Dog } from '../src/scene/dog';
 import { FETCH_RETURN } from '../src/scene/ball-flight';
-import { newGarden } from '../src/sim';
+import { newGarden, petGround, petWalkable } from '../src/sim';
 
 const session = new DogFindSession();
 session.setScope('HOME', 'a');
@@ -49,5 +49,22 @@ for (let t = 10; t < 15; t += 0.1) dog.update(0.1, t);
 assert.equal(found, 1, 'scope reset cancels in-flight delivery');
 state.mode = 'fetch'; dog.returnFind(() => found++);
 assert.equal(state.mode, 'fetch', 'never interrupts ball fetching');
+
+const puppy = new Dog();
+(puppy as unknown as { modelRequested: boolean }).modelRequested = true;
+puppy.setGarden(g);
+puppy.setState({ visible: true, age: 0, hungry: false, night: false, waiting: false, mopey: false });
+puppy.position.set(13, petGround(13, 7.2, g.islands), 7.2);
+let puppyDelivery: Vector3 | undefined;
+let deliveries = 0;
+puppy.returnFind(() => { puppyDelivery = puppy.position.clone(); deliveries++; });
+for (let frame = 1; frame <= 40 * 60 && !puppyDelivery; frame++) {
+  puppy.update(1 / 60, frame / 60);
+  assert(petWalkable(g, puppy.position.x, puppy.position.z), 'the puppy stays on the bridge or grass');
+}
+assert(puppyDelivery, 'the puppy returns its find across the default flower-islet bridge');
+assert(puppyDelivery.distanceTo(FETCH_RETURN) < .12, 'the puppy shows the find at the player');
+puppy.update(1 / 60, 40 + 1 / 60);
+assert.equal(deliveries, 1, 'the find is shown once');
 assert.equal(JSON.stringify(g), before, 'no reward, Note, quest, or permanent discovery mutation');
 console.log('dog finds: pacing, personal delivery, navigation and interruption passed');

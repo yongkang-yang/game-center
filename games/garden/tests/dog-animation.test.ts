@@ -187,7 +187,17 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
     }
     let time = 0;
     const advance = (seconds:number) => {for(let i=0;i<Math.ceil(seconds*60);i++){time+=1/60;dog.update(1/60,time);}};
+    dog.position.set(1.4, 0, 5.3);
+    dog.group.rotation.y = Math.PI / 2;
+    Object.assign(state, { heading: Math.PI / 2, facing: Math.PI / 2 });
     state.mode='sit';state.timer=5;advance(1.4);assert.equal(animation.clip,'sit_idle');
+    dog.pointAt(3.4, 0, 5.3);
+    advance(1.5);
+    const seatedHead = animation.group.getObjectByName('golden_head')!;
+    const forward = seatedHead.getWorldDirection(new Vector3());
+    assert(forward.x > .93 && Math.abs(forward.z) < .07, 'the seated dog looks ahead in its own facing direction');
+    assert(forward.y < -.20, 'the seated dog lowers its head toward the grass in front');
+    dog.clearPointer();
     state.mode='rest';state.timer=8;advance(1);assert.equal(animation.clip,'sleep');
     near(animation.group.position.y, 0);
     dog.pet();advance(.3);assert.equal(animation.clip,'pet');

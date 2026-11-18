@@ -550,7 +550,7 @@ export class Dog {
     let wp = this.path[0] ?? this.target;
     if (this.path.length > 1 && Math.hypot(wp.x - p.x, wp.z - p.z) < 0.12 && this.clearPath(p,this.path[1])) { this.path.shift(); wp = this.path[0]; }
     const dx = wp.x - p.x, dz = wp.z - p.z, d = Math.hypot(dx, dz);
-    if (d < 0.025 && this.path.length > 1) { this.path.shift();return false; }
+    if (d === 0 && this.path.length > 1) { this.path.shift(); return false; }
     if (dogArrived(d) && this.path.length <= 1) return true;
     const direction = Math.atan2(dx, dz);
     if (!backwards) this.facing = direction;
@@ -560,7 +560,7 @@ export class Dog {
     if (step === 0) return false;
     // Follow the validated segment exactly; only the displayed heading eases.
     // Steering away from a waypoint cuts pond corners and jams in narrow gaps.
-    const next = this.stepPoint.set(p.x + dx / d * step, p.y, p.z + dz / d * step);
+    const next = step === d ? this.stepPoint.copy(wp) : this.stepPoint.set(p.x + dx / d * step, p.y, p.z + dz / d * step);
     if (this.clearPath(p, next)) {
       p.copy(next);
       p.y = petGround(p.x, p.z, this.obstacles.islands);
