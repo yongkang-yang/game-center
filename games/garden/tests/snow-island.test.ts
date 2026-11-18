@@ -12,7 +12,8 @@ import { homeNews } from '../src/home-news';
 import { EMERGENCY_CATALOG, SELL_PRICE } from '../src/market';
 import { Vector3 } from 'three';
 import { snowCableCurve, snowCableYaw, snowRegionVisible } from '../src/scene/snow-island-scene';
-import { SNOW_CABLE_FROM, SNOW_CABLE_TO } from '../src/snow-island-assets';
+import { SNOW_CABLE_FROM, SNOW_CABLE_TO, SNOW_PADS } from '../src/snow-island-assets';
+import { ISLAND_DESIGN } from '../src/islands';
 
 const t0 = Date.UTC(2026, 10, 17, 9), MIN = 60_000;
 function make(level: 1 | 2 | 3 = 1) {
@@ -153,5 +154,11 @@ for (const level of [1, 2, 3] as const) {
   assert(rail.dot(direction) > .999999, 'the supplied local-X hanger rail follows the fixed cable');
   assert(a.toArray().every((n, i) => Math.abs(n - [SNOW_CABLE_FROM.x, SNOW_CABLE_FROM.y, SNOW_CABLE_FROM.z][i]) < 1e-8));
   assert(b.toArray().every((n, i) => Math.abs(n - [SNOW_CABLE_TO.x, SNOW_CABLE_TO.y, SNOW_CABLE_TO.z][i]) < 1e-8));
+  // Island pylons (±0.45 m, radius 0.085) stay clear of the 3.62 × 3.42 m station foundation.
+  const at = ISLAND_DESIGN[SNOW].at, pad = SNOW_PADS.station;
+  for (const side of [-.45, .45]) {
+    const x = SNOW_CABLE_FROM.x + side - at.x - pad.x, z = SNOW_CABLE_FROM.z - at.z - pad.z;
+    assert(Math.abs(x) > 1.81 + .085 || Math.abs(z) > 1.71 + .085, 'cable pylons stand outside the station foundation');
+  }
 }
 console.log('snow: tiers, migration, seven-day clock/ledger parity, cable outage independence, reservations, upgrades, purchases and CAS passed');
