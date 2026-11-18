@@ -4,6 +4,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-18-golden-follow-up', date: '2026-11-18', title: '金毛过桥和低头更自然了', items: [
+    '幼犬能沿桥把发现带回来，金毛坐着时也能低头看向面前的草地。',
+    '花园里尚未结束的流浪猫来访，仍可从提示栏领取原来的花瓣。',
+  ] },
   { id: '2026-11-18-golden-retriever', date: '2026-11-18', title: '金毛陪你照看花园', items: [
     '花园现在由金毛陪伴。松鼠、兔子和橘猫的领养与照料告一段落，过去的照料记录会保留。',
     '金毛走跑和转身更自然了，休息时会轻轻呼吸，也会留意靠近它的动静。',

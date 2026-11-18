@@ -29,7 +29,7 @@ import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem }
 import { avatarOk } from './avatars.js';
 import {
   HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, ISLET_BEDS, normalizeIslands, defaultIslands, islandAt, insideIsland, islandDisc, toLocal, toWorld,
-  alongLink, linkDeckY, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
+  alongLink, islandWalkableSpan, linkDeckY, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
 } from './islands.js';
 export * from './islands.js';
 import { regrown, regrowReward } from './regrow.js';
@@ -356,7 +356,14 @@ export const PROBLEMS: Record<ProblemKind, { name: string; icon: string; desc: s
 };
 
 export type HappeningKind = 'bees' | 'rainbow' | 'fireflies' | 'rain' | 'storm' | 'drought' | 'migrants' | 'chase' | 'dig' | 'realrain';
-export interface Happening { guard?: 'dog' | 'squirrel' | 'rabbit' | 'orange-cat'; id: string; kind: HappeningKind | 'cat'; at: number; until: number; claimedBy?: string[]; what?: string; plot?: number }
+export interface Happening {
+  guard?: 'dog' | 'squirrel' | 'rabbit' | 'orange-cat';
+  id: string; kind: HappeningKind | 'cat'; at: number; until: number; claimedBy?: string[]; what?: string; plot?: number;
+  /** Snapshot of the cat claims that still count as historical encounters. */
+  catClaimedBeforeRetirement?: string[];
+}
+export const LEGACY_CAT_VISIT = { name: '流浪猫来访', reward: 5 };
+export const legacyCatVisitActive = (h: Happening, now: number) => h.kind === 'cat' && h.at <= now && now < h.until;
 export const HAPPENINGS: Record<HappeningKind, { name: string; desc: string; reward: number }> = {
   bees: { name: '蜜蜂来授粉', desc: '一群蜜蜂来过，几株花苞长得更快了', reward: 0 },
   rainbow: { name: '彩虹', desc: '雨后出了彩虹，点一下彩虹许个愿吧', reward: 10 },
@@ -1220,7 +1227,11 @@ export const BRIDGE_B = [linkEnds(BRIDGE).b.x, linkEnds(BRIDGE).b.y, linkEnds(BR
 export const BRIDGE_SAG = BRIDGE.sag;
 export const ISLET_AT = ISLAND_DESIGN[FLOWER_ISLET].at;
 /** On a link's deck: runs a little past the far end so the deck meets the island's grass. */
-const onDeck = (l: Link, x: number, z: number) => { const b = alongLink(l, x, z); return b.t >= -0.02 && b.t <= 1.1 && b.d < 0.2; };
+const DECK_START = -0.02, DECK_END = 1.1, DECK_HALF_WIDTH = 0.2;
+const onDeck = (l: Link, x: number, z: number) => {
+  const b = alongLink(l, x, z);
+  return b.t >= DECK_START && b.t <= DECK_END && b.d < DECK_HALF_WIDTH;
+};
 const onAnyBridge = (islands: Island[], x: number, z: number) => linksFor(islands, 'bridge').some((l) => onDeck(l, x, z));
 /** Grass the dog can stand on, in island terms: inside the walkable outline minus fixed structures on it. */
 function onGrass(island: Island, x: number, z: number) {
@@ -1278,30 +1289,52 @@ export function petWalkable(g: NavState, x: number, z: number) {
 }
 const HOME_ISLAND = (islands: Island[]) => islands.find((i) => i.id === HOME)!;
 const ISLET_TREE = (() => { const t = landscapeItem('native-tree:islet')!; return { x: t.x, z: t.z }; })();
+
+function rectangleSpan(ax: number, az: number, bx: number, bz: number, xmin: number, xmax: number, zmin: number, zmax: number): [number, number] | null {
+  let lo = 0, hi = 1;
+  for (const [start, delta, min, max] of [[ax, bx - ax, xmin, xmax], [az, bz - az, zmin, zmax]]) {
+    if (Math.abs(delta) < 1e-10) {
+      if (start <= min || start >= max) return null;
+      continue;
+    }
+    const u = (min - start) / delta, v = (max - start) / delta;
+    lo = Math.max(lo, Math.min(u, v));
+    hi = Math.min(hi, Math.max(u, v));
+  }
+  return lo < hi ? [lo, hi] : null;
+}
+
+type PathPoint = { x: number; z: number };
+function petTerrainClear(islands: Island[], a: PathPoint, b: PathPoint) {
+  if (islands.some(i => insideIsland(i, a.x, a.z) && insideIsland(i, b.x, b.z))) return true;
+  const spans = islands.map(i => islandWalkableSpan(i, a, b));
+  for (const link of linksFor(islands, 'bridge')) {
+    const start = alongLink(link, a.x, a.z), end = alongLink(link, b.x, b.z);
+    spans.push(rectangleSpan(start.t, start.side, end.t, end.side, DECK_START, DECK_END, -DECK_HALF_WIDTH, DECK_HALF_WIDTH));
+  }
+  // An island and deck must cover the segment continuously. Sampling can miss a
+  // small gap at a bridgehead and send a slow-moving dog right up to the edge.
+  let covered = 0;
+  for (const [start, end] of spans.filter(span => span !== null).sort((a, b) => a[0] - b[0])) {
+    if (start > covered + 1e-9) return false;
+    covered = Math.max(covered, end);
+    if (covered >= 1 - 1e-9) return true;
+  }
+  return false;
+}
+
 /** Check the whole segment, so a short corner crossing cannot slip between samples. */
-export function petPathClear(g: NavState, a: {x:number;z:number}, b: {x:number;z:number}): boolean {
+export function petPathClear(g: NavState, a: PathPoint, b: PathPoint): boolean {
   if (!petWalkable(g,a.x,a.z) || !petWalkable(g,b.x,b.z)) return false;
   const islands = islandsOf(g);
-  // every island's walkable outline is convex, so a segment between two points on the same island stays on it;
-  // anything else is sampled so it can't cut across the sea (or a satellite's beds)
-  if (!islands.some((i) => insideIsland(i, a.x, a.z) && insideIsland(i, b.x, b.z))) {
-    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.08);
-    for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n; if (!islands.some((isl) => insideIsland(isl, x, z)) && !onAnyBridge(islands, x, z)) return false; }
-  }
+  if (!petTerrainClear(islands, a, b)) return false;
   const circle = (cx:number,cz:number,rx:number,rz=rx) => {
     const x=(a.x-cx)/rx,z=(a.z-cz)/rz,dx=(b.x-a.x)/rx,dz=(b.z-a.z)/rz;
     const t=Math.max(0,Math.min(1,-(x*dx+z*dz)/(dx*dx+dz*dz || 1)));
     return (x+t*dx)**2+(z+t*dz)**2<1;
   };
-  const rectangle = (ax:number,az:number,bx:number,bz:number,xmin:number,xmax:number,zmin:number,zmax:number) => {
-    let lo=0,hi=1;
-    for (const [p,d,min,max] of [[ax,bx-ax,xmin+1e-8,xmax-1e-8],[az,bz-az,zmin+1e-8,zmax-1e-8]]) {
-      if(Math.abs(d)<1e-10) { if(p<=min || p>=max)return false;continue; }
-      const u=(min-p)/d,v=(max-p)/d;
-      lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
-    }
-    return lo<hi;
-  };
+  const rectangle = (ax: number, az: number, bx: number, bz: number, xmin: number, xmax: number, zmin: number, zmax: number) =>
+    rectangleSpan(ax, az, bx, bz, xmin + 1e-8, xmax - 1e-8, zmin + 1e-8, zmax - 1e-8) !== null;
   const guest = SECONDARY_COTTAGE;
   if(secondaryCottageVisible(g) && rectangle(a.x,a.z,b.x,b.z,guest.x-guest.halfW-.05,guest.x+guest.halfW+.05,guest.z-guest.halfD-.05,guest.z+guest.halfD+.05))return false;
   if(rectangle(a.x,a.z,b.x,b.z,-3.12,3.12,.7-3.12,.7+3.12))return false;
@@ -1645,11 +1678,12 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     }
     case 'claim': {
       const h = g.happenings.find((x) => x.id === a.id);
-      if (!h || h.kind === 'cat' || h.until < now) throw new GardenError('已经结束了');
+      if (!h || (h.kind === 'cat' ? !legacyCatVisitActive(h, now) : h.until < now)) throw new GardenError('已经结束了');
       h.claimedBy ??= [];
       if (h.claimedBy.includes(who)) return;
+      if (h.kind === 'cat') h.catClaimedBeforeRetirement ??= [...h.claimedBy];
       h.claimedBy.push(who);
-      g.petals += HAPPENINGS[h.kind].reward;
+      g.petals += (h.kind === 'cat' ? LEGACY_CAT_VISIT : HAPPENINGS[h.kind]).reward;
       g.album.claimed++;
       pushLog(g, { by: who, kind: 'claim', at: now, what: h.kind });
       break;

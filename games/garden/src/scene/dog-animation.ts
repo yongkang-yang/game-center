@@ -27,7 +27,7 @@ interface ClipBlend {
 class BoneOffset {
   private base = new Quaternion();
   private applied = false;
-  constructor(private readonly bone?: Object3D) {}
+  constructor(readonly bone?: Object3D) {}
 
   restore() {
     if (this.bone && this.applied) this.bone.quaternion.copy(this.base);
@@ -74,6 +74,7 @@ export class DogAnimation {
   private wagPhase = 0;
   private angles = new Euler();
   private offset = new Quaternion();
+  private parentRotation = new Quaternion();
   clip: DogClip | null = null;
 
   constructor(readonly group: Object3D, gltf: Pick<GLTF, 'animations'>) {
@@ -191,8 +192,15 @@ export class DogAnimation {
       this.gaze.x = MathUtils.damp(this.gaze.x, look.x, 6, dt);
       this.gaze.y = MathUtils.damp(this.gaze.y, look.y, 6, dt);
     }
-    if (this.gazeWeight > .005) {
-      this.head.apply(this.angles, this.offset, this.gaze.y, this.gaze.x, 0, this.gazeWeight);
+    const headParent = this.head.bone?.parent;
+    if (this.gazeWeight > .005 && headParent) {
+      // The target is in the dog's facing frame. Remove the parent's current
+      // rotation after the mixer has posed the torso.
+      this.offset.setFromEuler(this.angles.set(this.gaze.y, this.gaze.x, 0, 'YXZ'));
+      this.offset.premultiply(this.group.getWorldQuaternion(this.parentRotation));
+      this.offset.premultiply(headParent.getWorldQuaternion(this.parentRotation).invert());
+      this.angles.setFromQuaternion(this.offset, 'YXZ');
+      this.head.apply(this.angles, this.offset, this.angles.x, this.angles.y, 0, this.gazeWeight);
     } else if (moving && clip !== 'carry' && clip !== 'carry_run') {
       this.head.apply(this.angles, this.offset, Math.sin(2 * phase) * .028 * locomotion, 0, 0);
     }

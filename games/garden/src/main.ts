@@ -27,7 +27,7 @@ import { buildPlant } from './scene/plants';
 import {
   Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
   bloomsLeftOf,
-  partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, fishFeedsLeft, fishFeedNeed, FISH_FEED_HOURS, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
+  partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, fishFeedsLeft, fishFeedNeed, FISH_FEED_HOURS, POND, ALL, PROBLEMS, HAPPENINGS, LEGACY_CAT_VISIT, legacyCatVisitActive, problemsAt,
   FISH, fishOf, fishCapacity, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
   NOTE_AREA_R, NOTE_DECOYS, MAX_HIDDEN_NOTES, noteAreaCentre, noteAreas, noteSpotIsland, noteCircles, noteCircleAt, toWorld, type NoteCircle, HOME, FLOWER_ISLET, type IslandId,
@@ -440,6 +440,11 @@ addNeeds(() => {
     $('btnQuests').click();
   } });
   if (giftReady(garden, me, t)) out.push({ id: 'gift', tone: 'gold', priority: 40, text: '🎁 今日小惊喜', run: () => openGift() });
+  for (const h of garden.happenings) {
+    if (legacyCatVisitActive(h, t) && !h.claimedBy?.includes(me)) {
+      out.push({ id: `legacy-visit:${h.id}`, tone: 'gold', priority: 55, text: `🐈 ${LEGACY_CAT_VISIT.name} · 领取花瓣`, run: () => claim(h.id) });
+    }
+  }
   if (!garden.pet) out.push({ id: 'adopt', tone: 'love', priority: 10, text: '🐕 领养小狗', run: () => openAdopt() });
   // later: farm animals (pet the cow, feed the pigs, collect eggs), materials and factories add their own providers
   return out;
@@ -1012,7 +1017,12 @@ function feedFish(at?: Vector3) {
 
 function claim(id: string) {
   const h = garden?.happenings.find((x) => x.id === id);
-  if (!h || h.kind === 'cat') return;
+  if (!h) return;
+  if (h.kind === 'cat') {
+    if (!legacyCatVisitActive(h, now())) { toast('已经结束了'); return; }
+    if (!h.claimedBy?.includes(me)) act([{ op: 'claim', id }], `${LEGACY_CAT_VISIT.name} ✿ +${LEGACY_CAT_VISIT.reward}`, sfx.coin);
+    return;
+  }
   const info = HAPPENINGS[h.kind];
   if (!info.reward) { toast(`${info.name}：${info.desc}`); return; }
   if ((h.claimedBy ?? []).includes(me)) { toast(`${info.name}：你已经来过了`); return; }
