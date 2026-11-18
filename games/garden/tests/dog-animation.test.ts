@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { AnimationMixer, Box3, Euler, Mesh, Object3D, Scene, Vector2, Vector3 } from 'three';
+import { AnimationMixer, Box3, Euler, Mesh, Object3D, Scene, SkinnedMesh, Vector2, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { DogAnimation } from '../src/scene/dog-animation';
 import { Dog } from '../src/scene/dog';
-import { DOG_MODEL_SCALE, DogSpring, dogArrived, dogGaitClip, dogGaitRate, dogIdleDuration, dogIdleMode, dogLookAngles, dogTravelSpeed, dogTurn } from '../src/scene/dog-motion';
+import { DOG_EAR_SWING, DOG_MODEL_SCALE, DogSpring, dogArrived, dogGaitClip, dogGaitRate, dogIdleDuration, dogIdleMode, dogLookAngles, dogTravelSpeed, dogTurn } from '../src/scene/dog-motion';
+import { dogGroundOffset } from '../src/scene/dog-grounding';
 import { HOUR, petAge } from '../src/sim';
 
 const dir = new URL('../public/models/dog/', import.meta.url);
@@ -37,8 +38,8 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
 
   const angles = new Vector2();
   assert.equal(dogLookAngles(4, -6, 1, 0, angles), angles);
-  assert.deepEqual(angles.toArray(), [.52, .32]);
-  assert.deepEqual(dogLookAngles(-4, 6, 1, 0, angles).toArray(), [-.52, -.24]);
+  assert.deepEqual(angles.toArray(), [.46, .30]);
+  assert.deepEqual(dogLookAngles(-4, 6, 1, 0, angles).toArray(), [-.46, -.24]);
   near(dogLookAngles(0, 0, -2, Math.PI, angles).x, 0);
 
   const idleModes = [0, .52, .70, .84, .88, .93].map(dogIdleMode);
@@ -52,6 +53,11 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
   near(oneStep.value, manySteps.value);
   assert(oneStep.update(0, 8, .5) > 0, 'the spring settles without bouncing past neutral');
   oneStep.reset(); assert.equal(oneStep.value, 0);
+
+  near(dogGroundOffset(-.05, .4, 0), .053);
+  near(dogGroundOffset(.023, 1, 0), -.02);
+  near(dogGroundOffset(.023, .5, .06), .05);
+  near(dogGroundOffset(.023, 0, 0), 0);
 }
 
 {
@@ -86,6 +92,73 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
   }
   const animation = new DogAnimation(clone(gltf.scene),gltf);
   {
+    const mesh = animation.group.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
+    const { position, skinIndex, skinWeight, color } = mesh.geometry.attributes;
+    const jointIndex = (name: string) => mesh.skeleton.bones.findIndex(bone => bone.name === name);
+    const paws = ['FL', 'FR', 'HL', 'HR'].map(leg => {
+      const joint = jointIndex('golden_paw' + leg);
+      return Array.from({ length: position.count }, (_, i) => i)
+        .filter(i => position.getY(i) < .075 && skinIndex.getX(i) === joint);
+    });
+    const headJoint = jointIndex('golden_head');
+    const head = mesh.skeleton.bones[headJoint];
+    const jaw = jointIndex('jaw'), ears = ['golden_earL', 'golden_earR'].map(jointIndex);
+    assert([jaw, ...ears].every(index => mesh.skeleton.bones[index].parent === head));
+    for (const ear of ears) {
+      assert(Array.from({ length: position.count }, (_, i) => i).some(i => skinIndex.getX(i) === ear),
+        'each ear spring drives weighted ear mesh');
+    }
+    let tongue = 0;
+    for (let i = 0; i < position.count; i++) {
+      if (position.getZ(i) < .35 || color.getX(i) < .12 || color.getZ(i) < color.getY(i) * 1.16
+        || color.getX(i) < color.getY(i) * 1.3) continue;
+      tongue++;
+      let attached = 0;
+      for (let slot = 0; slot < 4; slot++) {
+        const joint = skinIndex.getComponent(i, slot);
+        if (joint === headJoint || joint === jaw) {
+          attached += skinWeight.getComponent(i, slot);
+        }
+      }
+      assert(attached > .99, 'tongue vertices follow the head and jaw through a look');
+    }
+    assert(tongue > 100, 'the test samples the visible tongue');
+
+    const point = new Vector3(), angles = new Euler(0, 0, 0, 'YXZ');
+    for (const name of ['idle', 'sniff', 'sleep', 'sad'] as const) {
+      const clip = gltf.animations.find(clip => clip.name === name)!;
+      for (const phase of [0, .125, .25, .5, .75, .875]) {
+        animation.seek(name, clip.duration * phase);
+        animation.group.updateMatrixWorld(true);
+        const maxGap = name === 'idle' || name === 'sniff' ? .009 : .017;
+        for (const vertices of paws) {
+          const sole = Math.min(...vertices.map(i => mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).y));
+          assert(sole >= -.003 && sole <= maxGap, `${name} at ${phase}: paw height ${sole}`);
+        }
+        assert(angles.setFromQuaternion(head.quaternion).x < .59, `${name}: neck flexion stays within the authored range`);
+      }
+    }
+
+    const indices = mesh.geometry.getIndex()!;
+    const restA = new Vector3(), restB = new Vector3(), posedB = new Vector3();
+    for (const [name, time] of [['sleep', .5], ['sniff', .5], ['walk', .25]] as const) {
+      animation.seek(name, time);
+      animation.group.updateMatrixWorld(true);
+      for (let triangle = 0; triangle < indices.count; triangle += 3) {
+        for (let edge = 0; edge < 3; edge++) {
+          const a = indices.getX(triangle + edge), b = indices.getX(triangle + (edge + 1) % 3);
+          restA.fromBufferAttribute(position, a);
+          restB.fromBufferAttribute(position, b);
+          if (restA.y > .33 || restB.y > .33 || restA.z < .09 || restB.z < .09) continue;
+          const restLength = restA.distanceTo(restB);
+          if (restLength <= .001) continue;
+          const length = mesh.getVertexPosition(a, point).distanceTo(mesh.getVertexPosition(b, posedB));
+          assert(length < .07 || length < restLength * 10, `${name}: stretched edge in the foreleg feathering`);
+        }
+      }
+    }
+  }
+  {
     const bounds = new Box3();
     const transitions = [
       ['idle', 'sleep'], ['sleep', 'walk'], ['walk', 'sleep'], ['sit_idle', 'sleep'],
@@ -101,18 +174,25 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
           animation.group.updateMatrixWorld(true);
           bounds.setFromObject(animation.group, true);
           assert(bounds.min.y > -.006, `${from} to ${to} sinks into the grass at phase ${phase}, frame ${frame}: ${bounds.min.y}`);
+          if (to !== 'pet') assert(bounds.min.y < .014, `${from} to ${to} loses support at phase ${phase}, frame ${frame}`);
         }
       }
     }
     animation.seek('idle', 0);
     animation.play('sleep');
     animation.update(.24, 0, 1, null, 0, false, .13 / DOG_MODEL_SCALE);
-    near(animation.group.position.y, .078 + .13 / DOG_MODEL_SCALE / 2);
+    animation.group.updateMatrixWorld(true);
+    near(bounds.setFromObject(animation.group, true).min.y, .003 + .13 / DOG_MODEL_SCALE / 2, .008);
     animation.update(.24);
-    near(animation.group.position.y, .13 / DOG_MODEL_SCALE);
+    animation.group.updateMatrixWorld(true);
+    near(bounds.setFromObject(animation.group, true).min.y, .003 + .13 / DOG_MODEL_SCALE, .008);
     animation.play('idle');
     animation.update(.48);
-    near(animation.group.position.y, 0);
+    near(animation.group.position.y, 0, .008);
+    const run = gltf.animations.find(clip => clip.name === 'run')!;
+    animation.seek('run', run.duration / 4);
+    animation.group.updateMatrixWorld(true);
+    assert(bounds.setFromObject(animation.group, true).min.y > .06, 'the running suspension phase still leaves the ground');
     animation.seek('idle', 0);
   }
   animation.play('sit',true); animation.update(1.01); assert(animation.finished);
@@ -141,12 +221,13 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
     const ear = animation.group.getObjectByName('golden_earL')!;
     const base = new DogAnimation(clone(gltf.scene), gltf);
     animation.seek('idle', 0);
-    const look = dogLookAngles(4, -1, 2, 0, new Vector2()), euler = new Euler();
+    const look = new Vector2(5, 5), euler = new Euler();
     for (let i = 0; i < 60; i++) animation.update(dt, 0, 1, look, 1);
-    assert(euler.setFromQuaternion(head.quaternion, 'YXZ').y > .4);
+    const aimed = euler.setFromQuaternion(head.quaternion, 'YXZ');
+    assert(aimed.y > .36 && aimed.y < .49 && aimed.x > .22 && aimed.x < .34, 'even an excessive target stays in the gaze range');
     base.seek('idle', getAction('idle').time);
     const baseBody = base.group.getObjectByName(body.name)!;
-    assert(body.position.y > baseBody.position.y + .003, 'resting dog breathes above the keyed body height');
+    near(body.position.y, baseBody.position.y);
     for (let i = 0; i < 120; i++) animation.update(dt, 0, 1, null, .1);
     assert(Math.abs(euler.setFromQuaternion(head.quaternion, 'YXZ').y) < .23, 'gaze eases back to the keyed idle');
     const idle = getAction('idle');
@@ -162,15 +243,17 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
 
     animation.seek('run', 0);
     base.seek('run', 0);
-    for (let i = 0; i < 10; i++) {
+    let earMotion = 0;
+    const baseEar = base.group.getObjectByName(ear.name)!;
+    for (let i = 0; i < 40; i++) {
       animation.update(dt, 2.6, 1, null, 1);
       base.update(dt, 2.6, 1, null, 1, true);
+      earMotion = Math.max(earMotion, ear.quaternion.angleTo(baseEar.quaternion));
     }
-    const baseEar = base.group.getObjectByName(ear.name)!;
     const baseTail = base.group.getObjectByName(tail.name)!;
-    assert(ear.quaternion.angleTo(baseEar.quaternion) > .01, 'spring adds a delayed ear offset while running');
+    assert(earMotion > .005 && earMotion < DOG_EAR_SWING * 1.03, 'ear spring stays bounded around the keyed pose');
     assert(tail.quaternion.angleTo(baseTail.quaternion) > .015, 'an excited tail adds to its keyed pose');
-    near(run.time, 10 * dt * dogGaitRate('run', 2.6, 1));
+    near(run.time, (40 * dt * dogGaitRate('run', 2.6, 1)) % run.getClip().duration);
     base.dispose();
   }
   {
@@ -199,7 +282,7 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
     assert(forward.y < -.20, 'the seated dog lowers its head toward the grass in front');
     dog.clearPointer();
     state.mode='rest';state.timer=8;advance(1);assert.equal(animation.clip,'sleep');
-    near(animation.group.position.y, 0);
+    near(animation.group.position.y, 0, .008);
     dog.pet();advance(.3);assert.equal(animation.clip,'pet');
     dog.rollOver();advance(.3);assert.equal(animation.clip,'roll_over');
     state.mode='idle';state.timer=5;dog.shake();advance(.2);assert.equal(animation.clip,'shake');

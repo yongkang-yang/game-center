@@ -681,7 +681,10 @@ export class World {
     const level = homeTerrainLevel(g), pondLevel = homePondLevel(g);
     this.secondaryCottage.sync(g, this.low || this.camera.aspect < .75);
     this.landscape.setSecondaryCottage(secondaryCottageVisible(g));
-    this.pond.onArtChanged = loaded => this.landscape.setPondArt(loaded);
+    this.pond.onArtChanged = loaded => {
+      this.landscape.setPondArt(loaded);
+      this.dog.setPondArt(loaded);
+    };
     this.pond.setLevel(pondLevel);
     this.home.setExteriorLevel(homeDone(g, 'home_landscape') ? 3 : homeDone(g, 'home_cottage') ? 2 : 1);
     this.landscape.setHomeLevels(level, pondLevel);
@@ -1410,7 +1413,11 @@ export class World {
     this.tween = { t: 0, dur: 1.1, from: this.camera.position.clone(), to: target.clone().add(off), fromT: this.controls.target.clone(), toT: target };
   }
 
-  setGift(on: boolean) { this.giftObj.visible = on; }
+  setGift(on: boolean) {
+    this.giftObj.visible = on;
+    const { x, z } = this.giftObj.position;
+    this.dog.setGiftObstacle(on ? { x, z, radius: .34 } : null);
+  }
 
   // ---------- camera presets ----------
   private tween: { t: number; dur: number; from: Vector3; to: Vector3; fromT: Vector3; toT: Vector3 } | null = null;

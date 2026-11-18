@@ -1,5 +1,5 @@
 {
-  "format": "Duet Garden animated golden retriever v7 (one AI mesh for every age, skinned)",
+  "format": "Duet Garden animated golden retriever v8 (shared skinned rig with articulated paws)",
   "forward": "+Z",
   "up": "+Y",
   "game_scale": 1.8,

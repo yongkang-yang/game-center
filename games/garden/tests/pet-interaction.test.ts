@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { Mesh, Object3D, Scene, Vector3 } from 'three';
 import { apply, applyAll, ballSpotOk, DEFAULT_PET_BED, Garden, HOUR, join, newGarden, normalize, petBedSpotOk, petWalkable, petPathClear } from '../src/sim';
 import { Dog } from '../src/scene/dog';
+import { DogClearance, dogScenery } from '../src/scene/dog-clearance';
 import { BALL_RADIUS, FETCH_RETURN, THROW_FROM, ballPoint, flightDuration } from '../src/scene/ball-flight';
+import { landscapeItem, landscapePosition } from '../src/landscape';
 
 const now = Date.UTC(2026, 9, 15, 12);
 const garden = newGarden('一起玩球', { id: 'a', nick: '甲' }, now);
@@ -55,10 +57,47 @@ for (const to of [new Vector3(2.5, 0, 5), new Vector3(5, 0, 0), new Vector3(-1, 
   assert(ballPoint(to, flightDuration(to) / 2).y > THROW_FROM.y, 'arc rises before landing');
 }
 
+{
+  const rock = landscapeItem('pond-stone:9')!;
+  const { x, z } = landscapePosition(rock, 1);
+  const bank = new Vector3(x - .48, 0, z);
+  const bounds = (level: number, cleared: string[] = [], grown = new Map<string, number>(), art = false) =>
+    new DogClearance(dogScenery({ decor: [], cleared }, grown, garden.islands, 2, level, art), level, art);
+  const normal = bounds(1);
+  assert(petWalkable(garden, bank.x, bank.z), 'the old center check lets paws reach a rim rock');
+  assert(!normal.pose(bank, Math.PI / 2, 1), 'an adult aligned towards the rim cannot plant a paw in the stone');
+  const below = landscapeItem('pond-stone:4')!;
+  const expanded = landscapePosition(below, 2);
+  assert(expanded.z > below.z + .6, 'an expanded pond moves the removable stones with the bank');
+  assert(!bounds(2).center({ x: expanded.x, z: expanded.z + .46 }, 1));
+  assert(!bounds(2, [], new Map(), true).center({ x: expanded.x, z: expanded.z + .30 }, 1), 'the loaded rock-lined bank retains clearance');
+  const boundsWithoutRim = new DogClearance([], 1, false);
+  assert(!boundsWithoutRim.pose({ x: -4.7, z: 2.1 }, 0, 1), 'cleared stones cannot open a route into the cattails');
+
+  const steppingStone = landscapeItem('path-stone:1')!;
+  const outer = { x: steppingStone.x + .49, z: steppingStone.z };
+  assert(!normal.center(outer, 1));
+  assert(bounds(1, [steppingStone.id]).center(outer, 1), 'removed scenery frees its footprint');
+  assert(!bounds(1, [steppingStone.id], new Map([[steppingStone.id, 1]])).center(outer, 1), 'regrowth restores the footprint');
+
+  const obstacle = new DogClearance([{ x: 0, z: 0, radius: .25 }], 1, false);
+  const a = { x: -.7, z: .40 }, b = { x: .7, z: .40 };
+  assert(obstacle.center(a, 1) && obstacle.center(b, 1));
+  assert(!obstacle.path(a, b, 1), 'the whole segment must clear the prop');
+  const grass = { x: 0, z: .91 };
+  assert(obstacle.pose(grass, Math.PI, 1));
+  assert(!obstacle.pose(grass, Math.PI, 1, grass, true), 'a lying pose needs space for outstretched paws');
+  const nearProp = { x: 0, z: .65 };
+  assert(!obstacle.pose(nearProp, Math.PI, 1) && obstacle.pose(nearProp, Math.PI, .55), 'clearance follows the existing age scale');
+  assert(obstacle.pose(nearProp, Math.PI / 2, 1) && obstacle.pose(nearProp, -Math.PI / 2, 1));
+  assert(!obstacle.turn(nearProp, Math.PI / 2, Math.PI, 1), 'both ends of a turn may clear while the middle clips the prop');
+}
+
 // Exercise navigation and pickup without a WebGL renderer; the existing animation test covers GLB sockets.
 const dog = new Dog(), scene = new Scene();
 dog.addTo(scene);
-const state = dog as unknown as { modelRequested: boolean; mode: string; timer: number; ball: Mesh; ballFlying: boolean; bedAt: Vector3 };
+const state = dog as unknown as { modelRequested: boolean; mode: string; timer: number; ball: Mesh; ballFlying: boolean;
+  bedAt: Vector3; clearance: DogClearance };
 state.modelRequested = true; // use the synchronous fallback model in this test
 dog.setGarden(garden);
 dog.setState({ visible: true, age: 1, hungry: false, night: false });
@@ -88,7 +127,7 @@ for (const target of [new Vector3(2.5, 0, 5), new Vector3(5, 0, 0), new Vector3(
 }
 // The default dog starts beside the pond, across the narrow grass passage from
 // the fetch-return area. Previously only tests starting at FETCH_RETURN existed.
-for(const start of [new Vector3(DEFAULT_PET_BED.x+.7,0,DEFAULT_PET_BED.z+.6),new Vector3(-6,0,2),new Vector3(-6.5,0,3)]) {
+for(const start of [new Vector3(DEFAULT_PET_BED.x+.7,0,DEFAULT_PET_BED.z+.6),new Vector3(-6,0,2)]) {
   dog.position.copy(start);
   const target=new Vector3(5,0,0);
   assert(dog.canFetch(target),`pond-side dog must reach open grass from ${start.toArray()}`);
@@ -97,11 +136,21 @@ for(const start of [new Vector3(DEFAULT_PET_BED.x+.7,0,DEFAULT_PET_BED.z+.6),new
   for(let i=0;i<6000;i++) {
     advance();
     assert(petWalkable(garden,dog.position.x,dog.position.z),'pond route must stay on grass');
+    assert(state.clearance.pose(dog.position, dog.group.rotation.y, 1), 'the moving capsule stays clear as the dog turns beside the pond');
     if(state.mode==='bring')carried=true;
     if(carried && state.mode==='happy'){returned=true;break;}
   }
   assert(carried && returned,'dog must leave the pond, pick up the ball and return');
 }
+const oldPondStop = new Vector3(-6.5, 0, 3);
+dog.position.copy(oldPondStop);
+state.mode = 'rest'; state.timer = 6;
+advance();
+assert(dog.position.distanceTo(oldPondStop) > .1, 'a dog already overlapping the rocks settles on dry grass');
+assert(state.clearance.pose(dog.position, dog.group.rotation.y, 1, dog.position, true));
+dog.position.copy(FETCH_RETURN);
+state.mode = 'idle';
+advance();
 assert(!petPathClear(garden,{x:-3.1329726,z:-2.3566696},{x:-2.75,z:-2.75}),'reject very short crossings of the plot corner');
 garden.decor.push({ id: 'blocking-pot', kind: 'pot', x: 5, z: 0, rot: 0, by: 'a', at: now });
 dog.setGarden(garden);
@@ -109,6 +158,10 @@ assert(!dog.canFetch(new Vector3(5, 0, 0)), 'new decorations invalidate routes i
 garden.decor.pop();
 dog.setGarden(garden);
 assert(dog.canFetch(new Vector3(5, 0, 0)), 'picking up a decoration restores the route');
+dog.setGiftObstacle({ x: 5, z: 0, radius: .34 });
+assert(!dog.canFetch(new Vector3(5, 0, 0)), 'a shown gift blocks the route even though it is not a saved decoration');
+dog.setGiftObstacle(null);
+assert(dog.canFetch(new Vector3(5, 0, 0)), 'claiming the gift clears the route');
 // Moving the bed only needs a route to the bed, even if a decoration currently
 // blocks the player's fixed ball-return point.
 garden.decor.push({id:'return-blocker',kind:'pot',x:FETCH_RETURN.x,z:FETCH_RETURN.z,rot:0,by:'a',at:now});

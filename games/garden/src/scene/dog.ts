@@ -10,10 +10,12 @@ import { DEFAULT_PET_BED, PET_BOWL, PET_DOOR, petWalkable, petPathClear, petGrou
 import { HOME, ISLAND_DESIGN, defaultIslands, reachable, linksFor, alongLink, type Island } from '../islands';
 import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
 import { DogAnimation, DogClip, loadDog } from './dog-animation';
-import { DOG_MODEL_SCALE as SCALE, dogArrived, dogGaitClip, dogIdleDuration, dogIdleMode, dogLookAngles, dogTravelSpeed, dogTurn } from './dog-motion';
+import { DOG_MODEL_SCALE as SCALE, dogArrived, dogGaitClip, dogIdleDuration, dogIdleMode, dogLookAngles, dogTravelSpeed, dogTurn, dogTurnDelta } from './dog-motion';
 import { DogLife, type DogStoryCue, type HabitStore } from './dog-life';
+import { DogClearance, dogScenery } from './dog-clearance';
 import { PetNavigation } from './pet-navigation';
 import { shownIslands } from '../expansion';
+import { homePondLevel, homeTerrainLevel } from '../home-expansion';
 import { LANDSCAPE } from '../landscape';
 import { regrown } from '../regrow';
 
@@ -66,6 +68,16 @@ export class Dog {
   private landing: Mesh | null = null;
   private obstacles: Pick<Garden, 'decor' | 'trees' | 'cleared' | 'islands'> & Partial<Pick<Garden, 'expansion'>> = { decor: [], trees: [], cleared: [], islands: defaultIslands() };
   private obstacleKey = '';
+  private clearance = new DogClearance([], 1, false);
+  private pondArt = false;
+  private grown: ReadonlyMap<string, number> = new Map();
+  private pondLevel = 1;
+  private homeLevel = 1;
+  private giftObstacle: { x: number; z: number; radius: number } | null = null;
+  private readonly routeBody = {
+    center: (point: Vector3) => this.clearance.center(point, this.size),
+    path: (a: Vector3, b: Vector3) => this.clearance.path(a, b, this.size),
+  };
   private ball: Mesh;
   private ballTo = new Vector3();
   private ballElapsed = 0;
@@ -222,7 +234,12 @@ export class Dog {
     this.visible = opts.visible;
     if (!opts.visible) this.speed = this.movedSpeed = this.pointerTime = 0;
     this.group.visible = this.props.visible = opts.visible;
-    this.size = 0.55 + 0.45 * opts.age;
+    const size = 0.55 + 0.45 * opts.age;
+    if (size !== this.size) {
+      this.size = size;
+      this.navigation.reset();
+      if (this.visible && this.recoverGrass() && this.path.length) this.goTo(this.target.clone());
+    }
     this.headScale = 1.3 - 0.3 * opts.age;
     this.group.scale.setScalar(this.size * SCALE);
     this.head.scale.setScalar(this.headScale);
@@ -349,14 +366,16 @@ export class Dog {
       const point = islandRing(island.id)[0];
       if (point) this.interests.push({ id: `grass:${island.id}`, point: new Vector3(point.x, 0, point.z) });
     }
-    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.island, t.x, t.z]), g.cleared, g.expansion.built, (g.islands ?? []).map((i) => [i.id, i.level])]);
+    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.island, t.x, t.z]), g.cleared, [...grown],
+      g.expansion.built, (g.islands ?? []).map((i) => [i.id, i.level])]);
     if (key !== this.obstacleKey) {
       this.obstacleKey = key;
       if (this.lifeAction) { this.lifeAction = null; this.timer = 0; }
       this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared], islands: structuredClone(shownIslands(g)), expansion: structuredClone(g.expansion) };
-      this.navigation.reset();
-      this.recoverGrass();
-      if (this.path.length) this.goTo(this.target.clone());
+      this.grown = grown;
+      this.homeLevel = homeTerrainLevel(g);
+      this.pondLevel = homePondLevel(g);
+      this.refreshClearance();
     }
     const bed = wxz(g.pet?.bed ?? DEFAULT_PET_BED);
     if (bed.x === this.bedAt.x && bed.z === this.bedAt.z) return;
@@ -365,17 +384,57 @@ export class Dog {
     if (!SPECIAL.includes(this.mode)) this.decide();
   }
 
-  private walkable(x: number, z: number) { return petWalkable(this.obstacles, x, z); }
+  setPondArt(loaded: boolean) {
+    if (this.pondArt === loaded) return;
+    this.pondArt = loaded;
+    this.refreshClearance();
+  }
+
+  setGiftObstacle(gift: typeof this.giftObstacle) {
+    if (gift?.x === this.giftObstacle?.x && gift?.z === this.giftObstacle?.z) return;
+    this.giftObstacle = gift;
+    this.refreshClearance();
+  }
+
+  private refreshClearance() {
+    const scenery = dogScenery(this.obstacles, this.grown, this.obstacles.islands, this.homeLevel, this.pondLevel, this.pondArt);
+    if (this.giftObstacle) scenery.push(this.giftObstacle);
+    this.clearance = new DogClearance(scenery, this.pondLevel, this.pondArt);
+    this.navigation.reset();
+    this.recoverGrass();
+    if (this.path.length) this.goTo(this.target.clone());
+  }
+
+  private walkable(x: number, z: number) {
+    return petWalkable(this.obstacles, x, z) && this.clearance.center({ x, z }, this.size);
+  }
+
+  private get lying() {
+    return this.mode === 'rest' || this.mode === 'sad' || this.mode === 'sleep' || this.mode === 'roll_over'
+      || this.animation?.hasExtendedPose === true;
+  }
 
   private recoverGrass() {
-    if (this.walkable(this.position.x,this.position.z)) return;
-    // A newly placed object can overlap a roaming dog. Free it at the nearest
-    // safe grass point instead of leaving every subsequent route unreachable.
-    const from=this.position.clone();
-    for(let radius=.1;radius<=2;radius+=.1) for(let i=0;i<32;i++) {
-      const x=from.x+Math.cos(i*Math.PI/16)*radius,z=from.z+Math.sin(i*Math.PI/16)*radius;
-      if(this.walkable(x,z)) { this.position.set(x,petGround(x,z,this.obstacles.islands),z);return; }
+    const from = this.position;
+    if (this.walkable(from.x, from.z) && this.clearance.pose(from, this.heading, this.size, from, this.lying)) return false;
+    // Reorient in place if possible. A newly placed prop may require a nearby grass spot.
+    for (let ring = 0; ring <= 20; ring++) {
+      const radius = ring * .1;
+      for (let i = 0; i < (ring ? 24 : 1); i++) {
+        const angle = i * Math.PI / 12;
+        const x = from.x + Math.cos(angle) * radius, z = from.z + Math.sin(angle) * radius;
+        if (!this.walkable(x, z)) continue;
+        for (let j = 0; j < 12; j++) {
+          const heading = this.heading + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * Math.PI / 6;
+          const point = { x, z };
+          if (!this.clearance.pose(point, heading, this.size, point, this.lying)) continue;
+          this.heading = this.facing = this.group.rotation.y = heading;
+          this.position.set(x, petGround(x, z, this.obstacles.islands), z);
+          return true;
+        }
+      }
     }
+    return false;
   }
 
   previewBed(at: Vector3 | null, ok = true) {
@@ -515,7 +574,7 @@ export class Dog {
   }
 
   private clearPath(a: Vector3, b: Vector3) {
-    return petPathClear(this.obstacles,a,b);
+    return this.routeBody.path(a, b) && petPathClear(this.obstacles, a, b);
   }
 
   // ---------- path finding: shortest route through a visibility graph over the open grass ----------
@@ -528,7 +587,7 @@ export class Dog {
     this.stuck = 0;
   }
   private plan(a: Vector3, b: Vector3): Vector3[] {
-    return this.navigation.plan(this.obstacles, a, b);
+    return this.navigation.plan(this.obstacles, a, b, this.routeBody);
   }
 
   private decide() {
@@ -539,7 +598,8 @@ export class Dog {
     if (this.mopey && this.r() < 0.5) { this.mode = 'sad'; this.timer = 6 + this.r() * 6; return; }
     if (this.night) { this.goTo(this.bedAt); this.mode = 'walk'; this.timer = 35; return; }
     if (this.tryInterest()) return;
-    const choice = dogIdleMode(this.r());
+    const rolled = dogIdleMode(this.r());
+    const choice = rolled === 'rest' && !this.clearance.pose(this.position, this.heading, this.size, this.position, true) ? 'idle' : rolled;
     this.mode = this.reducedMotion && choice === 'shake' ? 'idle' : choice;
     this.timer = dogIdleDuration(this.mode, this.r());
     if (this.mode === 'walk') this.goTo(this.randomSpot(1.5));
@@ -553,25 +613,36 @@ export class Dog {
     if (d === 0 && this.path.length > 1) { this.path.shift(); return false; }
     if (dogArrived(d) && this.path.length <= 1) return true;
     const direction = Math.atan2(dx, dz);
-    if (!backwards) this.facing = direction;
-    this.turn(dt);
-    this.speed = dogTravelSpeed(this.speed, speed * this.size, d, backwards ? 0 : direction - this.heading, dt, this.path.length <= 1);
-    const step = Math.min(d, this.speed * dt);
+    let reverse = backwards;
+    let turnBlocked = false;
+    if (!backwards) {
+      this.facing = direction;
+      const turn = dogTurnDelta(this.heading, direction);
+      // A dog facing out of a tight space can back out before it turns around.
+      reverse = Math.abs(turn) > Math.PI / 2 && !this.clearance.turn(p, this.heading, turn, this.size, this.lying);
+      turnBlocked = !this.turn(dt, direction + (reverse ? Math.PI : 0));
+    }
+    const alignment = reverse ? direction + Math.PI - this.heading : direction - this.heading;
+    const canStep = backwards || turnBlocked;
+    this.speed = dogTravelSpeed(this.speed, speed * this.size, d, canStep ? 0 : alignment, dt, this.path.length <= 1);
+    let step = Math.min(d, this.speed * dt, turnBlocked ? .35 * this.size * dt : Infinity);
     if (step === 0) return false;
     // Follow the validated segment exactly; only the displayed heading eases.
     // Steering away from a waypoint cuts pond corners and jams in narrow gaps.
-    const next = step === d ? this.stepPoint.copy(wp) : this.stepPoint.set(p.x + dx / d * step, p.y, p.z + dz / d * step);
-    if (this.clearPath(p, next)) {
-      p.copy(next);
-      p.y = petGround(p.x, p.z, this.obstacles.islands);
-      this.movedSpeed = step / dt;
-      this.reverseGait = backwards;
-      this.stuck = 0;
-      return false;
+    for (let attempt = 0; attempt < 3; attempt++, step /= 2) {
+      const next = step === d ? this.stepPoint.copy(wp) : this.stepPoint.set(p.x + dx / d * step, p.y, p.z + dz / d * step);
+      if (this.clearance.pose(p, this.heading, this.size, next, this.lying) && petPathClear(this.obstacles, p, next)) {
+        p.copy(next);
+        p.y = petGround(p.x, p.z, this.obstacles.islands);
+        this.movedSpeed = step / dt;
+        this.reverseGait = reverse;
+        this.stuck = 0;
+        return false;
+      }
     }
-    this.path = this.plan(p.clone().setY(0), this.target.clone());
     this.speed = 0;
     this.stuck += dt;
+    if (this.stuck - dt < .2 && this.stuck >= .2) this.path = this.plan(p, this.target);
     return this.stuck > 1.5; // boxed in: give up on this target
   }
 
@@ -584,6 +655,7 @@ export class Dog {
       if (this.ballElapsed >= flightDuration(this.ballTo)) this.ballFlying = false;
     }
     if (!this.visible) return;
+    if (this.recoverGrass() && this.path.length) this.goTo(this.target.clone());
     if (this.reducedMotion && this.mode === 'shake') { this.mode = 'idle'; this.timer = 4; }
     this.pointerTime = Math.max(0, this.pointerTime - dt);
     this.movedSpeed = 0;
@@ -816,8 +888,11 @@ export class Dog {
     this.facing = Math.atan2(p.x - this.position.x, p.z - this.position.z);
   }
 
-  private turn(dt: number) {
-    this.heading = dogTurn(this.heading, this.facing, dt);
+  private turn(dt: number, facing = this.facing) {
+    const heading = dogTurn(this.heading, facing, dt);
+    if (!this.clearance.turn(this.position, this.heading, heading - this.heading, this.size, this.lying)) return false;
+    this.heading = heading;
     this.group.rotation.y = this.heading;
+    return true;
   }
 }

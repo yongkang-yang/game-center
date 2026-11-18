@@ -39,13 +39,14 @@ const WORLD = {                            // joint pivots in model space (y up,
   socket: [0, 0.55, 0.42],
   ...Object.fromEntries(Object.entries(PAWS).map(([k, [x, z]]) => [`leg${k}`, [x * 0.9, LEG_PIVOT_Y, z]])),
   ...Object.fromEntries(Object.entries(PAWS).map(([k, [x, z]]) => [`knee${k}`, [x * (1 - 0.1 * KNEE_Y / LEG_PIVOT_Y), KNEE_Y, z]])),
+  ...Object.fromEntries(Object.entries(PAWS).map(([k, [x, z]]) => [`paw${k}`, [x, k[0] === 'F' ? .075 : .045, z + .015]])),
 };
 const PARENT = { body: null, head: 'body', jaw: 'head', earL: 'head', earR: 'head', socket: 'head', tail: 'body',
   legFL: 'body', legFR: 'body', legHL: 'body', legHR: 'body',
-  kneeFL: 'legFL', kneeFR: 'legFR', kneeHL: 'legHL', kneeHR: 'legHR' };
+  kneeFL: 'legFL', kneeFR: 'legFR', kneeHL: 'legHL', kneeHR: 'legHR',
+  pawFL: 'kneeFL', pawFR: 'kneeFR', pawHL: 'kneeHL', pawHR: 'kneeHR' };
 const JOINTS = ['body', 'head', 'jaw', 'earL', 'earR', 'legFL', 'legFR', 'legHL', 'legHR', 'tail',
-  'kneeFL', 'kneeFR', 'kneeHL', 'kneeHR'];
-const HEAD_NOD = { sad: 0.25 };   // extra nose-down (radians) on top of the old clip
+  'kneeFL', 'kneeFR', 'kneeHL', 'kneeHR', 'pawFL', 'pawFR', 'pawHL', 'pawHR'];
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -59,17 +60,35 @@ function weigh(p) {
       const ax = px + (px * 0.9 - px) * t, d = Math.hypot(x - ax, z - pz);
       if (d < bd) { bd = d; best = k; }
     }
-    if (bd < 0.09) {
-      const wl = smooth(LEG_PIVOT_Y + 0.03, LEG_PIVOT_Y - 0.07, y), lower = smooth(KNEE_Y + 0.03, KNEE_Y - 0.03, y);
+    if (bd < .12) {
+      // Feather the weights across the leg and chest boundary so adjacent
+      // strands of fur bend together when the leg folds.
+      const legField = smooth(.12, .066, bd);
+      const chest = smooth(.13, .21, y) * (1 - smooth(.005, .045, Math.abs(x)));
+      const wl = smooth(LEG_PIVOT_Y + .055, LEG_PIVOT_Y - .08, y) * legField * (1 - chest);
+      const lower = smooth(KNEE_Y + .05, KNEE_Y - .045, y);
+      const jointHeight = WORLD[`paw${best}`][1];
+      const paw = smooth(jointHeight + .035, jointHeight, y);
       if (wl * (1 - lower) > 0) w[`leg${best}`] = wl * (1 - lower);
-      if (wl * lower > 0) w[`knee${best}`] = wl * lower;
+      if (wl * lower * (1 - paw) > 0) w[`knee${best}`] = wl * lower * (1 - paw);
+      if (wl * lower * paw > 0) w[`paw${best}`] = wl * lower * paw;
     }
   }
   const leg = Object.values(w).reduce((a, b) => a + b, 0);
   const tail = smooth(-0.27, -0.35, z) * (1 - leg);
   if (tail) w.tail = tail;
-  const head = smooth(0.50, 0.58, y) * smooth(0.05, 0.15, z);
-  if (head) w.head = head;
+  // Spread the neck bend into the chest. The muzzle, including the lower
+  // lip and tongue, must follow the skull through the full head turn.
+  const neck = smooth(.43, .64, y) * smooth(.025, .19, z);
+  const muzzle = smooth(.235, .32, z) * smooth(.36, .49, y);
+  const ear = smooth(.083, .126, Math.abs(x)) * smooth(.46, .59, y)
+    * smooth(.085, .16, z) * (1 - smooth(.255, .325, z));
+  const head = Math.max(neck, muzzle, ear);
+  const jaw = smooth(.30, .366, z) * (1 - smooth(.532, .561, y));
+  const mobileHead = head * (1 - leg - tail);
+  if (ear) w[x < 0 ? 'earL' : 'earR'] = mobileHead * ear;
+  if (jaw) w.jaw = mobileHead * jaw;
+  if (head) w.head = mobileHead * (1 - ear - jaw);
   const rest = 1 - Object.values(w).reduce((a, b) => a + b, 0);
   if (rest > 0) w.body = rest;
   const top = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 4);
@@ -106,6 +125,7 @@ function author(duration, keys) {
     const pair = (a = [0, 0], b = [0, 0]) => [mix(a[0], b[0]), mix(a[1], b[1])];
     return {
       y: mix(p0.y, p1.y), neck: mix(p0.neck, p1.neck), roll: mix(p0.roll, p1.roll), pitch: mix(p0.pitch, p1.pitch),
+      planted: mix(p0.planted, p1.planted),
       head: pair(p0.head, p1.head), tail: pair(p0.tail, p1.tail),
       legs: Object.fromEntries(LEGS.map((l) => [l, mix(p0.legs?.[l], p1.legs?.[l])])),
       knees: Object.fromEntries(LEGS.map((l) => [l, mix(p0.knees?.[l], p1.knees?.[l])])),
@@ -123,6 +143,7 @@ function author(duration, keys) {
       track('tail', 'rotation', (p) => qmul(qy(p.tail[1]), qx(p.tail[0]))),
       ...LEGS.map((l) => track(`leg${l}`, 'rotation', (p) => qx(p.legs[l]))),
       ...LEGS.map((l) => track(`knee${l}`, 'rotation', (p) => qx(p.knees[l]))),
+      ...LEGS.map((l) => track(`paw${l}`, 'rotation', (p) => qx(-p.planted * (p.pitch + p.legs[l] + p.knees[l])))),
     ];
   };
 }
@@ -133,14 +154,19 @@ const SIDE = { y: 0.02, roll: -1.45, head: [0.1, 0], tail: [0, 0], legs: { FL: -
 const BELLY = (w = 0) => ({ y: 0, neck: 0.1, roll: -3.0 + w * 0.22, head: [1.15, -0.4 + w * 0.2], tail: [-0.5, w * 0.6],
   legs: { FL: -0.9 + w * 0.2, FR: -0.9 - w * 0.2, HL: -0.7 - w * 0.15, HR: -0.7 + w * 0.15 },
   knees: { FL: -1.1, FR: -1.1, HL: 1.2, HR: 1.2 } });
-const CURL = (b = 0) => ({ y: 0, neck: 0.04, roll: -1.4, head: [0.95 + b * 0.03, 0.15], tail: [-0.5, -1.0 + b * 0.05],
-  legs: { FL: -0.35, FR: -0.25, HL: -1.0, HR: -0.9 }, knees: { FL: -1.0, FR: -0.9, HL: 1.4, HR: 1.3 } });
+const LIE = (b = 0) => ({ y: .20, neck: .045, roll: .015, planted: 1, head: [.51 + b * .025, .12], tail: [.32, .52],
+  legs: { FL: -1.14, FR: -1.14, HL: -1.35, HR: -1.35 }, knees: { FL: -.08, FR: -.08, HL: 2.05, HR: 2.05 } });
+const SNIFF = (b = 0, yaw = 0) => ({ y: .337, pitch: .12, neck: .065, planted: 1, head: [.54 + b * .04, yaw],
+  legs: { FL: -.77, FR: -.77, HL: -.12, HR: -.12 }, knees: { FL: .19, FR: .19 } });
+const SAD = (yaw = 0) => ({ ...LIE(), head: [.43, yaw], tail: [.23, -.38] });
 const AUTHORED = {
   // lie down → onto the side → belly up and wiggle → back onto the side → up again
   roll_over: author(3.5, [[0, STAND], [0.45, DOWN], [0.9, SIDE], [1.35, BELLY(0)], [1.6, BELLY(1)], [1.85, BELLY(-1)],
     [2.1, BELLY(1)], [2.35, BELLY(-1)], [2.55, BELLY(0)], [2.95, SIDE], [3.25, DOWN], [3.5, STAND]]),
-  // curled up on its side, nose towards the tail, slow breathing (loops)
-  sleep: author(6, [[0, CURL(0)], [1.5, CURL(1)], [3, CURL(0)], [4.5, CURL(1)], [6, CURL(0)]]),
+  // Forepaws forward and hind paws tucked in, with the chest resting low.
+  sleep: author(6, [[0, LIE()], [1.5, LIE(1)], [3, LIE()], [4.5, LIE(1)], [6, LIE()]]),
+  sad: author(4, [[0, SAD()], [1, SAD(.08)], [2, SAD()], [3, SAD(-.08)], [4, SAD()]]),
+  sniff: author(3, [[0, SNIFF()], [.75, SNIFF(1, .14)], [1.5, SNIFF()], [2.25, SNIFF(-1, -.14)], [3, SNIFF()]]),
 };
 
 {
@@ -210,7 +236,18 @@ const AUTHORED = {
         for (let i = 0; i < v.length / 3; i++) for (let c = 0; c < 3; c++) v[i * 3 + c] = r1[c] + (v[i * 3 + c] - r0[c]);
       } else if (path === 'rotation') {
         const inv = qinv(oldNode.getRotation());
-        for (let i = 0; i < v.length / 4; i++) v.set(qmul(Array.from(v.subarray(i * 4, i * 4 + 4)), inv), i * 4);
+        for (let i = 0; i < v.length / 4; i++) {
+          let q = qmul(Array.from(v.subarray(i * 4, i * 4 + 4)), inv);
+          // These clips originally drove separate rigid parts. The golden's
+          // skinned lips and ear roots need a smaller range.
+          if (k === 'jaw') q = qx(Math.min(.16, Math.max(-.05, 2 * Math.atan2(q[0], q[3]))));
+          if (k.startsWith('ear')) {
+            q = [q[0] * .35, q[1] * .35, q[2] * .35, q[3]];
+            const length = Math.hypot(...q);
+            q = q.map(c => c / length);
+          }
+          v.set(q, i * 4);
+        }
       } else if (path === 'scale') {
         const s0 = oldNode.getScale();
         for (let i = 0; i < v.length / 3; i++) for (let c = 0; c < 3; c++) v[i * 3 + c] /= s0[c];
@@ -226,19 +263,18 @@ const AUTHORED = {
         chans.push({ k: `knee${k.slice(3)}`, path: 'rotation', input: input.slice(), v: kv, interp: s.getInterpolation() });
       }
     }
-    // 2) fixes from check-golden-ground (body lift, tail raise) and the lying-down head nod, then write
+    // 2) Apply sampled body lifts and tail raises before writing the tracks.
     const a = doc.createAnimation(name);
     for (const { k, path, input, v, interp } of chans) {
       if (path === 'translation' && k === 'body') {
         const lift = lifts.body?.[name];
         if (lift) for (let i = 0; i < v.length / 3; i++) v[i * 3 + 1] += lift[i] ?? 0;
       }
-      if (path === 'rotation' && (k === 'tail' || k === 'head')) {
-        const raise = k === 'tail' && !synth ? lifts.tail?.[name] : null, nod = k === 'head' && !synth ? HEAD_NOD[name] : 0;
+      if (path === 'rotation' && k === 'tail') {
+        const raise = lifts.tail?.[name];
         for (let i = 0; i < v.length / 4; i++) {
           let q = Array.from(v.subarray(i * 4, i * 4 + 4));
           if (raise?.[i]) q = qmul(qx(raise[i]), q);          // keep the long tail off the grass
-          if (nod) q = qmul(qx(nod), q);                        // rest the chin when lying down
           v.set(q, i * 4);
         }
       }

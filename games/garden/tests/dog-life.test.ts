@@ -54,6 +54,7 @@ assert(internal.lifeAction);
 dog.pet(); assert(!internal.lifeAction, 'active petting interrupts the greeting');
 dog.setState(normal);
 for (let i = 0; i < 150; i++) dog.update(.02, 20 + i * .02);
+for (let i = 0; i < 200 && internal.mode === 'roll_over'; i++) dog.update(.02, 23 + i * .02);
 assert(dog.playStoryCue({ token: 'interrupt', point: DOOR_WAIT }));
 dog.feed(); assert(!internal.lifeAction, 'feeding interrupts an interest');
 dog.setLifeContext('test:b', now, store);
