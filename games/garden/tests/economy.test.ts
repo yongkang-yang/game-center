@@ -88,12 +88,13 @@ const net = (events: LedgerEvent[], account: string, resource: string) =>
 }
 
 
-// Keyed inbound reservations share the one SP capacity with central deliveries.
+// Keyed inbound reservations count only the materials in mixed cargo.
 {
   const g = make(); normalize(g, now);
-  reserveInbound(g.warehouse, 'voyage-1', { wood: 5 });
+  reserveInbound(g.warehouse, 'voyage-1', { wood: 5, keepsake: 2 });
   assert.equal(reservedSP(g.warehouse), 10); assert.equal(freeSP(g.warehouse), 90);
   releaseInbound(g.warehouse, 'voyage-1', { wood: 2 }); assert.equal(reservedSP(g.warehouse), 6);
+  assert.deepEqual(g.warehouse.inbound?.['voyage-1'], { wood: 3, keepsake: 2 });
   releaseInbound(g.warehouse, 'voyage-1'); assert.equal(reservedSP(g.warehouse), 0);
   assert.deepEqual(g.warehouse.inbound, {});
 }

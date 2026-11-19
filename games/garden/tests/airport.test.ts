@@ -55,9 +55,16 @@ assert(events.some(e => e.resource === 'cement' && e.kind === 'donate'));
 assert.equal(new Set(events.map(e => e.id)).size, events.length, 'same-time deliveries of different materials have distinct business IDs');
 assert.equal(g.islands.filter(i => i.theme === 'runway').length, 3);
 const opened = airportOpened(g)!;
+g.memos = [{ id: 'together', title: '在一起', date: '2026-10-01', kind: 'together' }];
 const board = boardToday(g, opened.at);
-assert.equal(board.big, '跑道通航啦'); assert.equal(board.theme, 'flight'); assert(board.fireworks);
-for (const who of ['a', 'b']) assert.equal(homeNews(g, who).filter(e => e.title === '跑道通航啦').length, 1);
+assert.equal(board.small, '在一起'); assert.equal(board.big, '第 20 天');
+assert.equal(board.theme, 'plain'); assert.equal(board.fireworks, false);
+for (const who of ['a', 'b']) {
+  const entries = homeNews(g, who).filter(e => e.title === '跑道通航啦');
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].category, 'memories');
+  assert.equal(entries[0].at, opened.at);
+}
 const saved = JSON.stringify(g); normalize(g, now); assert.equal(airportOpened(g)!.at, opened.at);
 assert.deepEqual(JSON.parse(saved).expansion, g.expansion, 'normalization preserves paid sites and dates');
 assert.deepEqual(RUNWAYS.map(id => [ISLAND_DESIGN[id].at.x, ISLAND_DESIGN[id].at.z]), [[-82, -19], [-70, -19], [-58, -19]], 'layout D: three east-west segments 12 m apart');

@@ -29,15 +29,15 @@ import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem }
 import { avatarOk } from './avatars.js';
 import {
   HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, ISLET_BEDS, normalizeIslands, defaultIslands, homeOutline, islandAt, insideIsland, islandDisc, toLocal, toWorld,
-  alongLink, linkDeckY, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
+  alongLink, linkDeckY, bridgeLanding, BRIDGE_LANDING_LENGTH, BRIDGE_BOARD_HEIGHT, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
 } from './islands.js';
 export * from './islands.js';
 import { regrown, regrowReward } from './regrow.js';
 export { regrown, regrowReward, treeVariants, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
 import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
-import { homeDone, homeLv3Milestones, homeTerrainLevel, homeProject, homeFinalCompletion, homePondLevel, manorLv3Optional, fishCapacity, inPond, syncHomeProgress } from './home-expansion.js';
+import { homeDone, homeTerrainLevel, homePondLevel, fishCapacity, inPond, syncHomeProgress } from './home-expansion.js';
 export { fishCapacity } from './home-expansion.js';
-import { emptyExpansion, settleExpansion, shownIslands, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
+import { emptyExpansion, settleExpansion, shownIslands, layStone, deliver, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
 export * from './expansion.js';
 import { emptyFarm, settleFarm, feedAnimals, petAnimal, milkCow, collectEgg, cleanPen, herdHens, leaveMilk, drinkMilk, sell, FARM_BUILDINGS, inCreek, type Farm, type AnimalKind } from './farm.js';
@@ -559,7 +559,7 @@ function onDay(m: { mo: number; da: number }, y: number, mo: number, da: number)
   if (m.mo === 2 && m.da === 29 && !isLeap(y)) return mo === 2 && da === 28;
   return m.mo === mo && m.da === da;
 }
-export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary' | 'build' | 'flight';
+export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary';
 export interface BoardToday {
   small: string; big: string; sub: string; theme: BoardTheme; fireworks: boolean; together: number | null;
   events: { title: string; line: string; kind: MemoKind }[];
@@ -591,19 +591,6 @@ export function boardToday(g: Garden, now: number): BoardToday {
     events.push({ title: m.title, line, kind: m.kind });
   }
   const ms = dayMilestone(together);
-  // the manor grew today: the board says so all day, with fireworks (birthdays and anniversaries still come first)
-  const builds = (g.expansion?.built ?? []).filter(b => localDate(g, b.at).day === today.day);
-  const built = builds.filter(b => !manorLv3Optional(b.project)).at(-1) ?? builds.at(-1);
-  const foundation = homeLv3Milestones(g).find(e => e.kind === 'foundation' && localDate(g, e.at).day === today.day);
-  if (!events.length && foundation && (!built || foundation.at > built.at)) {
-    return { small: '三级扩建中', big: foundation.title, sub: foundation.names.filter(Boolean).join(' & '), theme: 'build', fireworks: false, together, events };
-  }
-  if (built && !events.length) {
-    const p = projectOf(built.project);
-    if (homeProject(built.project)) return { small: homeFinalCompletion(g, built.project) ? '庄园扩建完成' : (built.project.startsWith('home_final') || built.project === 'home_landscape' ? '三级扩建中' : '二级扩建中'), big: homeFinalCompletion(g, built.project) ? (built.project === 'home_landscape' ? '主岛三级竣工啦' : '主岛二级竣工啦') : p?.name ?? '子工程完工', sub: built.names.filter(Boolean).join(' & '), theme: 'build', fireworks: homeFinalCompletion(g, built.project), together, events };
-    if (built.project === 'runway_3') return { small: '云间的纪念日', big: '跑道通航啦', sub: built.names.filter(Boolean).join(' & '), theme: 'flight', fireworks: true, together, events };
-    return { small: '庄园扩建完成', big: p?.name ?? '新地方', sub: built.names.filter(Boolean).join(' & ') + (countLine ? ` · ${countLine}` : ''), theme: 'build', fireworks: !manorLv3Optional(built.project), together, events };
-  }
   if (events.length) {
     const e = events[0];
     return { small: events.length > 1 ? events.slice(1).map((x) => x.line).join(' · ') : '今天是', big: e.line, sub: ms ? `${countLine} · ${ms.label}` : countLine,
@@ -1242,7 +1229,11 @@ export const BRIDGE_B = [linkEnds(BRIDGE).b.x, linkEnds(BRIDGE).b.y, linkEnds(BR
 export const BRIDGE_SAG = BRIDGE.sag;
 export const ISLET_AT = ISLAND_DESIGN[FLOWER_ISLET].at;
 /** On a link's deck: runs a little past the far end so the deck meets the island's grass. */
-const onDeck = (l: Link, x: number, z: number) => { const b = alongLink(l, x, z); return b.t >= -0.02 && b.t <= 1.1 && b.d < 0.2; };
+const onDeck = (l: Link, x: number, z: number) => {
+  const b = alongLink(l, x, z);
+  const start = l.raisedLanding ? -BRIDGE_LANDING_LENGTH / bridgeLanding(l).length : -.02;
+  return b.t >= start && b.t <= 1.1 && b.d < .2;
+};
 const onAnyBridge = (islands: Island[], x: number, z: number) => linksFor(islands, 'bridge').some((l) => onDeck(l, x, z));
 /** Grass the dog can stand on, in island terms: inside the walkable outline minus fixed structures on it. */
 function onGrass(island: Island, x: number, z: number) {
@@ -1264,7 +1255,14 @@ export function petGround(x: number, z: number, islands: Island[] = DEFAULT_ISLA
   for (const l of linksFor(islands, 'bridge')) {
     const b = alongLink(l, x, z), far = ISLAND_DESIGN[l.b.island]?.at.y ?? 0;
     if (b.t > 1 && b.t <= 1.1 && b.d < 0.3) return far;
-    if (b.t > 0.02 && b.t <= 1 && b.d < 0.3) return linkDeckY(l, b.t) + 0.1;
+    if (b.d < .3 && l.raisedLanding && b.t <= .02) {
+      const distance = b.t * bridgeLanding(l).length;
+      if (distance > -BRIDGE_LANDING_LENGTH) {
+        const progress = Math.min(1, 1 + distance / BRIDGE_LANDING_LENGTH);
+        return (linkDeckY(l, 0) + BRIDGE_BOARD_HEIGHT) * progress;
+      }
+    }
+    if (b.t > .02 && b.t <= 1 && b.d < .3) return linkDeckY(l, b.t) + BRIDGE_BOARD_HEIGHT;
   }
   return 0;
 }
@@ -2160,7 +2158,7 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
   if (member) {
     const today = boardToday(g, now), day = localDate(g, now).day;
     const titles = today.events.map((e) => e.line);
-    if (!titles.length && today.fireworks && today.theme !== 'build' && today.theme !== 'flight') titles.push(`${today.small} · ${today.big}`);
+    if (!titles.length && today.fireworks) titles.push(`${today.small} · ${today.big}`);
     for (const title of titles) {
       const id = `home:date:${day}:${title}`;
       let memory = g.homeMemories!.find((e) => e.id === id);

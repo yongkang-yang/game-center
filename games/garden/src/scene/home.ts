@@ -51,6 +51,40 @@ function glassMask(image: CanvasImageSource & { width: number; height: number })
   return texture;
 }
 
+// Centres of the vertex-painted panes in the shared Lv3 exterior and its LOD.
+const FRONT_PANES = [[-.77, .54, .085, .12], [1.39, .53, .067, .12],
+  [-.08, 1.37, .10, .15], [-.72, 1.66, .065, .084], [.55, 1.66, .062, .083]];
+const BACK_PANES = [[-.77, .52, .064, .11], [-.06, 1.33, .093, .15],
+  [.57, 1.66, .064, .081], [-.71, 1.66, .063, .082]];
+const SIDE_PANES = [[.49, .53, .075, .12]];
+function lightLv3Panes(mesh: Mesh, material: MeshStandardMaterial) {
+  // The build may move and scale quantized model nodes. Measure windows in cottage space.
+  const cottageFromMesh = mesh.matrixWorld.clone();
+  material.emissive.set('#ffbf70');
+  material.emissiveIntensity = 0;
+  material.onBeforeCompile = shader => {
+    shader.uniforms.cottageFromMesh = { value: cottageFromMesh };
+    shader.vertexShader = 'uniform mat4 cottageFromMesh; varying vec3 cottagePosition;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ncottagePosition = (cottageFromMesh * vec4(position, 1.0)).xyz;');
+    const panes = (windows: number[][], across: string) => windows.map(([x, y, w, h]) =>
+      `paneGlow = max(paneGlow, cottagePane(cottagePosition.${across}, vec2(${x}, ${y}), vec2(${w}, ${h})));`
+    ).join('\n');
+    shader.fragmentShader = `
+      varying vec3 cottagePosition;
+      float cottagePane(vec2 site, vec2 centre, vec2 radii) {
+        return 1.0 - smoothstep(0.68, 1.0, length((site - centre) / radii));
+      }
+    ` + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+      #include <emissivemap_fragment>
+      float paneGlow = 0.0;
+      if (cottagePosition.z > 0.12) { ${panes(FRONT_PANES, 'xy')} }
+      if (cottagePosition.z < -0.30) { ${panes(BACK_PANES, 'xy')} }
+      if (abs(cottagePosition.x) > 1.60) { ${panes(SIDE_PANES, 'zy')} }
+      totalEmissiveRadiance *= paneGlow;
+    `);
+  };
+}
+
 interface ShellInfo { porch?: { door: { x: number; z: number; width: number; height: number }; floorY: number } }
 
 function visible(object: Object3D): boolean {
@@ -76,6 +110,7 @@ export class CottageHome {
   private lowExterior = false;
   private shellRevision = 0;
   private displayedShell: 'base' | 'lv2' | 'lv3' | 'lv3-lod' | null = null;
+  get hasLv3Exterior() { return this.displayedShell === 'lv3' || this.displayedShell === 'lv3-lod'; }
   onExteriorChanged: (() => void) | null = null;
 
   setExteriorLevel(level: number, low = false) {
@@ -126,11 +161,17 @@ export class CottageHome {
       const shell = gltf.scene;
       const glow: MeshStandardMaterial[] = [];
       shell.name = 'cottage_shell';
+      shell.updateMatrixWorld(true);
       shell.traverse(object => {
         if (!(object instanceof Mesh)) return;
         object.castShadow = true; object.receiveShadow = true;
         object.material = (object.material as MeshStandardMaterial).clone();
         const material = object.material as MeshStandardMaterial;
+        if (preferred) {
+          lightLv3Panes(object, material);
+          glow.push(material);
+          return;
+        }
         const mask = material.map && glassMask(material.map.image as CanvasImageSource & { width: number; height: number });
         if (mask) { material.emissiveMap = mask; material.emissive.set('#ffc56e'); material.emissiveIntensity = 0; glow.push(material); }
       });
@@ -154,7 +195,7 @@ export class CottageHome {
       this.porch = { door: new Vector3(d.x, floor, d.z), floorY: floor };
       this.shell?.removeFromParent();
       this.shell?.traverse(disposeManorMesh);
-      this.shellGlow = upgraded ? [] : glow;
+      this.shellGlow = !upgraded || preferred ? glow : [];
       this.shell = shell;
       this.displayedShell = variant;
       this.group.add(shell);

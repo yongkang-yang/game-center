@@ -3,6 +3,7 @@ import {newGarden,apply,decorSpotOk,petWalkable,petPathClear,boardToday} from '.
 import {runTestCheat} from '../../../lib/garden-test-tools';
 import {projectOf,projectClosed,availableProjects} from '../src/expansion';
 import {observeLedger,type LedgerEvent} from '../src/economy';
+import {homeNews} from '../src/home-news';
 import {AMENITIES,amenityClear} from '../src/manor-amenities';
 const at=Date.UTC(2026,9,21),g=newGarden('Amenities',{id:'a',nick:'A'},at);
 const initial=g.inventory.pot??0;
@@ -16,7 +17,8 @@ for (const { project } of Object.values(AMENITIES)) {
   assert.deepEqual(projectOf(project)!.requires, ['home_landscape']);
   assert.ok(g.expansion.built.some(b => b.project === project));
 }
-assert.equal(boardToday(g, at).big, '主岛三级竣工啦');
+assert.equal(boardToday(g, at).theme, 'plain');
+assert.ok(homeNews(g, 'a').some(entry => entry.id.startsWith('built:home_landscape:')));
 const occupied = newGarden('Occupied', { id: 'a', nick: 'A' }, at);
 occupied.test = true;
 runTestCheat(occupied, { kind: 'homeStage', state: 'lv3complete' }, at);
