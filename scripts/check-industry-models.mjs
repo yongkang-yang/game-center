@@ -10,7 +10,8 @@ export async function checkIndustryModels(dir, reportPath) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
   // Train/station files are optional for historic BD-216 builds; BD-217 ships and validates all four.
   const TRAIN = ['train_station', 'locomotive', 'cargo_wagon', 'flower_wagon'];
-  const names = ['sawmill', 'brick_kiln', 'glass_workshop', 'warehouse', ...TRAIN.filter((n) => existsSync(join(dir, `${n}.glb`)))];
+  const workshops = ['blacksmith', 'mixer'];
+  const names = ['sawmill', 'brick_kiln', 'glass_workshop', 'warehouse', ...workshops, ...TRAIN.filter((n) => existsSync(join(dir, `${n}.glb`)))];
   const rows = [];
   for (const name of names) for (const lod of [false, true]) {
     const path = join(dir, `${name}${lod ? '.lod' : ''}.glb`), bytes = statSync(path).size;
@@ -20,7 +21,10 @@ export async function checkIndustryModels(dir, reportPath) {
     // Byte budgets are targets, not walls: the textured rebuild may run a little over and is optimised later.
     // Twice the target still fails, as does more than the one painted base-colour texture.
     const maxBytes = lod ? 150_000 : 600_000, textures = root.listTextures().length;
-    if (triangles > maxTriangles || bytes > 2 * maxBytes || textures > 1) {
+    const vertexPainted = workshops.includes(name);
+    if (vertexPainted && root.listMeshes().some(mesh => mesh.listPrimitives().some(p => !p.getAttribute('COLOR_0'))))
+      throw new Error(`Industry model is missing vertex colours: ${name}`);
+    if (triangles > maxTriangles || bytes > (vertexPainted ? maxBytes : 2 * maxBytes) || textures > (vertexPainted ? 0 : 1)) {
       throw new Error(`Industry budget failed: ${name}${lod ? '.lod' : ''}: ${triangles} triangles, ${bytes} bytes, ${textures} textures`);
     }
     if (bytes > maxBytes) console.warn(`! industry: ${name}${lod ? '.lod' : ''} is ${Math.round(bytes / 1000)} KB (target ${maxBytes / 1000} KB)`);

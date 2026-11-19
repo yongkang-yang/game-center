@@ -31,7 +31,10 @@ for (const r of ISLAND_SCENERY) {
     if (r.kind !== 'tree') {
       assert.ok(pathDistance(r.lx, r.lz) > 0.55, `${r.id} on a walk`);
       assert.ok(!(Math.abs(r.lx - WAREHOUSE_AT.x) < 1.4 && Math.abs(r.lz - WAREHOUSE_AT.z) < 1.35), `${r.id} in the warehouse`);
-      assert.ok(!FACTORIES.some((f) => Math.abs(r.lx - f.x) < 1.9 && Math.abs(r.lz - f.z) < 1.95), `${r.id} inside a factory`);
+      assert.ok(!FACTORIES.some(f => {
+        const [w, d] = f.id === 'blacksmith' ? [1.29, 1.26] : f.id === 'mixer' ? [1.41, 1] : [1.75, 1.8];
+        return Math.abs(r.lx - f.x) < w + r.radius && Math.abs(r.lz - f.z) < d + r.radius;
+      }), `${r.id} inside a factory`);
     }
   }
 }
@@ -48,5 +51,5 @@ for (const r of ISLAND_SCENERY) assert.equal(LANDSCAPE.filter((o) => o.id === r.
 assert.equal(new Set(LANDSCAPE.map((o) => o.id)).size, LANDSCAPE.length, 'landscape ids unique');
 // Frozen: saves keep cleared/regrow state by these ids. Append new rows instead of regenerating (see the script).
 assert.equal(createHash('sha256').update(JSON.stringify(ISLAND_SCENERY)).digest('hex'),
-  '572e13f05d8a6ca25fb3339fbf41eecaddf11c3c328e4d1e11c19b5e26bdd1e5', 'released island scenery rows changed');
+  '2206afc88a3c9960046b48424ab2937e681fece0564af108c6cd482162793154', 'released island scenery rows changed');
 console.log(`island scenery: ${ISLAND_SCENERY.length} rows clear of buildings, walks, creek and each other`);

@@ -4,6 +4,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-19-workshop-exteriors', date: '2026-11-19', title: '工坊现在可以直接点开', items: [
+    '在已经开放的工坊旁，可以直接点建筑或招牌查看订单。升级后的工坊也会添上新的物件。',
+  ] },
   { id: '2026-11-18-warehouse-reminder', date: '2026-11-18', title: '满仓提醒更顺手了', items: [
     '如果上次停在材料页，点满仓提醒会回到那一页，并保留选中的物品。',
   ] },

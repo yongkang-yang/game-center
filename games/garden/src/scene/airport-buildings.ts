@@ -3,9 +3,13 @@ import type { Garden } from '../sim';
 import { isBuilt } from '../expansion';
 import { loadModel } from '../loading';
 import { badge } from './props';
-import { Geo } from './artisan';
+import { Geo, P } from './artisan';
 
-export const AIRPORT_BUILDING_PADS = { terminal: { x: -1.4, y: .17, z: 5.95 }, tower: { x: 2.2, y: .17, z: 6.25 } } as const;
+export const AIRPORT_BUILDING_PADS = {
+  terminal: { x: -1.4, y: .17, z: 5.95, width: 4.98, depth: 2.42, marker: '航' },
+  tower: { x: 2.2, y: .17, z: 6.25, width: 1.7, depth: 1.62, marker: '塔' },
+  hangar: { x: 5.85, y: .17, z: 5.80, width: 3.3, depth: 3.1, marker: '库' },
+} as const;
 /** Region-owned model instances are released on departure; a stale callback cannot reattach one. */
 export class AirportBuildings {
   readonly group = new Group();
@@ -24,7 +28,7 @@ export class AirportBuildings {
     } });
   }
   update(g: Garden, close: boolean, low: boolean, night: boolean) {
-    const parts = (['terminal', 'tower'] as const).filter(id => isBuilt(g, `airport_${id}`));
+    const parts = (['terminal', 'tower', 'hangar'] as const).filter(id => isBuilt(g, `airport_${id}`));
     const key = close ? JSON.stringify([parts, low]) : '';
     if (key !== this.key) {
       this.key = key; this.revision++; this.dispose(this.group); this.group.clear(); this.lamps = [];
@@ -33,11 +37,27 @@ export class AirportBuildings {
         const root = new Group(), pad = AIRPORT_BUILDING_PADS[id]; root.name = `airport-${id}-mount`;
         root.position.set(pad.x, pad.y, pad.z); root.rotation.y = Math.PI; this.group.add(root);
         const foundation = new Geo();
-        foundation.plinth(id === 'terminal' ? 4.98 : 1.7, id === 'terminal' ? 2.42 : 1.62, .11, '#b6baa5');
+        foundation.plinth(pad.width, pad.depth, .11, '#b6baa5');
+        if (id === 'hangar') {
+          // The apron addition is part of the hangar site, with a taxiway alongside the existing apron.
+          foundation.box(-.08, -.33, .15, 4.4, .33, 3.9, '#b6baa5');
+          foundation.box(-.08, -.025, 1.77, 4.4, .026, .46, '#85928a');
+          foundation.box(0, .003, 1.76, .05, .014, .44, '#ead39c');
+        }
         const slab = foundation.toGroup({ cast: true, receive: true });
         slab.traverse(o => { if (o instanceof Mesh) o.material = (o.material as MeshStandardMaterial).clone(); });
         root.add(slab);
-        const marker = badge(id === 'terminal' ? '航' : '塔', '#9aab97', .6); marker.position.y = 1; root.add(marker);
+        const fallback = id === 'hangar' ? new Geo() : null;
+        if (fallback) {
+          fallback.box(0, .015, 0, 1.95, .95, 2.25, P.walls);
+          fallback.box(0, .955, 0, 2.20, .16, 2.46, P.tin2);
+        }
+        const placeholder = fallback?.toGroup({ cast: true, receive: true });
+        if (placeholder) {
+          placeholder.traverse(o => { if (o instanceof Mesh) o.material = (o.material as MeshStandardMaterial).clone(); });
+          root.add(placeholder);
+        }
+        const marker = badge(pad.marker, '#9aab97', .6); marker.position.y = 1; root.add(marker);
         const lamp = new PointLight('#ffddb0', 0, 4, 1.8); lamp.position.set(pad.x, 1.3, pad.z - 1.1); this.group.add(lamp); this.lamps.push(lamp);
         void loadModel(`${import.meta.env.BASE_URL}models/airport/${id}${low ? '.lod' : ''}.glb`).then(({ scene }) => {
           if (revision !== this.revision) { this.dispose(scene); return; }
@@ -46,7 +66,9 @@ export class AirportBuildings {
             if (!o.geometry.getAttribute('normal')) o.geometry.computeVertexNormals();
             for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m instanceof MeshStandardMaterial) { m.flatShading = true; m.fog = false; m.needsUpdate = true; }
           } });
-          marker.visible = false; root.add(scene);
+          marker.visible = false;
+          if (placeholder) { placeholder.removeFromParent(); this.dispose(placeholder); }
+          root.add(scene);
         }).catch(() => { /* A failed decoration keeps the existing airport interaction available. */ });
       }
     }
