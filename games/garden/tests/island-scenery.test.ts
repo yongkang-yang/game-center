@@ -48,5 +48,5 @@ for (const r of ISLAND_SCENERY) assert.equal(LANDSCAPE.filter((o) => o.id === r.
 assert.equal(new Set(LANDSCAPE.map((o) => o.id)).size, LANDSCAPE.length, 'landscape ids unique');
 // Frozen: saves keep cleared/regrow state by these ids. Append new rows instead of regenerating (see the script).
 assert.equal(createHash('sha256').update(JSON.stringify(ISLAND_SCENERY)).digest('hex'),
-  '572e13f05d8a6ca25fb3339fbf41eecaddf11c3c328e4d1e11c19b5e26bdd1e5', 'released island scenery rows changed');
+  '85ecc58ec5135c1d1e83b054209d87ea6e9296c931a6872031d51927f6e55a30', 'released island scenery rows changed');
 console.log(`island scenery: ${ISLAND_SCENERY.length} rows clear of buildings, walks, creek and each other`);

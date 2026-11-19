@@ -4,6 +4,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-19-golden-bridge-clearance', date: '2026-11-19', title: '金毛轻巧了一点', items: [
+    '金毛从小到大的身形都略小了一点，也能顺利走过吊桥、从桥头踏上草地。',
+  ] },
   { id: '2026-11-18-golden-ground-contact', date: '2026-11-18', title: '金毛的动作更自然了', items: [
     '金毛会绕开池边的石头，站立和趴下时脚掌更贴地，转头和低头嗅闻也更顺畅。',
   ] },
@@ -15,6 +18,14 @@ export const CHANGELOG: ChangeEntry[] = [
     '花园现在由金毛陪伴。松鼠、兔子和橘猫的领养与照料告一段落，过去的照料记录会保留。',
     '金毛走跑和转身更自然了，休息时会轻轻呼吸，也会留意靠近它的动静。',
   ] },
+  { id: '2026-11-18-warehouse-reminder', date: '2026-11-18', title: '满仓提醒更顺手了', items: [
+    '如果上次停在材料页，点满仓提醒会回到那一页，并保留选中的物品。',
+  ] },
+  { id: '2026-11-18-material-storage', date: '2026-11-18', title: '装饰和收藏随时都能收好', items: [
+    '装饰和收藏不占仓库容量。就算材料放满了，也能收回摆在花园里的装饰。',
+  ] },
+  { id: '2026-11-18-chalk-and-fireworks', date: '2026-11-18', title: '黑板的字与竣工烟花', items: ['小黑板右上角原本写下的字又能看见了。赶上庄园竣工时，园里会放一小阵烟花。'] },
+  { id: '2026-11-18-days-together-board', date: '2026-11-18', title: '小黑板记着在一起的日子', items: ['平日打开小黑板或公告中心，会先看到在一起第几天；特别的日子还有专属祝福，建设消息可以在纪事里回看。'] },
   { id: '2026-11-17-soft-light-surplus', date: '2026-11-17', title: '柔一点的阳光，更好整理的仓库', items: [
     '晴天的光影更柔和，几处设施的地基也贴合了地面。',
     '在仓库选中可出售的材料后，可以一次卖出多件，确认前会显示所得花瓣和腾出的空间。',

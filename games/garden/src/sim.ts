@@ -35,9 +35,9 @@ export * from './islands.js';
 import { regrown, regrowReward } from './regrow.js';
 export { regrown, regrowReward, treeVariants, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
 import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
-import { homeDone, homeProject, homeFinalCompletion, homePondLevel, fishCapacity, inPond } from './home-expansion.js';
+import { homeDone, homePondLevel, fishCapacity, inPond } from './home-expansion.js';
 export { fishCapacity } from './home-expansion.js';
-import { emptyExpansion, settleExpansion, shownIslands, layStone, deliver, projectOf, type Expansion, type ProjectId } from './expansion.js';
+import { emptyExpansion, settleExpansion, shownIslands, layStone, deliver, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
 export * from './expansion.js';
 import { emptyFarm, settleFarm, feedAnimals, petAnimal, milkCow, collectEgg, cleanPen, herdHens, leaveMilk, drinkMilk, sell, FARM_BUILDINGS, inCreek, type Farm, type AnimalKind } from './farm.js';
@@ -552,7 +552,7 @@ function onDay(m: { mo: number; da: number }, y: number, mo: number, da: number)
   if (m.mo === 2 && m.da === 29 && !isLeap(y)) return mo === 2 && da === 28;
   return m.mo === mo && m.da === da;
 }
-export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary' | 'build' | 'flight';
+export type BoardTheme = 'plain' | 'hundred' | 'romance' | 'birthday' | 'anniversary';
 export interface BoardToday {
   small: string; big: string; sub: string; theme: BoardTheme; fireworks: boolean; together: number | null;
   events: { title: string; line: string; kind: MemoKind }[];
@@ -584,14 +584,6 @@ export function boardToday(g: Garden, now: number): BoardToday {
     events.push({ title: m.title, line, kind: m.kind });
   }
   const ms = dayMilestone(together);
-  // the manor grew today: the board says so all day, with fireworks (birthdays and anniversaries still come first)
-  const built = (g.expansion?.built ?? []).filter((b) => localDate(g, b.at).day === today.day).at(-1);
-  if (built && !events.length) {
-    const p = projectOf(built.project);
-    if (homeProject(built.project)) return { small: homeFinalCompletion(g, built.project) ? '庄园扩建完成' : (built.project.startsWith('home_final') || built.project === 'home_landscape' ? '三级扩建中' : '二级扩建中'), big: homeFinalCompletion(g, built.project) ? (built.project === 'home_landscape' ? '主岛三级竣工啦' : '主岛二级竣工啦') : p?.name ?? '子工程完工', sub: built.names.filter(Boolean).join(' & '), theme: 'build', fireworks: homeFinalCompletion(g, built.project), together, events };
-    if (built.project === 'runway_3') return { small: '云间的纪念日', big: '跑道通航啦', sub: built.names.filter(Boolean).join(' & '), theme: 'flight', fireworks: true, together, events };
-    return { small: '庄园扩建完成', big: p?.name ?? '新地方', sub: built.names.filter(Boolean).join(' & ') + (countLine ? ` · ${countLine}` : ''), theme: 'build', fireworks: true, together, events };
-  }
   if (events.length) {
     const e = events[0];
     return { small: events.length > 1 ? events.slice(1).map((x) => x.line).join(' · ') : '今天是', big: e.line, sub: ms ? `${countLine} · ${ms.label}` : countLine,
@@ -1227,10 +1219,16 @@ export const BRIDGE_B = [linkEnds(BRIDGE).b.x, linkEnds(BRIDGE).b.y, linkEnds(BR
 export const BRIDGE_SAG = BRIDGE.sag;
 export const ISLET_AT = ISLAND_DESIGN[FLOWER_ISLET].at;
 /** On a link's deck: runs a little past the far end so the deck meets the island's grass. */
-const DECK_START = -0.02, DECK_END = 1.1, DECK_HALF_WIDTH = 0.2;
+const DECK_END = 1.1, DECK_HALF_WIDTH = 0.2;
+function deckStart(link: Link) {
+  // The farm bridge meets a grass shoulder outside the regular home ellipse.
+  if (link.id !== 'home-farm') return -.02;
+  const { a, b } = linkEnds(link);
+  return -.70 / Math.hypot(b.x - a.x, b.z - a.z);
+}
 const onDeck = (l: Link, x: number, z: number) => {
   const b = alongLink(l, x, z);
-  return b.t >= DECK_START && b.t <= DECK_END && b.d < DECK_HALF_WIDTH;
+  return b.t >= deckStart(l) && b.t <= DECK_END && b.d < DECK_HALF_WIDTH;
 };
 const onAnyBridge = (islands: Island[], x: number, z: number) => linksFor(islands, 'bridge').some((l) => onDeck(l, x, z));
 /** Grass the dog can stand on, in island terms: inside the walkable outline minus fixed structures on it. */
@@ -1310,7 +1308,7 @@ function petTerrainClear(islands: Island[], a: PathPoint, b: PathPoint) {
   const spans = islands.map(i => islandWalkableSpan(i, a, b));
   for (const link of linksFor(islands, 'bridge')) {
     const start = alongLink(link, a.x, a.z), end = alongLink(link, b.x, b.z);
-    spans.push(rectangleSpan(start.t, start.side, end.t, end.side, DECK_START, DECK_END, -DECK_HALF_WIDTH, DECK_HALF_WIDTH));
+    spans.push(rectangleSpan(start.t, start.side, end.t, end.side, deckStart(link), DECK_END, -DECK_HALF_WIDTH, DECK_HALF_WIDTH));
   }
   // An island and deck must cover the segment continuously. Sampling can miss a
   // small gap at a bridgehead and send a slow-moving dog right up to the edge.
@@ -2149,7 +2147,7 @@ export function applyAll(g: Garden, actions: Action[], who: string, now: number,
   if (member) {
     const today = boardToday(g, now), day = localDate(g, now).day;
     const titles = today.events.map((e) => e.line);
-    if (!titles.length && today.fireworks && today.theme !== 'build' && today.theme !== 'flight') titles.push(`${today.small} · ${today.big}`);
+    if (!titles.length && today.fireworks) titles.push(`${today.small} · ${today.big}`);
     for (const title of titles) {
       const id = `home:date:${day}:${title}`;
       let memory = g.homeMemories!.find((e) => e.id === id);
