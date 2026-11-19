@@ -35,7 +35,7 @@ import { Pond, POND_C } from './pond';
 import { Geo, Rand, P } from './artisan';
 import * as art from './scenery';
 import { TREE_BY_SEASON } from './scenery';
-import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, linksFor, homeOutline, isletOutline, toWorld, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
+import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, linksFor, homeOutline, manorGrassOutline, bridgeLanding, linkDeckY, isletOutline, toWorld, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
 import { Landscape } from './landscape';
 import { landscapeBlocked, LANDSCAPE_GRASS_COUNT } from '../landscape';
 import { Dog } from './dog';
@@ -286,8 +286,8 @@ export class World {
   private sea: Mesh;
   private soil: Mesh[] = [];
   pond = new Pond();
-  readonly amenities = new ManorAmenities();
-  readonly manorLandscape = new ManorLandscape();
+  readonly amenities = new ManorAmenities(this.lanternMat);
+  readonly manorLandscape = new ManorLandscape(this.lanternMat);
   /** Empty replacement sockets. Existing cottage and pond remain the fallback. */
   readonly homeModelSlots = new Group();
   private problems = new Group();
@@ -578,11 +578,17 @@ export class World {
    * The detailed cottage brings its own lanterns, flowers and wall touches: the code-built facade steps back,
    * only the garden's name sign stays, re-hung from the pergola's front beam over the porch steps.
    */
+  private porchLight: PointLight | null = null;
   private fitPorch() {
     const porch = this.home.porch;
     if (!porch) return;
     this.facade.decorations.visible = false;
-    this.facade.sign.position.set(porch.door.x, 1.56, porch.door.z + .95);
+    const lv3 = this.home.hasLv3Exterior;
+    this.facade.sign.position.set(porch.door.x, lv3 ? 1.16 : 1.56, porch.door.z + (lv3 ? .12 : .95));
+    const [x, z] = lv3 ? cottagePoint(-.44, 1.75) : cottagePoint(0, 2.3);
+    this.porchLight?.position.set(x, lv3 ? 1.35 : 1.6, z);
+    if (this.porchLight) this.applyTime(true);
+
   }
 
   private add(geo: BufferGeometry, mat = flat(), cast = true, receive = true) {
@@ -658,7 +664,7 @@ export class World {
     const porchLight = new PointLight('#ffcb89', 0, 6, 2);
     porchLight.position.set(px, 1.6, pz);
     this.scene.add(porchLight);
-    this.lampLights.push(porchLight);
+    this.porchLight = porchLight;
 
     // Individually removable scenery is batched separately from the island and functional props.
     this.scene.add(this.landscape.group);
@@ -695,7 +701,7 @@ export class World {
     if (level === this.homeTerrainLevel) return;
     this.homeTerrainLevel = level;
     const ground = new Geo();
-    art.island(ground, homeOutline(level), 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
+    art.island(ground, level === 3 ? manorGrassOutline : homeOutline(level), 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
     this.homeTerrain.geometry.dispose(); this.homeTerrain.geometry = ground.geometry('all')!;
   }
 
@@ -741,7 +747,11 @@ export class World {
     this.bridgesKey = key;
     this.clearGroup(this.bridges);
     const g = new Geo();
-    for (const l of links) { const { a, b } = linkEnds(l); art.ropeBridge(g, [a.x, a.y, a.z], [b.x, b.y, b.z], 8, l.sag); }
+    for (const link of links) {
+      const { a, b } = linkEnds(link);
+      art.ropeBridge(g, [a.x, a.y, a.z], [b.x, b.y, b.z], 8, link.sag,
+        t => linkDeckY(link, t), link.raisedLanding ? bridgeLanding(link) : undefined);
+    }
     this.addGeo(g, this.lanternMat, this.bridges);
     if (!this.bridges.parent) this.scene.add(this.bridges);
   }
@@ -1827,6 +1837,7 @@ export class World {
     this.lanternMat.emissiveIntensity = 0.25 + p.glow * 1.0;
     for (const sp of this.glowSprites) (sp.material as SpriteMaterial).opacity = p.glow * 0.3;
     for (const l of this.lampLights) l.intensity = p.glow * 6;
+    if (this.porchLight) this.porchLight.intensity = p.glow * (this.home.hasLv3Exterior ? 1.1 : 6);
     this.renderer.toneMappingExposure = p.exposure;
     gpu.day.value = Math.max(0, 1 - p.glow * 1.2) * (1 - 0.7 * this.overcast);
     // a fire in the hearth on winter days and autumn evenings: smoke, and warmer windows
@@ -1841,6 +1852,8 @@ export class World {
     this.t += dt;
     const t = this.t;
     this.home.update(dt,this.night);
+    this.manorLandscape.setNight(this.night);
+    this.amenities.setNight(this.night);
     if (this.leavingHome && !this.tween) { this.leavingHome = false; this.home.shellHeld = false; }
     if (this.tween) {
       const tw = this.tween;

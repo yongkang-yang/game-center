@@ -4,8 +4,8 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
-  { id: '2026-11-18-manor-expansion', date: '2026-11-18', title: '主岛可以扩到最终大小了', items: [
-    '主岛现在可以再扩出一圈草地，原有的布置会留在原地。',
+  { id: '2026-11-19-manor-landscaping', date: '2026-11-19', title: '庭院的水边与夜色', items: [
+    '庭院布景里的池岸、步道和局部灯光更自然了。',
   ] },
   { id: '2026-11-18-construction-progress', date: '2026-11-18', title: '建设进度更清楚了', items: [
     '在「建设」里可以一起查看庄园等级和已开放工程的进度。',
@@ -16,6 +16,14 @@ export const CHANGELOG: ChangeEntry[] = [
   { id: '2026-11-18-construction-records', date: '2026-11-18', title: '工地提示更清楚了', items: [
     '建设面板会说明怎样发起工程。新版页面上，若送出时工地已经切换，这次捐献的花瓣和材料会保留。',
   ] },
+  { id: '2026-11-18-warehouse-reminder', date: '2026-11-18', title: '满仓提醒更顺手了', items: [
+    '如果上次停在材料页，点满仓提醒会回到那一页，并保留选中的物品。',
+  ] },
+  { id: '2026-11-18-material-storage', date: '2026-11-18', title: '装饰和收藏随时都能收好', items: [
+    '装饰和收藏不占仓库容量。就算材料放满了，也能收回摆在花园里的装饰。',
+  ] },
+  { id: '2026-11-18-chalk-and-fireworks', date: '2026-11-18', title: '黑板的字与竣工烟花', items: ['小黑板右上角原本写下的字又能看见了。赶上庄园竣工时，园里会放一小阵烟花。'] },
+  { id: '2026-11-18-days-together-board', date: '2026-11-18', title: '小黑板记着在一起的日子', items: ['平日打开小黑板或公告中心，会先看到在一起第几天；特别的日子还有专属祝福，建设消息可以在纪事里回看。'] },
   { id: '2026-11-17-soft-light-surplus', date: '2026-11-17', title: '柔一点的阳光，更好整理的仓库', items: [
     '晴天的光影更柔和，几处设施的地基也贴合了地面。',
     '在仓库选中可出售的材料后，可以一次卖出多件，确认前会显示所得花瓣和腾出的空间。',

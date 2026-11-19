@@ -604,12 +604,29 @@ export function plantedBarrel(g: Geo, r: Rand, x: number, z: number, y = 0) {
 }
 
 /** A sagging rope bridge from a to b: plank rows with nails, posts with rope knots, two hand ropes. */
-export function ropeBridge(g: Geo, a: V3, b: V3, rows = 8, sag = 0.5) {
+export function ropeBridge(g: Geo, a: V3, b: V3, rows = 8, sag = .5,
+  deckY = (t: number) => a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag,
+  landing?: { x: number; z: number }) {
   const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
   const ux = dx / len, uz = dz / len, nx = -uz, nz = ux; // along and across
   const ang = Math.atan2(-uz, ux);
-  const at = (t: number): V3 => [a[0] + dx * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag, a[2] + dz * t];
+  const at = (t: number): V3 => [a[0] + dx * t, deckY(t), a[2] + dz * t];
   const width = 0.47;
+  if (landing) {
+    const point = (t: number, side: number, offsetY = 0): V3 => [
+      landing.x + (a[0] - landing.x) * t + nx * side,
+      .027 + (deckY(0) + .10 - .027) * t + offsetY,
+      landing.z + (a[2] - landing.z) * t + nz * side,
+    ];
+    for (let i = 0; i < 4; i++) {
+      const start = i / 4, end = (i + 1) / 4, half = .35;
+      const p = point(start, half), q = point(end, half), r = point(end, -half), s = point(start, -half);
+      g.quad(p, q, r, s, i % 2 ? P.woodlight : P.woodmid);
+      for (const side of [-half, half]) {
+        g.quad(point(start, side), point(end, side), point(end, side, -.09), point(start, side, -.09), P.wood);
+      }
+    }
+  }
   for (let i = 0; i < rows; i++) {
     const t = (i + 0.5) / rows, [x, y, z] = at(t);
     for (let j = -1; j <= 1; j++) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { newGarden, join, normalize, applyAll, boardToday, PROJECTS, HOUR } from '../src/sim';
 import { homeNews, unreadHomeNews, readHomeNews } from '../src/home-news';
+import { setupNoticeCenter } from '../src/notice-center';
 import { memberView } from '../../../lib/garden-mysteries';
 import { update, type Sql } from '../../../lib/garden-store';
 import { applyStoryRequest } from '../../../lib/garden-stories';
@@ -30,6 +31,7 @@ const view = memberView(g, 'b');
 assert.deepEqual(homeNews(g, 'a'), homeNews(view, 'b'));
 
 // Complete through the real construction rules, including both stones and all materials.
+g.memos = [{ id: 'together', title: '在一起', date: '2026-10-01', kind: 'together' }];
 g.petals = 999; g.warehouse.stock = { wood: 999, stone: 999 };
 applyAll(g, [{ op: 'layStone', project: 'farm' }], 'a', now);
 applyAll(g, [{ op: 'layStone', project: 'farm' }], 'b', now);
@@ -39,13 +41,16 @@ assert.ok(g.expansion.site?.readyAt);
 assert.ok(!homeNews(g, 'a').some(e => e.id.startsWith('built:')), 'work in progress is not a completed memory');
 applyAll(g, [], 'b', now + farm.hours * HOUR);
 const built = homeNews(g, 'a').find(e => e.id.startsWith('built:'))!;
+assert.equal(built.category, 'memories');
 assert.ok(built.items.join(' ').includes('甲 和 乙'));
 assert.ok(unreadHomeNews(g, 'a').some(e => e.id === built.id));
 applyAll(g, [{ op: 'readHomeNews', ids: [built.id] }], 'a', now + farm.hours * HOUR);
 assert.ok(!unreadHomeNews(g, 'a').some(e => e.id === release.id));
 assert.ok(unreadHomeNews(g, 'a').some(e => e.category === 'messages'), 'reading a completion cannot clear releases');
 assert.ok(unreadHomeNews(g, 'b').some(e => e.id === built.id));
-assert.equal(boardToday(g, now + farm.hours * HOUR).theme, 'build');
+assert.deepEqual(boardToday(g, now + farm.hours * HOUR), {
+  small: '在一起', big: '第 17 天', sub: '', theme: 'plain', fireworks: false, together: 17, events: [],
+});
 
 // Records credit the stored opener without implying the partner opened a subproject.
 {
@@ -83,6 +88,45 @@ assert.equal(dates.homeMemories!.length, 1, 'no catch-up anniversary history');
 dates.memos = [{ id: 'unicode', title: '\ud800', date: '2000-10-16', kind: 'birthday' }];
 assert.doesNotThrow(() => applyAll(dates, [{ op: 'seen' }], 'a', now), 'player-entered date titles cannot break visit recording');
 console.log('home news: old saves, real construction, isolated reads, rollback/replay and witnessed dates passed');
+
+// Exercise the notice controller with the DOM surface it uses when opening a page.
+{
+  const element = () => ({ hidden: true, innerHTML: '', textContent: '', dataset: {}, scrollTop: 0,
+    setAttribute() {}, addEventListener() {}, focus() {}, querySelectorAll: () => [], querySelector: () => null });
+  const dom = new Map<string, ReturnType<typeof element>>();
+  const getElementById = (id: string) => {
+    if (!dom.has(id)) dom.set(id, element());
+    return dom.get(id)!;
+  };
+  Object.defineProperties(globalThis, {
+    document: { configurable: true, value: { activeElement: null, getElementById } },
+    HTMLElement: { configurable: true, value: class {} },
+  });
+  try {
+    const completion = now + farm.hours * HOUR;
+    const unread = unreadHomeNews(g, 'b').length;
+    let mailboxUnread = 0;
+    const center = setupNoticeCenter({
+      garden: () => g, me: () => 'b',
+      homeHtml: () => { const board = boardToday(g, completion); return `${board.small}${board.big}`; },
+      constructionHtml: () => '建设', albumHtml: () => '', act: async () => true,
+      chalk() {}, memos() {}, stale: () => false, unreadChanged: count => { mailboxUnread = count; },
+    });
+    center.open('unread');
+    assert.match(getElementById('newsList').innerHTML, /本次未读/);
+    center.open();
+    assert.equal(getElementById('newsList').innerHTML, '在一起第 17 天');
+    assert.equal(getElementById('newsDot').hidden, false);
+    assert.equal(mailboxUnread, unread);
+    center.open('memories');
+    assert.match(getElementById('newsList').innerHTML, /扩建完成：农场岛/);
+    center.open('construction');
+    assert.equal(getElementById('newsList').innerHTML, '建设');
+  } finally {
+    Reflect.deleteProperty(globalThis, 'document');
+    Reflect.deleteProperty(globalThis, 'HTMLElement');
+  }
+}
 
 // Both devices start from the same database version; the real CAS retry must preserve both reads.
 {

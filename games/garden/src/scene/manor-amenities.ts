@@ -1,7 +1,7 @@
-import { CylinderGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
+import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, PointLight } from 'three';
 import { AMENITIES, builtAmenities, type Amenity } from '../manor-amenities';
 import type { Garden } from '../sim';
-import { Geo, P } from './artisan';
+import { Geo, GLOW_MAT, P, lantern } from './artisan';
 import { disposeManorMesh, loadManorModel, mountManorModel } from './manor-model';
 
 function placeholder(kind: Amenity) {
@@ -39,6 +39,15 @@ export class ManorAmenities {
   private water: Mesh[] = [];
   private running = true;
 
+  constructor(private glow = GLOW_MAT) {}
+
+  setNight(night: boolean) {
+    for (const root of this.active.values()) {
+      const light = root.getObjectByName('amenity-light') as PointLight | undefined;
+      if (light) light.intensity = night ? 1.4 : 0;
+    }
+  }
+
   get fountainRunning() { return this.running; }
   toggleFountain() {
     this.running = !this.running;
@@ -66,6 +75,15 @@ export class ManorAmenities {
       anchor.name = slot;
       anchor.add(placeholder(kind));
       root.add(anchor);
+      if (kind === 'fountain' || kind === 'woodshop') {
+        const [x, z, scale] = kind === 'fountain' ? [-.90, .37, .77] : [1.11, .85, .99];
+        const geo = new Geo();
+        lantern(geo, x, z, 0, scale);
+        const light = new PointLight('#ffcd8b', 0, 3, 1.6);
+        light.name = 'amenity-light';
+        light.position.set(x, scale - .20, z);
+        root.add(geo.toGroup({ glow: this.glow, receive: true }), light);
+      }
       if (kind === 'fountain') this.addWater(root, false);
       this.active.set(kind, root);
       this.group.add(root);
@@ -97,6 +115,7 @@ export class ManorAmenities {
       : [[.30, .52, .02], [.77, .27, .02], [1.06, .14, .02], [1.17, .014, .22]];
     for (const [y, radius, height] of levels) {
       const water = new Mesh(new CylinderGeometry(radius, radius, height, 12), material);
+      water.name = 'fountain-water';
       water.position.y = y;
       water.visible = this.running;
       root.add(water);

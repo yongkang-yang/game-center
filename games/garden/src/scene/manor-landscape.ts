@@ -1,13 +1,13 @@
-import { Group, Mesh } from 'three';
-import { deliveredShare, type Site } from '../expansion';
+import { CatmullRomCurve3, Group, Mesh, PointLight, Vector3 } from 'three';
+import { deliveredShare, shownIslands, type Site } from '../expansion';
 import { homeLv3Complete, homeTerrainLevel, inPond, manorLv3Project, pondPoint } from '../home-expansion';
 import { AMENITIES, builtAmenities, type Amenity } from '../manor-amenities';
-import { HOME, homeOutline } from '../islands';
-import { inCottage } from '../layout';
+import { HOME, homeOutline, bridgeLanding, linkEnds, linksFor, manorGrassOutline } from '../islands';
+import { COTTAGE_AT, cottagePoint, inCottage } from '../layout';
 import { LANDSCAPE } from '../landscape';
 import { inSecondaryCottage } from '../secondary-cottage';
 import { originalPresent, type Garden } from '../sim';
-import { Geo, P, Rand, type V3 } from './artisan';
+import { Geo, GLOW_MAT, P, Rand, lantern, type V3 } from './artisan';
 import { shrub } from './scenery';
 
 const TAU = Math.PI * 2;
@@ -21,17 +21,82 @@ export function manorWalkRadius(a: number, level = 3) {
   return Math.min(walkable - .55, homeOutline(level)(a) * .92 - .45);
 }
 
-function perimeter() {
+type Point = { x: number; z: number };
+const pathPoint = (a: number): Point => {
+  const r = manorWalkRadius(a) - .26 + .33 * Math.sin(a * 3 + .9) + .21 * Math.cos(a * 5 - .4);
+  return { x: Math.cos(a) * r, z: Math.sin(a) * r };
+};
+
+export function manorPathSegments(g: Garden) {
+  const loop = Array.from({ length: 100 }, (_, i) => pathPoint(i * TAU / 100));
+  const atCottage = (across: number, forward: number) => {
+    const [x, z] = cottagePoint(across, forward);
+    return { x, z };
+  };
+  const loopAnchors = [
+    [pathPoint(3.11), { x: -7.85, z: .30 }, { x: -6.65, z: .45 }, atCottage(.05, 3.3), atCottage(.05, 2.16)],
+    [pathPoint(1.78), { x: -1.69, z: 6.10 }, { x: -1.47, z: 4.75 }, { x: -.64, z: 4.02 }, { x: 0, z: 3.70 }],
+  ];
+  for (const bridge of linksFor(shownIslands(g), 'bridge')) {
+    const { a } = linkEnds(bridge);
+    const angle = Math.atan2(a.z, a.x);
+    const landing = bridgeLanding(bridge);
+    loopAnchors.push([pathPoint(angle + (angle > 0 ? .06 : .05)),
+      { x: landing.x * .98, z: landing.z * .98 }, landing]);
+  }
+  const branches = loopAnchors.map(points => {
+    const curve = new CatmullRomCurve3(points.map(p => new Vector3(p.x, 0, p.z)));
+    return curve.getSpacedPoints(Math.ceil(curve.getLength() / .25));
+  });
+  const footprints = [
+    ...g.decor.map(o => ({ ...o, radius: ['bench', 'swing', 'arch'].includes(o.kind) ? .85 : .50 })),
+    ...g.trees.map(o => ({ ...o, radius: .75 })),
+    ...(g.pet?.bed ? [{ ...g.pet.bed, radius: .5 }] : []),
+  ].filter(o => (o.island ?? HOME) === HOME);
+  const occupied = (x: number, z: number, width: number, route: number) => {
+    const dx = x - COTTAGE_AT.x, dz = z - COTTAGE_AT.z;
+    const across = dx * Math.cos(COTTAGE_AT.rot) - dz * Math.sin(COTTAGE_AT.rot);
+    const forward = dx * Math.sin(COTTAGE_AT.rot) + dz * Math.cos(COTTAGE_AT.rot);
+    const atSteps = route === 1 && Math.abs(across) < .45 && forward >= 2.14;
+    return footprints.some(o => Math.hypot(x - o.x, z - o.z) < o.radius + width)
+      || inPond(x, z, 3, width + .12)
+      || (!atSteps && inCottage(x, z, width - .25))
+      || inSecondaryCottage(x, z, width)
+      || Object.values(AMENITIES).some(a => Math.hypot(x - a.x, z - a.z) < a.radius + width);
+  };
+
+  return [[...loop, loop[0]], ...branches].flatMap((points, route) => points.slice(1).flatMap((b, i) => {
+    const a = points[i], dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+    if (length < .02) return [];
+    const width = (j: number) => (route ? .24 : .31) + .098 * Math.sin(j * .24 + route) + .044 * Math.sin(j * 1.21);
+    const wa = width(i), wb = width(route ? i + 1 : (i + 1) % loop.length);
+    const reach = Math.max(wa, wb) + length / 2 + .12;
+    if (occupied((a.x + b.x) / 2, (a.z + b.z) / 2, reach, route)) return [];
+    return [{ a, b, nx: -dz / length, nz: dx / length, wa, wb, route }];
+  }));
+}
+
+function perimeter(g: Garden) {
   const geo = new Geo(), random = new Rand(214);
-  for (let i = 0; i < 100; i++) {
-    const a = i * TAU / 100, b = (i + 1) * TAU / 100;
-    const r = manorWalkRadius(a), next = manorWalkRadius(b);
-    geo.quad(polar(a, r - .34, .025), polar(b, next - .34, .025),
-      polar(b, next + .34, .025), polar(a, r + .34, .025), random.choice(PAVING));
+  for (const { a, b, nx, nz, wa, wb, route } of manorPathSegments(g)) {
+    if (route > 0) {
+      geo.ell((a.x + b.x) / 2, .021, (a.z + b.z) / 2,
+        .18 + (wa + wb) * .18, .029, .14 + (wa + wb) * .16,
+        random.choice(PAVING), 7, 3);
+      continue;
+    }
+    const point = (p: Point, offset: number, y: number): V3 => [p.x + nx * offset, y, p.z + nz * offset];
+    const inner = (p: Point, width: number) => point(p, width, .029);
+    geo.quad(inner(a, wa), inner(b, wb), inner(b, -wb), inner(a, -wa), random.choice(PAVING));
+    for (const side of [-1, 1]) {
+      const aw = side * wa, bw = side * wb, edging = random.uniform(.05, .11) * side;
+      const edge = [inner(a, aw), inner(b, bw), point(b, bw + edging, .016), point(a, aw + edging, .016)] as const;
+      geo.quad(...(side > 0 ? edge : [edge[3], edge[2], edge[1], edge[0]] as const), random.choice(['#a99c71', '#afa177', '#b5a17d']));
+    }
   }
   // Edge groups stay beyond the placeable lawn. Low plants leave the sky and the two-person estate open.
   for (const a of [.4, 1.35, 2.05, 3.14, 4.1, 4.78, 5.9]) {
-    const r = homeOutline(3)(a) * .92;
+    const r = manorGrassOutline(a) * .92;
     const [x, , z] = polar(a, r, 0);
     const placeable = (x / 10.9) ** 2 + (z / 9.9) ** 2;
     if (placeable < 1.12) continue;
@@ -55,7 +120,7 @@ function lotMarkers(kind: Amenity) {
 }
 
 /** Exact pond-local origins shared by placeholders and future models. */
-export const BOARDWALK_MOUNT = { x: -1.05, y: .31, z: .14, rotationY: .12 };
+export const BOARDWALK_MOUNT = { x: -1.13, y: .31, z: .52, rotationY: .12 };
 export function manorBoardwalk() {
   const geo = new Geo(), rand = new Rand(8);
   const a0 = .12 * Math.PI, a1 = .87 * Math.PI;
@@ -133,20 +198,43 @@ export class ManorLandscape {
   private grounds: Group | null = null;
   private lots = new Map<Amenity, Group>();
   private siteKey = '';
+  private groundsKey = '';
+  private pondLamp: PointLight | null = null;
+
+  constructor(private glow = GLOW_MAT) {}
+
+  setNight(night: boolean) {
+    if (this.pondLamp) this.pondLamp.intensity = night ? 1.1 : 0;
+  }
 
   sync(g: Garden) {
     const complete = homeLv3Complete(g);
-    if (complete && !this.grounds) {
-      this.grounds = perimeter();
-      this.grounds.name = 'manor-perimeter-path';
-      this.group.add(this.grounds);
+    if (complete && !this.lots.size) {
+      const geometry = new Geo();
+      lantern(geometry, -6.7, 5.28, 0, .88);
+      this.group.add(geometry.toGroup({ glow: this.glow, receive: true }));
+      this.pondLamp = new PointLight('#ffd294', 0, 2.9, 1.6);
+      this.pondLamp.position.set(-6.7, .82, 5.28);
+      this.group.add(this.pondLamp);
       for (const kind of Object.keys(AMENITIES) as Amenity[]) {
         const lot = lotMarkers(kind);
         this.lots.set(kind, lot);
         this.group.add(lot);
       }
     }
-    if (this.grounds) this.grounds.visible = complete;
+    this.group.visible = complete;
+    if (complete) {
+      const key = JSON.stringify([g.decor.map(o => [o.id, o.kind, o.island, o.x, o.z]),
+        g.trees.map(o => [o.id, o.island, o.x, o.z]), g.pet?.bed, shownIslands(g).some(i => i.id === 'farm')]);
+      if (key !== this.groundsKey) {
+        this.groundsKey = key;
+        this.grounds?.removeFromParent();
+        this.grounds?.traverse(o => { if (o instanceof Mesh) o.geometry.dispose(); });
+        this.grounds = perimeter(g);
+        this.grounds.name = 'manor-perimeter-path';
+        this.group.add(this.grounds);
+      }
+    }
     const built = builtAmenities(g);
     const site = g.expansion.site;
     for (const [kind, marker] of this.lots) marker.visible = complete && !built.includes(kind) && site?.project !== AMENITIES[kind].project;
