@@ -75,7 +75,7 @@ for (const to of [new Vector3(2.5, 0, 5), new Vector3(5, 0, 0), new Vector3(-1, 
   assert(!boundsWithoutRim.pose({ x: -4.7, z: 2.1 }, 0, 1), 'cleared stones cannot open a route into the cattails');
 
   const steppingStone = landscapeItem('path-stone:1')!;
-  const outer = { x: steppingStone.x + .49, z: steppingStone.z };
+  const outer = { x: steppingStone.x + .46, z: steppingStone.z };
   assert(!normal.center(outer, 1));
   assert(bounds(1, [steppingStone.id]).center(outer, 1), 'removed scenery frees its footprint');
   assert(!bounds(1, [steppingStone.id], new Map([[steppingStone.id, 1]])).center(outer, 1), 'regrowth restores the footprint');
@@ -87,7 +87,7 @@ for (const to of [new Vector3(2.5, 0, 5), new Vector3(5, 0, 0), new Vector3(-1, 
   const grass = { x: 0, z: .91 };
   assert(obstacle.pose(grass, Math.PI, 1));
   assert(!obstacle.pose(grass, Math.PI, 1, grass, true), 'a lying pose needs space for outstretched paws');
-  const nearProp = { x: 0, z: .65 };
+  const nearProp = { x: 0, z: .60 };
   assert(!obstacle.pose(nearProp, Math.PI, 1) && obstacle.pose(nearProp, Math.PI, .55), 'clearance follows the existing age scale');
   assert(obstacle.pose(nearProp, Math.PI / 2, 1) && obstacle.pose(nearProp, -Math.PI / 2, 1));
   assert(!obstacle.turn(nearProp, Math.PI / 2, Math.PI, 1), 'both ends of a turn may clear while the middle clips the prop');
