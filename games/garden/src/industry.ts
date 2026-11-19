@@ -10,18 +10,16 @@ export type AdvancedFactory = 'blacksmith' | 'mixer' | 'refinery';
 export type FactoryId = 'sawmill' | 'brick_kiln' | 'glass_workshop' | AdvancedFactory;
 export interface FactoryInfo {
   id: FactoryId; name: string; x: number; z: number; height: number;
-  /** Operated from the port panel until the dedicated building asset has passed art review. */
-  panelOnly?: boolean;
   recipes: Recipe[];
 }
 export interface Recipe { id: string; name: string; inputs: Stock; output: MaterialId; amount: number; minutes: number; level?: number }
 export const FACTORIES: FactoryInfo[] = [
-  { id: 'blacksmith', name: '铁匠铺', x: 0, z: 0, height: 0, panelOnly: true,
+  { id: 'blacksmith', name: '铁匠铺', x: -4.20, z: -4.52, height: 2.68,
     recipes: [
       { id: 'metal', name: '锻造金属件', inputs: { ore: 2 }, output: 'metal', amount: 1, minutes: 120 },
       { id: 'steel', name: '锻造钢梁', inputs: { metal: 2 }, output: 'steel', amount: 1, minutes: 720, level: 2 },
     ] },
-  { id: 'mixer', name: '混合站', x: 0, z: 0, height: 0, panelOnly: true,
+  { id: 'mixer', name: '混合站', x: 4.95, z: 3.65, height: 1.90,
     recipes: [
       { id: 'cement', name: '拌制水泥', inputs: { brick: 2, stone: 2 }, output: 'cement', amount: 2, minutes: 720 },
       { id: 'asphalt', name: '拌制跑道沥青', inputs: { cement: 2, stone: 2 }, output: 'asphalt', amount: 2, minutes: 720, level: 2 },

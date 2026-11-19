@@ -27,12 +27,13 @@ const act = (g: Garden, a: Action[], t = now, who = 'a') => applyAll(g, a, who, 
   assert.throws(() => act(g, [{ op: 'airportTravel', destination: 'rotterdam', expected: 1 }]), /跑道/);
   assert.equal(g.airport.nextMission, 1);
 }
-// Both new buildings use the real shared-site flow and preserve the existing airport opening date.
+// The airport buildings use the real shared-site flow and preserve the existing airport opening date.
 {
   const g = make(); const opened = g.expansion.built.find(p => p.project === 'runway_3')!.at;
-  g.expansion.built = g.expansion.built.filter(p => !['airport_terminal', 'airport_tower'].includes(p.project));
+  g.expansion.built = g.expansion.built.filter(p => !['airport_terminal', 'airport_tower', 'airport_hangar'].includes(p.project));
   let t = now;
-  for (const project of ['airport_terminal', 'airport_tower'] as const) {
+  assert(!availableProjects(g).some(p => p.id === 'airport_hangar'), 'the tower must be finished first');
+  for (const project of ['airport_terminal', 'airport_tower', 'airport_hangar'] as const) {
     const p = projectOf(project)!; assert(availableProjects(g).some(x => x.id === project));
     g.warehouse.stock = { ...p.materials };
     act(g, [{ op: 'layStone', project }], t);
@@ -42,7 +43,7 @@ const act = (g: Garden, a: Action[], t = now, who = 'a') => applyAll(g, a, who, 
     t += p.hours * HOUR; tick(g, t + HOUR); assert(isBuilt(g, project)); t += HOUR;
   }
   assert(airportReady(g)); assert.equal(g.expansion.built.find(p => p.project === 'runway_3')!.at, opened);
-  assert(!availableProjects(g).some(p => p.id === 'airport_hangar'), 'user deferred the missing hangar source');
+  assert(isBuilt(g, 'airport_hangar'));
 }
 {
   const a = make(), b = structuredClone(a), ledgerA: LedgerEvent[] = [], ledgerB: LedgerEvent[] = [];
