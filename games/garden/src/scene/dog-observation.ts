@@ -1,5 +1,8 @@
 import { MOUSE, TOUCH, PerspectiveCamera, Vector3 } from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { DOG_SCALE_FACTOR } from './dog-motion';
+
+const DOG_FOCUS_HEIGHT = .65 * DOG_SCALE_FACTOR;
 
 /** A transient suggestion for BD-283, never a discovery record or a server action. */
 export interface DogObservationSuggestion { source: 'dog-follow'; bridgeId: string }
@@ -39,8 +42,8 @@ export class DogObservation {
     c.mouseButtons = { ...c.mouseButtons, LEFT: MOUSE.ROTATE };
     c.touches = { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_ROTATE };
     cam.near = .06; cam.fov = 62; cam.zoom = 1; cam.updateProjectionMatrix();
-    c.target.copy(at).add(new Vector3(0, .65, 0));
-    cam.position.copy(c.target).add(new Vector3(-Math.sin(heading) * 2.6, .65, -Math.cos(heading) * 2.6));
+    c.target.copy(at).add(new Vector3(0, DOG_FOCUS_HEIGHT, 0));
+    cam.position.copy(c.target).add(new Vector3(-Math.sin(heading) * 2.6 * DOG_SCALE_FACTOR, DOG_FOCUS_HEIGHT, -Math.cos(heading) * 2.6 * DOG_SCALE_FACTOR));
     c.update();
   }
 
@@ -52,7 +55,7 @@ export class DogObservation {
     this.elapsed += dt;
     if (this.elapsed >= 90) { this.exit(); return; }
     const c = this.controls, cam = this.camera;
-    const target = at.clone().add(new Vector3(0, .65, 0));
+    const target = at.clone().add(new Vector3(0, DOG_FOCUS_HEIGHT, 0));
     // Reduced motion holds a stationary observation; return when the dog walks away.
     // Manual orbit still goes through the same collision solver on every frame.
     if (this.reduced && target.distanceTo(c.target) > 1.5) { this.exit(); return; }

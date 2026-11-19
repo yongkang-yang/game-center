@@ -10,7 +10,7 @@ import { DEFAULT_PET_BED, PET_BOWL, PET_DOOR, petWalkable, petPathClear, petGrou
 import { HOME, ISLAND_DESIGN, defaultIslands, reachable, linksFor, alongLink, type Island } from '../islands';
 import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
 import { DogAnimation, DogClip, loadDog } from './dog-animation';
-import { DOG_MODEL_SCALE as SCALE, dogArrived, dogGaitClip, dogIdleDuration, dogIdleMode, dogLookAngles, dogTravelSpeed, dogTurn, dogTurnDelta } from './dog-motion';
+import { DOG_MODEL_SCALE as SCALE, DOG_SCALE_FACTOR, dogArrived, dogGaitClip, dogIdleDuration, dogIdleMode, dogLookAngles, dogTravelSpeed, dogTurn, dogTurnDelta } from './dog-motion';
 import { DogLife, type DogStoryCue, type HabitStore } from './dog-life';
 import { DogClearance, dogScenery } from './dog-clearance';
 import { PetNavigation } from './pet-navigation';
@@ -848,7 +848,7 @@ export class Dog {
     if (dx * dx + dz * dz < .07 || dx * Math.sin(this.heading) + dz * Math.cos(this.heading) < -.6 * Math.hypot(dx, dz)) return null;
     const eye = this.mode === 'sad' ? .48 : .92;
     const lift = target === this.observer ? 0 : target === this.pointer || target === BOWL ? .18 : .48;
-    return dogLookAngles(dx, target.y + lift - y - eye * this.size, dz, this.heading, this.look);
+    return dogLookAngles(dx, target.y + lift - y - eye * DOG_SCALE_FACTOR * this.size, dz, this.heading, this.look);
   }
 
   private animateAsset(dt: number, look: Vector2 | null) {

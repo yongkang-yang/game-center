@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { apply, applyAll, newGarden, join, normalize, type Garden, type Action, HOUR } from '../src/sim';
+import { apply, applyAll, dailyGift, dayOf, newGarden, join, normalize, type Garden, type Action, HOUR } from '../src/sim';
 import { capacity, usedSP, freeSP, reservedSP, SP, have, store, take, stockSP, materialOf } from '../src/materials';
 import { normalizeWarehouse, UPGRADE_COSTS, FACTORY_TRANSIT_MS, loseCarriedMaterials, materialDetails } from '../src/warehouse';
+import { withLedger, type LedgerEvent } from '../src/economy';
+import { bindNeeds, renderNeeds } from '../src/needs';
 import { memberView } from '../../../lib/garden-mysteries';
 import { applyStoryRequest } from '../../../lib/garden-stories';
 import { update, type Sql } from '../../../lib/garden-store';
@@ -21,15 +23,47 @@ function factory(g: Garden) { g.expansion.built = ['factory', 'sawmill'].map((pr
   assert.equal(g.warehouse.central!.location, 'home'); assert.equal(capacity(g.warehouse), 100); assert.equal(freeSP(g.warehouse), 0);
   assert.equal(store(g.warehouse, 'glass', 1), 0); take(g.warehouse, 'wood', 1); assert.equal(have(g.warehouse, 'wood'), 79);
 }
-// Weighted capacity is shared by all material categories, collections and decorations are free.
+// Old saves keep stored decor and special items, including metadata from before capacity was material-only.
+{
+  const g = make(), c = g.warehouse.central!;
+  g.warehouse.stock = { wood: 48 };
+  g.inventory = { pot: 7, barrel: 4 };
+  c.special = { elixir: 4, keepsake: 2 };
+  const elixir = { name: 'Elixir', icon: '✦', kind: 'pill' as const, sp: 5, sources: [], uses: [] };
+  c.items.elixir = elixir;
+  c.items.keepsake = { name: 'Keepsake', icon: '✦', kind: 'collection', sources: [], uses: [] };
+  const saved: Garden = JSON.parse(JSON.stringify(g));
+  for (let i = 0; i < 3; i++) normalize(saved, now);
+  assert.deepEqual(saved.inventory, g.inventory);
+  assert.deepEqual(saved.warehouse.central!.special, c.special);
+  assert.deepEqual(saved.warehouse.central!.items, c.items);
+  assert.equal(usedSP(saved.warehouse), 96);
+  assert.equal(freeSP(saved.warehouse), 4);
+  assert.equal(store(saved.warehouse, 'stone', 3), 2);
+}
+// Weighted capacity is shared by all material categories. Stored decor and all special items are free.
 {
   const g = make(), w = g.warehouse; store(w, 'wood', 20); store(w, 'steel', 10); store(w, 'milk', 30);
   assert.equal(usedSP(w), 100); assert.equal(freeSP(w), 0); assert.equal(store(w, 'sand', 1), 0);
-  g.inventory.pot = 999; w.central!.items.badge = { name: '纪念章', icon: '✦', kind: 'collection', sp: 0, sources: [], uses: [] }; w.central!.special.badge = 50;
+  g.inventory.pot = 999;
+  w.central!.items.badge = { name: 'Badge', icon: '✦', kind: 'collection', sources: [], uses: [] };
+  w.central!.special = { badge: 50, unregisteredFind: 20 };
   assert.equal(usedSP(w), 100);
   assert.equal(SP.ore, 2); assert.equal(SP.seed, 1); assert.equal(SP.ice, 1);
   assert.ok(materialDetails('wood').sources.includes('海滩山林岛·伐木区'));
   assert.ok(materialDetails('wood').uses.includes('锯木坊'));
+}
+// Picking up a placed decoration returns it to storage even at full material capacity.
+{
+  const g = make(), w = g.warehouse;
+  const placed = g.decor[0];
+  const held = g.inventory[placed.kind] ?? 0;
+  store(w, 'stone', 50);
+  assert.equal(freeSP(w), 0);
+  act(g, { op: 'pickup', id: placed.id });
+  assert.ok(!g.decor.some((d) => d.id === placed.id));
+  assert.equal(g.inventory[placed.kind], held + 1);
+  assert.equal(usedSP(w), 100);
 }
 // Lv2 must be reachable with today's chain (no sand/glass yet); Lv3 waits for glass (BD-223).
 {
@@ -82,8 +116,8 @@ function factory(g: Garden) { g.expansion.built = ['factory', 'sawmill'].map((pr
   store(g.warehouse, 'wood', 4);
   c.bags.a = { returned: false, stock: { wood: 3 }, special: { elixir: 2 } };
   c.bags.b = { returned: true, stock: { stone: 7 }, special: { private: 1 } };
-  c.items.elixir = { name: '丹药', icon: '💊', kind: 'pill', sp: 1, sources: ['某妖物掉落', '已知师门委托'], uses: [{ text: '已知突破', knowledge: 0 }, { text: '金丹秘密用途', knowledge: 2 }] };
-  c.items.private = { name: 'TA私有灵物', icon: '✦', kind: 'spirit', sp: 1, sources: [], uses: [] };
+  c.items.elixir = { name: '丹药', icon: '💊', kind: 'pill', sources: ['某妖物掉落', '已知师门委托'], uses: [{ text: '已知突破', knowledge: 0 }, { text: '金丹秘密用途', knowledge: 2 }] };
+  c.items.private = { name: 'TA私有灵物', icon: '✦', kind: 'spirit', sources: [], uses: [] };
   assert.throws(() => act(g, { op: 'warehouseDeposit', item: 'wood', n: 1 }), /返乡/);
   loseCarriedMaterials(g, 'a', { wood: 1 }, now); assert.equal(c.bags.a.stock.wood, 2); assert.equal(have(g.warehouse, 'wood'), 4);
   c.bags.a.returned = true;
@@ -96,9 +130,37 @@ function factory(g: Garden) { g.expansion.built = ['factory', 'sawmill'].map((pr
   c.knowledge.a = 2; assert.ok(JSON.stringify(memberView(g, 'a').warehouse).includes('金丹秘密用途'));
   assert.throws(() => act(g, { op: 'warehouseDeposit', item: 'stone', n: 1 }), /数量不够/);
   assert.throws(() => act(g, { op: 'warehouseDeposit', item: 'wood', n: 1 }, 'outsider'), /不是这个花园/);
-  g.warehouse.stock.stone = 50;
+  store(g.warehouse, 'stone', 45);
+  assert.equal(freeSP(g.warehouse), 0);
   const before = structuredClone(c.bags.a);
-  assert.throws(() => act(g, { op: 'warehouseDeposit', item: 'elixir', n: 1 }), /空间不足/); assert.deepEqual(c.bags.a, before);
+  const events: LedgerEvent[] = [];
+  withLedger((event) => events.push(event), () => {
+    assert.throws(() => act(g, { op: 'warehouseDeposit', item: 'wood', n: 1 }), /空间不足/);
+    assert.deepEqual(c.bags.a, before);
+    act(g, { op: 'warehouseDeposit', item: 'elixir', n: 1 }, 'a', now + 1);
+  });
+  assert.equal(c.bags.a.special.elixir, 0);
+  assert.equal(c.special.elixir, 2);
+  assert.equal(usedSP(g.warehouse), 100);
+  assert.deepEqual(events, [{ id: `act:${now + 1}:a:warehouseDeposit:elixir`, at: now + 1, kind: 'transfer',
+    resource: 'elixir', amount: 1, from: 'personal:a:bag', to: 'shared:warehouse', actor: 'a', reason: 'warehouseDeposit', ref: undefined }]);
+}
+// Old clients use the API's item metadata in their pre-request capacity check.
+{
+  const g = make(), c = g.warehouse.central!;
+  store(g.warehouse, 'stone', 50);
+  const elixir = { name: 'Elixir', icon: '✦', kind: 'pill' as const, sp: 5, sources: [], uses: [] };
+  c.items.elixir = elixir;
+  c.items.charm = { name: 'Charm', icon: '✧', kind: 'spirit', sources: [], uses: [] };
+  c.bags.a = { returned: true, stock: {}, special: { elixir: 1, charm: 1 } };
+  const before = structuredClone(g);
+  const { items, bags } = JSON.parse(JSON.stringify(memberView(g, 'a'))).warehouse.central;
+  assert.equal(freeSP(g.warehouse), 0);
+  for (const id of Object.keys(bags.a.special)) {
+    assert.equal(items[id].sp ?? 1, 0, `${id} must fit under the old client's capacity check`);
+  }
+  assert.deepEqual(memberView(g, 'b').warehouse.central!.items, {}, 'the other member cannot see personal bag metadata');
+  assert.deepEqual(g, before, 'building the response leaves both legacy and current metadata intact');
 }
 // Entire request rolls back when a later action fails; receipts make donations idempotent.
 {
@@ -152,9 +214,14 @@ console.log('warehouse: migration, SP, staged upgrades, reserved transport/offli
 // (One-time landscape clearing and milk still refuse rather than lose materials.)
 {
   const g = make(); g.warehouse.stock = { stone: 50 };
-  const petals = g.petals;
-  act(g, { op: 'daily' });
-  assert.ok(g.petals > petals); assert.deepEqual(g.warehouse.stock, { stone: 50 });
+  const giftTime = Array.from({ length: 30 }, (_, i) => now + i * 24 * HOUR).find((t) => dailyGift(g, 'a', dayOf(g, t)).decor);
+  assert.ok(giftTime, 'fixture includes a decoration reward');
+  const gift = dailyGift(g, 'a', dayOf(g, giftTime)), decor = gift.decor!;
+  const petals = g.petals, held = g.inventory[decor] ?? 0;
+  act(g, { op: 'daily' }, 'a', giftTime);
+  assert.equal(g.petals, petals + gift.petals);
+  assert.equal(g.inventory[decor], held + 1);
+  assert.deepEqual(g.warehouse.stock, { stone: 50 });
 }
 // Both clients attempt to reserve the last two SP for different finished orders. Exactly one may depart.
 {
@@ -177,18 +244,28 @@ console.log('warehouse: migration, SP, staged upgrades, reserved transport/offli
   assert.equal(have(state.warehouse, 'plank'), 1); assert.equal(usedSP(state.warehouse), 100);
 }
 console.log('warehouse transport: input/output buffer conservation, request identity, full inflow preservation and concurrent reservations passed');
-// Special cargo uses the same reservation/settlement accounting; collections are always free.
+// Special deliveries do not reserve space and settle once even with full material storage.
 {
-  const g = make(), c = normalizeWarehouse(g.warehouse);
-  c.items.pill = { name: '丹药', icon: '💊', kind: 'pill', category: 'processed', sp: 2, sources: ['已知委托'], uses: [] };
-  c.items.keepsake = { name: '纪念品', icon: '✦', kind: 'collection', sp: 99, sources: ['已知委托'], uses: [] };
-  c.deliveries.push({ id: 'trusted-reward', destination: 'home', stock: { pill: 3, keepsake: 2 }, from: '已知来源', to: '主岛中央仓库', route: '返乡交运', departedAt: now, arrivesAt: now + 1000, by: 'a' });
-  assert.equal(reservedSP(g.warehouse), 6); assert.equal(usedSP(g.warehouse), 0);
-  assert.ok(memberView(g, 'a').warehouse.central!.items.pill);
-  normalize(g, now + 1000); normalize(g, now + 1000);
+  const g = make(), w = g.warehouse, c = normalizeWarehouse(w);
+  c.items.pill = { name: 'Pill', icon: '💊', kind: 'pill', category: 'processed', sources: [], uses: [] };
+  c.items.keepsake = { name: 'Keepsake', icon: '✦', kind: 'collection', sources: [], uses: [] };
+  const arrival = now + 1000;
+  c.deliveries.push({ id: 'trusted-reward', destination: 'home', stock: { pill: 3, keepsake: 2 }, from: 'Expedition', to: 'Warehouse', route: 'Return', departedAt: now, arrivesAt: arrival, by: 'a' });
+  assert.equal(reservedSP(w), 0);
+  assert.equal(store(w, 'stone', 50), 50);
+  assert.equal(freeSP(w), 0);
+  const { items } = JSON.parse(JSON.stringify(memberView(g, 'a'))).warehouse.central;
+  assert.equal(items.pill.sp, 0);
+  assert.equal(items.keepsake.sp, 0);
+  const events: LedgerEvent[] = [];
+  withLedger((event) => events.push(event), () => { normalize(g, arrival); normalize(g, arrival); });
   assert.equal(c.special.pill, 3); assert.equal(c.special.keepsake, 2);
-  assert.equal(usedSP(g.warehouse), 6); assert.equal(reservedSP(g.warehouse), 0);
-  assert.ok(!('pill' in g.warehouse.stock), 'special cargo has exactly one authoritative inventory');
+  assert.equal(usedSP(w), 100); assert.equal(reservedSP(w), 0);
+  assert.deepEqual(w.stock, { stone: 50 });
+  assert.deepEqual(events.map(({ id, kind, amount, from, to }) => ({ id, kind, amount, from, to })), [
+    { id: 'delivery:trusted-reward:arrive:pill', kind: 'transfer', amount: 3, from: 'shared:transit:trusted-reward', to: 'shared:warehouse' },
+    { id: 'delivery:trusted-reward:arrive:keepsake', kind: 'transfer', amount: 2, from: 'shared:transit:trusted-reward', to: 'shared:warehouse' },
+  ]);
 }
 // An old client's direct collection and a new client's transport cannot both spend the same output.
 {
@@ -208,4 +285,89 @@ console.log('warehouse transport: input/output buffer conservation, request iden
   assert.equal(have(state.warehouse, 'plank') + state.warehouse.central!.deliveries.reduce((n, d) => n + (d.stock.plank ?? 0), 0), 1);
   assert.equal(state.industry.queues.sawmill!.length, 0);
   normalize(state, Date.now() + HOUR); assert.equal(have(state.warehouse, 'plank'), 1);
+}
+
+// Personal bag deposits are grouped by tab and require room only for materials.
+{
+  const g = make(), w = g.warehouse, c = w.central!;
+  g.inventory = {};
+  g.decor = [];
+  c.items.keepsake = { name: 'Keepsake', icon: '✦', kind: 'loot', sources: [], uses: [] };
+  c.special.keepsake = 40;
+  c.bags.a = { returned: true, stock: { wood: 1, plank: 1, milk: 1 }, special: { keepsake: 1 } };
+  const modal = Object.assign(new EventTarget(), { hidden: true });
+  const body = Object.assign(new EventTarget(), { innerHTML: '', querySelector: () => null });
+  const needs = Object.assign(new EventTarget(), { innerHTML: '' });
+  const elements = {
+    warehouseModal: modal, warehouseBody: body, btnWarehouse: Object.assign(new EventTarget(), { setAttribute() {} }),
+    warehouseClose: { addEventListener() {}, focus() {} },
+  };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    getElementById: (id: keyof typeof elements) => elements[id] ?? null,
+    addEventListener() {},
+    createElement: () => ({ getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }),
+  } });
+  try {
+    const { setupWarehouse } = await import('../src/warehouse-ui');
+    const noop = () => {};
+    const ui = setupWarehouse({ garden: () => g, me: () => 'a', now: () => now, act: async () => true,
+      place: noop, openShop: noop, openPlan: noop, openPort: noop, openRefinery: noop, openWorkshops: noop });
+    const click = (host: EventTarget, dataset: Record<string, string>) => {
+      const event = new Event('click');
+      Object.defineProperty(event, 'target', { value: { closest: () => ({ dataset }) } });
+      host.dispatchEvent(event);
+    };
+    const needHost = needs as unknown as HTMLElement;
+    bindNeeds(needHost);
+    renderNeeds(needHost);
+    assert.doesNotMatch(needs.innerHTML, /warehouse-full/);
+
+    store(w, 'stone', 50);
+    ui.open();
+    assert.match(body.innerHTML, /材料仓储容量 100 \/ 100 SP/);
+    assert.match(body.innerHTML, /data-wh-quick-sell/);
+    for (const [tab, item] of ['wood', 'plank', 'milk'].entries()) {
+      click(body, { whTab: String(tab) });
+      assert.deepEqual([...body.innerHTML.matchAll(/data-wh-deposit="([^"]+)"/g)].map((match) => match[1]), [item]);
+      assert.match(body.innerHTML, new RegExp(`材料仓库空间不足</small></span><button[^>]+data-wh-deposit="${item}" disabled>材料入库 1 个`));
+    }
+    for (const tab of ['3', '4']) {
+      click(body, { whTab: tab });
+      assert.doesNotMatch(body.innerHTML, /\bSP\b|wh-cap|warehouse-notice|data-wh-quick-sell|data-wh-upgrade|材料仓库空间不足|材料入库/);
+    }
+    assert.match(body.innerHTML, /Keepsake ×40/);
+    assert.deepEqual([...body.innerHTML.matchAll(/data-wh-deposit="([^"]+)"/g)].map((match) => match[1]), ['keepsake']);
+    assert.match(body.innerHTML, /data-wh-deposit="keepsake"\s*>共享入库 1 个/);
+
+    c.bags.a.returned = false;
+    ui.render();
+    assert.match(body.innerHTML, /data-wh-deposit="keepsake" disabled>/);
+    c.bags.a.returned = true;
+
+    // The reminder redirects from collections, then preserves an existing material selection.
+    renderNeeds(needHost);
+    assert.match(needs.innerHTML, /材料仓库已满/);
+    click(needs, { need: 'warehouse-full' });
+    assert.match(body.innerHTML, /data-wh-tab="0" aria-pressed="true"/);
+    take(w, 'stone', 1);
+    ui.render();
+    assert.match(body.innerHTML, /data-wh-deposit="wood"\s*>材料入库 1 个/);
+
+    w.stock = { milk: 100 };
+    click(body, { whTab: '2' });
+    click(body, { whItem: 'milk' });
+    renderNeeds(needHost);
+    click(needs, { need: 'warehouse-full' });
+    assert.match(body.innerHTML, /data-wh-tab="2" aria-pressed="true"/);
+    assert.match(body.innerHTML, /data-wh-item="milk" aria-pressed="true"/);
+    assert.match(body.innerHTML, /data-wh-sell="milk"/);
+
+    click(body, { whItem: 'egg' });
+    click(needs, { need: 'warehouse-full' });
+    assert.match(body.innerHTML, /data-wh-item="egg" aria-pressed="true"/);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
 }

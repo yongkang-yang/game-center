@@ -1,6 +1,7 @@
 import { MathUtils, Vector2 } from 'three';
 
-export const DOG_MODEL_SCALE = 1.8;
+export const DOG_SCALE_FACTOR = .9;
+export const DOG_MODEL_SCALE = 1.8 * DOG_SCALE_FACTOR;
 const ARRIVAL_DISTANCE = .075;
 const TURN_RATE = 4.8;
 const ACCELERATION = 3.4;
