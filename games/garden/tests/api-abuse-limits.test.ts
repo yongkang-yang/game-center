@@ -31,9 +31,6 @@ function execute(db: Db, { query, params }: Query) {
     else for (const [id, rows] of db.limits) if (rows.every((r) => r.expiry <= now)) db.limits.delete(id);
     return [];
   }
-  if (query.startsWith('SELECT count(*)::int AS n FROM api_rate_limits')) {
-    return [{ n: [...db.limits.values()].flat().filter((r) => r.key === a && r.expiry > now).length }];
-  }
   if (query.startsWith('WITH buckets AS')) {
     const buckets = JSON.parse(a) as Bucket[];
     const rows = [...db.limits.values()].flat();
@@ -178,6 +175,9 @@ try {
   await expect(joinGarden(code, owner, '192.0.2.2'), 200);
   now += API_LIMITS.gardenCode.windowMs + 1;
   await expect(joinGarden(code, owner), 200);
+  const burst = await Promise.all(Array.from({ length: API_LIMITS.gardenCode.max + 5 }, () => joinGarden(missing, outsider, '192.0.2.9')));
+  assert.equal(burst.filter((r) => r.status === 404).length, API_LIMITS.gardenCode.max); // concurrent guesses cannot overshoot
+  assert.equal(burst.filter((r) => r.status === 429).length, 5);
 
   const register = (who: Player) => gardenGET(makeRequest('/api/garden?mine=1', who, '192.0.2.3'));
   const registered = player();

@@ -51,9 +51,6 @@ export async function reserveRateLimit(sql: Sql, ...buckets: ReturnType<typeof r
   return reserved;
 }
 
-/** Read-only: true when the bucket is already full. */
-export async function rateLimited(sql: Sql, bucket: ReturnType<typeof rateBucket>) {
-  const rows = await sql`SELECT count(*)::int AS n FROM api_rate_limits
-    WHERE key = ${bucket.key} AND expires_at > statement_timestamp()`;
-  return Number(rows[0]?.n ?? 0) >= bucket.max;
+export async function releaseRateLimit(sql: Sql, id: string) {
+  await sql`DELETE FROM api_rate_limits WHERE id = ${id}`;
 }

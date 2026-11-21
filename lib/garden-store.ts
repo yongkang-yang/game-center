@@ -3,7 +3,7 @@ import { gameDb, HttpError } from './game-db.js';
 import { Garden, GardenError } from '../games/garden/src/sim.js';
 import { withLedger, type LedgerEvent } from '../games/garden/src/economy.js';
 import { accountBalances, bufferedEvents } from './garden-ledger.js';
-import { ipRateBucket, rateLimited, reserveRateLimit } from './api-rate-limits.js';
+import { ipRateBucket, releaseRateLimit, reserveRateLimit } from './api-rate-limits.js';
 
 export const normCode = (c: unknown) => String(c ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 6);
 
@@ -25,15 +25,19 @@ export async function asGardenMiss<T>(lookup: () => Promise<T>) {
   }
 }
 
-/** Joining is the only way a guessed code pays off: refuse once an IP has too many failed joins, and count only failures. */
+/** Joining is the only way a guessed code pays off. Each join holds a slot up front (so concurrent guesses
+ * cannot overshoot), and only failed joins keep it. */
 export async function withJoinAttempt<T>(sql: Sql, req: Request, join: () => Promise<T>) {
-  const bucket = ipRateBucket('gardenCode', req);
-  if (await rateLimited(sql, bucket)) throw new HttpError(429, '尝试次数太多了，请过 15 分钟再试');
+  const slot = await reserveRateLimit(sql, ipRateBucket('gardenCode', req));
+  if (!slot) throw new HttpError(429, '尝试次数太多了，请过 15 分钟再试');
+  let failed = false;
   try {
     return await asGardenMiss(join);
   } catch (error) {
-    if (error instanceof HttpError && error.status === 404) await reserveRateLimit(sql, bucket).catch(() => {});
+    failed = error instanceof HttpError && error.status === 404;
     throw error;
+  } finally {
+    if (!failed) await releaseRateLimit(sql, slot).catch(() => {});
   }
 }
 
