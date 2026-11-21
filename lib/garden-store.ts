@@ -3,10 +3,43 @@ import { gameDb, HttpError } from './game-db.js';
 import { Garden, GardenError } from '../games/garden/src/sim.js';
 import { withLedger, type LedgerEvent } from '../games/garden/src/economy.js';
 import { accountBalances, bufferedEvents } from './garden-ledger.js';
+import { ipRateBucket, releaseRateLimit, reserveRateLimit } from './api-rate-limits.js';
 
 export const normCode = (c: unknown) => String(c ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 6);
 
 export type Sql = ReturnType<typeof gameDb>;
+
+export const unavailableGardenCode = () => new HttpError(404, '找不到可用的花园，请检查一下配对码');
+
+export function requireGardenMember(g: Garden, id: string) {
+  if (!g.members.some((m) => m.id === id)) throw unavailableGardenCode();
+}
+
+/** Any miss (unknown code, full garden, not a member) gets the same answer, so codes cannot be probed. */
+export async function asGardenMiss<T>(lookup: () => Promise<T>) {
+  try {
+    return await lookup();
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 404) throw unavailableGardenCode();
+    throw error;
+  }
+}
+
+/** Joining is the only way a guessed code pays off. Each join holds a slot up front (so concurrent guesses
+ * cannot overshoot), and only failed joins keep it. */
+export async function withJoinAttempt<T>(sql: Sql, req: Request, join: () => Promise<T>) {
+  const slot = await reserveRateLimit(sql, ipRateBucket('gardenCode', req));
+  if (!slot) throw new HttpError(429, '尝试次数太多了，请过 15 分钟再试');
+  let failed = false;
+  try {
+    return await asGardenMiss(join);
+  } catch (error) {
+    failed = error instanceof HttpError && error.status === 404;
+    throw error;
+  } finally {
+    if (!failed) await releaseRateLimit(sql, slot).catch(() => {});
+  }
+}
 
 export async function load(sql: Sql, code: string) {
   const rows = await sql`SELECT state, version FROM gardens WHERE code = ${code}`;
@@ -41,4 +74,3 @@ export async function update(sql: Sql, code: string, fn: (g: Garden, now: number
   }
   throw new HttpError(409, '花园正忙，请再试一次');
 }
-
