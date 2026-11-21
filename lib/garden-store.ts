@@ -3,10 +3,32 @@ import { gameDb, HttpError } from './game-db.js';
 import { Garden, GardenError } from '../games/garden/src/sim.js';
 import { withLedger, type LedgerEvent } from '../games/garden/src/economy.js';
 import { accountBalances, bufferedEvents } from './garden-ledger.js';
+import { ipRateBucket, releaseRateLimit, reserveRateLimit } from './api-rate-limits.js';
 
 export const normCode = (c: unknown) => String(c ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 6);
 
 export type Sql = ReturnType<typeof gameDb>;
+
+export const unavailableGardenCode = () => new HttpError(404, '找不到可用的花园，请检查一下配对码');
+
+export function requireGardenMember(g: Garden, id: string) {
+  if (!g.members.some((m) => m.id === id)) throw unavailableGardenCode();
+}
+
+export async function withGardenCodeAttempt<T>(sql: Sql, req: Request, lookup: () => Promise<T>) {
+  const id = await reserveRateLimit(sql, ipRateBucket('gardenCode', req));
+  if (!id) throw new HttpError(429, '尝试次数太多了，请过 15 分钟再试');
+  let failed = false;
+  try {
+    return await lookup();
+  } catch (error) {
+    failed = error instanceof HttpError && error.status === 404;
+    if (failed) throw unavailableGardenCode();
+    throw error;
+  } finally {
+    if (!failed) await releaseRateLimit(sql, id).catch(() => {});
+  }
+}
 
 export async function load(sql: Sql, code: string) {
   const rows = await sql`SELECT state, version FROM gardens WHERE code = ${code}`;
@@ -41,4 +63,3 @@ export async function update(sql: Sql, code: string, fn: (g: Garden, now: number
   }
   throw new HttpError(409, '花园正忙，请再试一次');
 }
-
