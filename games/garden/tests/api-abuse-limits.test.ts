@@ -31,6 +31,9 @@ function execute(db: Db, { query, params }: Query) {
     else for (const [id, rows] of db.limits) if (rows.every((r) => r.expiry <= now)) db.limits.delete(id);
     return [];
   }
+  if (query.startsWith('SELECT count(*)::int AS n FROM api_rate_limits')) {
+    return [{ n: [...db.limits.values()].flat().filter((r) => r.key === a && r.expiry > now).length }];
+  }
   if (query.startsWith('WITH buckets AS')) {
     const buckets = JSON.parse(a) as Bucket[];
     const rows = [...db.limits.values()].flat();
@@ -165,13 +168,16 @@ try {
   assert.deepEqual(await expect(wishesGET(makeRequest(`/api/garden/wishes?code=${code}`, outsider, ip)), 404), missingCode);
   assert.deepEqual(await expect(gardenPOST(makeRequest('/api/garden', outsider, ip, { op: 'act', code })), 404), missingCode);
   for (let i = 0; i < API_LIMITS.gardenCode.max + 1; i++) await expect(joinGarden(code, owner), 200);
-  const failures = await Promise.all(Array.from({ length: API_LIMITS.gardenCode.max }, () => lookup(missing, outsider)));
-  assert.equal(failures.filter((r) => r.status === 404).length, API_LIMITS.gardenCode.max - 5);
-  assert.equal(failures.filter((r) => r.status === 429).length, 5);
+  // lookups by non-members never count; the two failed joins above do
+  for (let i = 0; i < API_LIMITS.gardenCode.max; i++) await expect(lookup(missing, outsider), 404);
+  for (let i = 2; i < API_LIMITS.gardenCode.max; i++) await expect(joinGarden(missing), 404);
   await expect(joinGarden(code, owner), 429);
+  await expect(joinGarden(missing), 429);
+  await expect(lookup(code, owner), 200); // members are never limited
+  await expect(gardenPOST(makeRequest('/api/garden', owner, ip, { op: 'act', code })), 200);
   await expect(joinGarden(code, owner, '192.0.2.2'), 200);
   now += API_LIMITS.gardenCode.windowMs + 1;
-  await expect(lookup(code, owner), 200);
+  await expect(joinGarden(code, owner), 200);
 
   const register = (who: Player) => gardenGET(makeRequest('/api/garden?mine=1', who, '192.0.2.3'));
   const registered = player();

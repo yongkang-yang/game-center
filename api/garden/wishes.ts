@@ -6,7 +6,7 @@
 //        kind 'bug' files a bug report labelled 'bug', with the device details in `info`)
 // Older wishes were filed straight into Plane; those keep following their Plane issue.
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
-import { load, update, normCode, requireGardenMember, withGardenCodeAttempt } from '../../lib/garden-store.js';
+import { load, update, normCode, requireGardenMember, asGardenMiss } from '../../lib/garden-store.js';
 import { rateBucket, reserveRateLimit } from '../../lib/api-rate-limits.js';
 import { issuesByIds, planeReady } from '../../lib/plane.js';
 import { githubReady, createGhIssue, getGhIssue, wishStateOf } from '../../lib/github.js';
@@ -19,7 +19,7 @@ async function member(req: Request, code: string) {
   const { id, secret } = readPlayer(req);
   const sql = gameDb('garden');
   await checkPlayer(sql, id, secret, true, req);
-  const g = await withGardenCodeAttempt(sql, req, async () => {
+  const g = await asGardenMiss(async () => {
     const { g } = await load(sql, code);
     requireGardenMember(g, id);
     return g;

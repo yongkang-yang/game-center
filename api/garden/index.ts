@@ -10,7 +10,7 @@ import { applyStoryRequest } from '../../lib/garden-stories.js';
 import type { Observation } from '../../games/garden/src/stories.js';
 import { memberView } from '../../lib/garden-mysteries.js';
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
-import { load, update, normCode, requireGardenMember, unavailableGardenCode, withGardenCodeAttempt } from '../../lib/garden-store.js';
+import { load, update, normCode, requireGardenMember, unavailableGardenCode, asGardenMiss, withJoinAttempt } from '../../lib/garden-store.js';
 import { ipRateBucket, reserveRateLimit } from '../../lib/api-rate-limits.js';
 import { Garden, Action, applyAll, newGarden, join, normalize, GardenError, validGarden } from '../../games/garden/src/sim.js';
 import { freshGardenWeather, commitGardenWeather } from '../../lib/garden-weather.js';
@@ -38,7 +38,7 @@ export async function GET(req: Request) {
       return json({ gardens: rows.map((r) => ({ code: String(r.code), name: String(r.name ?? '') })) });
     }
     const code = normCode(params.get('code'));
-    const g = await withGardenCodeAttempt(sql, req, async () => {
+    const g = await asGardenMiss(async () => {
       const { g } = await load(sql, code);
       requireGardenMember(g, id);
       return g;
@@ -90,7 +90,7 @@ export async function POST(req: Request) {
 
     const code = normCode(body.code);
     if (body.op === 'join') {
-      const { g, now } = await withGardenCodeAttempt(sql, req, () => update(sql, code, (g, now) => {
+      const { g, now } = await withJoinAttempt(sql, req, () => update(sql, code, (g, now) => {
         normalize(g, now);
         if (g.members.length >= 2 && !g.members.some((m) => m.id === id)) throw unavailableGardenCode();
         join(g, { id, nick }, now);
@@ -100,7 +100,7 @@ export async function POST(req: Request) {
     if (body.op === 'act') {
       const actions = Array.isArray(body.actions) ? body.actions.slice(0, 40) : [];
       let observations: Observation[] = [];
-      const { g, now } = await withGardenCodeAttempt(sql, req, () => update(sql, code, (g, now) => {
+      const { g, now } = await asGardenMiss(() => update(sql, code, (g, now) => {
         if (!validGarden(g)) throw new HttpError(500, '花园数据损坏');
         requireGardenMember(g, id);
         observations = applyStoryRequest(g, actions, id, String(body.requestId ?? ''), now);

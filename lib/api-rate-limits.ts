@@ -24,7 +24,7 @@ export function rateBucket(limit: Limit, subject: string) {
 
 export const ipRateBucket = (limit: Limit, req: Request) => rateBucket(limit, clientIp(req));
 
-/** Reserve all buckets or none. A successful code lookup releases only its own reservation. */
+/** Reserve all buckets or none. */
 export async function reserveRateLimit(sql: Sql, ...buckets: ReturnType<typeof rateBucket>[]) {
   const id = randomUUID();
   // As with pairing attempts, take locks in separate statements so the count sees a fresh snapshot.
@@ -32,7 +32,6 @@ export async function reserveRateLimit(sql: Sql, ...buckets: ReturnType<typeof r
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
   const results = await sql.transaction([
     ...locks,
-    sql`DELETE FROM api_rate_limits WHERE expires_at <= statement_timestamp()`,
     sql`WITH buckets AS (
         SELECT * FROM jsonb_to_recordset(${JSON.stringify(buckets)}::jsonb) AS b(key text, max int, "windowMs" int)
       )
@@ -45,9 +44,16 @@ export async function reserveRateLimit(sql: Sql, ...buckets: ReturnType<typeof r
       )
       RETURNING id`,
   ], { isolationLevel: 'ReadCommitted' });
-  return results.at(-1)!.length ? id : null;
+  const reserved = results.at(-1)!.length ? id : null;
+  // Expired rows are ignored by the count; prune a bounded batch outside the reservation so buckets never wait on each other.
+  if (reserved) await sql`DELETE FROM api_rate_limits WHERE ctid IN (
+      SELECT ctid FROM api_rate_limits WHERE expires_at <= statement_timestamp() LIMIT 200)`.catch(() => {});
+  return reserved;
 }
 
-export async function releaseRateLimit(sql: Sql, id: string) {
-  await sql`DELETE FROM api_rate_limits WHERE id = ${id}`;
+/** Read-only: true when the bucket is already full. */
+export async function rateLimited(sql: Sql, bucket: ReturnType<typeof rateBucket>) {
+  const rows = await sql`SELECT count(*)::int AS n FROM api_rate_limits
+    WHERE key = ${bucket.key} AND expires_at > statement_timestamp()`;
+  return Number(rows[0]?.n ?? 0) >= bucket.max;
 }

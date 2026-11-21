@@ -3,7 +3,7 @@ import { gameDb, HttpError } from './game-db.js';
 import { Garden, GardenError } from '../games/garden/src/sim.js';
 import { withLedger, type LedgerEvent } from '../games/garden/src/economy.js';
 import { accountBalances, bufferedEvents } from './garden-ledger.js';
-import { ipRateBucket, releaseRateLimit, reserveRateLimit } from './api-rate-limits.js';
+import { ipRateBucket, rateLimited, reserveRateLimit } from './api-rate-limits.js';
 
 export const normCode = (c: unknown) => String(c ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 6);
 
@@ -15,18 +15,25 @@ export function requireGardenMember(g: Garden, id: string) {
   if (!g.members.some((m) => m.id === id)) throw unavailableGardenCode();
 }
 
-export async function withGardenCodeAttempt<T>(sql: Sql, req: Request, lookup: () => Promise<T>) {
-  const id = await reserveRateLimit(sql, ipRateBucket('gardenCode', req));
-  if (!id) throw new HttpError(429, '尝试次数太多了，请过 15 分钟再试');
-  let failed = false;
+/** Any miss (unknown code, full garden, not a member) gets the same answer, so codes cannot be probed. */
+export async function asGardenMiss<T>(lookup: () => Promise<T>) {
   try {
     return await lookup();
   } catch (error) {
-    failed = error instanceof HttpError && error.status === 404;
-    if (failed) throw unavailableGardenCode();
+    if (error instanceof HttpError && error.status === 404) throw unavailableGardenCode();
     throw error;
-  } finally {
-    if (!failed) await releaseRateLimit(sql, id).catch(() => {});
+  }
+}
+
+/** Joining is the only way a guessed code pays off: refuse once an IP has too many failed joins, and count only failures. */
+export async function withJoinAttempt<T>(sql: Sql, req: Request, join: () => Promise<T>) {
+  const bucket = ipRateBucket('gardenCode', req);
+  if (await rateLimited(sql, bucket)) throw new HttpError(429, '尝试次数太多了，请过 15 分钟再试');
+  try {
+    return await asGardenMiss(join);
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 404) await reserveRateLimit(sql, bucket).catch(() => {});
+    throw error;
   }
 }
 
