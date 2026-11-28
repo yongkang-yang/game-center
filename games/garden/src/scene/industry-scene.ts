@@ -5,7 +5,7 @@ import { harborGeometry, disposeHarbor } from './harbor';
 import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, MathUtils, Ray, type Material, type PerspectiveCamera } from 'three';
 import type { Garden } from '../sim';
 import { FACTORY, FACTORY_R, ISLAND_DESIGN } from '../islands';
-import { FACTORIES, WAREHOUSE_AT, factoryBuilt, factoryClosed, factoryVisible, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
+import { FACTORIES, WAREHOUSE_AT, factoryBuilt, factoryClosed, factoryLevel, factoryVisible, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
 import { projectOf, type Site } from '../expansion';
 import { Geo, Rand, P, lantern } from './artisan';
 import * as art from './scenery';
@@ -26,8 +26,11 @@ export const WALKS: readonly (readonly Point[])[] = [
   [[-.8, .1], [-.55, -.7], [2, -.8]],
   [[-.8, 1.8], [.4, 3.3], [2.6, 3.15]],
 ];
-const walks = WALKS.flatMap((points) => points.slice(1).map((b, i) => [points[i], b] as const));
-function pathDistance(x: number, z: number) {
+const WORKSHOP_WALKS: readonly (readonly Point[])[] = [
+  [[-1.55, -1.15], [-.65, -2.8], [-.85, -3.55], [-2.7, -3.45], [-4.20, -3.04]],
+  [[2.6, 3.15], [3.08, 4.78], [4.1, 5.05], [4.95, 4.85]],
+];
+function pathDistance(x: number, z: number, walks: readonly (readonly [Point, Point])[]) {
   return Math.min(...walks.map(([a, b]) => {
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
@@ -71,7 +74,7 @@ export class IndustryScene {
     const level = g.islands.find(i => i.id === FACTORY)?.level ?? 1;
     if (!this.terrain || this.terrainLevel !== level) { this.terrainLevel = level; this.buildTerrain(); }
     this.syncHarbor(g);
-    const key = JSON.stringify([FACTORIES.map((f) => factoryBuilt(g, f.id)), site?.project, site?.startedAt, this.resolution]);
+    const key = JSON.stringify([FACTORIES.map((f) => factoryLevel(g, f.id)), site?.project, site?.startedAt, this.resolution]);
     if (key !== this.structuresKey) { this.structuresKey = key; this.buildStructures(g, site); this.marksKey = ''; }
     const mk = JSON.stringify(FACTORIES.map((f) => [f.id, ordersFor(g, f.id).length, readyOrders(g, f.id, now).map((o) => o.id)]));
     if (mk !== this.marksKey) { this.marksKey = mk; this.buildMarks(g, now); }
@@ -94,6 +97,8 @@ export class IndustryScene {
     const geo = new Geo();
     art.island(geo, outline, 0, 0, 0, 4.6, 216, this.season, { vines: 32, pillars: 12, stones: 25 });
     const mesh = new Mesh(geo.geometry('all')!, this.ground); mesh.receiveShadow = true; mesh.castShadow = true; this.terrainRoot.add(mesh);
+    const paths = this.terrainLevel >= 2 ? [...WALKS, ...WORKSHOP_WALKS] : WALKS;
+    const walks = paths.flatMap(points => points.slice(1).map((b, i) => [points[i], b] as const));
     const path = new Geo(), r = new Rand(2164);
     for (const [a, b] of walks) {
       const count = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .48);
@@ -107,12 +112,13 @@ export class IndustryScene {
     // the island's three trees are tidy-able landscape items now (island-scenery.ts: factory-tree:0..2)
     // Low borders separate workshops without screening their entrances or waterwheel.
     for (const [x, z] of [[-.2, -2.3], [.1, -3.1], [4.5, -.6], [4.5, .2], [-4.4, -3.9], [-1, 4.7], [.1, 4.7], [3.8, 4.2]]) {
-      art.shrub(planting, r, x, z, .85);
+      const workshopLot = (x === -4.4 && z === -3.9) || (x === 3.8 && z === 4.2);
+      if (this.terrainLevel < 2 || !workshopLot) art.shrub(planting, r, x, z, .85);
     }
     art.groundCover(planting, r, outline, 150, (x, z) =>
-      pathDistance(x, z) < .55 ||
+      pathDistance(x, z, walks) < .55 ||
       (Math.abs(x - WAREHOUSE_AT.x) < 1.25 && Math.abs(z - WAREHOUSE_AT.z) < 1.2) ||
-      FACTORIES.some((f) => !f.panelOnly && Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9));
+      FACTORIES.some((f) => f.id !== 'refinery' && (this.terrainLevel >= 2 || f.id !== 'blacksmith' && f.id !== 'mixer') && Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9));
     this.terrainRoot.add(this.geometry(planting));
   }
   private builds = 0;
@@ -155,7 +161,7 @@ export class IndustryScene {
       }
     }
     for (const f of FACTORIES) {
-      if (f.panelOnly || !factoryVisible(g, f.id) || f.id === 'refinery') continue;
+      if (!factoryVisible(g, f.id) || f.id === 'refinery') continue;
       if (!factoryBuilt(g, f.id)) {
         const geo = new Geo(); geo.box(f.x, .03, f.z, 2.4, .1, 2.1, P.stone);
         for (const dx of [-.9, .9]) geo.box(f.x + dx, .1, f.z, .1, .5, .1, P.wood);
@@ -166,7 +172,14 @@ export class IndustryScene {
       const light = new Geo(); lantern(light, f.x - 1.3, f.z + 1.2, 0, .9); this.structures.add(this.geometry(light, `factory:${f.id}`));
       const lamp = new PointLight('#ffca86', 0, 5.5, 1.5); lamp.position.set(f.x, 1.15, f.z + 1.65); this.structures.add(lamp); this.lights.push(lamp);
       const path = `industry/${f.id}${this.resolution === 'lod' ? '.lod' : ''}`;
-      const model = this.resolution === 'none' ? null : cachedModel(path, () => { this.structuresKey = ''; this.marksKey = ''; });
+      const workshop = f.id === 'blacksmith' || f.id === 'mixer';
+      const model = this.resolution === 'none' ? null : cachedModel(path, () => { this.structuresKey = ''; this.marksKey = ''; }, workshop ? object => {
+        object.traverse(node => {
+          if (!(node instanceof Mesh)) return;
+          if (!node.geometry.getAttribute('normal')) node.geometry.computeVertexNormals();
+          (node.material as MeshStandardMaterial).flatShading = true;
+        });
+      } : undefined);
       if (model) {
         const bounds = new Box3().setFromObject(model);
         const floor = .02 - bounds.min.y;
@@ -179,7 +192,22 @@ export class IndustryScene {
         const geo = new Geo(); geo.box(f.x, .08, f.z, 1.8, 1, 1.6, P.walls);
         geo.box(f.x, 1.08, f.z, 2.0, .15, 1.8, P.roof);
         geo.box(f.x - .55, 1.2, f.z - .4, .26, .9, .26, P.terra);
+        HEIGHTS.set(f.id, f.height);
         this.structures.add(this.geometry(geo, `factory:${f.id}`));
+      }
+      const level = factoryLevel(g, f.id);
+      if (workshop && level > 1) {
+        const gear = new Geo();
+        const x = f.x + (f.id === 'mixer' ? .88 : -1.60), z = f.z + (f.id === 'mixer' ? 1.40 : .45);
+        gear.box(x, .025, z, .56, .065, .41, P.woodmid);
+        if (f.id === 'blacksmith') {
+          for (const offset of [-.14, 0, .14]) gear.box(x + offset, .09, z, .085, .075, .37, P.metal);
+          if (level === 3) gear.box(x, .165, z, .4, .07, .28, P.tin2);
+        } else {
+          gear.ell(x, .17, z, .27, .13, .18, P.stone2, 8, 4);
+          if (level === 3) gear.ell(x + .09, .36, z, .23, .12, .15, P.walls, 8, 4);
+        }
+        this.structures.add(this.geometry(gear, `factory:${f.id}`));
       }
     }
     if (factoryBuilt(g, 'refinery')) {
@@ -188,26 +216,32 @@ export class IndustryScene {
       this.structures.add(this.geometry(geo, 'factory:refinery'));
       const sign = badge('油', '#aa795d', .5); sign.position.set(3.4, 1.55, -1.6); sign.userData.industry = 'factory:refinery'; this.structures.add(sign);
     }
-    if (site && !/^(blacksmith|mixer|refinery_)/.test(site.project)) {
-      const f = FACTORIES.find((f) => f.id === site.project), x = f?.x ?? 0, z = f?.z ?? 0;
-      const geo = new Geo();
-      for (const dx of [-1.2, 1.2]) for (const dz of [-1, 1]) geo.box(x + dx, .08, z + dz, .09, 2, .09, P.wood);
-      for (const y of [.8, 1.7]) geo.box(x, y, z - 1, 2.6, .12, .12, P.woodlight);
-      this.structures.add(this.geometry(geo, 'plan'));
-      const mark = badge(site.startedAt ? '工' : '建', '#bc8653', .65); mark.position.set(x, 2.5, z); mark.userData.industry = 'plan'; this.structures.add(mark);
+    if (site && !site.project.startsWith('refinery_')) {
+      const f = FACTORIES.find(f => f.id === site.project || site.project === `${f.id}_2` || site.project === `${f.id}_3`);
+      const upgrade = f && f.id !== site.project;
+      const x = f?.x ?? 0, z = f?.z ?? 0;
+      if (!upgrade) {
+        const geo = new Geo();
+        for (const dx of [-1.2, 1.2]) for (const dz of [-1, 1]) geo.box(x + dx, .08, z + dz, .09, 2, .09, P.wood);
+        for (const y of [.8, 1.7]) geo.box(x, y, z - 1, 2.6, .12, .12, P.woodlight);
+        this.structures.add(this.geometry(geo, 'plan'));
+      }
+      const mark = badge(site.startedAt ? '工' : '建', '#bc8653', .65);
+      mark.position.set(x, upgrade ? (HEIGHTS.get(f.id) ?? f.height) + .55 : 2.5, z);
+      mark.userData.industry = 'plan'; this.structures.add(mark);
     }
   }
   private buildMarks(g: Garden, now: number) {
     this.clear(this.marks); if (!hasIndustry(g)) return;
     for (const f of FACTORIES) {
-      if (f.panelOnly || !factoryVisible(g, f.id) || f.id === 'refinery') continue;
+      if (!factoryVisible(g, f.id) || f.id === 'refinery') continue;
       if (!factoryBuilt(g, f.id)) continue;
       const ready = readyOrders(g, f.id, now), height = (HEIGHTS.get(f.id) ?? f.height) + .55;
       if (this.showFactoryLabels) {
         const sign = factoryLabel(f.name, `${ordersFor(g, f.id).length}/4`, ready.length > 0);
         // Put queue signs on empty ground outside each facade.
         const signX = f.x + (f.id === 'brick_kiln' ? 2.3 : 0);
-        const signZ = f.z + (f.id === 'brick_kiln' ? .9 : 3.0);
+        const signZ = f.z + (f.id === 'brick_kiln' ? .9 : f.id === 'blacksmith' || f.id === 'mixer' ? 1.88 : 3.0);
         sign.position.set(signX, .25, signZ); sign.userData.industry = ready.length ? `collect:${f.id}:${ready[0].id}` : `factory:${f.id}`;
         this.marks.add(sign);
       }

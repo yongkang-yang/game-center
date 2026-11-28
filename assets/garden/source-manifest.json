@@ -867,6 +867,30 @@
         }
       ],
       "drive_file_id": "private-id"
+    },
+    {
+      "path": "work/industry-source/BD218_blacksmith_hunyuan_50k_v1.glb",
+      "sha256": "6c645a96acca8b7fb954746e702611bdcb6b30be1e5c09b2b260db9d71952936",
+      "bytes": 32746900,
+      "used_by": "games/garden/scripts/blender/port_buildings_from_ai.py",
+      "plane": "DUET-42",
+      "drive_file_id": "private-id"
+    },
+    {
+      "path": "work/industry-source/BD218_mixer_hunyuan_50k_v1.glb",
+      "sha256": "d83016231564b42e22834fa03f5c5819150354a19aada9addd10032f1a4f91d3",
+      "bytes": 30416492,
+      "used_by": "games/garden/scripts/blender/port_buildings_from_ai.py",
+      "plane": "DUET-42",
+      "drive_file_id": "private-id"
+    },
+    {
+      "path": "work/airport-source/BD220_hangar_hunyuan_50k_v1.glb",
+      "sha256": "21a498631dd92c0c32974b9071fbb759bd02a89ab3c2156644efd756bf64ce68",
+      "bytes": 31420032,
+      "used_by": "games/garden/scripts/blender/port_buildings_from_ai.py",
+      "plane": "DUET-14",
+      "drive_file_id": "private-id"
     }
   ],
   "storage": {
