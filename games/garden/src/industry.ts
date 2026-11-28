@@ -60,7 +60,7 @@ export const factoryVisible = (g: Garden, id: FactoryId) => !advancedFactory(id)
 export const factoryOf = (id: string) => FACTORIES.find((f) => f.id === id);
 export const ADVANCED_FACTORIES = ['blacksmith', 'mixer', 'refinery'] as const;
 export const advancedFactory = (id: FactoryId): id is AdvancedFactory => (ADVANCED_FACTORIES as readonly string[]).includes(id);
-export function factoryLevel(g: Garden, id: FactoryId) {
+export function factoryLevel(g: Pick<Garden, 'expansion'>, id: FactoryId) {
   if (!factoryBuilt(g, id)) return 0;
   return advancedFactory(id) ? [3, 2].find(n => isBuilt(g, `${id}_${n}` as ProjectId)) ?? 1 : 1;
 }
@@ -73,8 +73,8 @@ export function recipeFor(g: Garden, id: FactoryId, recipe: Recipe): Recipe {
 }
 export const availableRecipes = (g: Garden, id: FactoryId) => factoryOf(id)!.recipes
   .filter(r => (r.level ?? 1) <= factoryLevel(g, id)).map(r => recipeFor(g, id, r));
-export const hasIndustry = (g: Garden) => isBuilt(g, 'factory');
-export const factoryBuilt = (g: Garden, id: FactoryId) => hasIndustry(g) && isBuilt(g, id as ProjectId);
+export const hasIndustry = (g: Pick<Garden, 'expansion'>) => isBuilt(g, 'factory');
+export const factoryBuilt = (g: Pick<Garden, 'expansion'>, id: FactoryId) => hasIndustry(g) && isBuilt(g, id);
 /** A workshop that can't be started yet (see `closed` in expansion.ts). */
 export const factoryClosed = (id: FactoryId) => !!projectOf(id)?.closed;
 export const ordersFor = (g: Garden, id: FactoryId) => g.industry.queues[id] ?? [];

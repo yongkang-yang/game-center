@@ -9,7 +9,7 @@ SRC=assets/garden/blender/golden-retriever-ai.glb
 LIFTS=assets/garden/blender/golden-lifts.json
 rm -f "$LIFTS"
 node games/garden/scripts/rig-golden.mjs "$SRC"
-npx tsx games/garden/scripts/check-golden-ground.ts "$LIFTS" tail
+node --import tsx games/garden/scripts/check-golden-ground.ts "$LIFTS" tail
 node games/garden/scripts/rig-golden.mjs "$SRC" "$LIFTS"
-npx tsx games/garden/scripts/check-golden-ground.ts "$LIFTS" body
+node --import tsx games/garden/scripts/check-golden-ground.ts "$LIFTS" body
 node games/garden/scripts/rig-golden.mjs "$SRC" "$LIFTS"

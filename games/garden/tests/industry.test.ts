@@ -20,7 +20,7 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
   assert.throws(() => queue(g), /小黑板的「建设」栏/);
   assert.throws(() => act(g, { op: 'gatherSand' }), /不再提供沙子采集/);
 }
-// Existing two-stone expansion flow unlocks the far island and three independent workshop choices.
+// A new factory island can build its workshops without the sailboat platform taking the shared site.
 {
   const g = make(['farm', 'pigsty', 'barn']); const p = projectOf('factory')!;
   assert.ok(availableProjects(g).some(p => p.id === 'factory'));
@@ -29,17 +29,37 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
   assert.ok(shownIslands(g).some((i) => i.id === FACTORY && i.level === 0));
   for (const what of [...Object.keys(p.materials), 'petals']) {
     if (what !== 'petals') store(g.warehouse, what as never, p.materials[what as keyof typeof p.materials]!);
-    act(g, { op: 'deliver', what: what as never, n: 999 });
+    act(g, { op: 'deliver', project: p.id, what: what as never, n: 999 });
   }
   assert.equal(g.expansion.site?.startedAt, null);
   act(g, { op: 'layStone', project: 'factory' }, 'b'); tick(g, now + p.hours * HOUR);
   assert.ok(g.islands.some((i) => i.id === FACTORY && i.region === 'industry'));
   // Glass keeps the real island prerequisite even when sand is bought in the warehouse.
-  assert.deepEqual(availableProjects(g).map((p) => p.id), ['home_land', 'sailboat_platform_1', 'sawmill', 'brick_kiln']);  assert.throws(() => act(g, { op: 'layStone', project: 'glass_workshop' }, 'b', now + 25 * HOUR), /前面的扩建/);
-  assert.equal(g.expansion.site, null);
-  // Choose the kiln first, without having built the sawmill.
-  act(g, { op: 'layStone', project: 'brick_kiln' }, 'b', now + 25 * HOUR);
-  assert.equal(g.expansion.site?.project, 'brick_kiln');
+  assert.deepEqual(availableProjects(g).map((p) => p.id), ['home_land', 'sawmill', 'brick_kiln']);
+  let at = now + p.hours * HOUR;
+  assert.throws(() => act(g, { op: 'layStone', project: 'glass_workshop' }, 'b', at), /前面的扩建/);
+  assert.throws(() => act(g, { op: 'layStone', project: 'sailboat_platform_1' }, 'b', at), /木板/);
+  assert.equal(g.expansion.site, null, 'the failed start leaves the shared site free');
+
+  // Finish both workshops through the shared site, checking that the sawmill alone is insufficient.
+  for (const project of ['sawmill', 'brick_kiln'] as const) {
+    const workshop = projectOf(project)!;
+    g.warehouse.stock = { ...workshop.materials };
+    act(g, { op: 'layStone', project }, 'b', at);
+    act(g, { op: 'layStone', project }, 'a', at);
+    for (const what of ['wood', 'stone', 'petals'] as const) act(g, { op: 'deliver', project, what, n: 999 }, 'a', at);
+    at += workshop.hours * HOUR;
+    tick(g, at);
+    if (project === 'sawmill') {
+      assert(!availableProjects(g).some(p => p.id === 'sailboat_platform_1'));
+      assert.throws(() => act(g, { op: 'layStone', project: 'sailboat_platform_1' }, 'b', at), /砖块/);
+      assert.equal(g.expansion.site, null);
+    }
+  }
+  assert.deepEqual(g.warehouse.stock, {});
+  assert(availableProjects(g).some(p => p.id === 'sailboat_platform_1'), 'the workshops are enough to open the site with an empty warehouse');
+  act(g, { op: 'layStone', project: 'sailboat_platform_1' }, 'b', at);
+  assert.equal(g.expansion.site?.project, 'sailboat_platform_1');
 }
 // Shared stock is consumed once. Jobs run sequentially and keep their schedules across collection/offline.
 {

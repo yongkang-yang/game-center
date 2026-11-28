@@ -109,7 +109,7 @@ function historical(g: Garden, who: string): Historical[] {
     if (note.foundBy === who && note.foundAt) out.push({ at: note.foundAt, draft: { index: 0, kind: 'findNote', effectKey: `find:${note.id}`, units: 1, varieties: ['note'], objectIds: [note.id] } });
   }
   for (const happening of g.happenings) {
-    if (happening.kind !== 'cat' || !happening.claimedBy?.includes(who)) continue;
+    if (happening.kind !== 'cat' || !(happening.catClaimedBeforeRetirement ?? happening.claimedBy)?.includes(who)) continue;
     out.push({ at: happening.at, draft: { index: 0, kind: 'cat', effectKey: `cat:${happening.id}`, units: 1, varieties: ['cat'], objectIds: [happening.id] } });
   }
   return out.sort((a, b) => a.at - b.at || (a.draft.effectKey < b.draft.effectKey ? -1 : 1));

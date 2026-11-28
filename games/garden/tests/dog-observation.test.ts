@@ -3,9 +3,10 @@ import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scen
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { DogObservation } from '../src/scene/dog-observation';
 import { Dog } from '../src/scene/dog';
+import { DOG_MODEL_SCALE } from '../src/scene/dog-motion';
 import { safeDogCamera } from '../src/scene/dog-camera-safety';
 import { newGarden, petGround, petWalkable } from '../src/sim';
-import { defaultIslands, ISLAND_DESIGN, FARM, linksFor, linkEnds, linkDeckY } from '../src/islands';
+import { defaultIslands, ISLAND_DESIGN, FARM, linksFor, linkEnds, linkDeckY, insideIsland } from '../src/islands';
 
 // Real OrbitControls with a minimal DOM event surface, no renderer required.
 const root = Object.assign(new EventTarget(), { pointerLockElement: null });
@@ -103,6 +104,39 @@ for (const expanded of [false, true]) {
     assert(dog.position.distanceTo(start) > .3, 'dog resumes crossing after a bounded pause');
     assert.equal(JSON.stringify(garden), saved, 'visual sniff cannot persist a story fact');
     assert(internals.bridgeCooldown > 0, 'cooldown prevents repeated pauses in the same crossing');
+  }
+}
+// Use the real path planner and movement across the farm landing with its stones intact.
+{
+  const garden = newGarden('桥', { id: 'a', nick: '甲' }, Date.UTC(2026, 9, 16));
+  const farm = { ...ISLAND_DESIGN[FARM], level: 1 };
+  garden.islands.push(farm);
+  const bridge = linksFor(garden.islands, 'bridge').find(link => link.b.island === FARM)!;
+  const { a, b } = linkEnds(bridge);
+  const start = new Vector3(a.x * .90, 0, a.z * .90);
+  const destination = new Vector3(b.x + .9, 0, b.z - .2);
+  const dog = new Dog();
+  const internals = dog as unknown as {
+    modelRequested: boolean; goTo(target: Vector3): void; path: Vector3[];
+    mode: string; timer: number; heading: number;
+  };
+  internals.modelRequested = true;
+  dog.setGarden(garden);
+  for (const age of [0, .5, 1]) {
+    dog.setState({ age, visible: true, hungry: false, night: false, waiting: false, mopey: false });
+    assert.equal(dog.group.scale.x, 1.8 * .9 * (.55 + .45 * age));
+  }
+  assert.equal(DOG_MODEL_SCALE, 1.62);
+  assert(!garden.cleared.includes('farm-stone:11'));
+  for (const [from, to] of [[start, destination], [destination, start]]) {
+    dog.position.copy(from);
+    internals.heading = Math.atan2(to.x - from.x, to.z - from.z);
+    internals.mode = 'walk'; internals.timer = 30;
+    internals.goTo(to);
+    assert(internals.path.length, 'plan crosses the intact farm landing in either direction');
+    for (let i = 0; i < 240 && internals.path.length; i++) dog.update(.05, i * .05);
+    assert(Math.hypot(dog.position.x - to.x, dog.position.z - to.z) < .15);
+    assert.equal(insideIsland(farm, dog.position.x, dog.position.z), to === destination);
   }
 }
 console.log('dog observation: restoration, orbit, reduced motion, both bridge layouts and bounded sniff passed');

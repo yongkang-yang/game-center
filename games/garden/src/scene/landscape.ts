@@ -1,7 +1,7 @@
 import { inSecondaryCottage } from '../secondary-cottage';
 import { BufferGeometry, Group, InstancedMesh, LineBasicMaterial, LineLoop, Mesh, Object3D, Vector3 } from 'three';
-import { LANDSCAPE, GRASS_PATCH_SIZE, grassPatchId, landscapeBlocked, landscapeItem, type LandscapeItem } from '../landscape';
-import { pondPoint, inPond } from '../home-expansion';
+import { LANDSCAPE, GRASS_PATCH_SIZE, grassPatchId, landscapeBlocked, landscapeItem, landscapePosition, type LandscapeItem } from '../landscape';
+import { inPond } from '../home-expansion';
 import { BASE_MAT, Geo, P, Rand } from './artisan';
 import * as art from './scenery';
 import type { Season } from './scenery';
@@ -104,8 +104,8 @@ export class Landscape {
     for (const batch of this.batches) {
       batch.active = batch.items.filter((x) => this.shown(x.id));
       batch.active.forEach((item, i) => {
-        const rim = item.id.startsWith('pond-stone:') ? pondPoint(this.pondLevel, Number(item.id.split(':')[1]) * Math.PI / 8, .12) : null;
-        transform.position.set(rim ? -4.7 + rim.x : item.x, item.y ?? (item.kind === 'stone' ? (item.id === 'native-rock:large' ? 0.15 : 0.04) : 0), rim ? 3.7 + rim.z : item.z);
+        const { x, z } = landscapePosition(item, this.pondLevel);
+        transform.position.set(x, item.y ?? (item.kind === 'stone' ? (item.id === 'native-rock:large' ? 0.15 : 0.04) : 0), z);
         transform.rotation.y = (item.seed % 628) / 100;
         transform.scale.setScalar(item.size * this.scaleOf(item.id));
         transform.updateMatrix();
@@ -155,7 +155,7 @@ export class Landscape {
       : Array.from({ length: 48 }, (_, i) => [Math.cos(i * Math.PI / 24) * r, Math.sin(i * Math.PI / 24) * r]);
     this.selection.geometry.setFromPoints(points.map(([x, z]) => new Vector3(x, 0.045, z)));
     this.selection.geometry.computeBoundingSphere();
-    const rim = item.id.startsWith('pond-stone:') ? pondPoint(this.pondLevel, Number(item.id.split(':')[1]) * Math.PI / 8, .12) : null;
-    this.selection.position.set(rim ? -4.7 + rim.x : item.x, item.y ?? 0, rim ? 3.7 + rim.z : item.z);
+    const { x, z } = landscapePosition(item, this.pondLevel);
+    this.selection.position.set(x, item.y ?? 0, z);
   }
 }
