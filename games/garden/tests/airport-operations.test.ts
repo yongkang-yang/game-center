@@ -31,7 +31,7 @@ const act = (g: Garden, a: Action[], t = now, who = 'a') => applyAll(g, a, who, 
 {
   const g = make(); const opened = g.expansion.built.find(p => p.project === 'runway_3')!.at;
   g.expansion.built = g.expansion.built.filter(p => !['airport_terminal', 'airport_tower', 'airport_hangar'].includes(p.project));
-  for (const project of ['brick_kiln', 'blacksmith', 'blacksmith_2'] as const) g.expansion.built.push({ project, at: now, by: ['a'], names: ['A'] });
+  for (const project of ['brick_kiln', 'blacksmith', 'blacksmith_2', 'mixer'] as const) g.expansion.built.push({ project, at: now, by: ['a'], names: ['A'] });
   let t = now;
   assert(!availableProjects(g).some(p => p.id === 'airport_hangar'), 'the tower must be finished first');
   for (const project of ['airport_terminal', 'airport_tower', 'airport_hangar'] as const) {
