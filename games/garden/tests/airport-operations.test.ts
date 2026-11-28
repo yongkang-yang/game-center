@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { newGarden, join, normalize, applyAll, tick, HOUR, fishCapacity, type Garden, type Action } from '../src/sim';
-import { airportReady, airportFishReserved, TRAVEL_PRICE } from '../src/airport-operations';
+import { airportReady, airportFishReserved, airportImports, TRAVEL_PRICE } from '../src/airport-operations';
 import { airportPostcardsHtml, airportVisible } from '../src/airport-ui';
 import { applyTestCheat, validateTestCheat } from '../src/test-garden';
 import { availableProjects, projectOf, isBuilt } from '../src/expansion';
@@ -31,13 +31,14 @@ const act = (g: Garden, a: Action[], t = now, who = 'a') => applyAll(g, a, who, 
 {
   const g = make(); const opened = g.expansion.built.find(p => p.project === 'runway_3')!.at;
   g.expansion.built = g.expansion.built.filter(p => !['airport_terminal', 'airport_tower', 'airport_hangar'].includes(p.project));
+  for (const project of ['brick_kiln', 'blacksmith', 'blacksmith_2'] as const) g.expansion.built.push({ project, at: now, by: ['a'], names: ['A'] });
   let t = now;
   assert(!availableProjects(g).some(p => p.id === 'airport_hangar'), 'the tower must be finished first');
   for (const project of ['airport_terminal', 'airport_tower', 'airport_hangar'] as const) {
     const p = projectOf(project)!; assert(availableProjects(g).some(x => x.id === project));
     g.warehouse.stock = { ...p.materials };
     act(g, [{ op: 'layStone', project }], t);
-    for (const what of [...Object.keys(p.materials), 'petals']) act(g, [{ op: 'deliver', what, n: 999 } as Action], t, 'b');
+    for (const what of [...Object.keys(p.materials), 'petals']) act(g, [{ op: 'deliver', project, what, n: 999 } as Action], t, 'b');
     assert.equal(g.expansion.site!.readyAt, null);
     act(g, [{ op: 'layStone', project }], t, 'b');
     t += p.hours * HOUR; tick(g, t + HOUR); assert(isBuilt(g, project)); t += HOUR;
@@ -74,12 +75,36 @@ const act = (g: Garden, a: Action[], t = now, who = 'a') => applyAll(g, a, who, 
   assert.throws(() => act(g, [{ op: 'airportDestination', name: 'Lisbon', hours: 24, expected: 1 }], now, 'b'), /刷新/);
   act(g, [{ op: 'airportTravel', destination: 'place-1', expected: 1 }]);
   assert.equal(g.airport.mission!.arrivesAt, now + 48 * HOUR); assert.equal(g.petals, p - TRAVEL_PRICE);
-  assert.throws(() => act(g, [{ op: 'airportImport', item: 'pet:rabbit', expected: 2 }]), /正在执行/);
+  assert.throws(() => act(g, [{ op: 'airportImport', item: 'fish:sanke', expected: 2 }]), /正在执行/);
   // Same member's retry is a no-op; the other member's request for the taken slot is not reported as booked.
   act(g, [{ op: 'airportTravel', destination: 'place-1', expected: 1 }]);
-  assert.throws(() => act(g, [{ op: 'airportImport', item: 'pet:rabbit', expected: 1 }], now, 'b'), /刷新/);
+  assert.throws(() => act(g, [{ op: 'airportImport', item: 'fish:sanke', expected: 1 }], now, 'b'), /刷新/);
   const saved = structuredClone(g.airport); applyTestCheat(g, { kind: 'airport', state: 'ready' }, now);
   assert.deepEqual(g.airport, saved, 'repeated setup preserves paid work and keepsakes');
+}
+// Old bookings keep their history and release the passenger plane, even before scheduled arrival.
+{
+  const g = make();
+  const savedArrival = { id: 1, kind: 'import' as const, item: 'fish:sanke', by: 'a', cost: 60, departedAt: now - 2 * 24 * HOUR, arrivesAt: now - 24 * HOUR };
+  g.airport.lastArrival = savedArrival;
+  const legacy = { id: 2, kind: 'import' as const, item: 'pet:rabbit', by: 'a', cost: 0, departedAt: now, arrivesAt: now + 24 * HOUR };
+  g.airport.mission = legacy; g.airport.nextMission = 3;
+  const petals = g.petals;
+  normalize(g, now);
+  assert.equal(g.airport.mission?.id, undefined);
+  assert.deepEqual(g.airport.lastArrival, savedArrival);
+  assert.deepEqual(g.airport.retiredPetMission, legacy);
+  assert.equal(g.airport.nextMission, 3);
+  act(g, [{ op: 'airportReceive', id: 2 }]);
+  assert.equal(g.companions, undefined);
+  assert.equal(g.petals, petals);
+  const imports = airportImports();
+  assert(imports.every(i => i.id.startsWith('fish:') || i.id.startsWith('flower:')));
+  for (const kind of ['rabbit', 'squirrel', 'orange-cat']) {
+    assert.throws(() => act(g, [{ op: 'airportImport', item: `pet:${kind}`, expected: 3 }]), /不能进口/);
+  }
+  act(g, [{ op: 'airportTravel', destination: 'rotterdam', expected: 3 }]);
+  assert.equal(g.airport.mission?.kind, 'travel');
 }
 // Living fish hold a pond slot across ordinary shop actions and both members' requests.
 {
@@ -128,10 +153,10 @@ async function race(initial: Garden, actions: Action[]) {
   // The member who lost the slot is told so instead of seeing a false booking confirmation.
   assert.equal(outcomes.filter(r => r.status === 'fulfilled').length, 1);
   assert.match(String((outcomes.find(r => r.status === 'rejected') as PromiseRejectedResult).reason), /刷新/);
-  const q = make(); act(q, [{ op: 'airportImport', item: 'pet:rabbit', expected: 1 }], now - 24 * HOUR);
+  const q = make(); act(q, [{ op: 'airportImport', item: 'fish:sanke', expected: 1 }], now - 24 * HOUR);
   const { state: arrived, outcomes: received } = await race(q, [{ op: 'airportReceive', id: 1 }]);
   assert(received.every(r => r.status === 'fulfilled'));
-  assert(arrived.companions?.rabbit); assert.equal(arrived.airport.mission, undefined); assert.equal(arrived.airport.nextMission, 2);
+  assert.equal(arrived.fish.filter(f => f.kind === 'sanke').length, 1); assert.equal(arrived.airport.mission, undefined); assert.equal(arrived.airport.nextMission, 2);
 }
 {
   const g = make(); act(g, [{ op: 'airportTravel', destination: 'rotterdam', expected: 1 }]);

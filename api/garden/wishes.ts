@@ -6,7 +6,8 @@
 //        kind 'bug' files a bug report labelled 'bug', with the device details in `info`)
 // Older wishes were filed straight into Plane; those keep following their Plane issue.
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
-import { load, update, normCode } from '../../lib/garden-store.js';
+import { load, update, normCode, requireGardenMember, asGardenMiss } from '../../lib/garden-store.js';
+import { rateBucket, reserveRateLimit } from '../../lib/api-rate-limits.js';
 import { issuesByIds, planeReady } from '../../lib/plane.js';
 import { githubReady, createGhIssue, getGhIssue, wishStateOf } from '../../lib/github.js';
 import { normalize, Wish, Garden } from '../../games/garden/src/sim.js';
@@ -17,9 +18,12 @@ const CHECK_EVERY = 3 * 60_000;
 async function member(req: Request, code: string) {
   const { id, secret } = readPlayer(req);
   const sql = gameDb('garden');
-  await checkPlayer(sql, id, secret, true);
-  const { g } = await load(sql, code);
-  if (!g.members.some((m) => m.id === id)) throw new HttpError(403, '你还不是这个花园的成员');
+  await checkPlayer(sql, id, secret, true, req);
+  const g = await asGardenMiss(async () => {
+    const { g } = await load(sql, code);
+    requireGardenMember(g, id);
+    return g;
+  });
   normalize(g, Date.now());
   return { id, sql, g };
 }
@@ -82,6 +86,10 @@ export async function POST(req: Request) {
     const post = issueFor(kind, title, detail, footer, typeof body.info === 'object' && body.info ? body.info : {});
     let wish: Wish;
     if (githubReady()) {
+      // Charge before calling GitHub: a timed-out response can still have created an issue.
+      if (!await reserveRateLimit(sql, rateBucket('wishPlayer', id.toLowerCase()), rateBucket('wishGlobal', 'all'))) {
+        throw new HttpError(429, '今天提交的次数太多了，请晚些时候再试');
+      }
       const issue = await createGhIssue(post.title, post.body, post.labels);
       wish = {
         id: `gh${issue.number}`, title, body: detail, by: id, at: now, issueId: String(issue.number), identifier: `#${issue.number}`,

@@ -55,7 +55,7 @@
     "game_path": "games/garden/public/models/dog/golden.glb",
     "status": "inventory",
     "license": "unverified",
-    "bytes": 2443928,
+    "bytes": 2416500,
     "source": "Existing game-center runtime file; origin/permission to be audited",
     "preview": null
   },

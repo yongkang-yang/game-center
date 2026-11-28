@@ -50,12 +50,22 @@ separate devices. Only ten non-revoked devices are retained per player.
 
 `api/identity.ts` handles status, pairing and takeover through `vercel.json` rewrites.
 The puzzle games' health routes are also rewritten to their save handlers, preserving
-responses while staying below Vercel Hobby's 12-function limit. Disabling the identity
+the public URLs while staying below Vercel Hobby's 12-function limit. Public health checks
+return `{"ok":true}` for function liveness. For database statistics and the Garden GitHub
+probe, send `Authorization: Bearer <GARDEN_LEDGER_ADMIN_TOKEN>` to the same endpoint.
+Disabling the identity
 variable restores legacy credential checks; newly paired device secrets may not match
 older per-game legacy hashes, so keep the original sync credential for a rollback.
 
 Locally, `GARDEN_DEV_IDENTITY=1 npm run dev:garden:local` serves the real identity handler with an
 in-memory store; open `localhost:4321` and `127.0.0.1:4321` as two devices to try pairing and takeover.
+
+## API rate limits
+
+Apply the rerunnable [rate-limit schema](db/api-rate-limits.sql) to each game's database
+and to the identity database if configured, before deploying the API handlers. New-player
+registration shares an IP quota across games when identity is enabled and otherwise uses
+each game's database. New save slots use a separate IP quota in each puzzle game's database.
 
 ## Adding a game
 

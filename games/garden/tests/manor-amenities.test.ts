@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import {newGarden,apply,decorSpotOk,petWalkable,petPathClear} from '../src/sim';
+import {newGarden,apply,decorSpotOk,petWalkable,petPathClear,boardToday} from '../src/sim';
 import {runTestCheat} from '../../../lib/garden-test-tools';
-import {projectOf,availableProjects} from '../src/expansion';
+import {projectOf,projectClosed,availableProjects} from '../src/expansion';
 import {observeLedger,type LedgerEvent} from '../src/economy';
+import {homeNews} from '../src/home-news';
 import {AMENITIES,amenityClear} from '../src/manor-amenities';
 const at=Date.UTC(2026,9,21),g=newGarden('Amenities',{id:'a',nick:'A'},at);
 const initial=g.inventory.pot??0;
@@ -11,10 +12,29 @@ assert.throws(run,/还没建好/);assert.equal(g.inventory.pot??0,initial);
 assert.throws(()=>runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at),/测试/);
 g.test=true;runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at);
 const n=g.expansion.built.length;runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at);assert.equal(g.expansion.built.length,n);
-for(const k of ['manor_fountain','manor_woodshop']){
- assert.equal(projectOf(k)!.closed,true);assert.deepEqual(projectOf(k)!.requires,['home_landscape']);
- assert.ok(!availableProjects(g).some(p=>p.id===k));
+for (const { project } of Object.values(AMENITIES)) {
+  assert.equal(projectClosed({}, projectOf(project)!), project === 'manor_observatory');
+  assert.deepEqual(projectOf(project)!.requires, ['home_landscape']);
+  assert.ok(g.expansion.built.some(b => b.project === project));
 }
+assert.equal(boardToday(g, at).theme, 'plain');
+assert.ok(homeNews(g, 'a').some(entry => entry.id.startsWith('built:home_landscape:')));
+const occupied = newGarden('Occupied', { id: 'a', nick: 'A' }, at);
+occupied.test = true;
+runTestCheat(occupied, { kind: 'homeStage', state: 'lv3complete' }, at);
+const plot = AMENITIES.observatory;
+assert.ok(availableProjects(occupied).some(p => p.id === plot.project));
+const item = { id: 'reserved-plot-pot', kind: 'pot' as const, x: plot.x, z: plot.z, rot: 0, by: 'a', at };
+occupied.decor.push(item);
+const save = structuredClone(occupied);
+assert.throws(() => apply(occupied, { op: 'layStone', project: plot.project }, 'a', at), /规划用地/);
+assert.throws(() => runTestCheat(occupied, { kind: 'homeStage', state: 'lv3amenities' }, at), /摆放物/);
+assert.deepEqual(occupied, save);
+occupied.decor.pop();
+const dayAfter = at + 24 * 3600_000;
+runTestCheat(occupied, { kind: 'homeStage', state: 'lv3amenities' }, dayAfter);
+assert.equal(boardToday(occupied, dayAfter).fireworks, false);
+
 g.warehouse.stock.wood=1;assert.throws(run,/木头/);assert.equal(g.warehouse.stock.wood,1);
 g.warehouse.stock.wood=4;const before=g.inventory.pot??0,events:LedgerEvent[]=[];
 observeLedger(e=>events.push(e),run);assert.equal(g.warehouse.stock.wood,2);assert.equal(g.inventory.pot,before+1);
@@ -27,7 +47,7 @@ for(const a of Object.values(AMENITIES)){
 }
 const fresh=newGarden('fresh',{id:'a',nick:'A'},at);fresh.expansion.site={project:'manor_fountain',openedAt:at,stones:{},delivered:{},startedAt:null,readyAt:null};
 assert.equal(amenityClear(fresh,AMENITIES.fountain.x,AMENITIES.fountain.z),false);
-console.log('amenities: test-only idempotent fixture, closed independent unlocks, bounded paid crafting, ledger and footprint protection passed');
+console.log('amenities: test-only idempotent fixture, released independent unlocks, bounded paid crafting, ledger and footprint protection passed');
 
 import {NodeIO} from '@gltf-transform/core';
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions';

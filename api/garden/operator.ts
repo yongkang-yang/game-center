@@ -8,28 +8,28 @@
 //   POST /api/garden/operator { op: 'cheat', code, cheat }  -> { message } (test gardens only)
 // Auth: header x-operator-token must equal GARDEN_OPERATOR_TOKEN (at least 24 characters). Without the
 // variable the endpoint does not exist (404). Nothing the operator does in the page is ever written back.
-import { gameDb, json, fail, sha256, HttpError, readPlayer, checkPlayer } from '../../lib/game-db.js';
+import { gameDb, json, fail, HttpError, readPlayer, checkPlayer } from '../../lib/game-db.js';
+import { tokensMatch } from '../../lib/api-auth.js';
 import { update, normCode } from '../../lib/garden-store.js';
-import { memberView } from '../../lib/garden-mysteries.js';
 import { applyAll, normalize, recordOperatorView, newGarden, GardenError } from '../../games/garden/src/sim.js';
 import { validateTestCheat } from '../../games/garden/src/test-garden.js';
 import { inspectTestLedger, runTestCheat } from '../../lib/garden-test-tools.js';
 import type { Sql } from '../../lib/garden-store.js';
+import { gardenClientView, requireSupportedGardenSite } from '../../lib/garden-site-compatibility.js';
 
 const ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ALPHA[b & 31]).join('');
 
-async function authorize(req: Request) {
+function authorize(req: Request) {
   const expected = process.env.GARDEN_OPERATOR_TOKEN ?? '';
   if (expected.length < 24) throw new HttpError(404, 'Not found');
   const given = req.headers.get('x-operator-token') ?? '';
-  // compare digests so the check does not leak the token through timing
-  if ((await sha256(given)) !== (await sha256(expected))) throw new HttpError(401, '运营口令不对');
+  if (!tokensMatch(given, expected)) throw new HttpError(401, '运营口令不对');
 }
 
 export async function GET(req: Request) {
   try {
-    await authorize(req);
+    authorize(req);
     const sql = gameDb('garden');
     const url = new URL(req.url);
     if (url.searchParams.has('list')) {
@@ -42,21 +42,26 @@ export async function GET(req: Request) {
     const reason = String(url.searchParams.get('reason') ?? '').trim();
     if ([...reason].length < 2 || [...reason].length > 80) throw new HttpError(400, '请写明查看原因（2-80 字），玩家会看到这条原因');
     const at = Date.now(), id = crypto.randomUUID();
+    const supportedSites = req.headers.get('x-garden-sites');
     // Tell the members first (404 for an unknown code): the visit goes into the garden itself, the only
     // change this endpoint makes to a garden. Then the audit row, before any garden content is returned.
-    const { g } = await update(sql, code, (x, now) => { normalize(x, now); recordOperatorView(x, id, now, reason); });
+    const { g } = await update(sql, code, (x, now) => {
+      requireSupportedGardenSite(x, supportedSites, at);
+      normalize(x, now);
+      recordOperatorView(x, id, now, reason);
+    });
     await sql`CREATE TABLE IF NOT EXISTS garden_operator_access (id uuid PRIMARY KEY, code text NOT NULL, reason text NOT NULL, at timestamptz NOT NULL DEFAULT now())`;
     await sql`INSERT INTO garden_operator_access (id, code, reason) VALUES (${id}, ${code}, ${reason})`;
     const viewAs = g.members[0]?.id;
     if (!viewAs) throw new HttpError(404, '这个花园还没有成员');
     applyAll(g, [], viewAs, at); // settle to now in memory only
-    return json({ garden: memberView(g, viewAs), now: at, viewAs });
+    return json({ garden: gardenClientView(g, viewAs, supportedSites), now: at, viewAs });
   } catch (e) { return fail(e); }
 }
 
 export async function operatorPOST(req: Request, database: () => Sql) {
   try {
-    await authorize(req);
+    authorize(req);
     const text = await req.text();
     if (text.length > 4000) throw new HttpError(413, '请求太大');
     let body: { op?: string; code?: string; name?: string; nick?: string; cheat?: unknown };

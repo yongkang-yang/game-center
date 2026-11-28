@@ -1,6 +1,7 @@
 import { cottagePoint, inCottage, islandRadius } from './layout.js';
 import { HOME, FLOWER_ISLET, ISLAND_DESIGN, toLocal, toWorld, homeOutline, type IslandId } from './islands.js';
 import { ISLAND_SCENERY } from './island-scenery.js';
+import { POND_CENTER, pondPoint } from './home-expansion.js';
 
 export type LandscapeKind = 'flower' | 'shrub' | 'grass' | 'stone' | 'tree' | 'mushroom';
 export const LANDSCAPE_VERSION = 1;
@@ -134,3 +135,10 @@ export const LANDSCAPE = buildLandscape();
 const byId = new Map(LANDSCAPE.map((item) => [item.id, item]));
 export const landscapeItem = (id: string) => byId.get(id);
 export const LANDSCAPE_SPOTS = new Map(LANDSCAPE.filter((item) => item.spot).map((item) => [item.spot!, item.id]));
+
+/** Removable stones follow the bank when the pond grows. */
+export function landscapePosition(item: LandscapeItem, pondLevel: number) {
+  if (!item.id.startsWith('pond-stone:')) return item;
+  const rim = pondPoint(pondLevel, Number(item.id.slice('pond-stone:'.length)) * Math.PI / 8, .12);
+  return { x: POND_CENTER.x + rim.x, z: POND_CENTER.z + rim.z };
+}

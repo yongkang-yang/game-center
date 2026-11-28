@@ -15,7 +15,7 @@ function build(g: Garden, id: ProjectId, at: number) {
   g.petals += p.petals;
   for (const what of [...Object.keys(p.materials), 'petals']) {
     if (what !== 'petals') store(g.warehouse, what as never, p.materials[what as keyof typeof p.materials]!);
-    apply(g, { op: 'deliver', what: what as never, n: 9999 }, 'a', at);
+    apply(g, { op: 'deliver', project: id, what: what as never, n: 9999 }, 'a', at);
   }
   const done = at + p.hours * HOUR;
   tick(g, done);
