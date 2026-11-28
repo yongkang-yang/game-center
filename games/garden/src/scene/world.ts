@@ -4,9 +4,8 @@ import { TropicalIslandScene } from './tropical-island-scene';
 import { ManorAmenities } from './manor-amenities';
 import { SecondaryCottage } from './secondary-cottage';
 import { secondaryCottageVisible } from '../secondary-cottage';
-import { Companions } from './companions';
 import { HOME_MODEL_SLOTS } from '../home-model-slots';
-import { petModel } from './pet-model';
+import { seedBird } from './seed-bird';
 import { AirportScene } from './airport-scene';
 import type { IslandPoint } from '../islands';
 import { RailwayScene } from './railway-scene';
@@ -61,7 +60,7 @@ import type { TreeKind } from '../sim';
 import { WeatherFx } from './weatherfx';
 import type { WeatherKind } from '../sim';
 import { NoteHints } from './note-hints';
-import { decorModel, problemModel, catModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
+import { decorModel, problemModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
 
 export const PITCH = 1.23;             // distance between plot centres
 export const PLOT = 1.16;              // plot area in the continuous sand field (not drawn as a square)
@@ -196,7 +195,7 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   return m;
 }
 
-export interface Pick { kind: 'construction' | 'amenity' | 'companion' | 'tropical' | 'snow' | 'volcano' | 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'mailbox' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'construction' | 'amenity' | 'tropical' | 'snow' | 'volcano' | 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'mailbox' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 // BD-334: partly (0.22) and cloudy (0.62) are switched off; restore them here with the WeatherKind members.
@@ -338,7 +337,6 @@ export class World {
   onUserMove: (() => void) | null = null;
   private giftObj = giftBox();
   dog = new Dog();
-  companions = new Companions();
   private birdFlights = new Group();
   dogObservation!: DogObservation;
   onDogObservationChange: ((active: boolean) => void) | null = null;
@@ -486,7 +484,7 @@ export class World {
     // No clouds (BD-294 follow-up): weather reads through the sky, fog, light and particles.
     this.scene.add(this.signs);
     this.dog.addTo(this.scene);
-    this.scene.add(this.companions.group, this.birdFlights);
+    this.scene.add(this.birdFlights);
     this.scene.add(this.wfx.group);
     this.initSnow();
     this.seasonFx = new SeasonFx(SEASON, SPOT_POS.chimney.p.clone(), [{ x: 5.2, y: 3.4, z: -3.5, r: 1.1, kind: 'tree', id: 'native-tree:large' }, { x: 6.6, y: 2.2, z: -1.2, r: 0.7, kind: 'tree', id: 'native-tree:small' }]);
@@ -694,7 +692,10 @@ export class World {
     const level = homeTerrainLevel(g), pondLevel = homePondLevel(g);
     this.secondaryCottage.sync(g, low);
     this.landscape.setSecondaryCottage(secondaryCottageVisible(g));
-    this.pond.onArtChanged = loaded => this.landscape.setPondArt(loaded);
+    this.pond.onArtChanged = loaded => {
+      this.landscape.setPondArt(loaded);
+      this.dog.setPondArt(loaded);
+    };
     this.pond.setLevel(pondLevel, low);
     this.home.setExteriorLevel(homeLv3Complete(g) ? 3 : homeDone(g, 'home_cottage') ? 2 : 1, low);
     this.landscape.setHomeLevels(level, pondLevel);
@@ -994,7 +995,7 @@ export class World {
       const id = g.userData.pid as string;
       if (id && !keep.has(id) && this.problemsReady) {
         if (g.userData.birdAt) {
-          const flight = petModel('bird'); flight.position.copy(g.userData.birdAt);
+          const flight = seedBird(); flight.position.copy(g.userData.birdAt);
           flight.userData.flight = 0; this.birdFlights.add(flight);
         }
         const b = g.children[g.children.length - 1];
@@ -1010,7 +1011,7 @@ export class World {
       else if (p.target === ALL) pos = new Vector3(0, 2.6, GARDEN_Z);
       else {
         const c = plotCenter(p.target);
-        const m = ['bird', 'rabbit', 'squirrel'].includes(p.kind) ? petModel(p.kind as 'bird' | 'rabbit' | 'squirrel', { problem: p.id }) : problemModel(p.kind, p.id.length * 31 + p.target);
+        const m = p.kind === 'bird' ? seedBird(p.id) : problemModel(p.kind, p.id.length * 31 + p.target);
         if (p.kind === 'bird') g.userData.birdAt = c.clone();
         m.position.copy(c);
         g.add(m);
@@ -1034,13 +1035,6 @@ export class World {
     for (const h of list) {
       let o: Object3D | null = null;
       switch (h.kind) {
-        case 'cat': {
-          const spots = [[2.6, 5.4], [-6.3, -0.3], [4.4, -1.2], [-2.2, 5.6]];
-          const [x, z] = spots[h.id.length % spots.length];
-          o = catModel(); o.position.set(x, 0, z); o.rotation.y = 2.4;
-          if (h.claimable) { const b = badge('猫', '#e8a33a', 0.45); b.position.set(0, 1.0, 0); o.add(b); }
-          break;
-        }
         case 'rainbow': o = rainbow(); o.position.set(-4, -6, -38); o.rotation.y = 0.25; break;
         case 'fireflies': if (night) o = fireflies(); break;
         case 'migrants': o = flock(7); o.userData.orbit = 9; break;
@@ -1434,7 +1428,11 @@ export class World {
     this.tween = { t: 0, dur: 1.1, from: this.camera.position.clone(), to: target.clone().add(off), fromT: this.controls.target.clone(), toT: target };
   }
 
-  setGift(on: boolean) { this.giftObj.visible = on; }
+  setGift(on: boolean) {
+    this.giftObj.visible = on;
+    const { x, z } = this.giftObj.position;
+    this.dog.setGiftObstacle(on ? { x, z, radius: .34 } : null);
+  }
 
   // ---------- camera presets ----------
   private tween: { t: number; dur: number; from: Vector3; to: Vector3; fromT: Vector3; toT: Vector3 } | null = null;
@@ -1721,7 +1719,7 @@ export class World {
     const home = this.home.pick(this.ray,this.insideHome);
     if (this.insideHome) return home ? {kind:'home',plot:-1,id:home.id} : null;
     const targets: Object3D[] = [
-      ...this.amenities.group.children, ...this.manorLandscape.site.children, ...this.companions.group.children, ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
+      ...this.amenities.group.children, ...this.manorLandscape.site.children, ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
       this.lighthouse.group, ...(this.lighthouseIsle ? [this.lighthouseIsle] : []),
       ...this.airport.pickables, ...this.resourceIsland.pickables, ...this.volcanoIsland.pickables, ...this.snowIsland.pickables, ...this.tropicalIsland.pickables, ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
       ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, this.mailbox.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
@@ -1748,7 +1746,6 @@ export class World {
         if (u.questChest) return { kind: 'questChest', plot: -1 };
         if (u.gift) return { kind: 'gift', plot: -1 };
         if (u.petBed) return { kind: 'petBed', plot: -1 };
-        if (u.companion) return { kind: 'companion', plot: -1, id: u.companion };
         if (u.dog) return { kind: 'dog', plot: -1 };
         if (u.problem) return { kind: 'problem', plot: -1, id: u.problem };
         if (u.spot && !u.hint) return { kind: 'spot', plot: -1, id: u.spot };
@@ -1914,7 +1911,6 @@ export class World {
     this.snowCover += (wantSnow - this.snowCover) * Math.min(1, dt * (wantSnow > this.snowCover ? 0.03 : 0.08));
     this.snowU.value = Math.min(1, this.snowCover / 0.42) * 0.85;
     this.dog.update(dt, t);
-    this.companions.update(dt, t);
     for (const flight of [...this.birdFlights.children]) {
       flight.userData.flight += dt;
       flight.position.add(new Vector3(dt * 1.4, dt * 2, -dt * 2));

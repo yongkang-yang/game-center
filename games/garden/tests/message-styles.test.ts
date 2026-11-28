@@ -215,6 +215,11 @@ for (const id of ['paper:flower-language', 'paper:paw', 'paper:water', 'paper:ca
   assert.ok(owned(papers, 'a').includes(id), id);
   assert.equal(owned(papers, 'b').includes(id), false, id);
 }
+act(papers, [{ op: 'adopt', name: 'Golden' }], 'b');
+act(papers, [{ op: 'petPet' }, { op: 'petPet' }], 'b');
+assert.equal(owned(papers, 'b').includes('paper:cat'), false);
+act(papers, [{ op: 'petPet' }], 'b');
+assert.ok(owned(papers, 'b').includes('paper:cat'));
 assert.equal(owned(papers, 'a').includes('paper:pressed'), false);
 assert.equal(owned(papers, 'a').includes('paper:starlight'), false);
 assert.equal(styleFrame('paper:petal'), 'petal');

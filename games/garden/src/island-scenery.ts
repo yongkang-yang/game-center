@@ -49,7 +49,7 @@ export const ISLAND_SCENERY: readonly IslandSceneryRow[] = [
   {"island":"farm","id":"farm-stone:8","kind":"stone","name":"大些的碎石","lx":0.89,"lz":4.21,"size":0.29,"radius":0.29,"reward":3},
   {"island":"farm","id":"farm-stone:9","kind":"stone","name":"大些的碎石","lx":2.24,"lz":3.59,"size":0.26,"radius":0.26,"reward":3},
   {"island":"farm","id":"farm-stone:10","kind":"stone","name":"小碎石","lx":-3.76,"lz":2.77,"size":0.17,"radius":0.17,"reward":2},
-  {"island":"farm","id":"farm-stone:11","kind":"stone","name":"小碎石","lx":-3.94,"lz":1.25,"size":0.19,"radius":0.19,"reward":2},
+  {"island":"farm","id":"farm-stone:11","kind":"stone","name":"小碎石","lx":-3.82,"lz":1.72,"size":0.19,"radius":0.19,"reward":2},
   {"island":"farm","id":"farm-stone:12","kind":"stone","name":"小碎石","lx":-3.96,"lz":-0.55,"size":0.12,"radius":0.12,"reward":2},
   {"island":"farm","id":"farm-stone:13","kind":"stone","name":"小碎石","lx":1.51,"lz":-4.03,"size":0.18,"radius":0.18,"reward":2},
   {"island":"farm","id":"farm-stone:14","kind":"stone","name":"小碎石","lx":4.1,"lz":-1.21,"size":0.14,"radius":0.14,"reward":2},

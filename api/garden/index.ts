@@ -9,7 +9,8 @@
 import { applyStoryRequest } from '../../lib/garden-stories.js';
 import type { Observation } from '../../games/garden/src/stories.js';
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
-import { load, update, normCode, type Sql } from '../../lib/garden-store.js';
+import { load, update, normCode, requireGardenMember, unavailableGardenCode, asGardenMiss, withJoinAttempt, type Sql } from '../../lib/garden-store.js';
+import { ipRateBucket, reserveRateLimit } from '../../lib/api-rate-limits.js';
 import { Garden, Action, applyAll, newGarden, join, normalize, GardenError, validGarden } from '../../games/garden/src/sim.js';
 import { freshGardenWeather, commitGardenWeather } from '../../lib/garden-weather.js';
 import { gardenClientView, requireSupportedGardenSite } from '../../lib/garden-site-compatibility.js';
@@ -28,7 +29,7 @@ export async function gardenGET(req: Request, database: () => Sql) {
   try {
     const { id, secret } = readPlayer(req);
     const sql = database();
-    await checkPlayer(sql, id, secret, true);
+    await checkPlayer(sql, id, secret, true, req);
     const params = new URL(req.url).searchParams;
     if (params.has('mine')) {
       const rows = await sql`SELECT code, state->>'name' AS name FROM gardens
@@ -37,8 +38,11 @@ export async function gardenGET(req: Request, database: () => Sql) {
       return json({ gardens: rows.map((r) => ({ code: String(r.code), name: String(r.name ?? '') })) });
     }
     const code = normCode(params.get('code'));
-    const { g } = await load(sql, code);
-    if (!g.members.some((m) => m.id === id)) throw new HttpError(403, '你还不是这个花园的成员');
+    const g = await asGardenMiss(async () => {
+      const { g } = await load(sql, code);
+      requireGardenMember(g, id);
+      return g;
+    });
     const supportedSites = req.headers.get('x-garden-sites');
     const at = Date.now() + (g.testSkew ?? 0); // only operator test gardens carry a skew
     normalize(g, at);
@@ -68,7 +72,7 @@ export async function gardenPOST(req: Request, database: () => Sql) {
     let body: { op?: string; code?: string; name?: string; nick?: string; tz?: number; actions?: Action[]; requestId?: string };
     try { body = JSON.parse(text); } catch { throw new HttpError(400, '请求格式不对'); }
     const sql = database();
-    await checkPlayer(sql, id, secret, true);
+    await checkPlayer(sql, id, secret, true, req);
     const nick = String(body.nick ?? '').trim();
     const supportedSites = req.headers.get('x-garden-sites');
 
@@ -76,6 +80,9 @@ export async function gardenPOST(req: Request, database: () => Sql) {
       const now = Date.now();
       const tz = Math.max(-840, Math.min(840, Math.round(Number(body.tz) || 0)));
       const g = newGarden(String(body.name ?? ''), { id, nick }, now, tz);
+      if (!await reserveRateLimit(sql, ipRateBucket('gardenCreation', req))) {
+        throw new HttpError(429, '创建花园太频繁了，请过一会儿再试');
+      }
       for (let k = 0; k < 5; k++) {
         const code = newCode();
         const rows = await sql`INSERT INTO gardens (code, state, version) VALUES (${code}, ${JSON.stringify(g)}::jsonb, 1)
@@ -87,23 +94,24 @@ export async function gardenPOST(req: Request, database: () => Sql) {
 
     const code = normCode(body.code);
     if (body.op === 'join') {
-      const { g, now } = await update(sql, code, (g, now) => {
+      const { g, now } = await withJoinAttempt(sql, req, () => update(sql, code, (g, now) => {
         normalize(g, now);
+        if (g.members.length >= 2 && !g.members.some((m) => m.id === id)) throw unavailableGardenCode();
         join(g, { id, nick }, now);
         requireSupportedGardenSite(g, supportedSites);
-      });
+      }));
       return json({ code, garden: gardenClientView(g, id, supportedSites), now });
     }
     if (body.op === 'act') {
       const actions = Array.isArray(body.actions) ? body.actions.slice(0, 40) : [];
       let observations: Observation[] = [];
-      const { g, now } = await update(sql, code, (g, now) => {
+      const { g, now } = await asGardenMiss(() => update(sql, code, (g, now) => {
         if (!validGarden(g)) throw new HttpError(500, '花园数据损坏');
-        if (!g.members.some(m => m.id === id)) throw new HttpError(400, '你还不是这个花园的成员');
+        requireGardenMember(g, id);
         requireSupportedGardenSite(g, supportedSites, now);
         observations = applyStoryRequest(g, actions, id, String(body.requestId ?? ''), now);
         requireSupportedGardenSite(g, supportedSites);
-      });
+      }));
       return json({ garden: gardenClientView(g, id, supportedSites), now, observations });
     }
     throw new HttpError(400, '未知操作');

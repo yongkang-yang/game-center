@@ -8,7 +8,8 @@
 //   POST /api/garden/operator { op: 'cheat', code, cheat }  -> { message } (test gardens only)
 // Auth: header x-operator-token must equal GARDEN_OPERATOR_TOKEN (at least 24 characters). Without the
 // variable the endpoint does not exist (404). Nothing the operator does in the page is ever written back.
-import { gameDb, json, fail, sha256, HttpError, readPlayer, checkPlayer } from '../../lib/game-db.js';
+import { gameDb, json, fail, HttpError, readPlayer, checkPlayer } from '../../lib/game-db.js';
+import { tokensMatch } from '../../lib/api-auth.js';
 import { update, normCode } from '../../lib/garden-store.js';
 import { applyAll, normalize, recordOperatorView, newGarden, GardenError } from '../../games/garden/src/sim.js';
 import { validateTestCheat } from '../../games/garden/src/test-garden.js';
@@ -19,17 +20,16 @@ import { gardenClientView, requireSupportedGardenSite } from '../../lib/garden-s
 const ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ALPHA[b & 31]).join('');
 
-async function authorize(req: Request) {
+function authorize(req: Request) {
   const expected = process.env.GARDEN_OPERATOR_TOKEN ?? '';
   if (expected.length < 24) throw new HttpError(404, 'Not found');
   const given = req.headers.get('x-operator-token') ?? '';
-  // compare digests so the check does not leak the token through timing
-  if ((await sha256(given)) !== (await sha256(expected))) throw new HttpError(401, '运营口令不对');
+  if (!tokensMatch(given, expected)) throw new HttpError(401, '运营口令不对');
 }
 
 export async function GET(req: Request) {
   try {
-    await authorize(req);
+    authorize(req);
     const sql = gameDb('garden');
     const url = new URL(req.url);
     if (url.searchParams.has('list')) {
@@ -61,7 +61,7 @@ export async function GET(req: Request) {
 
 export async function operatorPOST(req: Request, database: () => Sql) {
   try {
-    await authorize(req);
+    authorize(req);
     const text = await req.text();
     if (text.length > 4000) throw new HttpError(413, '请求太大');
     let body: { op?: string; code?: string; name?: string; nick?: string; cheat?: unknown };

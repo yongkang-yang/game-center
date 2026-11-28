@@ -1,18 +1,21 @@
 // A low-poly golden retriever that lives on the island: wanders, sits, sniffs, sleeps on its cushion at night,
 // lies by its bowl when hungry, chases critters away, fetches a ball and jumps for joy when petted.
-// Blender clips animate the approved age models; procedural parts remain a loading fallback.
+// Blender clips animate the shared rig; procedural parts remain a loading fallback.
 import {
   BufferGeometry, Group, Mesh, MeshStandardMaterial, IcosahedronGeometry, CylinderGeometry, ConeGeometry, BoxGeometry,
-  OctahedronGeometry, SphereGeometry, TorusGeometry, Vector3, MathUtils, Object3D, Line, LineBasicMaterial, RingGeometry, MeshBasicMaterial, DoubleSide,
+  OctahedronGeometry, TorusGeometry, Vector2, Vector3, Object3D, Line, LineBasicMaterial, RingGeometry, MeshBasicMaterial, DoubleSide,
 } from 'three';
 import { paint, place, merge, rng, jitter } from './lowpoly';
 import { DEFAULT_PET_BED, PET_BOWL, PET_DOOR, petWalkable, petPathClear, petGround, bridgePaths, islandRing, wxz, Garden } from '../sim';
 import { HOME, ISLAND_DESIGN, defaultIslands, reachable, linksFor, alongLink, type Island } from '../islands';
 import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
 import { DogAnimation, DogClip, loadDog } from './dog-animation';
+import { DOG_MODEL_SCALE as SCALE, DOG_SCALE_FACTOR, dogArrived, dogGaitClip, dogIdleDuration, dogIdleMode, dogLookAngles, dogTravelSpeed, dogTurn, dogTurnDelta } from './dog-motion';
 import { DogLife, type DogStoryCue, type HabitStore } from './dog-life';
+import { DogClearance, dogScenery } from './dog-clearance';
 import { PetNavigation } from './pet-navigation';
 import { shownIslands } from '../expansion';
+import { homePondLevel, homeTerrainLevel } from '../home-expansion';
 import { LANDSCAPE } from '../landscape';
 import { regrown } from '../regrow';
 
@@ -30,15 +33,18 @@ export const BOWL = new Vector3(PET_BOWL.x, 0, PET_BOWL.z);
 /** Where the dog sits to see you off / welcome you home: on the grass in front of the cottage door, facing out. */
 export const DOOR_WAIT = new Vector3(PET_DOOR.x, 0, PET_DOOR.z);
 const DOOR_OUT = new Vector3(PET_DOOR.outX, 0, PET_DOOR.outZ);
-const SCALE = 1.8; // model units → world (the golden is 0.724 tall in its file)
-
-type Mode = 'idle' | 'walk' | 'sit' | 'wait' | 'sniff' | 'sleep' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy' | 'eat' | 'pet' | 'shake' | 'roll_over' | 'find_return';
+const DOOR_IN = DOOR_WAIT.clone().multiplyScalar(2).sub(DOOR_OUT);
+type Mode = 'idle' | 'walk' | 'sit' | 'wait' | 'sniff' | 'sleep' | 'rest' | 'sad' | 'chase' | 'fetch' | 'bring' | 'happy' | 'eat' | 'pet' | 'shake' | 'roll_over' | 'find_return';
 const SPECIAL: Mode[] = ['chase', 'fetch', 'bring', 'happy', 'eat', 'pet', 'shake', 'roll_over', 'find_return'];
 
 export class Dog {
   group = new Group();
   /** Camera position is used only for a brief glance, never as a navigation target. */
   observer: Vector3 | null = null;
+  reducedMotion = false;
+  private pointer = new Vector3();
+  private pointerTime = 0;
+  private look = new Vector2();
   private life = new DogLife('session');
   private lifeKey = '';
   private lifeEpoch = Date.now();
@@ -62,6 +68,16 @@ export class Dog {
   private landing: Mesh | null = null;
   private obstacles: Pick<Garden, 'decor' | 'trees' | 'cleared' | 'islands'> & Partial<Pick<Garden, 'expansion'>> = { decor: [], trees: [], cleared: [], islands: defaultIslands() };
   private obstacleKey = '';
+  private clearance = new DogClearance([], 1, false);
+  private pondArt = false;
+  private grown: ReadonlyMap<string, number> = new Map();
+  private pondLevel = 1;
+  private homeLevel = 1;
+  private giftObstacle: { x: number; z: number; radius: number } | null = null;
+  private readonly routeBody = {
+    center: (point: Vector3) => this.clearance.center(point, this.size),
+    path: (a: Vector3, b: Vector3) => this.clearance.path(a, b, this.size),
+  };
   private ball: Mesh;
   private ballTo = new Vector3();
   private ballElapsed = 0;
@@ -76,6 +92,11 @@ export class Dog {
   get sniffingBridge() { return this.bridgePause > 0 && this.mode === 'walk' ? this.bridgeId : null; }
   private phase = 0;
   private heading = 0;
+  private facing = 0;
+  private stepPoint = new Vector3();
+  private speed = 0;
+  private movedSpeed = 0;
+  private reverseGait = false;
   private hop = 0;
   private bark = 0;
   private r = rng(4242);
@@ -87,7 +108,7 @@ export class Dog {
   private loadVersion = 0;
   private lastMode: Mode | null = null;
   private feeding = false;
-  private resumeBark: DogClip | null = null;
+  private barking = false;
   private ballHideAt = Infinity;
   hungry = false;
   night = false;
@@ -201,7 +222,6 @@ export class Dog {
 
     this.group.position.set(BED.x + 0.7, 0, BED.z + 0.6);
     this.group.visible = this.props.visible = false;
-    void SphereGeometry; void MathUtils;
   }
 
   /** Adds the dog and its things to a scene. */
@@ -212,8 +232,14 @@ export class Dog {
   setState(opts: { visible: boolean; age: number; hungry: boolean; night: boolean; waiting: boolean; mopey: boolean }) {
     if (!opts.visible || opts.hungry || opts.night || opts.waiting || opts.mopey) this.cancelFind();
     this.visible = opts.visible;
+    if (!opts.visible) this.speed = this.movedSpeed = this.pointerTime = 0;
     this.group.visible = this.props.visible = opts.visible;
-    this.size = 0.55 + 0.45 * opts.age;
+    const size = 0.55 + 0.45 * opts.age;
+    if (size !== this.size) {
+      this.size = size;
+      this.navigation.reset();
+      if (this.visible && this.recoverGrass() && this.path.length) this.goTo(this.target.clone());
+    }
     this.headScale = 1.3 - 0.3 * opts.age;
     this.group.scale.setScalar(this.size * SCALE);
     this.head.scale.setScalar(this.headScale);
@@ -248,12 +274,20 @@ export class Dog {
 
   get position() { return this.group.position; }
 
+  pointAt(x: number, y: number, z: number) {
+    this.pointer.set(x, y, z);
+    this.pointerTime = 3.2;
+  }
+
+  clearPointer() { this.pointerTime = 0; }
+
   /** Isolated local habits; switching a garden/player never carries a cue across. */
   setLifeContext(key: string, now: number, store?: HabitStore) {
     this.lifeEpoch = now; this.lifeUpdatedAt = Date.now();
     if (key === this.lifeKey) return;
     this.lifeKey = key; this.life = new DogLife(`garden:dog-life:v1:${key}`, store);
-    this.lifeAction = null; this.storyTokens.clear(); this.observation = ''; this.path = []; this.timer = 0;
+    this.lifeAction = null; this.storyTokens.clear(); this.observation = ''; this.path = []; this.timer = 0; this.speed = 0;
+    this.clearPointer();
   }
 
   /** Placeholder for BD-283: no caller until server validation is available. */
@@ -272,7 +306,7 @@ export class Dog {
       this.life.visit('greeting', this.lifeNow);
       this.lifeAction = { stage: 'door', story: false };
       this.mode = 'idle'; this.timer = 1.2 + Math.random() * .8;
-      this.faceToward(DOOR_WAIT.clone().add(DOOR_WAIT.clone().sub(DOOR_OUT)));
+      this.faceToward(DOOR_IN);
       this.observation = '它先望了一眼门，又转过头来看你。'; this.observationUntil = this.lifeNow + 8000;
     }
     return this.lifeNow < this.observationUntil ? this.observation : null;
@@ -332,14 +366,16 @@ export class Dog {
       const point = islandRing(island.id)[0];
       if (point) this.interests.push({ id: `grass:${island.id}`, point: new Vector3(point.x, 0, point.z) });
     }
-    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.island, t.x, t.z]), g.cleared, g.expansion.built, (g.islands ?? []).map((i) => [i.id, i.level])]);
+    const key = JSON.stringify([g.decor, g.trees.map((t) => [t.island, t.x, t.z]), g.cleared, [...grown],
+      g.expansion.built, (g.islands ?? []).map((i) => [i.id, i.level])]);
     if (key !== this.obstacleKey) {
       this.obstacleKey = key;
       if (this.lifeAction) { this.lifeAction = null; this.timer = 0; }
       this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared], islands: structuredClone(shownIslands(g)), expansion: structuredClone(g.expansion) };
-      this.navigation.reset();
-      this.recoverGrass();
-      if (this.path.length) this.goTo(this.target.clone());
+      this.grown = grown;
+      this.homeLevel = homeTerrainLevel(g);
+      this.pondLevel = homePondLevel(g);
+      this.refreshClearance();
     }
     const bed = wxz(g.pet?.bed ?? DEFAULT_PET_BED);
     if (bed.x === this.bedAt.x && bed.z === this.bedAt.z) return;
@@ -348,17 +384,57 @@ export class Dog {
     if (!SPECIAL.includes(this.mode)) this.decide();
   }
 
-  private walkable(x: number, z: number) { return petWalkable(this.obstacles, x, z); }
+  setPondArt(loaded: boolean) {
+    if (this.pondArt === loaded) return;
+    this.pondArt = loaded;
+    this.refreshClearance();
+  }
+
+  setGiftObstacle(gift: typeof this.giftObstacle) {
+    if (gift?.x === this.giftObstacle?.x && gift?.z === this.giftObstacle?.z) return;
+    this.giftObstacle = gift;
+    this.refreshClearance();
+  }
+
+  private refreshClearance() {
+    const scenery = dogScenery(this.obstacles, this.grown, this.obstacles.islands, this.homeLevel, this.pondLevel, this.pondArt);
+    if (this.giftObstacle) scenery.push(this.giftObstacle);
+    this.clearance = new DogClearance(scenery, this.pondLevel, this.pondArt);
+    this.navigation.reset();
+    this.recoverGrass();
+    if (this.path.length) this.goTo(this.target.clone());
+  }
+
+  private walkable(x: number, z: number) {
+    return petWalkable(this.obstacles, x, z) && this.clearance.center({ x, z }, this.size);
+  }
+
+  private get lying() {
+    return this.mode === 'rest' || this.mode === 'sad' || this.mode === 'sleep' || this.mode === 'roll_over'
+      || this.animation?.hasExtendedPose === true;
+  }
 
   private recoverGrass() {
-    if (this.walkable(this.position.x,this.position.z)) return;
-    // A newly placed object can overlap a roaming dog. Free it at the nearest
-    // safe grass point instead of leaving every subsequent route unreachable.
-    const from=this.position.clone();
-    for(let radius=.1;radius<=2;radius+=.1) for(let i=0;i<32;i++) {
-      const x=from.x+Math.cos(i*Math.PI/16)*radius,z=from.z+Math.sin(i*Math.PI/16)*radius;
-      if(this.walkable(x,z)) { this.position.set(x,petGround(x,z,this.obstacles.islands),z);return; }
+    const from = this.position;
+    if (this.walkable(from.x, from.z) && this.clearance.pose(from, this.heading, this.size, from, this.lying)) return false;
+    // Reorient in place if possible. A newly placed prop may require a nearby grass spot.
+    for (let ring = 0; ring <= 20; ring++) {
+      const radius = ring * .1;
+      for (let i = 0; i < (ring ? 24 : 1); i++) {
+        const angle = i * Math.PI / 12;
+        const x = from.x + Math.cos(angle) * radius, z = from.z + Math.sin(angle) * radius;
+        if (!this.walkable(x, z)) continue;
+        for (let j = 0; j < 12; j++) {
+          const heading = this.heading + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * Math.PI / 6;
+          const point = { x, z };
+          if (!this.clearance.pose(point, heading, this.size, point, this.lying)) continue;
+          this.heading = this.facing = this.group.rotation.y = heading;
+          this.position.set(x, petGround(x, z, this.obstacles.islands), z);
+          return true;
+        }
+      }
     }
+    return false;
   }
 
   previewBed(at: Vector3 | null, ok = true) {
@@ -410,7 +486,7 @@ export class Dog {
 
   pet() { this.lifeAction = null; this.mode = 'pet'; this.timer = 2; this.lastMode = null; }
   shake() {
-    if (!this.visible || this.night || this.hungry || SPECIAL.includes(this.mode)) return;
+    if (this.reducedMotion || !this.visible || this.night || this.hungry || SPECIAL.includes(this.mode)) return;
     this.lifeAction = null; this.mode = 'shake'; this.timer = 1.5; this.lastMode = null;
   }
   rollOver() { this.lifeAction = null; this.mode = 'roll_over'; this.timer = 3.5; this.lastMode = null; }
@@ -498,7 +574,7 @@ export class Dog {
   }
 
   private clearPath(a: Vector3, b: Vector3) {
-    return petPathClear(this.obstacles,a,b);
+    return this.routeBody.path(a, b) && petPathClear(this.obstacles, a, b);
   }
 
   // ---------- path finding: shortest route through a visibility graph over the open grass ----------
@@ -511,7 +587,7 @@ export class Dog {
     this.stuck = 0;
   }
   private plan(a: Vector3, b: Vector3): Vector3[] {
-    return this.navigation.plan(this.obstacles, a, b);
+    return this.navigation.plan(this.obstacles, a, b, this.routeBody);
   }
 
   private decide() {
@@ -522,12 +598,11 @@ export class Dog {
     if (this.mopey && this.r() < 0.5) { this.mode = 'sad'; this.timer = 6 + this.r() * 6; return; }
     if (this.night) { this.goTo(this.bedAt); this.mode = 'walk'; this.timer = 35; return; }
     if (this.tryInterest()) return;
-    const x = this.r();
-    if (x < 0.55) { this.goTo(this.randomSpot(1.5)); this.mode = 'walk'; this.timer = 15; }
-    else if (x < 0.75) { this.mode = 'sit'; this.timer = 3 + this.r() * 5; }
-    else if (x < 0.9) { this.mode = 'sniff'; this.timer = 2 + this.r() * 3; }
-    else if (x < 0.94) { this.mode = 'shake'; this.timer = 1.5; }
-    else { this.mode = 'idle'; this.timer = 2 + this.r() * 3; }
+    const rolled = dogIdleMode(this.r());
+    const choice = rolled === 'rest' && !this.clearance.pose(this.position, this.heading, this.size, this.position, true) ? 'idle' : rolled;
+    this.mode = this.reducedMotion && choice === 'shake' ? 'idle' : choice;
+    this.timer = dogIdleDuration(this.mode, this.r());
+    if (this.mode === 'walk') this.goTo(this.randomSpot(1.5));
   }
 
   private moveToward(dt: number, speed: number, backwards = false): boolean {
@@ -535,26 +610,39 @@ export class Dog {
     let wp = this.path[0] ?? this.target;
     if (this.path.length > 1 && Math.hypot(wp.x - p.x, wp.z - p.z) < 0.12 && this.clearPath(p,this.path[1])) { this.path.shift(); wp = this.path[0]; }
     const dx = wp.x - p.x, dz = wp.z - p.z, d = Math.hypot(dx, dz);
-    if (d < 0.025 && this.path.length > 1) { this.path.shift();return false; }
-    if (d < 0.12 && this.path.length <= 1) return true;
-    const want = Math.atan2(dx, dz);
-    let diff = want - this.heading;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    if (!backwards) this.heading += diff * Math.min(1, dt * 6);
-    const step = Math.min(d, speed * dt * (!backwards && Math.abs(diff) > 1.2 ? 0.3 : 1));
+    if (d === 0 && this.path.length > 1) { this.path.shift(); return false; }
+    if (dogArrived(d) && this.path.length <= 1) return true;
+    const direction = Math.atan2(dx, dz);
+    let reverse = backwards;
+    let turnBlocked = false;
+    if (!backwards) {
+      this.facing = direction;
+      const turn = dogTurnDelta(this.heading, direction);
+      // A dog facing out of a tight space can back out before it turns around.
+      reverse = Math.abs(turn) > Math.PI / 2 && !this.clearance.turn(p, this.heading, turn, this.size, this.lying);
+      turnBlocked = !this.turn(dt, direction + (reverse ? Math.PI : 0));
+    }
+    const alignment = reverse ? direction + Math.PI - this.heading : direction - this.heading;
+    const canStep = backwards || turnBlocked;
+    this.speed = dogTravelSpeed(this.speed, speed * this.size, d, canStep ? 0 : alignment, dt, this.path.length <= 1);
+    let step = Math.min(d, this.speed * dt, turnBlocked ? .35 * this.size * dt : Infinity);
+    if (step === 0) return false;
     // Follow the validated segment exactly; only the displayed heading eases.
     // Steering away from a waypoint cuts pond corners and jams in narrow gaps.
-    const next = p.clone().add(new Vector3(dx / d * step, 0, dz / d * step));
-    if (this.clearPath(p, next)) {
-      p.copy(next);
-      p.y = petGround(p.x, p.z, this.obstacles.islands);
-      this.group.rotation.y = this.heading;
-      this.stuck = 0;
-      return false;
+    for (let attempt = 0; attempt < 3; attempt++, step /= 2) {
+      const next = step === d ? this.stepPoint.copy(wp) : this.stepPoint.set(p.x + dx / d * step, p.y, p.z + dz / d * step);
+      if (this.clearance.pose(p, this.heading, this.size, next, this.lying) && petPathClear(this.obstacles, p, next)) {
+        p.copy(next);
+        p.y = petGround(p.x, p.z, this.obstacles.islands);
+        this.movedSpeed = step / dt;
+        this.reverseGait = reverse;
+        this.stuck = 0;
+        return false;
+      }
     }
-    this.path = this.plan(p.clone().setY(0), this.target.clone());
+    this.speed = 0;
     this.stuck += dt;
+    if (this.stuck - dt < .2 && this.stuck >= .2) this.path = this.plan(p, this.target);
     return this.stuck > 1.5; // boxed in: give up on this target
   }
 
@@ -567,24 +655,25 @@ export class Dog {
       if (this.ballElapsed >= flightDuration(this.ballTo)) this.ballFlying = false;
     }
     if (!this.visible) return;
+    if (this.recoverGrass() && this.path.length) this.goTo(this.target.clone());
+    if (this.reducedMotion && this.mode === 'shake') { this.mode = 'idle'; this.timer = 4; }
+    this.pointerTime = Math.max(0, this.pointerTime - dt);
+    this.movedSpeed = 0;
+    this.reverseGait = false;
     this.onFindTime?.(dt);
     if (this.mode !== 'find_return') this.findDone = null;
     // A bark briefly plants the dog before the chase resumes. Ball-carrying and
     // other one-shot reactions retain their own mouth/pose animation.
-    if (this.animation && this.bark > 0 && ['idle', 'walk', 'sniff', 'chase', 'fetch'].includes(this.mode)) {
-      if (!this.resumeBark) {
-        this.resumeBark = this.animation.clip ?? 'idle';
-        this.animation.play('bark', true, true);
-      }
-      this.animation.update(dt);
+    const canBark = this.mode === 'idle' || this.mode === 'walk' || this.mode === 'sniff' || this.mode === 'chase' || this.mode === 'fetch';
+    if (this.animation && this.bark > 0 && canBark && this.speed === 0 && !this.reducedMotion) {
+      if (!this.barking) this.animation.play('bark', true, true);
+      this.barking = true;
+      this.turn(dt);
+      this.animation.update(dt, 0, this.size, null, .75);
       this.bark = Math.max(0, this.bark - dt);
-      if (this.bark === 0) {
-        this.animation.play(this.resumeBark);
-        this.resumeBark = null;
-      }
       return;
     }
-    this.resumeBark = null;
+    this.barking = false;
     this.bridgeCooldown = Math.max(0, this.bridgeCooldown - dt);
     if (this.mode !== 'walk' || this.hungry || this.waiting || this.night || this.feeding) this.bridgePause = 0;
     this.timer -= dt;
@@ -626,7 +715,7 @@ export class Dog {
         break;
       }
       case 'sit': pose = 'sit'; wag = 3; if (this.timer < 0) this.decide(); break;
-      case 'wait': pose = 'sit'; wag = 6; if (this.timer < 0) { if (this.waiting) { this.timer = 20; this.faceToward(Math.random() < .3 ? DOOR_WAIT.clone().add(DOOR_WAIT.clone().sub(DOOR_OUT)) : DOOR_OUT); } else this.decide(); } break;
+      case 'wait': pose = 'sit'; wag = 6; if (this.timer < 0) { if (this.waiting) { this.timer = 20; this.faceToward(this.r() < .3 ? DOOR_IN : DOOR_OUT); } else this.decide(); } break;
       case 'sniff':
         headDown = 0.7; wag = 6;
         if (this.timer < 0) {
@@ -644,12 +733,15 @@ export class Dog {
         }
         break;
       case 'idle': if (this.timer < 0) this.decide(); break;
-      case 'sleep': pose = 'curl'; wag = 0; tailUp = -0.2; if (this.timer < 0 && !this.night) this.decide(); else if (this.timer < 0) this.timer = 60; break;
+      case 'sleep': case 'rest':
+        pose = 'curl'; wag = 0; tailUp = -0.2;
+        if (this.timer < 0) { if (this.mode === 'sleep' && this.night) this.timer = 60; else this.decide(); }
+        break;
       case 'sad': pose = 'lie'; wag = 0.6; tailUp = -0.3; headDown = 0.35; if (this.timer < 0) { if (this.hungry) this.timer = 30; else this.decide(); } break;
       case 'chase':
         gait = 2; wag = 10;
-        if (this.moveToward(dt, 2.8) || this.timer < 0) { this.mode = 'happy'; this.timer = 1.2; this.barkOnce(); }
-        if (Math.floor(t * 1.5) !== Math.floor((t - dt) * 1.5) && this.r() < 0.5) this.barkOnce();
+        if (this.moveToward(dt, 2.8) || this.timer < 0) { this.mode = 'happy'; this.timer = 1.6; this.barkOnce(); }
+        else if (Math.floor(t * 1.5) !== Math.floor((t - dt) * 1.5) && this.r() < 0.5) this.onBark?.();
         break;
       case 'fetch':
         gait = this.ballFlying ? 1 : 2; wag = 10;
@@ -687,72 +779,120 @@ export class Dog {
       case 'pet': case 'shake': case 'roll_over':
         wag = this.mode === 'pet' ? 16 : 4;
         if (this.timer < 0) {
-          if (this.mode === 'pet' && this.r() < 0.15 && !this.hungry && !this.night) this.rollOver();
+          if (this.mode === 'pet' && !this.reducedMotion && this.r() < 0.15 && !this.hungry && !this.night) this.rollOver();
           else this.decide();
         }
         break;
     }
 
+    if (!this.movedSpeed) {
+      this.speed = 0;
+      if (!gait) this.turn(dt);
+    }
+    const look = this.attention();
     if (this.animation) {
-      this.animateAsset(dt, gait);
+      this.animateAsset(dt, look);
       this.bark = Math.max(0, this.bark - dt);
       return;
     }
 
     // ---------- animate ----------
-    const speed = gait === 2 ? 13 : gait === 1 ? 7 : 0;
-    this.phase += dt * speed;
-    const amp = gait === 2 ? 0.9 : gait === 1 ? 0.5 : 0;
+    const gaitSpeed = this.reverseGait ? -this.movedSpeed : this.movedSpeed;
+    this.phase += dt * gaitSpeed * 7 / this.size;
+    const amp = Math.min(.9, this.movedSpeed * .5 / this.size);
     const s = Math.sin(this.phase);
-    const legRest = [0, 0, 0, 0];
+    let frontRest = 0, hindRest = 0;
     let bodyY = 0.3, bodyPitch = 0, bodyRoll = 0;
-    if (pose === 'sit') { legRest[2] = legRest[3] = -1.25; bodyY = 0.24; bodyPitch = -0.55; }
-    if (pose === 'lie') { legRest[0] = legRest[1] = -1.35; legRest[2] = legRest[3] = 1.35; bodyY = 0.11; }
-    if (pose === 'curl') { legRest[0] = legRest[1] = -1.4; legRest[2] = legRest[3] = 1.4; bodyY = 0.1; bodyRoll = 0.35; }
-    this.legs.forEach((leg, i) => {
+    if (pose === 'sit') { hindRest = -1.25; bodyY = 0.24; bodyPitch = -0.55; }
+    if (pose === 'lie') { frontRest = -1.35; hindRest = 1.35; bodyY = 0.11; }
+    if (pose === 'curl') { frontRest = -1.4; hindRest = 1.4; bodyY = 0.1; bodyRoll = 0.35; }
+    for (let i = 0; i < this.legs.length; i++) {
+      const leg = this.legs[i];
       const diag = i === 0 || i === 3 ? 1 : -1;
-      const target = legRest[i] + diag * s * amp;
+      const target = (i < 2 ? frontRest : hindRest) + diag * s * amp;
       leg.rotation.x += (target - leg.rotation.x) * Math.min(1, dt * 12);
-    });
-    const jump = this.mode === 'happy' ? Math.max(0, Math.sin(this.hop * 9)) * 0.22 : 0;
-    const bob = gait ? Math.abs(Math.cos(this.phase)) * 0.03 * amp : Math.sin(t * 2) * 0.004;
+    }
+    const jump = this.mode === 'happy' && !this.reducedMotion ? Math.max(0, Math.sin(this.hop * 9)) * 0.22 : 0;
+    const bob = this.reducedMotion ? 0 : this.movedSpeed ? Math.abs(Math.cos(this.phase)) * 0.03 * amp : Math.sin(t * 2) * 0.004;
     this.body.position.y += (bodyY + bob + jump - this.body.position.y) * Math.min(1, dt * 10);
     this.body.rotation.x += (bodyPitch - this.body.rotation.x) * Math.min(1, dt * 6);
     this.body.rotation.z += (bodyRoll - this.body.rotation.z) * Math.min(1, dt * 4);
     // head looks around a little, lowers to sniff, rests when lying
-    const look = this.mode === 'idle' || this.mode === 'sit' ? Math.sin(t * 0.7) * 0.5 : 0;
-    this.head.rotation.y += (look - this.head.rotation.y) * Math.min(1, dt * 3);
-    const hd = headDown + (pose === 'curl' ? 0.6 : 0) - (this.bark > 0 ? 0.25 : 0);
+    const yaw = look?.x ?? (!this.reducedMotion && this.mode === 'idle' ? Math.sin(t * 0.7) * 0.3 : 0);
+    this.head.rotation.y += (yaw - this.head.rotation.y) * Math.min(1, dt * 3);
+    const hd = (look?.y ?? headDown) + (pose === 'curl' ? 0.6 : 0) - (this.bark > 0 && !this.reducedMotion ? 0.25 : 0);
     this.head.rotation.x += (hd - this.head.rotation.x) * Math.min(1, dt * 6);
     this.bark = Math.max(0, this.bark - dt);
     // ears flop with the gait, tail wags
-    const flop = gait ? Math.sin(this.phase * 2) * 0.25 : 0;
+    const flop = this.reducedMotion ? 0 : Math.sin(this.phase * 2) * amp * 0.25;
     this.earL.rotation.x = flop; this.earR.rotation.x = -flop;
-    this.tail.rotation.y = Math.sin(t * wag) * (wag > 1 ? 0.6 : 0.15);
+    this.tail.rotation.y = this.reducedMotion ? 0 : Math.sin(t * wag) * (wag > 1 ? 0.6 : 0.15);
     this.tail.rotation.x += (-tailUp - this.tail.rotation.x) * Math.min(1, dt * 4);
   }
 
-  private animateAsset(dt: number, gait: number) {
+  private attention() {
+    const mode = this.mode;
+    if (this.reducedMotion || (mode !== 'idle' && mode !== 'sit' && mode !== 'wait' && mode !== 'walk' && mode !== 'pet' && mode !== 'sad')) return null;
+    const { x, y, z } = this.position;
+    const pointerNear = this.pointerTime > 0 && Math.hypot(this.pointer.x - x, this.pointer.z - z) < 3;
+    const observerNear = this.observer && this.observer.distanceToSquared(this.position) < 12;
+    const target = (mode === 'sad' && this.hungry) || (mode === 'walk' && this.feeding) ? BOWL :
+      this.lifeAction?.stage === 'approach' ? this.target :
+      this.lifeAction?.stage === 'door' ? DOOR_IN :
+      pointerNear ? this.pointer :
+      mode === 'wait' ? DOOR_OUT :
+      mode === 'pet' || this.lifeAction?.stage === 'look' ? (observerNear ? this.observer : FETCH_RETURN) :
+      observerNear ? this.observer : null;
+    if (!target) return null;
+    const dx = target.x - x, dz = target.z - z;
+    if (dx * dx + dz * dz < .07 || dx * Math.sin(this.heading) + dz * Math.cos(this.heading) < -.6 * Math.hypot(dx, dz)) return null;
+    const eye = this.mode === 'sad' ? .48 : .92;
+    const lift = target === this.observer ? 0 : target === this.pointer || target === BOWL ? .18 : .48;
+    return dogLookAngles(dx, target.y + lift - y - eye * DOG_SCALE_FACTOR * this.size, dz, this.heading, this.look);
+  }
+
+  private animateAsset(dt: number, look: Vector2 | null) {
     const animation = this.animation!;
-    // Place the sleeping dog on top of its cushion in world units.
-    const cushion = this.mode === 'sleep' ? 0.13 / (this.size * SCALE) : 0;
-    animation.group.position.y = MathUtils.damp(animation.group.position.y, cushion, 8, dt);
     const changed = this.lastMode !== this.mode;
     this.lastMode = this.mode;
     if (this.mode === 'sit' || this.mode === 'wait') {
-      if (changed) animation.play('sit', true, true);
+      if (changed && animation.clip !== 'sit_idle') animation.play('sit', true, true);
       else if (animation.clip === 'sit' && animation.finished) animation.play('sit_idle');
     } else {
-      const clip: DogClip = this.mode === 'find_return' ? 'carry' : this.mode === 'bring' ? (gait === 2 ? 'carry_run' : 'carry')
-        : ['chase', 'fetch'].includes(this.mode) ? (gait === 2 ? 'run' : 'walk')
-        : this.sniffingBridge ? 'sniff' : this.mode as DogClip;
-      animation.play(clip, ['happy', 'pet', 'shake', 'roll_over'].includes(this.mode), changed);
+      let clip: DogClip;
+      switch (this.mode) {
+        case 'walk': case 'chase': case 'fetch': case 'bring': case 'find_return': {
+          const mayRun = this.mode === 'chase' || this.mode === 'fetch' || this.mode === 'bring';
+          const carrying = this.mode === 'bring' || this.mode === 'find_return';
+          const wasRunning = animation.clip === 'run' || animation.clip === 'carry_run';
+          if (this.sniffingBridge) clip = 'sniff';
+          else if (this.movedSpeed || carrying) clip = dogGaitClip(carrying, mayRun, wasRunning, this.movedSpeed, this.size);
+          else clip = 'idle';
+          break;
+        }
+        case 'rest': clip = 'sleep'; break;
+        default: clip = this.mode;
+      }
+      const once = clip === 'happy' || clip === 'pet' || clip === 'shake' || clip === 'roll_over';
+      animation.play(clip, once, once && changed);
     }
-    animation.update(dt);
+    const mood = this.mode === 'sleep' || this.mode === 'rest' ? 0 :
+      this.mode === 'pet' || this.mode === 'happy' || this.mode === 'bring' || this.mode === 'fetch' ? 1 :
+      this.hungry || this.mopey ? .10 : look || this.mode === 'wait' ? .58 : .32;
+    // Keep the bed lift in world units as the dog grows. A daytime nap starts at grass level.
+    const cushion = this.mode === 'sleep' ? .13 / (this.size * SCALE) : this.mode === 'rest' ? 0 : undefined;
+    animation.update(dt, this.reverseGait ? -this.movedSpeed : this.movedSpeed, this.size, look, mood, this.reducedMotion, cushion);
   }
 
   private faceToward(p: Vector3) {
-    this.heading = Math.atan2(p.x - this.group.position.x, p.z - this.group.position.z);
+    this.facing = Math.atan2(p.x - this.position.x, p.z - this.position.z);
+  }
+
+  private turn(dt: number, facing = this.facing) {
+    const heading = dogTurn(this.heading, facing, dt);
+    if (!this.clearance.turn(this.position, this.heading, heading - this.heading, this.size, this.lying)) return false;
+    this.heading = heading;
     this.group.rotation.y = this.heading;
+    return true;
   }
 }
