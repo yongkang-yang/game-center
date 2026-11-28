@@ -7,6 +7,9 @@ export const CHANGELOG: ChangeEntry[] = [
   { id: '2026-11-19-golden-bridge-clearance', date: '2026-11-19', title: '金毛轻巧了一点', items: [
     '金毛从小到大的身形都略小了一点，也能顺利走过吊桥、从桥头踏上草地。',
   ] },
+  { id: '2026-11-19-manor-landscaping', date: '2026-11-19', title: '庭院的水边与夜色', items: [
+    '庭院布景里的池岸、步道和局部灯光更自然了。',
+  ] },
   { id: '2026-11-18-golden-ground-contact', date: '2026-11-18', title: '金毛的动作更自然了', items: [
     '金毛会绕开池边的石头，站立和趴下时脚掌更贴地，转头和低头嗅闻也更顺畅。',
   ] },
@@ -17,9 +20,6 @@ export const CHANGELOG: ChangeEntry[] = [
   { id: '2026-11-18-golden-retriever', date: '2026-11-18', title: '金毛陪你照看花园', items: [
     '花园现在由金毛陪伴。松鼠、兔子和橘猫的领养与照料告一段落，过去的照料记录会保留。',
     '金毛走跑和转身更自然了，休息时会轻轻呼吸，也会留意靠近它的动静。',
-  ] },
-  { id: '2026-11-19-manor-landscaping', date: '2026-11-19', title: '庭院的水边与夜色', items: [
-    '庭院布景里的池岸、步道和局部灯光更自然了。',
   ] },
   { id: '2026-11-18-construction-progress', date: '2026-11-18', title: '建设进度更清楚了', items: [
     '在「建设」里可以一起查看庄园等级和已开放工程的进度。',
