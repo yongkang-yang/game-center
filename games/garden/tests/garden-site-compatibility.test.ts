@@ -28,8 +28,10 @@ runTestCheat(preview, { kind: 'homeStage', state: 'lv3amenities' }, now);
 saved.cleared = preview.cleared;
 
 let version = 1, writes = 0;
-const database = () => (async (parts: TemplateStringsArray, ...args: unknown[]) => {
+const queryDatabase = async (parts: TemplateStringsArray, ...args: unknown[]) => {
   const query = parts.join('?');
+  if (query.startsWith('SELECT pg_advisory_xact_lock') || query.startsWith('DELETE FROM api_rate_limits')) return [];
+  if (query.startsWith('WITH buckets AS')) return [{ id: args[1] }];
   if (query.startsWith('SELECT secret_hash')) return [{ secret_hash: hash }];
   if (query.startsWith('SELECT state')) return [{ state: structuredClone(saved), version }];
   if (query.startsWith('UPDATE gardens')) {
@@ -39,6 +41,9 @@ const database = () => (async (parts: TemplateStringsArray, ...args: unknown[]) 
     return [{ version: ++version, ledger: { mismatches: 0 } }];
   }
   throw new Error(`Unexpected database request: ${query}`);
+};
+const database = () => Object.assign(queryDatabase, {
+  transaction: (queries: Promise<unknown>[]) => Promise.all(queries),
 }) as unknown as Sql;
 
 function request(id: string, supported?: string, body?: Record<string, unknown>) {
