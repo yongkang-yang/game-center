@@ -1,3 +1,5 @@
+import { ManorLandscape } from './manor-landscape';
+import { manorLv3Frame } from './manor-camera';
 import { TropicalIslandScene } from './tropical-island-scene';
 import { ManorAmenities } from './manor-amenities';
 import { SecondaryCottage } from './secondary-cottage';
@@ -7,7 +9,7 @@ import { seedBird } from './seed-bird';
 import { AirportScene } from './airport-scene';
 import type { IslandPoint } from '../islands';
 import { RailwayScene } from './railway-scene';
-import { homeTerrainLevel, homePondLevel, homeDone, pondPoint } from '../home-expansion';
+import { homeTerrainLevel, homePondLevel, homeDone, homeLv3Complete, pondPoint } from '../home-expansion';
 import { projectOf, shownIslands } from '../expansion';
 import { LighthouseScene } from './lighthouse-scene';
 import { IndustryScene } from './industry-scene';
@@ -32,7 +34,7 @@ import { Pond, POND_C } from './pond';
 import { Geo, Rand, P } from './artisan';
 import * as art from './scenery';
 import { TREE_BY_SEASON } from './scenery';
-import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, linksFor, homeOutline, isletOutline, toWorld, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
+import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, linksFor, homeOutline, manorGrassOutline, bridgeLanding, linkDeckY, isletOutline, toWorld, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
 import { Landscape } from './landscape';
 import { landscapeBlocked, LANDSCAPE_GRASS_COUNT } from '../landscape';
 import { Dog } from './dog';
@@ -161,7 +163,7 @@ function palette(hour: number, keys: [number, Pal][] = KEYS): Pal {
 // ---------- terrain helpers ----------
 // ---------- the world ----------
 /** Preset views; `island:<id>` flies to one island (the camera panel has a button per island). */
-export type CamView = 'overview' | 'garden' | 'cottage' | 'lighthouse' | `island:${string}`;
+export type CamView = 'overview' | 'garden' | 'pond' | 'cottage' | 'lighthouse' | `island:${string}`;
 export type PlotMark = 'water' | 'thirsty' | 'harvest' | 'hungry';
 const markCache = new Map<PlotMark, SpriteMaterial>();
 /** A round cream badge with a drawn icon: a water drop (blue; orange ring when it's been dry a while), a flower,
@@ -193,7 +195,7 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   return m;
 }
 
-export interface Pick { kind: 'amenity' | 'tropical' | 'snow' | 'volcano' | 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'mailbox' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'construction' | 'amenity' | 'tropical' | 'snow' | 'volcano' | 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'mailbox' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 // BD-334: partly (0.22) and cloudy (0.62) are switched off; restore them here with the WeatherKind members.
@@ -283,7 +285,8 @@ export class World {
   private sea: Mesh;
   private soil: Mesh[] = [];
   pond = new Pond();
-  readonly amenities = new ManorAmenities();
+  readonly amenities = new ManorAmenities(this.lanternMat);
+  readonly manorLandscape = new ManorLandscape(this.lanternMat);
   /** Empty replacement sockets. Existing cottage and pond remain the fallback. */
   readonly homeModelSlots = new Group();
   private problems = new Group();
@@ -573,11 +576,17 @@ export class World {
    * The detailed cottage brings its own lanterns, flowers and wall touches: the code-built facade steps back,
    * only the garden's name sign stays, re-hung from the pergola's front beam over the porch steps.
    */
+  private porchLight: PointLight | null = null;
   private fitPorch() {
     const porch = this.home.porch;
     if (!porch) return;
     this.facade.decorations.visible = false;
-    this.facade.sign.position.set(porch.door.x, 1.56, porch.door.z + .95);
+    const lv3 = this.home.hasLv3Exterior;
+    this.facade.sign.position.set(porch.door.x, lv3 ? 1.16 : 1.56, porch.door.z + (lv3 ? .12 : .95));
+    const [x, z] = lv3 ? cottagePoint(-.44, 1.75) : cottagePoint(0, 2.3);
+    this.porchLight?.position.set(x, lv3 ? 1.35 : 1.6, z);
+    if (this.porchLight) this.applyTime(true);
+
   }
 
   private add(geo: BufferGeometry, mat = flat(), cast = true, receive = true) {
@@ -630,7 +639,7 @@ export class World {
     const hg = this.home.group;
     hg.position.set(COTTAGE_AT.x, 0, COTTAGE_AT.z);
     hg.rotation.y = COTTAGE_AT.rot;
-    this.scene.add(hg, this.secondaryCottage.group);
+    this.scene.add(hg, this.secondaryCottage.group, this.manorLandscape.group, this.manorLandscape.site);
     this.homeModelSlots.name = 'home-model-slots';
     for (const slot of HOME_MODEL_SLOTS) {
       const anchor = new Group();
@@ -653,7 +662,7 @@ export class World {
     const porchLight = new PointLight('#ffcb89', 0, 6, 2);
     porchLight.position.set(px, 1.6, pz);
     this.scene.add(porchLight);
-    this.lampLights.push(porchLight);
+    this.porchLight = porchLight;
 
     // Individually removable scenery is batched separately from the island and functional props.
     this.scene.add(this.landscape.group);
@@ -677,21 +686,23 @@ export class World {
 
   /** Rebuild only terrain geometry; saved objects, cottage and navigation origins are untouched. */
   setHomeExpansion(g: Garden) {
-    this.amenities.sync(g);
+    const low = this.low || this.camera.aspect < .75;
+    this.amenities.sync(g, low);
+    this.manorLandscape.sync(g);
     const level = homeTerrainLevel(g), pondLevel = homePondLevel(g);
-    this.secondaryCottage.sync(g, this.low || this.camera.aspect < .75);
+    this.secondaryCottage.sync(g, low);
     this.landscape.setSecondaryCottage(secondaryCottageVisible(g));
     this.pond.onArtChanged = loaded => {
       this.landscape.setPondArt(loaded);
       this.dog.setPondArt(loaded);
     };
-    this.pond.setLevel(pondLevel);
-    this.home.setExteriorLevel(homeDone(g, 'home_landscape') ? 3 : homeDone(g, 'home_cottage') ? 2 : 1);
+    this.pond.setLevel(pondLevel, low);
+    this.home.setExteriorLevel(homeLv3Complete(g) ? 3 : homeDone(g, 'home_cottage') ? 2 : 1, low);
     this.landscape.setHomeLevels(level, pondLevel);
     if (level === this.homeTerrainLevel) return;
     this.homeTerrainLevel = level;
     const ground = new Geo();
-    art.island(ground, homeOutline(level), 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
+    art.island(ground, level === 3 ? manorGrassOutline : homeOutline(level), 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
     this.homeTerrain.geometry.dispose(); this.homeTerrain.geometry = ground.geometry('all')!;
   }
 
@@ -737,7 +748,11 @@ export class World {
     this.bridgesKey = key;
     this.clearGroup(this.bridges);
     const g = new Geo();
-    for (const l of links) { const { a, b } = linkEnds(l); art.ropeBridge(g, [a.x, a.y, a.z], [b.x, b.y, b.z], 8, l.sag); }
+    for (const link of links) {
+      const { a, b } = linkEnds(link);
+      art.ropeBridge(g, [a.x, a.y, a.z], [b.x, b.y, b.z], 8, link.sag,
+        t => linkDeckY(link, t), link.raisedLanding ? bridgeLanding(link) : undefined);
+    }
     this.addGeo(g, this.lanternMat, this.bridges);
     if (!this.bridges.parent) this.scene.add(this.bridges);
   }
@@ -1433,7 +1448,10 @@ export class World {
     const aspect = this.camera.aspect;
     this.trainRide=null;
     let target: Vector3, offset: Vector3;
-    if (view === 'lighthouse') { target = new Vector3(-34, -.8, -30); offset = new Vector3(-3, 5, 12.5); } // from the open side, clear of the port
+    const fitManor = this.homeTerrainLevel === 3 && (view === 'overview' || view === 'island:home');
+    if (fitManor) ({ target, offset } = manorLv3Frame(this.islands, aspect, this.camera.fov, view === 'overview'));
+    else if (view === 'pond') { target = POND_C.clone().setY(.22); offset = new Vector3(3.2, 4.9, 6.9); }
+    else if (view === 'lighthouse') { target = new Vector3(-34, -.8, -30); offset = new Vector3(-3, 5, 12.5); } // from the open side, clear of the port
     else if (view === 'garden') { target = new Vector3(0.1, 0.5, 1.0); offset = new Vector3(5.2, 7.2, 10.2); }
     else if (view === 'cottage') {
       const [x, z] = cottagePoint(0, 1.2);
@@ -1471,7 +1489,7 @@ export class World {
       if (aspect < 1) direction.applyAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(15));
       offset = direction.normalize().multiplyScalar(this.overviewDist() * f.scale);
     }
-    if (!view.startsWith('island:runway-') && view !== 'island:factory' && view !== 'island:resource-beach' && view !== 'island:resource-volcano' && view !== 'island:resource-snow' && view !== 'island:resource-tropical' && view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
+    if (!fitManor && !view.startsWith('island:runway-') && view !== 'island:factory' && view !== 'island:resource-beach' && view !== 'island:resource-volcano' && view !== 'island:resource-snow' && view !== 'island:resource-tropical' && view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
     const to = target.clone().add(offset);
     this.controls.maxDistance = Math.max(this.controls.maxDistance, offset.length() + 8); // a wider manor: let the overview pull back that far
     if (instant) { this.camera.position.copy(to); this.controls.target.copy(target); this.controls.update(); this.tween = null; return; }
@@ -1489,9 +1507,16 @@ export class World {
     if (this.outdoorCamera) this.outdoorCamera.radius = this.panRadius(); // inside the cottage: applies on the way out
     else this.controls.maxTargetRadius = this.view === 'lighthouse' ? Math.max(60, this.panRadius()) : this.panRadius();
     // a new island in the manor widens the overview; follow it unless you've moved the view yourself
-    const scale = this.overviewFrame().scale;
+    const scale = this.overviewScale();
     const first = !this.framed; this.framed = true;
-    if (scale !== this.frameScale) { this.frameScale = scale; if (this.view === 'overview' && !this.userMoved && !this.insideHome) this.flyTo('overview', first); }
+    if (scale !== this.frameScale) {
+      this.frameScale = scale;
+      if ((this.view === 'overview' || (this.homeTerrainLevel === 3 && this.view === 'island:home')) && !this.userMoved && !this.insideHome) this.flyTo(this.view, first);
+    }
+  }
+  private overviewScale() {
+    if (this.homeTerrainLevel === 3) return manorLv3Frame(this.islands, this.camera.aspect, this.camera.fov, true).offset.length() / this.overviewDist();
+    return this.overviewFrame().scale;
   }
   private frameScale = 1;
   private framed = false;
@@ -1694,7 +1719,7 @@ export class World {
     const home = this.home.pick(this.ray,this.insideHome);
     if (this.insideHome) return home ? {kind:'home',plot:-1,id:home.id} : null;
     const targets: Object3D[] = [
-      ...this.amenities.group.children,...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
+      ...this.amenities.group.children, ...this.manorLandscape.site.children, ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
       this.lighthouse.group, ...(this.lighthouseIsle ? [this.lighthouseIsle] : []),
       ...this.airport.pickables, ...this.resourceIsland.pickables, ...this.volcanoIsland.pickables, ...this.snowIsland.pickables, ...this.tropicalIsland.pickables, ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
       ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, this.mailbox.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
@@ -1707,6 +1732,7 @@ export class World {
       let o: Object3D | null = h.object;
       while (o) {
         const u = o.userData;
+        if (u.manorSite) return { kind: 'construction', plot: -1 };
         if(u.amenity) return {kind:'amenity',plot:-1,id:u.amenity};
         if (u.lighthouse) return { kind: 'lighthouse', plot: -1 };
         if (u.industry) return { kind: 'industry', plot: -1, id: u.industry };
@@ -1757,7 +1783,7 @@ export class World {
     this.camera.position.copy(this.controls.target).addScaledVector(dir, dist);
     this.controls.maxDistance = Math.max(46, dist + 8);
     if (this.view !== 'overview') this.flyTo(this.view, true);
-    else if (this.framed && !this.userMoved && !this.insideHome) { this.frameScale = this.overviewFrame().scale; this.flyTo('overview', true); } // keep the manor in frame
+    else if (this.framed && !this.userMoved && !this.insideHome) { this.frameScale = this.overviewScale(); this.flyTo('overview', true); } // keep the manor in frame
   }
 
   private lastPal = -1;
@@ -1808,6 +1834,7 @@ export class World {
     this.lanternMat.emissiveIntensity = 0.25 + p.glow * 1.0;
     for (const sp of this.glowSprites) (sp.material as SpriteMaterial).opacity = p.glow * 0.3;
     for (const l of this.lampLights) l.intensity = p.glow * 6;
+    if (this.porchLight) this.porchLight.intensity = p.glow * (this.home.hasLv3Exterior ? 1.1 : 6);
     this.renderer.toneMappingExposure = p.exposure;
     gpu.day.value = Math.max(0, 1 - p.glow * 1.2) * (1 - 0.7 * this.overcast);
     // a fire in the hearth on winter days and autumn evenings: smoke, and warmer windows
@@ -1822,6 +1849,8 @@ export class World {
     this.t += dt;
     const t = this.t;
     this.home.update(dt,this.night);
+    this.manorLandscape.setNight(this.night);
+    this.amenities.setNight(this.night);
     if (this.leavingHome && !this.tween) { this.leavingHome = false; this.home.shellHeld = false; }
     if (this.tween) {
       const tw = this.tween;

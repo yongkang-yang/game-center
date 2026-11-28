@@ -4,6 +4,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-19-manor-landscaping', date: '2026-11-19', title: '庭院的水边与夜色', items: [
+    '庭院布景里的池岸、步道和局部灯光更自然了。',
+  ] },
   { id: '2026-11-19-golden-bridge-clearance', date: '2026-11-19', title: '金毛轻巧了一点', items: [
     '金毛从小到大的身形都略小了一点，也能顺利走过吊桥、从桥头踏上草地。',
   ] },
@@ -17,6 +20,15 @@ export const CHANGELOG: ChangeEntry[] = [
   { id: '2026-11-18-golden-retriever', date: '2026-11-18', title: '金毛陪你照看花园', items: [
     '花园现在由金毛陪伴。松鼠、兔子和橘猫的领养与照料告一段落，过去的照料记录会保留。',
     '金毛走跑和转身更自然了，休息时会轻轻呼吸，也会留意靠近它的动静。',
+  ] },
+  { id: '2026-11-18-construction-progress', date: '2026-11-18', title: '建设进度更清楚了', items: [
+    '在「建设」里可以一起查看庄园等级和已开放工程的进度。',
+  ] },
+  { id: '2026-11-18-construction-supply', date: '2026-11-18', title: '建设与捐献更安心', items: [
+    '材料有了来源才会开放工程。旧页面无法确认捐献去向时，会请你刷新，花瓣和材料会保留。完工后可在纪念册回看。',
+  ] },
+  { id: '2026-11-18-construction-records', date: '2026-11-18', title: '工地提示更清楚了', items: [
+    '建设面板会说明怎样发起工程。新版页面上，若送出时工地已经切换，这次捐献的花瓣和材料会保留。',
   ] },
   { id: '2026-11-18-warehouse-reminder', date: '2026-11-18', title: '满仓提醒更顺手了', items: [
     '如果上次停在材料页，点满仓提醒会回到那一页，并保留选中的物品。',
