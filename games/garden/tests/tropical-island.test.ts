@@ -4,7 +4,7 @@ import { applyTestCheat, validateTestCheat } from '../src/test-garden';
 import { advanceFreight } from '../src/freight-scheduler';
 import { TROPICAL, TROPICAL_LINE, RESOURCES, FACILITIES, PLANE_SP, AIRPORT_CARGO, PORT_DEPOT, FREIGHTER_PRICE, FREIGHTER_MATERIALS, STATION_DEPOT, LEG_MS } from '../src/tropical-island';
 import { withLedger, type LedgerEvent } from '../src/economy';
-import { availableProjects, projectOf, type ProjectId } from '../src/expansion';
+import { availableProjects, projectOf } from '../src/expansion';
 import { have, stockSP, usedSP, reservedSP, capacity, SP } from '../src/materials';
 import { accountBalances } from '../../../lib/garden-ledger';
 import { applyStoryRequest } from '../../../lib/garden-stories';
@@ -21,7 +21,7 @@ function make(level: 1 | 2 | 3 = 1) {
 function eligible() {
   const g = newGarden('Purchase test', { id: 'a', nick: 'A' }, t0); g.test = true; g.loc = null;
   applyTestCheat(g, { kind: 'airport', state: 'ready' }, t0);
-  for (const project of ['resource-snow', 'factory_2', 'factory_3', 'airport_platform_1'] as ProjectId[]) g.expansion.built.push({ project, at: t0, by: ['a'], names: ['A'] });
+  for (const project of ['sawmill', 'brick_kiln', 'blacksmith', 'blacksmith_2', 'resource-snow', 'factory_2', 'factory_3', 'airport_platform_1'] as const) g.expansion.built.push({ project, at: t0, by: ['a'], names: ['A'] });
   g.petals = FREIGHTER_PRICE; g.warehouse.stock = { ...FREIGHTER_MATERIALS }; return g;
 }
 function act(g: Garden, actions: Action[], at = t0, who = 'a') { applyAll(g, actions, who, at); }
@@ -47,7 +47,7 @@ const totals = (g: Garden, item: typeof RESOURCES[number]) => accountBalances(g)
   join(g, { id: 'b', nick: 'B' }, t0); const p = projectOf(TROPICAL)!;
   g.petals = p.petals; g.warehouse.stock = { ...p.materials };
   act(g, [{ op: 'layStone', project: TROPICAL }]);
-  for (const what of [...Object.keys(p.materials), 'petals']) act(g, [{ op: 'deliver', what, n: 999 } as Action], t0, 'b');
+  for (const what of [...Object.keys(p.materials), 'petals']) act(g, [{ op: 'deliver', project: TROPICAL, what, n: 999 } as Action], t0, 'b');
   assert.equal(g.expansion.site!.readyAt, null); act(g, [{ op: 'layStone', project: TROPICAL }], t0, 'b');
   act(g, [], t0 + p.hours * HOUR); assert(g.expansion.built.some(p => p.project === TROPICAL));
 }

@@ -1,6 +1,7 @@
 import { identityCall, IdentityError } from '../../../lib/identity-client';
 // Talks to /api/garden as the game center's anonymous player (shared id + secret in localStorage).
 import { applyAll, GardenError, type Garden, type Action, type Wish, type Weather } from './sim';
+import { PROJECTS } from './expansion';
 import type { Station } from './weather';
 import type { WishKind, BugInfo } from './feedback';
 
@@ -27,11 +28,13 @@ export function getPlayer(): Player {
 declare const __BUILD__: string;
 /** The commit this page was built from ('dev' locally). */
 export const BUILD = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
+const SITE_PROJECTS = PROJECTS.map(p => p.id).join(',');
 let staleSent = false;
-/** The server runs a newer build than this page: tell the page once (it offers a refresh). */
-function checkBuild(res: Response) {
+/** The server runs a newer build than this page or requires support for a new construction site. */
+function checkBuild(res: Response, code?: string) {
+  if (staleSent) return;
   const server = res.headers.get('x-build');
-  if (staleSent || !server || server === 'dev' || BUILD === 'dev' || server === BUILD) return;
+  if (code !== 'refresh_required' && (!server || server === 'dev' || BUILD === 'dev' || server === BUILD)) return;
   staleSent = true;
   dispatchEvent(new CustomEvent('garden:stale'));
 }
@@ -77,12 +80,12 @@ async function call<T = Reply>(method: 'GET' | 'POST', body?: unknown, query = '
   try {
     res = await fetch('/api/garden' + path + query, {
       method, cache: 'no-store',
-      headers: { 'x-player-id': p.id, 'x-player-secret': p.secret, 'content-type': 'application/json' },
+      headers: { 'x-player-id': p.id, 'x-player-secret': p.secret, 'content-type': 'application/json', 'x-garden-sites': SITE_PROJECTS },
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch { throw new ApiError(0, '连不上服务器，检查一下网络'); }
-  checkBuild(res);
   const data = await res.json().catch(() => ({}));
+  checkBuild(res, data.code);
   deviceInactive(res.status, data.code);
   if (!res.ok) throw new ApiError(res.status, data.error ?? `出错了（${res.status}）`, data.code);
   if (getPlayer().id !== p.id || getPlayer().secret !== p.secret) throw new ApiError(409, '玩家已切换，请重新加载花园');
@@ -113,11 +116,12 @@ async function operatorCall<T>(query: string, body?: unknown): Promise<T> {
   try {
     res = await fetch('/api/garden/operator' + query, {
       method: body ? 'POST' : 'GET', cache: 'no-store', body: body ? JSON.stringify(body) : undefined,
-      headers: { 'x-operator-token': operatorToken(), 'x-player-id': p.id, 'x-player-secret': p.secret, 'content-type': 'application/json' },
+      headers: { 'x-operator-token': operatorToken(), 'x-player-id': p.id, 'x-player-secret': p.secret, 'content-type': 'application/json', 'x-garden-sites': SITE_PROJECTS },
     });
   }
   catch { throw new ApiError(0, '连不上服务器，检查一下网络'); }
   const data = await res.json().catch(() => ({}));
+  checkBuild(res, data.code);
   if (res.status === 401) { try { localStorage.removeItem(OPERATOR_TOKEN_KEY); } catch { /* ignore */ } }
   deviceInactive(res.status, data.code);
   if (!res.ok) throw new ApiError(res.status, data.error ?? `出错了（${res.status}）`, data.code);

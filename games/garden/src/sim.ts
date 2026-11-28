@@ -28,14 +28,14 @@ export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
 import { avatarOk } from './avatars.js';
 import {
-  HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, ISLET_BEDS, normalizeIslands, defaultIslands, islandAt, insideIsland, islandDisc, toLocal, toWorld,
-  alongLink, islandWalkableSpan, linkDeckY, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
+  HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, ISLET_BEDS, normalizeIslands, defaultIslands, homeOutline, islandAt, insideIsland, islandDisc, toLocal, toWorld,
+  alongLink, islandWalkableSpan, linkDeckY, bridgeLanding, BRIDGE_LANDING_LENGTH, BRIDGE_BOARD_HEIGHT, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
 } from './islands.js';
 export * from './islands.js';
 import { regrown, regrowReward } from './regrow.js';
 export { regrown, regrowReward, treeVariants, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
 import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
-import { homeDone, homePondLevel, fishCapacity, inPond } from './home-expansion.js';
+import { homeDone, homeTerrainLevel, homePondLevel, fishCapacity, inPond, syncHomeProgress } from './home-expansion.js';
 export { fishCapacity } from './home-expansion.js';
 import { emptyExpansion, settleExpansion, shownIslands, layStone, deliver, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
@@ -802,7 +802,7 @@ export type Action =
   | { op: 'setMemos'; memos: Memo[] }
   | { op: 'chalk'; strokes: ChalkStroke[]; text?: ChalkText | null; expectedRevision?: number }
   | { op: 'layStone'; project: ProjectId }
-  | { op: 'deliver'; what: MaterialId | 'petals'; n: number }
+  | { op: 'deliver'; what: MaterialId | 'petals'; n: number; project?: ProjectId }
   | { op: 'feedAnimals'; kind: AnimalKind }
   | { op: 'petAnimal'; id: string }
   | { op: 'milk' }
@@ -840,6 +840,8 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   for (const s of STARTERS) if (!g.species.includes(s)) g.species.push(s); // new free flowers reach old gardens too
   g.isletOpen ??= false;
   g.islands = normalizeIslands(g.islands);
+  g.expansion ??= emptyExpansion();
+  syncHomeProgress(g);
   g.fish ??= [{ id: 'f0', kind: 'ryukin', at: now, by: g.members[0]?.id ?? '' }, { id: 'f1', kind: 'ryukin', at: now, by: g.members[0]?.id ?? '' }];
   g.fedUntil ??= now + FEED_HOURS * HOUR;
   g.decor ??= [];
@@ -888,7 +890,6 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   g.chalkRevision ??= 0;
   g.warehouse ??= emptyWarehouse();
   g.warehouse.stock ??= {};
-  g.expansion ??= emptyExpansion();
   g.farm ??= emptyFarm();
   normalizeIndustry(g);
   normalizeWarehouse(g.warehouse);
@@ -1222,6 +1223,7 @@ export const ISLET_AT = ISLAND_DESIGN[FLOWER_ISLET].at;
 const DECK_END = 1.1, DECK_HALF_WIDTH = 0.2;
 function deckStart(link: Link) {
   // The farm bridge meets a grass shoulder outside the regular home ellipse.
+  if (link.raisedLanding) return -BRIDGE_LANDING_LENGTH / bridgeLanding(link).length;
   if (link.id !== 'home-farm') return -.02;
   const { a, b } = linkEnds(link);
   return -.70 / Math.hypot(b.x - a.x, b.z - a.z);
@@ -1251,7 +1253,14 @@ export function petGround(x: number, z: number, islands: Island[] = DEFAULT_ISLA
   for (const l of linksFor(islands, 'bridge')) {
     const b = alongLink(l, x, z), far = ISLAND_DESIGN[l.b.island]?.at.y ?? 0;
     if (b.t > 1 && b.t <= 1.1 && b.d < 0.3) return far;
-    if (b.t > 0.02 && b.t <= 1 && b.d < 0.3) return linkDeckY(l, b.t) + 0.1;
+    if (b.d < .3 && l.raisedLanding && b.t <= .02) {
+      const distance = b.t * bridgeLanding(l).length;
+      if (distance > -BRIDGE_LANDING_LENGTH) {
+        const progress = Math.min(1, 1 + distance / BRIDGE_LANDING_LENGTH);
+        return (linkDeckY(l, 0) + BRIDGE_BOARD_HEIGHT) * progress;
+      }
+    }
+    if (b.t > .02 && b.t <= 1 && b.d < .3) return linkDeckY(l, b.t) + BRIDGE_BOARD_HEIGHT;
   }
   return 0;
 }
@@ -1408,9 +1417,13 @@ function placeStarterDecor(g: Garden) {
     else g.inventory[s.kind] = (g.inventory[s.kind] ?? 0) + 1;
   }
 }
+const finalLawnOutline = homeOutline(3);
 export function decorSpotOk(x: number, z: number, g: LandscapeState & Partial<Pick<Garden, 'islands' | 'expansion'>> = {}) {
-  const ring = g.islands && g.expansion && homeDone(g as Garden, 'home_land') ? 1.5 : 0;
+  const ring = g.islands && g.expansion ? 1.5 * (homeTerrainLevel({ islands: g.islands, expansion: g.expansion }) - 1) : 0;
   if ((x / (7.9 + ring)) ** 2 + (z / (6.9 + ring)) ** 2 > 1) return false;
+  // Newly placeable ground stays inside the rendered turf, including its narrow inlets.
+  if (ring === 3 && (x / 9.4) ** 2 + (z / 8.4) ** 2 > 1
+    && Math.hypot(x, z) > finalLawnOutline(Math.atan2(z, x)) * .94 - .08) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
   if (!amenityClear(g, x, z, .7)) return false;
   if (inCottage(x, z, 0.3) || secondaryCottageBlocks(g,x,z,.9)) return false;
@@ -1859,7 +1872,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       break;
     case 'deliver':
       if (a.what !== 'petals' && !isMaterial(a.what)) throw new GardenError('没有这种材料');
-      deliver(g, a.what, a.n, now, who);
+      deliver(g, a.what, a.n, now, who, a.project);
       break;
     case 'feedAnimals': feedAnimals(g, a.kind, now); pushLog(g, { by: who, kind: 'farm', at: now, what: `feed:${a.kind}` }); break;
     case 'petAnimal': petAnimal(g, a.id, now); break;

@@ -16,12 +16,14 @@ import { SNOW_CABLE_FROM, SNOW_CABLE_TO, SNOW_PADS } from '../src/snow-island-as
 import { ISLAND_DESIGN } from '../src/islands';
 
 const t0 = Date.UTC(2026, 10, 17, 9), MIN = 60_000;
+const build = (g: Garden, project: ProjectId) => g.expansion.built.push({ project, at: t0, by: ['a'], names: ['A'] });
+const portProducers = ['factory', 'sawmill', 'brick_kiln', 'blacksmith', 'glass_workshop'] as const;
 function make(level: 1 | 2 | 3 = 1) {
   const g = newGarden('Snow acceptance', { id: 'a', nick: 'A' }, t0); g.test = true;
   applyTestCheat(g, { kind: 'snow', level }, t0); g.loc = null; g.lighthouse.fuel = 0;
+  for (const p of portProducers) if (!g.expansion.built.some(b => b.project === p)) build(g, p);
   g.warehouse.capacitySP = 100000; return g;
 }
-const build = (g: Garden, project: ProjectId) => g.expansion.built.push({ project, at: t0, by: ['a'], names: ['A'] });
 const totals = (g: Garden, id: typeof RESOURCES[number]) => (g.warehouse.stock[id] ?? 0) + (g.railway.depot.stock[id] ?? 0)
   + (g.railway.trip?.cargo[id] ?? 0) + (g.railway.outgoing[id] ?? 0)
   + Object.values(g.freight.depots).reduce((n, w) => n + (w.stock[id] ?? 0), 0)
@@ -35,7 +37,7 @@ const totals = (g: Garden, id: typeof RESOURCES[number]) => (g.warehouse.stock[i
   assert.throws(() => applyAll(g, [{ op: 'buildSnowFacility', facility: 'mine', expected: 0 }], 'a', t0));
   assert.throws(() => applyTestCheat(g, { kind: 'snow', level: 1 }, t0), /测试花园/);
   assert.throws(() => validateTestCheat({ kind: 'snow', level: 4 }));
-  for (const p of ['resource-volcano', 'factory_2', 'cable_platform_1'] as const) build(g, p);
+  for (const p of [...portProducers, 'resource-volcano', 'factory_2', 'cable_platform_1'] as const) build(g, p);
   g.petals = 10000;
   applyAll(g, [{ op: 'emergencyPurchase', item: 'ice', n: 5 }], 'a', t0);
   assert(!availableProjects(g).some(p => p.id === SNOW), 'purchases do not replace actual volcano unloading');
@@ -46,13 +48,13 @@ const totals = (g: Garden, id: typeof RESOURCES[number]) => (g.warehouse.stock[i
 {
   const g = newGarden('Shared snow construction', { id: 'a', nick: 'A' }, t0);
   join(g, { id: 'b', nick: 'B' }, t0);
-  for (const p of ['resource-volcano', 'factory_2', 'cable_platform_1'] as const) build(g, p);
+  for (const p of [...portProducers, 'resource-volcano', 'factory_2', 'cable_platform_1'] as const) build(g, p);
   g.freight.deliveredRoutes!['real-volcano'] = 'lava-airship';
   g.petals = 1000; g.warehouse.stock = { plank: 12, brick: 12, metal: 6 };
   applyAll(g, [{ op: 'layStone', project: SNOW }], 'a', t0);
   applyAll(g, [
-    { op: 'deliver', what: 'plank', n: 12 }, { op: 'deliver', what: 'brick', n: 12 },
-    { op: 'deliver', what: 'metal', n: 6 }, { op: 'deliver', what: 'petals', n: 260 },
+    { op: 'deliver', project: SNOW, what: 'plank', n: 12 }, { op: 'deliver', project: SNOW, what: 'brick', n: 12 },
+    { op: 'deliver', project: SNOW, what: 'metal', n: 6 }, { op: 'deliver', project: SNOW, what: 'petals', n: 260 },
   ], 'a', t0);
   assert.equal(g.expansion.site!.readyAt, null, 'both members can lay their stones asynchronously');
   applyAll(g, [{ op: 'layStone', project: SNOW }], 'b', t0 + HOUR);

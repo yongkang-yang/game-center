@@ -2,12 +2,12 @@
 // 建设 page), the site, the animals' cards and the farm's chips in
 // 「花园需要你」. Everything goes through `act` like the rest of the garden.
 import {
-  type Garden, type Action, type MaterialId, type AnimalKind, type Built, MATERIALS, materialOf, warehouseCap, have,
-  projectOf, availableProjects, remaining, stonesMissing, buildProgress, deliveredShare, isBuilt,
-  ANIMALS, animalState, canMilk, hensOut, farmHas, hasFarm, farmNight, SELL_PRICE, HOUR,
+  type Garden, type Action, type MaterialId, type AnimalKind, materialOf, have,
+  projectOf, availableProjects, remaining, stonesMissing, buildProgress, deliveredShare,
+  ANIMALS, animalState, canMilk, hensOut, farmHas, hasFarm, farmNight, HOUR,
 } from './sim';
-import { homeProject, homeComplete, homeDone } from './home-expansion';
-import { homeSubproject } from './expansion';
+import { homeProject, homeLv3Milestones, homeTierLabel, homeDone, manorLv3Project } from './home-expansion';
+import { homeSubproject, siteUsesSharedFoundation } from './expansion';
 import { addNeeds, type Need } from './needs';
 
 export interface ManorContext {
@@ -37,7 +37,8 @@ export function setupManor(ctx: ManorContext) {
   }
   function siteHtml(g: Garden, t: number) {
     const s = g.expansion.site!, p = projectOf(s.project)!, me = ctx.me();
-    const stones = homeSubproject(p.id) ? '' : g.members.map((m) => `<span class="stone${s.stones[m.id] ? ' on' : ''}">${s.stones[m.id] ? '🪨' : '◌'} ${esc(m.nick)}</span>`).join('');
+    const shared = siteUsesSharedFoundation(s);
+    const stones = !shared ? '' : g.members.map((m) => `<span class="stone${s.stones[m.id] ? ' on' : ''}">${s.stones[m.id] ? '🪨' : '◌'} ${esc(m.nick)}</span>`).join('');
     let body = '';
     if (s.startedAt && s.readyAt) {
       body = `<p>正在施工，还要 <b>${hoursLeft(s.readyAt - t)}</b>。完工后可以在「纪事」里回看。</p>
@@ -49,33 +50,45 @@ export function setupManor(ctx: ManorContext) {
         // short of a material: say where it comes from, so an empty-looking garden isn't a dead end
         const from = id !== 'petals' && mine < n ? materialOf(id)?.from : '';
         return `<div class="need"><span>${icon(id)} ${label(id)} 还差 <b>${n}</b> <small class="muted">（有 ${mine}）</small>${from ? `<br><small class="muted">从哪来：${esc(from)}</small>` : ''}</span>
-          <button class="primary small${k ? '' : ' off'}" data-manor="deliver:${id}:${n}" ${k ? '' : 'disabled'}>送 ${k || ''}</button></div>`;
+          <button class="primary small${k ? '' : ' off'}" data-manor="deliver:${p.id}:${id}:${n}" ${k ? '' : 'disabled'}>送 ${k || ''}</button></div>`;
       }).join('');
       body = `<div class="bar"><i style="width:${Math.round(deliveredShare(s) * 100)}%"></i></div>
         ${items || '<p>材料都送齐了</p>'}
-        ${stonesMissing(g).length ? `<p class="muted">${stonesMissing(g).includes(me) ? '放下你的奠基石，' : `等 ${esc(nick(g, stonesMissing(g)[0]))} 也放一块奠基石，`}材料齐了就开工（大约 ${p.hours} 小时）</p>` : `<p class="muted">${homeSubproject(p.id) ? '子工程无需再次双人奠基，' : '奠基石都放好了，'}材料一齐就开工（大约 ${p.hours} 小时）</p>`}`;
+        ${stonesMissing(g).length ? `<p class="muted">${stonesMissing(g).includes(me) ? '放下你的奠基石，' : `等 ${esc(nick(g, stonesMissing(g)[0]))} 也放一块奠基石，`}材料齐了就开工（大约 ${p.hours} 小时）</p>` : `<p class="muted">${!shared ? '子工程无需再次双人奠基，' : '奠基石都放好了，'}材料一齐就开工（大约 ${p.hours} 小时）</p>`}`;
     }
     return `<div class="site"><h3>${esc(p.name)} · 工地</h3><p class="muted">${esc(p.blurb)}</p>
       <div class="stones">${stones}</div>
-      ${!homeSubproject(p.id) && !s.stones[me] ? `<button class="primary" data-manor="stone:${p.id}">放下我的奠基石</button>` : ''}
+      ${!s.startedAt && shared && !Object.hasOwn(s.stones, me) ? `<button class="primary" data-manor="stone:${p.id}">放下我的奠基石</button>` : ''}
       ${body}</div>`;
   }
   function planHtml(g: Garden, t: number) {
     const parts: string[] = [];
-    if (homeDone(g, 'home_land')) parts.push(`<p><b>${homeDone(g,'home_landscape') ? '主岛 Lv.3' : homeDone(g,'home_final_land') ? '三级扩建中' : homeComplete(g) ? '主岛 Lv.2' : '二级扩建中'}</b> · 地皮 ${homeDone(g, 'home_land') ? '✓' : '○'} · 小屋 ${homeDone(g, 'home_cottage') ? '✓' : '○'} · 池塘 ${homeDone(g, 'home_pond') ? '✓' : '○'}</p>`);
+    const tier = homeTierLabel(g);
+    parts.push(`<p><b>${tier}</b> · 地皮 ${homeDone(g, 'home_land') ? '✓' : '○'} · 小屋 ${homeDone(g, 'home_cottage') ? '✓' : '○'} · 池塘 ${homeDone(g, 'home_pond') ? '✓' : '○'}</p>`);
+    if (tier === '三级扩建中' || homeDone(g, 'home_landscape')) {
+      parts.push(`<p class="muted">最后一圈地皮 ${homeDone(g, 'home_final_land') ? '✓' : '○'} · 环岛景观 ${homeDone(g, 'home_landscape') ? '✓' : '○'}</p>`);
+    }
     if (g.expansion.site) parts.push(siteHtml(g, t));
     else {
       const next = availableProjects(g);
       parts.push(next.length ? next.map((p) => `<div class="item"><div class="item-t"><b>${esc(p.name)}</b><small>${esc(p.blurb)}<br>需要 ${costLine(p)} · 工期约 ${p.hours} 小时</small></div>
         <button class="primary small" data-manor="stone:${p.id}">${homeSubproject(p.id) ? '开始子工程' : '放奠基石开工'}</button></div>`).join('')
         : '<p class="muted">目前没有可开始的建设，先享受花园吧 ✿</p>');
-      parts.push('<p class="muted small-print">两个人各放一块奠基石才能动工；材料谁都可以送，一点一点送也行。</p>');
+      if (next.length) parts.push('<p class="muted small-print">需要奠基的工程由每位成员各放一块奠基石，子工程可以由一人发起。材料谁都可以分批送。</p>');
     }
     // finished projects are kept in 纪念册 › 扩建; here just a count
     if (g.expansion.built.length) parts.push(`<p class="muted small-print">已经建成 ${g.expansion.built.length} 处，在「纪念册 · 扩建」里回看。</p>`);
     return parts.join('');
   }
-  const builtList = (list: Built[]) => `<ul class="built">${list.map((b) => `<li><b>${esc(projectOf(b.project)?.name ?? b.project)}</b> · ${fmt(b.at)} · ${b.names.filter(Boolean).map(esc).join(' & ')}</li>`).join('')}</ul>`;
+  const builtList = (g: Garden) => {
+    const milestones = homeLv3Milestones(g);
+    const entries = g.expansion.built.map(b => ({
+      at: b.at, names: b.names, title: milestones.find(m => m.id === `built:${b.project}:${b.at}`)?.title ?? projectOf(b.project)?.name ?? b.project,
+    }));
+    entries.unshift(...milestones.filter(m => m.kind === 'foundation'));
+    entries.sort((a, b) => a.at - b.at);
+    return `<ul class="built">${entries.map(b => `<li><b>${esc(b.title)}</b> · ${fmt(b.at)} · ${b.names.filter(Boolean).map(esc).join(' & ')}</li>`).join('')}</ul>`;
+  };
   const fmt = (t: number) => { const d = new Date(t); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
   /** The blackboard's 建设 page: the building site or the projects that can start, and what is built. */
   const planPageHtml = () => { const g = ctx.garden(); return g ? `<div class="plan">${planHtml(g, ctx.now())}</div>` : ''; };
@@ -105,13 +118,19 @@ export function setupManor(ctx: ManorContext) {
   async function run(cmd: string) {
     const g = ctx.garden();
     if (!g) return;
-    const [k, a, b] = cmd.split(':');
+    const [k, a, b, count] = cmd.split(':');
     switch (k) {
-      case 'stone': await ctx.act([{ op: 'layStone', project: a as never }], '奠基石放好了', ctx.sfx.harvest); break;
+      case 'stone': {
+        const project = projectOf(a);
+        if (project) await ctx.act([{ op: 'layStone', project: project.id }], homeSubproject(project.id) ? '子工程已发起' : '奠基石放好了', ctx.sfx.harvest);
+        break;
+      }
       case 'deliver': {
-        const have_ = a === 'petals' ? g.petals : have(g.warehouse, a as MaterialId);
-        const n = Math.min(Number(b), have_);
-        if (n > 0) await ctx.act([{ op: 'deliver', what: a as never, n }], `送去了 ${icon(a as MaterialId | 'petals')} ${n}`, ctx.sfx.coin);
+        const project = projectOf(a);
+        const what = b as MaterialId | 'petals';
+        const stock = what === 'petals' ? g.petals : have(g.warehouse, what);
+        const n = Math.min(Number(count), stock);
+        if (project && n > 0) await ctx.act([{ op: 'deliver', project: project.id, what, n }], `送去了 ${icon(what)} ${n}`, ctx.sfx.coin);
         break;
       }
       case 'sell': await ctx.act([{ op: 'sell', what: a as MaterialId, n: 1 }], `卖掉了一个${label(a as MaterialId)}`, ctx.sfx.coin); break;
@@ -158,16 +177,30 @@ export function setupManor(ctx: ManorContext) {
     const s = g.expansion.site;
     if (s) {
       const p = projectOf(s.project)!;
-      if (!homeSubproject(p.id) && !s.stones[me]) out.push({ id: 'stone', tone: 'love', priority: 65, text: `🪨 ${Object.keys(s.stones).length ? 'TA 放下了奠基石，' : ''}${p.name}等你放一块奠基石`, run: showPlan });
+      if (!s.startedAt && stonesMissing(g).includes(me)) out.push({ id: 'stone', tone: 'love', priority: 65, text: `🪨 ${Object.keys(s.stones).length ? 'TA 放下了奠基石，' : ''}${p.name}等你放一块奠基石`, run: showPlan });
       else if (!s.startedAt) {
         const left = remaining(s);
         const can = (Object.keys(left) as (MaterialId | 'petals')[]).some((id) => (id === 'petals' ? g.petals : have(g.warehouse, id as MaterialId)) > 0);
         if (can) out.push({ id: 'deliver', tone: '', priority: 35, text: `🧱 给${p.name}工地送材料（${Math.round(deliveredShare(s) * 100)}%）`, run: showPlan });
+        else if (manorLv3Project(p.id)) out.push({
+          id: 'deliver', tone: '', priority: 30,
+          text: Object.keys(left).length ? `🧱 ${p.name}还需要材料 · 查看来源` : `🪨 ${p.name}的材料已齐 · 等另一块奠基石`,
+          run: showPlan,
+        });
       } else if (s.readyAt) out.push({ id: 'building', tone: '', priority: 15, text: `🏗️ ${p.name}施工中 · 还要 ${hoursLeft(s.readyAt - t)}`, run: () => ctx.flyToIsland(p.island) });
-    } else if (availableProjects(g).length && (!g.expansion.built.length || availableProjects(g).some(p => (p.id.startsWith('runway_') || homeProject(p.id))))) {
-      const p = availableProjects(g).find(p => (p.id.startsWith('runway_') || homeProject(p.id))) ?? availableProjects(g)[0];
-      const ready = (Object.entries(p.materials) as [MaterialId, number][]).every(([id, n]) => have(g.warehouse, id) >= n) && g.petals >= p.petals;
-      if (ready) out.push({ id: 'plan', tone: 'gold', priority: 45, text: `🪧 材料够了，可以开始盖${p.name}`, run: showPlan });
+    } else {
+      const available = availableProjects(g);
+      const p = available.find(p => p.id === 'home_final_land' || p.id === 'home_landscape')
+        ?? available.find(p => p.id.startsWith('runway_') || homeProject(p.id))
+        ?? (!g.expansion.built.length ? available[0] : undefined);
+      if (p) {
+        const ready = (Object.entries(p.materials) as [MaterialId, number][]).every(([id, n]) => have(g.warehouse, id) >= n) && g.petals >= p.petals;
+        if (ready || manorLv3Project(p.id)) out.push({
+          id: 'plan', tone: ready ? 'gold' : '', priority: 45,
+          text: ready ? `🪧 材料够了，可以开始盖${p.name}` : `🪧 ${p.name}可以发起 · 材料可分批送`,
+          run: showPlan,
+        });
+      }
     }
     if (hasFarm(g)) {
       const hungry = (['hen', 'pig', 'cow'] as AnimalKind[]).filter((k) => g.farm.animals.some((a) => a.kind === k && animalState(a, t).hungry));

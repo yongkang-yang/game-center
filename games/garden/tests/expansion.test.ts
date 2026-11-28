@@ -5,6 +5,7 @@ import { PROJECTS, availableProjects, remaining, stonesMissing, buildProgress, p
 import { landscapeMaterials, warehouseCap, have, store } from '../src/materials';
 import { LANDSCAPE } from '../src/landscape';
 import { FARM } from '../src/islands';
+import { applyStoryRequest } from '../../../lib/garden-stories';
 
 const t0 = Date.UTC(2026, 9, 16, 9);
 const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0); join(g, { id: 'b', nick: '乙' }, t0); return g; };
@@ -27,6 +28,7 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   assert.throws(() => apply(g, { op: 'deliver', what: 'wood', n: 1 }, 'a', t0), /没有在盖/);
   assert.throws(() => apply(g, { op: 'layStone', project: 'pigsty' }, 'a', t0), /先完成前面/);
   apply(g, { op: 'layStone', project: 'farm' }, 'a', t0);
+  assert.deepEqual(availableProjects(g), [], 'no project can open while the shared site is occupied');
   assert.ok(!g.islands.some((i) => i.id === 'farm') && shownIslands(g).some((i) => i.id === 'farm' && i.level === 0), 'the island being built is shown (camera button, overview) before it is finished');
   assert.deepEqual(stonesMissing(g), ['b']);
   assert.throws(() => apply(g, { op: 'layStone', project: 'farm' }, 'a', t0), /已经放过/);
@@ -70,13 +72,56 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   apply(g, { op: 'layStone', project: 'pigsty' }, 'b', done);
   for (const [id, n] of Object.entries(pig.materials)) store(g.warehouse, id as never, n!);
   g.petals += pig.petals;
-  for (const what of [...Object.keys(pig.materials), 'petals']) apply(g, { op: 'deliver', what: what as never, n: 999 }, 'a', done);
+  for (const what of [...Object.keys(pig.materials), 'petals']) apply(g, { op: 'deliver', project: 'pigsty', what: what as never, n: 999 }, 'a', done);
   tick(g, done + pig.hours * HOUR + 1);
   assert.equal(g.islands.find((i) => i.id === FARM)!.level, 2);
   // a server round trip keeps it all
   const again = normalize(JSON.parse(JSON.stringify(g)) as Garden, done);
   assert.deepEqual(again.expansion, g.expansion);
   assert.deepEqual(again.islands, g.islands);
+}
+
+// A delayed donation from a completed site must not pay the next project, even from an older client.
+{
+  const g = make();
+  g.petals = 500;
+  const farm = projectOf('farm')!;
+  for (const [what, n] of Object.entries(farm.materials)) store(g.warehouse, what as 'wood' | 'stone', n!);
+  for (const who of ['a', 'b']) apply(g, { op: 'layStone', project: 'farm' }, who, t0);
+  applyStoryRequest(g, [{ op: 'deliver', what: 'wood', n: 999 }], 'a', '', t0);
+  assert.equal(g.expansion.site!.delivered.wood, farm.materials.wood, 'legacy requests work on the first site');
+  for (const what of ['stone', 'petals'] as const) apply(g, { op: 'deliver', project: 'farm', what, n: 999 }, 'a', t0);
+  const done = t0 + farm.hours * HOUR;
+  applyAll(g, [{ op: 'layStone', project: 'home_land' }], 'b', done);
+  store(g.warehouse, 'wood', 3);
+  for (const what of ['wood', 'petals'] as const) {
+    const before = structuredClone(g);
+    assert.throws(() => applyStoryRequest(g, [{ op: 'deliver', project: 'farm', what, n: 3 }], 'a', `stale-farm-${what}`, done), /工地已经换了/);
+    assert.throws(() => applyStoryRequest(g, [{ op: 'deliver', what, n: 3 }], 'a', '', done), /请刷新页面/);
+    assert.deepEqual(g, before, 'rejected donations preserve the new site and balances');
+  }
+  applyStoryRequest(g, [{ op: 'deliver', project: 'home_land', what: 'wood', n: 1 }], 'a', 'current-home-land', done);
+  assert.equal(g.expansion.site!.delivered.wood, 1);
+  assert.equal(have(g.warehouse, 'wood'), 2);
+}
+
+// The factory island's bill exceeds Lv1 capacity. Stage donations through the real warehouse.
+{
+  const g = make(), factory = projectOf('factory')!;
+  for (const project of ['farm', 'pigsty', 'barn'] as const) g.expansion.built.push({ project, at: t0, by: [], names: [] });
+  for (const who of ['a', 'b']) apply(g, { op: 'layStone', project: 'factory' }, who, t0);
+  assert.equal(g.warehouse.level, 1);
+  assert.equal(store(g.warehouse, 'wood', 36), 36);
+  assert.equal(store(g.warehouse, 'stone', 28), 14, 'the first shipment fills the warehouse');
+  apply(g, { op: 'deliver', project: 'factory', what: 'wood', n: 36 }, 'b', t0);
+  assert.equal(store(g.warehouse, 'stone', 14), 14);
+  assert.equal(store(g.warehouse, 'fertilizer', 8), 8);
+  g.petals = factory.petals;
+  for (const what of ['stone', 'fertilizer', 'petals'] as const) apply(g, { op: 'deliver', project: 'factory', what, n: 999 }, 'a', t0);
+  assert.deepEqual(g.expansion.site!.delivered, { ...factory.materials, petals: factory.petals });
+  tick(g, t0 + factory.hours * HOUR);
+  assert.ok(g.expansion.built.some(b => b.project === 'factory'));
+  assert.deepEqual(g.warehouse.stock, {});
 }
 
 // ---- a single-member garden can still build (every member lays a stone: here just one) ----
