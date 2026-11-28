@@ -5,7 +5,7 @@
     "category": "pet",
     "file": "games/garden/public/models/pets/squirrel.glb",
     "game_path": "games/garden/public/models/pets/squirrel.glb",
-    "status": "in-game",
+    "status": "deprecated",
     "license": "user-supplied; authorized for this game by owner on 2026-10-17",
     "source": "Hunyuan static GLB supplied by Yongkang Yang; raw SHA-256 and Drive ID in source-manifest.json",
     "source_file": "assets/garden/blender/pets/source/squirrel.glb",
@@ -22,7 +22,7 @@
     "animations": [],
     "motion": "code-driven",
     "region": "manor",
-    "integration": "games/garden/src/scene/companions.ts; scene/world.ts; scene/pet-model.ts",
+    "integration": "Former companion model retained for asset history",
     "compressed_bytes": 571736
   },
   {
@@ -31,7 +31,7 @@
     "category": "pet",
     "file": "games/garden/public/models/pets/squirrel-lod.glb",
     "game_path": "games/garden/public/models/pets/squirrel-lod.glb",
-    "status": "in-game",
+    "status": "deprecated",
     "license": "user-supplied; authorized for this game by owner on 2026-10-17",
     "source": "Hunyuan static GLB supplied by Yongkang Yang; raw SHA-256 and Drive ID in source-manifest.json",
     "source_file": "assets/garden/blender/pets/source/squirrel.glb",
@@ -48,7 +48,7 @@
     "animations": [],
     "motion": "code-driven",
     "region": "manor",
-    "integration": "games/garden/src/scene/companions.ts; scene/world.ts; scene/pet-model.ts",
+    "integration": "Former companion model retained for asset history",
     "compressed_bytes": 139880
   },
   {
@@ -57,7 +57,7 @@
     "category": "pet",
     "file": "games/garden/public/models/pets/rabbit.glb",
     "game_path": "games/garden/public/models/pets/rabbit.glb",
-    "status": "in-game",
+    "status": "deprecated",
     "license": "user-supplied; authorized for this game by owner on 2026-10-17",
     "source": "Hunyuan static GLB supplied by Yongkang Yang; raw SHA-256 and Drive ID in source-manifest.json",
     "source_file": "assets/garden/blender/pets/source/rabbit.glb",
@@ -74,7 +74,7 @@
     "animations": [],
     "motion": "code-driven",
     "region": "manor",
-    "integration": "games/garden/src/scene/companions.ts; scene/world.ts; scene/pet-model.ts",
+    "integration": "Former companion model retained for asset history",
     "compressed_bytes": 571856
   },
   {
@@ -83,7 +83,7 @@
     "category": "pet",
     "file": "games/garden/public/models/pets/rabbit-lod.glb",
     "game_path": "games/garden/public/models/pets/rabbit-lod.glb",
-    "status": "in-game",
+    "status": "deprecated",
     "license": "user-supplied; authorized for this game by owner on 2026-10-17",
     "source": "Hunyuan static GLB supplied by Yongkang Yang; raw SHA-256 and Drive ID in source-manifest.json",
     "source_file": "assets/garden/blender/pets/source/rabbit.glb",
@@ -100,7 +100,7 @@
     "animations": [],
     "motion": "code-driven",
     "region": "manor",
-    "integration": "games/garden/src/scene/companions.ts; scene/world.ts; scene/pet-model.ts",
+    "integration": "Former companion model retained for asset history",
     "compressed_bytes": 139076
   },
   {
@@ -109,7 +109,7 @@
     "category": "pet",
     "file": "games/garden/public/models/pets/orange-cat.glb",
     "game_path": "games/garden/public/models/pets/orange-cat.glb",
-    "status": "in-game",
+    "status": "deprecated",
     "license": "user-supplied; authorized for this game by owner on 2026-10-17",
     "source": "Hunyuan static GLB supplied by Yongkang Yang; raw SHA-256 and Drive ID in source-manifest.json",
     "source_file": "assets/garden/blender/pets/source/orange-cat.glb",
@@ -126,7 +126,7 @@
     "animations": [],
     "motion": "code-driven",
     "region": "manor",
-    "integration": "games/garden/src/scene/companions.ts; scene/world.ts; scene/pet-model.ts",
+    "integration": "Former companion model retained for asset history",
     "compressed_bytes": 568332
   },
   {
@@ -135,7 +135,7 @@
     "category": "pet",
     "file": "games/garden/public/models/pets/orange-cat-lod.glb",
     "game_path": "games/garden/public/models/pets/orange-cat-lod.glb",
-    "status": "in-game",
+    "status": "deprecated",
     "license": "user-supplied; authorized for this game by owner on 2026-10-17",
     "source": "Hunyuan static GLB supplied by Yongkang Yang; raw SHA-256 and Drive ID in source-manifest.json",
     "source_file": "assets/garden/blender/pets/source/orange-cat.glb",
@@ -152,7 +152,7 @@
     "animations": [],
     "motion": "code-driven",
     "region": "manor",
-    "integration": "games/garden/src/scene/companions.ts; scene/world.ts; scene/pet-model.ts",
+    "integration": "Former companion model retained for asset history",
     "compressed_bytes": 139712
   },
   {
@@ -178,7 +178,7 @@
     "animations": [],
     "motion": "code-driven",
     "region": "manor",
-    "integration": "games/garden/src/scene/companions.ts; scene/world.ts; scene/pet-model.ts",
+    "integration": "games/garden/src/scene/world.ts; games/garden/src/scene/seed-bird.ts",
     "compressed_bytes": 580216
   },
   {
@@ -204,7 +204,7 @@
     "animations": [],
     "motion": "code-driven",
     "region": "manor",
-    "integration": "games/garden/src/scene/companions.ts; scene/world.ts; scene/pet-model.ts",
+    "integration": "games/garden/src/scene/world.ts; games/garden/src/scene/seed-bird.ts",
     "compressed_bytes": 137788
   }
 ]

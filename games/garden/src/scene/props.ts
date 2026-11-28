@@ -1,5 +1,5 @@
-// Small things on the island: decorations, problem markers (bugs, weeds, snails...), visitors (cat,
-// butterflies, fireflies, birds, bees), the rainbow, rain, and the floating icon badges.
+// Small things on the island: decorations, problem markers (bugs, weeds, snails...), visitors
+// (butterflies, fireflies, birds, bees), the rainbow, rain, and the floating icon badges.
 import {
   Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, BufferGeometry, Float32BufferAttribute, BoxGeometry, CylinderGeometry,
   ConeGeometry, IcosahedronGeometry, OctahedronGeometry, SphereGeometry, TorusGeometry, Sprite, SpriteMaterial, CanvasTexture,
@@ -182,24 +182,6 @@ export function problemModel(kind: ProblemKind, seed: number): Group {
 }
 
 // ---------- visitors ----------
-export function catModel(): Group {
-  const r = rng(77);
-  const P: BufferGeometry[] = [];
-  const fur = '#e89a4a', light = '#f6d7ac';
-  P.push(paint(place(new IcosahedronGeometry(0.22, 0), [0, 0.2, 0], [0, 0, 0], [1, 0.85, 1.3]), fur, 0.08, r));
-  P.push(paint(place(new IcosahedronGeometry(0.15, 0), [0, 0.42, 0.22]), fur, 0.08, r));
-  P.push(paint(place(new IcosahedronGeometry(0.08, 0), [0, 0.38, 0.33]), light, 0.05, r));
-  for (const x of [-0.08, 0.08]) P.push(paint(place(new ConeGeometry(0.05, 0.1, 3), [x, 0.56, 0.2]), fur, 0.05, r));
-  for (const x of [-0.05, 0.05]) P.push(paint(place(new OctahedronGeometry(0.018, 0), [x, 0.45, 0.36]), '#1a1a1a', 0, r));
-  for (const x of [-0.1, 0.1]) P.push(paint(place(new CylinderGeometry(0.04, 0.04, 0.16, 5), [x, 0.07, 0.2]), light, 0.05, r));
-  const tail = new CylinderGeometry(0.03, 0.04, 0.42, 5);
-  tail.translate(0, 0.21, 0);
-  P.push(paint(place(tail, [0, 0.1, -0.24], [-1.2, 0, 0.3]), fur, 0.08, r));
-  const g = new Group();
-  g.add(mesh(P));
-  return g;
-}
-
 export function butterfly(color: string): Group {
   const g = new Group();
   const mat = new MeshStandardMaterial({ color, side: DoubleSide, flatShading: true, roughness: 0.7 });

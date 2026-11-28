@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { AnimationMixer, Box3, Mesh, Object3D, Scene, Vector3 } from 'three';
+import { AnimationMixer, Box3, Euler, Mesh, Object3D, Scene, SkinnedMesh, Vector2, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { DogAnimation } from '../src/scene/dog-animation';
 import { Dog } from '../src/scene/dog';
+import { DOG_EAR_SWING, DOG_MODEL_SCALE, DogSpring, dogArrived, dogGaitClip, dogGaitRate, dogIdleDuration, dogIdleMode, dogLookAngles, dogTravelSpeed, dogTurn } from '../src/scene/dog-motion';
+import { dogGroundOffset } from '../src/scene/dog-grounding';
+import { HOUR, petAge } from '../src/sim';
 
 const dir = new URL('../public/models/dog/', import.meta.url);
 const manifest = JSON.parse(await readFile(new URL('manifest.json', dir), 'utf8'));
@@ -13,12 +16,58 @@ const warnings: string[] = [];
 const originalWarn = console.warn;
 console.warn = (...args) => warnings.push(args.join(' '));
 
+const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) < tolerance, `${a} should be near ${b}`);
+{
+  const dt = 1 / 60;
+  near(dogTravelSpeed(0, .9, 2, 0, dt), 3.4 * dt);
+  near(dogTravelSpeed(.9, .9, 2, Math.PI, dt), .9 - 5.5 * dt);
+  assert.equal(dogTravelSpeed(0, 2.6, 2, Math.PI, dt), 0);
+  assert(dogTravelSpeed(.3, .9, .08, 0, dt) < .3, 'slow down before the arrival radius');
+  assert(dogTravelSpeed(0, .9, .06, 0, dt, false) > 0, 'an intermediate waypoint remains traversable inside the final arrival radius');
+  assert(dogArrived(.074)); assert(!dogArrived(.076));
+  near(dogTurn(Math.PI - .03, -Math.PI + .25, dt), Math.PI + .05);
+  assert.equal(dogGaitClip(false, true, false, 1.2, 1), 'walk');
+  assert.equal(dogGaitClip(false, true, true, 1.2, 1), 'run');
+  assert.equal(dogGaitClip(true, true, true, .9, 1), 'carry');
+  assert.equal(dogGaitClip(true, true, false, 1, .55), 'carry_run');
+  near(dogGaitRate('walk', .42 * DOG_MODEL_SCALE, 1), 1);
+  near(dogGaitRate('carry', .42 * DOG_MODEL_SCALE * .55, .55), 1);
+  near(dogGaitRate('run', 1.5 * DOG_MODEL_SCALE, 1), 1);
+  near(dogGaitRate('carry_run', 0, 1), 0);
+  near(dogGaitRate('walk', -.42 * DOG_MODEL_SCALE, 1), -1);
+
+  const angles = new Vector2();
+  assert.equal(dogLookAngles(4, -6, 1, 0, angles), angles);
+  assert.deepEqual(angles.toArray(), [.46, .30]);
+  assert.deepEqual(dogLookAngles(-4, 6, 1, 0, angles).toArray(), [-.46, -.24]);
+  near(dogLookAngles(0, 0, -2, Math.PI, angles).x, 0);
+
+  const idleModes = [0, .52, .70, .84, .88, .93].map(dogIdleMode);
+  assert.deepEqual(idleModes, ['walk', 'sit', 'sniff', 'shake', 'rest', 'idle']);
+  assert.deepEqual(idleModes.map(mode => dogIdleDuration(mode, 0)), [15, 4, 2, 1.5, 7, 3]);
+  assert.deepEqual(idleModes.map(mode => dogIdleDuration(mode, .5)), [15, 6.5, 3, 1.5, 10.5, 5]);
+
+  const oneStep = new DogSpring(), manySteps = new DogSpring();
+  near(oneStep.update(1, 8, .5), .9084218);
+  for (let i = 0; i < 30; i++) manySteps.update(1, 8, dt);
+  near(oneStep.value, manySteps.value);
+  assert(oneStep.update(0, 8, .5) > 0, 'the spring settles without bouncing past neutral');
+  oneStep.reset(); assert.equal(oneStep.value, 0);
+
+  near(dogGroundOffset(-.05, .4, 0), .053);
+  near(dogGroundOffset(.023, 1, 0), -.02);
+  near(dogGroundOffset(.023, .5, .06), .05);
+  near(dogGroundOffset(.023, 0, 0), 0);
+}
+
 {
   const bytes = await readFile(new URL('golden.glb', dir));
   const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
   const root = gltf.scene.getObjectByName('golden')!;
   assert(root); assert.deepEqual(root.position.toArray(), [0,0,0]); assert.deepEqual(root.scale.toArray(), [1,1,1]);
   assert(gltf.scene.getObjectByName('golden_carry_socket'));
+  const skinned = gltf.scene.getObjectByProperty('isSkinnedMesh', true) as Mesh;
+  assert(!skinned.morphTargetInfluences?.length);
   assert.deepEqual(gltf.animations.map((c) => c.name).sort(), manifest.model.animations.toSorted());
   for (const name of required) assert(gltf.animations.find((c) => c.name === name), name);
   for (const clip of gltf.animations) {
@@ -42,6 +91,110 @@ console.warn = (...args) => warnings.push(args.join(' '));
     mixer.stopAllAction(); mixer.uncacheRoot(model);
   }
   const animation = new DogAnimation(clone(gltf.scene),gltf);
+  {
+    const mesh = animation.group.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
+    const { position, skinIndex, skinWeight, color } = mesh.geometry.attributes;
+    const jointIndex = (name: string) => mesh.skeleton.bones.findIndex(bone => bone.name === name);
+    const paws = ['FL', 'FR', 'HL', 'HR'].map(leg => {
+      const joint = jointIndex('golden_paw' + leg);
+      return Array.from({ length: position.count }, (_, i) => i)
+        .filter(i => position.getY(i) < .075 && skinIndex.getX(i) === joint);
+    });
+    const headJoint = jointIndex('golden_head');
+    const head = mesh.skeleton.bones[headJoint];
+    const jaw = jointIndex('jaw'), ears = ['golden_earL', 'golden_earR'].map(jointIndex);
+    assert([jaw, ...ears].every(index => mesh.skeleton.bones[index].parent === head));
+    for (const ear of ears) {
+      assert(Array.from({ length: position.count }, (_, i) => i).some(i => skinIndex.getX(i) === ear),
+        'each ear spring drives weighted ear mesh');
+    }
+    let tongue = 0;
+    for (let i = 0; i < position.count; i++) {
+      if (position.getZ(i) < .35 || color.getX(i) < .12 || color.getZ(i) < color.getY(i) * 1.16
+        || color.getX(i) < color.getY(i) * 1.3) continue;
+      tongue++;
+      let attached = 0;
+      for (let slot = 0; slot < 4; slot++) {
+        const joint = skinIndex.getComponent(i, slot);
+        if (joint === headJoint || joint === jaw) {
+          attached += skinWeight.getComponent(i, slot);
+        }
+      }
+      assert(attached > .99, 'tongue vertices follow the head and jaw through a look');
+    }
+    assert(tongue > 100, 'the test samples the visible tongue');
+
+    const point = new Vector3(), angles = new Euler(0, 0, 0, 'YXZ');
+    for (const name of ['idle', 'sniff', 'sleep', 'sad'] as const) {
+      const clip = gltf.animations.find(clip => clip.name === name)!;
+      for (const phase of [0, .125, .25, .5, .75, .875]) {
+        animation.seek(name, clip.duration * phase);
+        animation.group.updateMatrixWorld(true);
+        const maxGap = name === 'idle' || name === 'sniff' ? .009 : .017;
+        for (const vertices of paws) {
+          const sole = Math.min(...vertices.map(i => mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).y));
+          assert(sole >= -.003 && sole <= maxGap, `${name} at ${phase}: paw height ${sole}`);
+        }
+        assert(angles.setFromQuaternion(head.quaternion).x < .59, `${name}: neck flexion stays within the authored range`);
+      }
+    }
+
+    const indices = mesh.geometry.getIndex()!;
+    const restA = new Vector3(), restB = new Vector3(), posedB = new Vector3();
+    for (const [name, time] of [['sleep', .5], ['sniff', .5], ['walk', .25]] as const) {
+      animation.seek(name, time);
+      animation.group.updateMatrixWorld(true);
+      for (let triangle = 0; triangle < indices.count; triangle += 3) {
+        for (let edge = 0; edge < 3; edge++) {
+          const a = indices.getX(triangle + edge), b = indices.getX(triangle + (edge + 1) % 3);
+          restA.fromBufferAttribute(position, a);
+          restB.fromBufferAttribute(position, b);
+          if (restA.y > .33 || restB.y > .33 || restA.z < .09 || restB.z < .09) continue;
+          const restLength = restA.distanceTo(restB);
+          if (restLength <= .001) continue;
+          const length = mesh.getVertexPosition(a, point).distanceTo(mesh.getVertexPosition(b, posedB));
+          assert(length < .07 || length < restLength * 10, `${name}: stretched edge in the foreleg feathering`);
+        }
+      }
+    }
+  }
+  {
+    const bounds = new Box3();
+    const transitions = [
+      ['idle', 'sleep'], ['sleep', 'walk'], ['walk', 'sleep'], ['sit_idle', 'sleep'],
+      ['sleep', 'pet'], ['sit_idle', 'walk'], ['walk', 'sad'], ['sad', 'walk'],
+    ] as const;
+    for (const [from, to] of transitions) {
+      for (const phase of [0, .25, .5, .75]) {
+        const duration = gltf.animations.find(clip => clip.name === from)!.duration;
+        animation.seek(from, duration * phase);
+        animation.play(to, to === 'pet');
+        for (let frame = 0; frame < 30; frame++) {
+          animation.update(1 / 60, to === 'walk' ? .9 : 0);
+          animation.group.updateMatrixWorld(true);
+          bounds.setFromObject(animation.group, true);
+          assert(bounds.min.y > -.006, `${from} to ${to} sinks into the grass at phase ${phase}, frame ${frame}: ${bounds.min.y}`);
+          if (to !== 'pet') assert(bounds.min.y < .014, `${from} to ${to} loses support at phase ${phase}, frame ${frame}`);
+        }
+      }
+    }
+    animation.seek('idle', 0);
+    animation.play('sleep');
+    animation.update(.24, 0, 1, null, 0, false, .13 / DOG_MODEL_SCALE);
+    animation.group.updateMatrixWorld(true);
+    near(bounds.setFromObject(animation.group, true).min.y, .003 + .13 / DOG_MODEL_SCALE / 2, .008);
+    animation.update(.24);
+    animation.group.updateMatrixWorld(true);
+    near(bounds.setFromObject(animation.group, true).min.y, .003 + .13 / DOG_MODEL_SCALE, .008);
+    animation.play('idle');
+    animation.update(.48);
+    near(animation.group.position.y, 0, .008);
+    const run = gltf.animations.find(clip => clip.name === 'run')!;
+    animation.seek('run', run.duration / 4);
+    animation.group.updateMatrixWorld(true);
+    assert(bounds.setFromObject(animation.group, true).min.y > .06, 'the running suspension phase still leaves the ground');
+    animation.seek('idle', 0);
+  }
   animation.play('sit',true); animation.update(1.01); assert(animation.finished);
   const body = animation.group.getObjectByName('golden_body')!;
   const seated = body.position.clone(); animation.play('sit_idle'); animation.update(.2);
@@ -49,17 +202,93 @@ console.warn = (...args) => warnings.push(args.join(' '));
   animation.play('walk'); animation.update(.3); animation.play('pet',true); animation.update(.2); animation.play('walk'); animation.update(.2);
   assert.equal(animation.clip,'walk');
   {
+    const dt = 1 / 60;
+    const getAction = (name: string) => animation.mixer.existingAction(gltf.animations.find(clip => clip.name === name)!)!;
+    animation.seek('walk', .5);
+    const walk = getAction('walk'), run = getAction('run'), pet = getAction('pet');
+    animation.play('run');
+    near(walk.time / walk.getClip().duration, run.time / run.getClip().duration);
+    animation.update(.14, 1.6);
+    near(walk.getEffectiveWeight(), .5); near(run.getEffectiveWeight(), .5);
+    animation.play('pet', true); animation.update(0);
+    near(walk.getEffectiveWeight(), .5); near(run.getEffectiveWeight(), .5); near(pet.getEffectiveWeight(), 0);
+    animation.update(.14);
+    near(walk.getEffectiveWeight(), .25); near(run.getEffectiveWeight(), .25); near(pet.getEffectiveWeight(), .5);
+    animation.update(.15); assert(!walk.isScheduled()); assert(!run.isScheduled()); near(pet.getEffectiveWeight(), 1);
+
+    const head = animation.group.getObjectByName('golden_head')!;
+    const tail = animation.group.getObjectByName('golden_tail')!;
+    const ear = animation.group.getObjectByName('golden_earL')!;
+    const base = new DogAnimation(clone(gltf.scene), gltf);
+    animation.seek('idle', 0);
+    const look = new Vector2(5, 5), euler = new Euler();
+    for (let i = 0; i < 60; i++) animation.update(dt, 0, 1, look, 1);
+    const aimed = euler.setFromQuaternion(head.quaternion, 'YXZ');
+    assert(aimed.y > .36 && aimed.y < .49 && aimed.x > .22 && aimed.x < .34, 'even an excessive target stays in the gaze range');
+    base.seek('idle', getAction('idle').time);
+    const baseBody = base.group.getObjectByName(body.name)!;
+    near(body.position.y, baseBody.position.y);
+    for (let i = 0; i < 120; i++) animation.update(dt, 0, 1, null, .1);
+    assert(Math.abs(euler.setFromQuaternion(head.quaternion, 'YXZ').y) < .23, 'gaze eases back to the keyed idle');
+    const idle = getAction('idle');
+    const idleTime = idle.time;
+    animation.update(dt, 0, 1, look, 1, true);
+    near(idle.time, idleTime);
+    base.seek('idle', idleTime);
+    near(body.position.y, baseBody.position.y);
+    const reducedHead = head.quaternion.clone(), reducedTail = tail.quaternion.clone();
+    for (let i = 0; i < 40; i++) animation.update(dt, 0, 1, look, 1, true);
+    near(reducedHead.angleTo(head.quaternion), 0);
+    near(reducedTail.angleTo(tail.quaternion), 0);
+
+    animation.seek('run', 0);
+    base.seek('run', 0);
+    let earMotion = 0;
+    const baseEar = base.group.getObjectByName(ear.name)!;
+    for (let i = 0; i < 40; i++) {
+      animation.update(dt, 2.6, 1, null, 1);
+      base.update(dt, 2.6, 1, null, 1, true);
+      earMotion = Math.max(earMotion, ear.quaternion.angleTo(baseEar.quaternion));
+    }
+    const baseTail = base.group.getObjectByName(tail.name)!;
+    assert(earMotion > .005 && earMotion < DOG_EAR_SWING * 1.03, 'ear spring stays bounded around the keyed pose');
+    assert(tail.quaternion.angleTo(baseTail.quaternion) > .015, 'an excited tail adds to its keyed pose');
+    near(run.time, (40 * dt * dogGaitRate('run', 2.6, 1)) % run.getClip().duration);
+    base.dispose();
+  }
+  {
     const dog = new Dog();
     const state = dog as unknown as { animation: DogAnimation; modelRequested: boolean; mode: string; timer: number; body: Object3D; ball: Mesh };
     state.animation = animation; state.modelRequested = true; state.body.visible = false;
     dog.group.add(animation.group); const scene = new Scene(); dog.addTo(scene);
-    dog.setState({ visible:true, age:1, hungry:false, night:false });
+    const now = Date.UTC(2026, 10, 18), pet = { name: 'Golden', bornAt: now, fedUntil: now + HOUR, affection: 10, by: 'a', petted: {}, played: {} };
+    for (const [day, stage, size] of [[0, 0, .55], [7, 1, .775], [14, 2, 1]]) {
+      const age = petAge(pet, now + day * 24 * HOUR);
+      assert.equal(age.stage, stage);
+      dog.setState({ visible: true, age: age.t, hungry: false, night: false, waiting: false, mopey: false });
+      near(dog.group.scale.x, size * DOG_MODEL_SCALE);
+    }
     let time = 0;
     const advance = (seconds:number) => {for(let i=0;i<Math.ceil(seconds*60);i++){time+=1/60;dog.update(1/60,time);}};
+    dog.position.set(1.4, 0, 5.3);
+    dog.group.rotation.y = Math.PI / 2;
+    Object.assign(state, { heading: Math.PI / 2, facing: Math.PI / 2 });
     state.mode='sit';state.timer=5;advance(1.4);assert.equal(animation.clip,'sit_idle');
+    dog.pointAt(3.4, 0, 5.3);
+    advance(1.5);
+    const seatedHead = animation.group.getObjectByName('golden_head')!;
+    const forward = seatedHead.getWorldDirection(new Vector3());
+    assert(forward.x > .93 && Math.abs(forward.z) < .07, 'the seated dog looks ahead in its own facing direction');
+    assert(forward.y < -.20, 'the seated dog lowers its head toward the grass in front');
+    dog.clearPointer();
+    state.mode='rest';state.timer=8;advance(1);assert.equal(animation.clip,'sleep');
+    near(animation.group.position.y, 0, .008);
     dog.pet();advance(.3);assert.equal(animation.clip,'pet');
     dog.rollOver();advance(.3);assert.equal(animation.clip,'roll_over');
     state.mode='idle';state.timer=5;dog.shake();advance(.2);assert.equal(animation.clip,'shake');
+    dog.reducedMotion = true;
+    state.mode = 'idle'; dog.shake(); advance(.2); assert.equal(animation.clip, 'idle');
+    dog.reducedMotion = false;
     dog.feed();
     for(let i=0;i<1800&&animation.clip!=='eat';i++)advance(1/60);
     assert.equal(animation.clip,'eat','dog must reach the bowl from its spawn');
