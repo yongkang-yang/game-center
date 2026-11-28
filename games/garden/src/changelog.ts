@@ -4,6 +4,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-19-workshop-exteriors', date: '2026-11-19', title: '工坊现在可以直接点开', items: [
+    '在已经开放的工坊旁，可以直接点建筑或招牌查看订单。升级后的工坊也会添上新的物件。',
+  ] },
   { id: '2026-11-19-manor-landscaping', date: '2026-11-19', title: '庭院的水边与夜色', items: [
     '庭院布景里的池岸、步道和局部灯光更自然了。',
   ] },

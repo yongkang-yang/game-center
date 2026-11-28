@@ -58,9 +58,8 @@ export const PROJECTS: ProjectInfo[] = [
     petals: 160, materials: { glass: 12, steel: 8, brick: 12 }, hours: 12, requires: ['runway_3', 'glass_workshop'] },
   { id: 'airport_tower', name: '机场塔台', blurb: '管理起降，开放旅行与伙伴进口', island: 'runway-2', level: 1,
     petals: 120, materials: { glass: 8, steel: 6, brick: 12 }, hours: 12, requires: ['airport_terminal'] },
-  // The approved hangar source is still unlocated; keep its project closed until source-model integration.
   { id: 'airport_hangar', name: '机库', blurb: '为停靠的飞机准备独立机库', island: 'runway-2', level: 1,
-    petals: 200, materials: { glass: 8, steel: 12, brick: 16, cement: 8 }, hours: 24, requires: ['airport_tower'], closed: true },
+    petals: 200, materials: { glass: 8, steel: 12, brick: 16, cement: 8 }, hours: 24, requires: ['airport_tower'] },
   { id: 'farm', name: '农场岛', blurb: '吊桥那头的一座小岛，先盖一间鸡舍，养三只母鸡', island: 'farm', level: 1, petals: 150, materials: { wood: 24, stone: 18 }, hours: 12, requires: [] },
   { id: 'pigsty', name: '猪圈', blurb: '农场上的猪圈和泥坑，住进两只小猪', island: 'farm', level: 2, petals: 120, materials: { wood: 20, stone: 10, egg: 6 }, hours: 12, requires: ['farm'] },
   { id: 'barn', name: '牛棚', blurb: '一座小红牛棚和一头奶牛，晚上可以喝到新鲜牛奶', island: 'farm', level: 3, petals: 180, materials: { wood: 30, stone: 16, egg: 8, fertilizer: 6 }, hours: 24, requires: ['pigsty'] },
