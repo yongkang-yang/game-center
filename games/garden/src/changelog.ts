@@ -4,11 +4,11 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
-  { id: '2026-11-19-golden-bridge-clearance', date: '2026-11-19', title: '金毛轻巧了一点', items: [
-    '金毛从小到大的身形都略小了一点，也能顺利走过吊桥、从桥头踏上草地。',
-  ] },
   { id: '2026-11-19-manor-landscaping', date: '2026-11-19', title: '庭院的水边与夜色', items: [
     '庭院布景里的池岸、步道和局部灯光更自然了。',
+  ] },
+  { id: '2026-11-19-golden-bridge-clearance', date: '2026-11-19', title: '金毛轻巧了一点', items: [
+    '金毛从小到大的身形都略小了一点，也能顺利走过吊桥、从桥头踏上草地。',
   ] },
   { id: '2026-11-18-golden-ground-contact', date: '2026-11-18', title: '金毛的动作更自然了', items: [
     '金毛会绕开池边的石头，站立和趴下时脚掌更贴地，转头和低头嗅闻也更顺畅。',
