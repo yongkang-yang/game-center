@@ -717,13 +717,14 @@ body[data-pet-interaction] .reset-view, body:has(#subBar:not([hidden]) [data-not
 .mat-n small { color: var(--muted); font-weight: 600; }
 .mat small.muted { grid-column: 4; font-size: 11px; max-width: 150px; text-align: right; }
 .pill.tiny { height: 26px; padding: 0 10px; font-size: 12px; }
-.site { display: grid; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--cream-2); margin-bottom: 8px; }
+.site { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--cream-2); margin-bottom: 8px; }
 .site h3 { margin: 0; }
 .stones { display: flex; gap: 8px; flex-wrap: wrap; }
 .stone { padding: 4px 10px; border-radius: 999px; background: var(--cream); border: 1px dashed var(--line); font-weight: 700; font-size: 13px; color: var(--muted); }
 .stone.on { border-style: solid; color: inherit; }
 .need { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.need small, .need button { white-space: nowrap; }
+.need > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.need button { flex: none; white-space: nowrap; }
 .meters { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 10px; margin: 6px 0; }
 .meters .bar { margin: 0; }
 .bar.mood i { background: #f2a6c0; }
@@ -784,7 +785,6 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
 #newsModal details[open] summary { margin-bottom: 10px; }
 .news-new { color: #987238; font-size: 12px; white-space: nowrap; }
 #newsModal [hidden] { display: none; }
-#newsModal .need { flex-wrap: wrap; }
 @media (max-width: 480px) { #newsModal .sheet { padding: 18px 14px; } #newsTabs button { padding-inline: 12px; } }
 
 /* Central warehouse: UI only; no additional scene assets. */
