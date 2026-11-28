@@ -6,15 +6,17 @@ export type PetObstacles = Pick<Garden, 'decor' | 'trees' | 'cleared' | 'islands
 export class PetNavigation {
   private grid: Vector3[] | null = null;
   reset() { this.grid = null; }
-  plan(g: PetObstacles, a: Vector3, b: Vector3): Vector3[] {
-    const clear = (a: Vector3, b: Vector3) => petPathClear(g, a, b);
-    const walkable = (x: number, z: number) => petWalkable(g, x, z);
+  plan(g: PetObstacles, a: Vector3, b: Vector3, body: {
+    center: (point: Vector3) => boolean;
+    path: (a: Vector3, b: Vector3) => boolean;
+  }): Vector3[] {
+    const clear = (a: Vector3, b: Vector3) => body.path(a, b) && petPathClear(g, a, b);
+    const walkable = (x: number, z: number) => petWalkable(g, x, z) && body.center(new Vector3(x, 0, z));
     a = a.clone().setY(0); b = b.clone().setY(0);
     if (clear(a, b)) return [b];
     if (!this.grid) {
       const points: Vector3[] = [];
-      // petWalkable already pads the pond and buildings. An extra .18 margin
-      // on a .5 grid erased the real passage from the default bed past the pond.
+      // The denser home grid preserves routes through gaps between scenery.
       for (let x = -8; x <= 8; x += 0.25) for (let z = -7; z <= 7; z += 0.25) if (walkable(x, z)) points.push(new Vector3(x, 0, z));
       const home = g.islands.find(i => i.id === HOME);
       if (g.expansion?.built.some(b => b.project === 'home_land') || (home?.level ?? 1) >= 2) {

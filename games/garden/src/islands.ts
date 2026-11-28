@@ -142,25 +142,55 @@ export const factoryRadius = (level: number) => level >= 2 ? 7.6 : FACTORY_R;
 /** The farm island's grass radius (its outline wobbles a little outside this). */
 export const FARM_R = 4.6;
 export const farmOutline = (a: number) => FARM_R + 0.22 * Math.sin(a * 3 + 0.7) + 0.14 * Math.sin(a * 5 + 2);
+type GroundIsland = Pick<Island, 'id' | 'theme' | 'level' | 'terrainLevel'>;
+type XZ = { x: number; z: number };
+
+function walkableRadii(island: GroundIsland): [number, number] | null {
+  if (island.theme === 'home') {
+    const ring = 1.5 * ((island.terrainLevel ?? island.level) - 1);
+    return [8.2 + ring, 7 + ring];
+  }
+  if (island.theme === 'flower-islet') return [ISLET_R, ISLET_R];
+  if (island.theme === 'farm') return [FARM_R - 0.35, FARM_R - 0.35];
+  return null;
+}
+
 /** Inside the island's walkable outline (ignoring what stands on it). Convex shapes let segments skip sampling. */
-export function insideIsland(island: Pick<Island, 'id' | 'theme' | 'level' | 'terrainLevel'>, x: number, z: number) {
+export function insideIsland(island: GroundIsland, x: number, z: number) {
+  const radii = walkableRadii(island);
+  if (!radii) return false;
   const l = toLocal(island.id, x, z);
-  if (island.theme === 'home') { const ring = 1.5 * ((island.terrainLevel ?? island.level) - 1); return (l.x / (8.2 + ring)) ** 2 + (l.z / (7 + ring)) ** 2 <= 1; }
-  if (island.theme === 'flower-islet') return Math.hypot(l.x, l.z) < ISLET_R;
-  if (island.theme === 'farm') return Math.hypot(l.x, l.z) < FARM_R - 0.35;
-  return false;
+  return island.theme === 'home' ? (l.x / radii[0]) ** 2 + (l.z / radii[1]) ** 2 <= 1 : Math.hypot(l.x, l.z) < radii[0];
+}
+
+/** Portion of the line a + t(b − a) on the island's walkable ellipse. */
+export function islandWalkableSpan(island: GroundIsland, a: XZ, b: XZ): [number, number] | null {
+  const radii = walkableRadii(island);
+  if (!radii) return null;
+  const [rx, rz] = radii;
+  const start = toLocal(island.id, a.x, a.z), end = toLocal(island.id, b.x, b.z);
+  const x = start.x / rx, z = start.z / rz;
+  const dx = (end.x - start.x) / rx, dz = (end.z - start.z) / rz;
+  const lengthSquared = dx * dx + dz * dz;
+  if (!lengthSquared) return insideIsland(island, a.x, a.z) ? [0, 1] : null;
+  const middle = -(x * dx + z * dz) / lengthSquared;
+  const gap = 1 - (x + middle * dx) ** 2 - (z + middle * dz) ** 2;
+  if (gap <= 0) return null;
+  const halfSpan = Math.sqrt(gap / lengthSquared);
+  return [middle - halfSpan, middle + halfSpan];
 }
 /** The island a world point stands on, if any. */
 export const islandAt = (islands: Island[], x: number, z: number) => islands.find((i) => insideIsland(i, x, z)) ?? null;
 
 // ---------- links ----------
 export const linkEnds = (l: Link) => ({ a: worldVec(l.a.island, l.a), b: worldVec(l.b.island, l.b) });
-/** Where a world point is along a link: t 0..1 from a to b and the sideways distance from its centre line. */
+/** Where a world point is along a link: t 0..1 from a to b, signed offset and distance from its centre line. */
 export function alongLink(l: Link, x: number, z: number) {
   const { a, b } = linkEnds(l);
   const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz;
   const t = ((x - a.x) * dx + (z - a.z) * dz) / len2;
-  return { t, d: Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)) };
+  const side = (dx * (z - a.z) - dz * (x - a.x)) / Math.sqrt(len2);
+  return { t, side, d: Math.abs(side) };
 }
 /** Deck height at t (a bridge sags in the middle). */
 export function linkDeckY(l: Link, t: number) {

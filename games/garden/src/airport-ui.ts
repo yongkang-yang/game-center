@@ -31,11 +31,11 @@ export function setupAirport(ctx: {
       <div class="btns"><button class="pill" data-airport="visit">靠近看看</button><button class="pill" data-airport="build">查看建设</button>${opening ? '<button class="pill" data-airport="replay">重看第一次起降</button>' : ''}</div>`;
     if (!ready) return header + `<p>${!opening ? '三段跑道接通后，可以逐个建设机场设施。' : !isBuilt(g, 'airport_terminal') ? '下一步：建设小航站楼。' : '下一步：建设塔台，准备旅行与接机。'}</p>`;
     const status = !m ? busy ? '货机正在起降，旅行机稍后可以出发' : '旅行机在机场待命' : m.kind === 'travel' ? `前往${esc(m.destination.name)} · ${wait(m.arrivesAt)}后归来`
-      : m.arrivesAt > ctx.now() ? `进口${esc(airportImports().find(i => i.id === m.item)?.name ?? '伙伴')} · ${wait(m.arrivesAt)}后抵达` : '进口航班已经抵达，可以接机了';
+      : m.arrivesAt > ctx.now() ? `进口${esc(airportImports().find(i => i.id === m.item)?.name ?? '品种')} · ${wait(m.arrivesAt)}后抵达` : '进口航班已经抵达，可以接机了';
     const nav = `<p>${status}</p><nav class="seg mini" aria-label="机场服务">${([['travel', '旅行'], ['imports', '进口'], ['cards', '明信片']] as const).map(([id, name]) => `<button data-airport="tab:${id}" aria-pressed="${tab === id}" class="${tab === id ? 'on' : ''}">${name}</button>`).join('')}</nav>`;
     const receive = m?.kind === 'import' && m.arrivesAt <= ctx.now() ? `<button class="primary" data-airport="receive:${m.id}">接机，带回花园</button>` : '';
     if (tab === 'cards') return header + nav + `<button class="pill" data-airport="album">在纪念册里看</button>${airportPostcardsHtml(g)}${g.airport.postcards.map(p => `<form data-airport-form="note:${p.destination}"><label>给${esc(p.name)}的明信片写一句话<textarea maxlength="120" data-airport-field="note:${p.destination}" aria-label="${esc(p.name)}明信片留言">${esc(drafts.get(p.destination) ?? p.notes[ctx.me()] ?? '')}</textarea></label><button class="pill" type="submit">保存我的留言</button></form>`).join('')}`;
-    if (tab === 'imports') return header + nav + receive + `<p class="muted">伙伴与种子安全抵达后由任意一人接机；进口中的鱼会预留池塘空位。池塘 ${g.fish.length} / ${fishCapacity(g)} 条${airportFishReserved(g) ? '，另留了一个进口位置' : ''}。</p>${airportImports().map(i => {
+    if (tab === 'imports') return header + nav + receive + `<p class="muted">鱼和花种抵达后由任意一人接机；进口中的鱼会预留池塘空位。池塘 ${g.fish.length} / ${fishCapacity(g)} 条${airportFishReserved(g) ? '，另留了一个进口位置' : ''}。</p>${airportImports().map(i => {
       const full = i.id.startsWith('fish:') && g.fish.length + airportFishReserved(g) >= fishCapacity(g);
       return `<article class="industry-recipe"><h4>${esc(i.name)}</h4><p>${i.hours / 24} 天 · ${i.price ? `✿${i.price}` : '免费接机'}</p><button class="pill" data-airport="import:${i.id}" ${m || busy || full || importOwned(g, i.id) || g.petals < i.price ? 'disabled' : ''}>${importOwned(g, i.id) ? '已经到家' : full ? '池塘没有空位' : '安排进口'}</button></article>`;
     }).join('')}`;

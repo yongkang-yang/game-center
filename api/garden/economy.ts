@@ -1,17 +1,11 @@
 // Read-only administrator statistics. Player credentials/pairing codes grant no access here.
-import { timingSafeEqual } from 'node:crypto';
 import { gameDb, json, fail, HttpError } from '../../lib/game-db.js';
+import { authorizeLedger } from '../../lib/api-auth.js';
 import type { Sql } from '../../lib/garden-store.js';
 import { LEDGER_REF_KEYS } from '../../games/garden/src/economy.js';
 import { archiveHealth } from '../../lib/garden-archive.js';
 
-export function authorizeLedger(req: Request) {
-  const expected = process.env.GARDEN_LEDGER_ADMIN_TOKEN;
-  if (!expected || expected.length < 32) throw new HttpError(503, 'Ledger administrator access is not configured');
-  const actual = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
-  const a = Buffer.from(actual), b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) throw new HttpError(403, 'Administrator access required');
-}
+export { authorizeLedger };
 
 export function ledgerQuery(req: Request, now = Date.now()) {
   authorizeLedger(req);
