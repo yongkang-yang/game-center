@@ -2,6 +2,7 @@
 // so one game's API can never touch another game's tables.
 import { neon, NeonQueryFunction } from '@neondatabase/serverless';
 import { neonIdentityStore, type DeviceLookup, type IdentityStore } from './identity-store.js';
+import { ipRateBucket, reserveRateLimit } from './api-rate-limits.js';
 
 const cache = new Map<string, NeonQueryFunction<false, false>>();
 
@@ -119,7 +120,13 @@ const insertLegacy = (sql: GameSql, id: string, hash: string) =>
  * migrated lazily from the legacy players tables of all games. This game's players row is still kept, because
  * game tables reference it.
  */
-export async function checkPlayer(sql: GameSql, id: string, secret: string, register: boolean) {
+export async function checkPlayer(sql: GameSql, id: string, secret: string, register: boolean, req?: Request) {
+  // Public callers supply the request; operator and local tooling already have their own access checks.
+  async function limitRegistration(db: GameSql) {
+    if (req && !await reserveRateLimit(db, ipRateBucket('playerRegistration', req))) {
+      throw new HttpError(429, '注册次数太多了，请过一会儿再试');
+    }
+  }
   const hash = await sha256(secret);
   const store = identityStore();
   if (!store) {
@@ -129,7 +136,10 @@ export async function checkPlayer(sql: GameSql, id: string, secret: string, regi
       return true;
     }
     if (!register) return false;
+    await limitRegistration(sql);
     await insertLegacy(sql, id, hash);
+    // A concurrent first request may have registered this id with a different secret.
+    if (req && await legacyHash(sql, id) !== hash) throw new HttpError(401, '同步码不匹配');
     return true;
   }
 
@@ -141,6 +151,7 @@ export async function checkPlayer(sql: GameSql, id: string, secret: string, regi
     if (hashes.length && !hashes.includes(hash)) throw new HttpError(401, '同步码不匹配');
     const legacy = hashes.length ? hash : null;
     if (legacy === null && !register) return false;
+    if (legacy === null) await limitRegistration(identityDb() ?? sql);
     let created: boolean;
     try { created = await store.createPlayer(id, crypto.randomUUID(), hash, legacy === null ? 'first' : 'legacy'); }
     catch (e) {

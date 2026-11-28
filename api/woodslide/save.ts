@@ -2,20 +2,14 @@
 // GET ?view=health (also /api/woodslide/health via a vercel.json rewrite) is the liveness check, folded in here
 // to stay within the Vercel Hobby limit of 12 functions.
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
+import { saveHealth, storeSave } from '../../lib/cloud-save.js';
 
 const MAX_BYTES = 128 * 1024;
-
-/** Liveness check: confirms the function can reach its own database. */
-async function health() {
-  const sql = gameDb('woodslide');
-  const [row] = await sql`SELECT current_database() AS db, (SELECT count(*) FROM players)::int AS players, (SELECT count(*) FROM saves)::int AS saves`;
-  return json({ ok: true, database: row.db, players: row.players, saves: row.saves });
-}
 
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
-    if (url.searchParams.get('view') === 'health' || url.pathname.endsWith('/health')) return await health();
+    if (url.searchParams.get('view') === 'health' || url.pathname.endsWith('/health')) return await saveHealth(req, 'woodslide');
     const { id, secret } = readPlayer(req);
     const sql = gameDb('woodslide');
     if (!(await checkPlayer(sql, id, secret, false))) return json({ save: null });
@@ -39,16 +33,8 @@ async function store(req: Request) {
     const slot = (body.slot ?? 0) | 0;
     const savedAt = Math.floor(Number(body.savedAt) || Date.now());
     const sql = gameDb('woodslide');
-    await checkPlayer(sql, id, secret, true);
-    // Only overwrite when this save is newer than what the cloud already has.
-    const rows = await sql`
-      INSERT INTO saves (player_id, slot, data, level, saved_at, updated_at)
-      VALUES (${id}, ${slot}, ${JSON.stringify(data)}::jsonb, ${data.level ?? 0}, ${savedAt}, now())
-      ON CONFLICT (player_id, slot) DO UPDATE
-        SET data = EXCLUDED.data, level = EXCLUDED.level, saved_at = EXCLUDED.saved_at, updated_at = now()
-        WHERE saves.saved_at <= EXCLUDED.saved_at
-      RETURNING saved_at`;
-    return json({ ok: true, stored: rows.length > 0, savedAt });
+    await checkPlayer(sql, id, secret, true, req);
+    return await storeSave(req, sql, id, slot, data, savedAt);
   } catch (e) { return fail(e); }
 }
 
