@@ -1,5 +1,6 @@
 // Opt-in integration test against the real API handlers and an isolated garden database.
-// Provision db/garden.sql in a TEST database, then set GARDEN_DATABASE_URL.
+// Provision db/garden.sql, db/garden-economy.sql and db/api-rate-limits.sql in a TEST database.
+// Set GARDEN_DATABASE_URL and leave IDENTITY_DATABASE_URL unset.
 // node --import tsx games/garden/tests/mysteries-api.test.ts
 import assert from 'node:assert/strict';
 import { GET, POST } from '../../../api/garden/index';
@@ -9,10 +10,11 @@ import type { Garden, Action } from '../src/sim';
 if (!process.env.GARDEN_DATABASE_URL) throw new Error('Set GARDEN_DATABASE_URL to an isolated test database');
 const a = { id: crypto.randomUUID(), secret: crypto.randomUUID() }, b = { id: crypto.randomUUID(), secret: crypto.randomUUID() };
 const outsider = { id: crypto.randomUUID(), secret: crypto.randomUUID() };
+const ip = `2001:db8::${crypto.randomUUID().slice(0, 4)}`;
 let code = '';
 async function call(who: typeof a, body?: unknown, expected = 200) {
   const req = new Request(`http://localhost/api/garden?code=${code}`, { method: body ? 'POST' : 'GET',
-    headers: { 'x-player-id': who.id, 'x-player-secret': who.secret }, body: body ? JSON.stringify(body) : undefined });
+    headers: { 'x-player-id': who.id, 'x-player-secret': who.secret, 'x-forwarded-for': ip }, body: body ? JSON.stringify(body) : undefined });
   const res = await (body ? POST(req) : GET(req)), json = await res.json();
   assert.equal(res.status, expected, JSON.stringify(json));
   return json as { code: string; garden: Garden; error?: string };
@@ -28,7 +30,7 @@ try {
   await call(b, { op: 'join', code, nick: '乙' });
   await act(a, [{ op: 'setLoc', loc: null }]);
   await call({ ...a, secret: 'wrong-secret-that-is-long-enough-123' }, undefined, 401);
-  await call(outsider, undefined, 403);
+  await call(outsider, undefined, 404);
   const requestId = crypto.randomUUID();
   const cleanup = [{ op: 'clearLandscape', id: 'native-rock:large' }] as Action[];
   await Promise.all([act(a, cleanup, 200, requestId), act(a, cleanup, 200, requestId)]);
