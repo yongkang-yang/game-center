@@ -4,6 +4,20 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-11-19-golden-bridge-clearance', date: '2026-11-19', title: '金毛轻巧了一点', items: [
+    '金毛从小到大的身形都略小了一点，也能顺利走过吊桥、从桥头踏上草地。',
+  ] },
+  { id: '2026-11-18-golden-ground-contact', date: '2026-11-18', title: '金毛的动作更自然了', items: [
+    '金毛会绕开池边的石头，站立和趴下时脚掌更贴地，转头和低头嗅闻也更顺畅。',
+  ] },
+  { id: '2026-11-18-golden-follow-up', date: '2026-11-18', title: '金毛过桥和低头更自然了', items: [
+    '幼犬能沿桥把发现带回来，金毛坐着时也能低头看向面前的草地。',
+    '花园里尚未结束的流浪猫来访，仍可从提示栏领取原来的花瓣。',
+  ] },
+  { id: '2026-11-18-golden-retriever', date: '2026-11-18', title: '金毛陪你照看花园', items: [
+    '花园现在由金毛陪伴。松鼠、兔子和橘猫的领养与照料告一段落，过去的照料记录会保留。',
+    '金毛走跑和转身更自然了，休息时会轻轻呼吸，也会留意靠近它的动静。',
+  ] },
   { id: '2026-11-18-warehouse-reminder', date: '2026-11-18', title: '满仓提醒更顺手了', items: [
     '如果上次停在材料页，点满仓提醒会回到那一页，并保留选中的物品。',
   ] },

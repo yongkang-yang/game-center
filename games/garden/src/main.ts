@@ -25,9 +25,9 @@ import { ManorCelebration, POND_CENTER } from './home-expansion';
 import { COTTAGE_AT } from './layout';
 import { buildPlant } from './scene/plants';
 import {
-  COMPANIONS, companionOf, type CompanionKind, Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
+  Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
   bloomsLeftOf,
-  partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, fishFeedsLeft, fishFeedNeed, FISH_FEED_HOURS, POND, ALL, PROBLEMS, HAPPENINGS, problemsAt,
+  partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, fishFeedsLeft, fishFeedNeed, FISH_FEED_HOURS, POND, ALL, PROBLEMS, HAPPENINGS, LEGACY_CAT_VISIT, legacyCatVisitActive, problemsAt,
   FISH, fishOf, fishCapacity, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
   NOTE_AREA_R, NOTE_DECOYS, MAX_HIDDEN_NOTES, noteAreaCentre, noteAreas, noteSpotIsland, noteCircles, noteCircleAt, toWorld, type NoteCircle, HOME, FLOWER_ISLET, type IslandId,
@@ -267,9 +267,9 @@ function render() {
   world.setFish(garden.fish, t, fishHungry(garden, t), garden.problems.some((p) => p.kind === 'dirty'), garden.problems.some((p) => p.kind === 'algae'));
   world.setProblems(garden.problems, (i) => heights[i] ?? 0);
   world.setPlotMarks(plotMarks(), (i) => heights[i] ?? 0);
-  const active = garden.happenings.filter((h) => h.at <= t && h.until > t);
   world.setHappenings(
-    active.filter((h) => h.kind !== 'cat' || !garden!.companions?.['orange-cat']).map((h) => ({ id: h.id, kind: h.kind, claimable: HAPPENINGS[h.kind].reward > 0 && !(h.claimedBy ?? []).includes(me) })),
+    garden.happenings.flatMap((h) => h.kind === 'cat' || h.at > t || h.until <= t ? [] :
+      [{ id: h.id, kind: h.kind, claimable: HAPPENINGS[h.kind].reward > 0 && !(h.claimedBy ?? []).includes(me) }]),
     garden.plots.map((p, i) => (p && progress(p, t).stage === 4 ? i : -1)).filter((i) => i >= 0),
     night,
   );
@@ -315,7 +315,6 @@ function render() {
   if (!locPreview) world.setLocation(garden.loc?.lat ?? null, garden.loc?.lon ?? null);
   setRain(kind === 'heavy' || kind === 'thunder' ? 1 : kind === 'rain' || kind === 'hail' ? 0.7 : kind === 'drizzle' || kind === 'sleet' ? 0.4 : 0);
 
-  world.companions.sync(garden, t, night, code);
   // the dog
   dogFinds.sync(code, me);
   const pet = garden.pet;
@@ -325,13 +324,12 @@ function render() {
   world.dog.setGarden(garden);
   world.dog.setState({ visible: !!pet, age: pet ? petAge(pet, t).t : 0, hungry: petHungry(garden, t), night, waiting: !!petWaiting(garden, t), mopey: !!pet && (petSick(pet, t) || petLonely(pet, t)) });
   for (const h of garden.happenings) {
-    if (h.kind !== 'chase' || seenChase.has(h.id)) continue;
+    if (h.kind !== 'chase' || (h.guard && h.guard !== 'dog') || seenChase.has(h.id)) continue;
     seenChase.add(h.id);
     if (t - h.at < 30 * 60_000) {
       const at = h.plot !== undefined ? plotCenter(h.plot) : undefined;
-      if (h.guard && h.guard !== 'dog') { if (at) world.companions.chase(h.guard, at); }
-      else world.dog.chase(at);
-      const name = h.guard && h.guard !== 'dog' ? companionOf(h.guard)!.name : pet?.name ?? '小狗';
+      world.dog.chase(at);
+      const name = pet?.name ?? '小狗';
       toast(`${name}把${critterName(h.what)}赶跑了！`, 'love');
     }
   }
@@ -422,14 +420,11 @@ addNeeds(() => {
     }
   } });
   const eaten = garden.seedLosses?.find((h) => h.at + 12 * HOUR > t);
-  if (eaten) out.push({ id: 'seed-eaten', tone: '', priority: 35, text: '小鸟吃了种子 · 可以重新播种', run: () => { setTool('plant'); toast('空下来的花圃可以重新播种，喂饱宠物或放稻草人能护住种子'); } });
+  if (eaten) out.push({ id: 'seed-eaten', tone: '', priority: 35, text: '小鸟吃了种子 · 可以重新播种', run: () => { setTool('plant'); toast('空下来的花圃可以重新播种，喂饱小狗或放稻草人能护住种子'); } });
   if (garden.problems.length) out.push({ id: 'problem', tone: 'warn', priority: 85, text: `! ${garden.problems.length} 个小麻烦`, run: () => {
     const pr = garden!.problems[0];
     toast(`${PROBLEMS[pr.kind].name}：${PROBLEMS[pr.kind].desc}。点一下花园里的红色标记来处理`, '', 5000);
   } });
-  for (const p of COMPANIONS) if (garden.companions?.[p.kind] && garden.companions[p.kind]!.fedUntil < t) {
-    out.push({ id: `companion:${p.kind}`, tone: 'warn', priority: 79, text: `${p.icon} ${p.name}饿了`, run: () => showCompanion(p.kind) });
-  }
   if (garden.pet && petHungry(garden, t)) out.push({ id: 'dog', tone: 'warn', priority: 80, text: `🐕 ${garden.pet.name}饿了`, run: () => showPet() });
   if (garden.pet && petSick(garden.pet, t)) out.push({ id: 'dogSick', tone: 'warn', priority: 78, text: `🤒 ${garden.pet.name}有点感冒`, run: () => showPet() });
   else if (garden.pet && petLonely(garden.pet, t)) out.push({ id: 'dogLonely', tone: 'love', priority: 60, text: `🥺 ${garden.pet.name}想要摸摸`, run: () => showPet() });
@@ -440,6 +435,11 @@ addNeeds(() => {
     $('btnQuests').click();
   } });
   if (giftReady(garden, me, t)) out.push({ id: 'gift', tone: 'gold', priority: 40, text: '🎁 今日小惊喜', run: () => openGift() });
+  for (const h of garden.happenings) {
+    if (legacyCatVisitActive(h, t) && !h.claimedBy?.includes(me)) {
+      out.push({ id: `legacy-visit:${h.id}`, tone: 'gold', priority: 55, text: `🐈 ${LEGACY_CAT_VISIT.name} · 领取花瓣`, run: () => claim(h.id) });
+    }
+  }
   if (!garden.pet) out.push({ id: 'adopt', tone: 'love', priority: 10, text: '🐕 领养小狗', run: () => openAdopt() });
   // later: farm animals (pet the cow, feed the pigs, collect eggs), materials and factories add their own providers
   return out;
@@ -1014,11 +1014,15 @@ function feedFish(at?: Vector3) {
 function claim(id: string) {
   const h = garden?.happenings.find((x) => x.id === id);
   if (!h) return;
+  if (h.kind === 'cat') {
+    if (!legacyCatVisitActive(h, now())) { toast('已经结束了'); return; }
+    if (!h.claimedBy?.includes(me)) act([{ op: 'claim', id }], `${LEGACY_CAT_VISIT.name} ✿ +${LEGACY_CAT_VISIT.reward}`, sfx.coin);
+    return;
+  }
   const info = HAPPENINGS[h.kind];
   if (!info.reward) { toast(`${info.name}：${info.desc}`); return; }
-  if ((h.claimedBy ?? []).includes(me)) { toast(`${info.name}：你已经${h.kind === 'cat' ? '摸过它了' : '来过了'}`); return; }
-  act([{ op: 'claim', id }], h.kind === 'cat' ? `摸了摸橘猫，它咕噜咕噜的 ✿ +${info.reward}` : h.kind === 'rainbow' ? `对着彩虹许了个愿 ✿ +${info.reward}` : `${info.name} ✿ +${info.reward}`,
-    h.kind === 'cat' ? sfx.meow : sfx.coin);
+  if ((h.claimedBy ?? []).includes(me)) { toast(`${info.name}：你已经来过了`); return; }
+  act([{ op: 'claim', id }], h.kind === 'rainbow' ? `对着彩虹许了个愿 ✿ +${info.reward}` : `${info.name} ✿ +${info.reward}`, sfx.coin);
 }
 
 function findNote(n: Note, at?: { x: number; z: number }, circle?: NoteCircle) {
@@ -1115,6 +1119,8 @@ const NOTE_LOOK_KINDS = ['fold', 'stamp', 'signature'] as const;
 const NOTE_PLACEHOLDER = '写给 TA 的悄悄话……';
 const noteText = $('noteText') as HTMLTextAreaElement;
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
+world.dog.reducedMotion = calmMotion.matches;
+calmMotion.addEventListener('change', () => { world.dog.reducedMotion = calmMotion.matches; });
 let paperLooks: StyleLook[] = [];
 let paperOptions: StyleOption[] = [];
 let paperIndex = 0;
@@ -1425,6 +1431,7 @@ const canvas = world.renderer.domElement;
 let down: { x: number; y: number; id: number; painting: boolean; paint?: 'water' | 'harvest' | null; plots: number[] } | null = null;
 let indoorDrag: {x:number;y:number} | null = null;
 canvas.addEventListener('pointerdown', (e) => {
+  world.dog.clearPointer();
   if (!e.isPrimary && !world.insideHome) { down = null;indoorDrag=null;world.controls.enabled = true;return; }
   if(world.insideHome && indoorDrag)return;
   if (e.button !== 0) return;
@@ -1444,6 +1451,11 @@ canvas.addEventListener('pointermove', (e) => {
       indoorDrag={x:e.clientX,y:e.clientY};
     }
     return;
+  }
+  if (!down && e.pointerType === 'mouse' && world.dog.visible && !calmMotion.matches) {
+    const at = world.pickPlane(e.clientX, e.clientY, world.dog.position.y);
+    if (at) world.dog.pointAt(at.x, at.y, at.z);
+    else world.dog.clearPointer();
   }
   if (petInteraction && e.pointerType === 'mouse' && !down) {
     if (!petInteraction.at) previewPetAt(pickInteractionGround(e.clientX, e.clientY));
@@ -1474,6 +1486,7 @@ const up = (e: PointerEvent) => {
   tap(e.clientX, e.clientY, e.pointerType);
 };
 canvas.addEventListener('pointerup', up);
+canvas.addEventListener('pointerleave', () => world.dog.clearPointer());
 canvas.addEventListener('pointercancel', () => { down = null;indoorDrag=null;world.controls.enabled = !world.insideHome;world.highlight(-1); });
 
 function tap(x: number, y: number, pointer: string) {
@@ -1603,7 +1616,6 @@ function tap(x: number, y: number, pointer: string) {
     // the first tap flies over to the lighthouse island; a tap there opens its panel
     case 'lighthouse': if (world.view !== 'lighthouse') setView('lighthouse'); else lighthouseUI.show(); return;
     case 'farm': void manorUI.onPick(hit.id!); return;
-    case 'companion': showCompanion(hit.id as CompanionKind); return;
     case 'petBed': startPetInteraction('bed'); return;
     case 'dog':
       if (tool === 'feed') feedPet(); else {
@@ -1767,10 +1779,6 @@ function renderShop() {
     case 'pet':
       html = g.pet ? card(g.pet.name, `你们的金毛 · ${PET_STAGES[petAge(g.pet, now()).stage]}`, 0, '看看它', 'data-showpet="1"', false, img(dogThumb(), '金毛'))
         : card('金毛小狗', '会慢慢长大，要每天喂；吃饱了会帮忙赶走偷吃的鸟、兔子、松鼠', 0, '免费领养', 'data-adopt="1"', false, img(dogThumb(), '金毛'));
-      html += COMPANIONS.map((p) => {
-        const saved = g.companions?.[p.kind];
-        return card(`${p.icon} ${p.name}`, p.blurb, 0, saved ? '看看它' : '免费领养', saved ? `data-companion="${p.kind}"` : `data-adoptcompanion="${p.kind}"`);
-      }).join('') + '<p class="muted small-print">每种可领养一只，两个人一起照顾；吃饱能帮忙赶鸟。鸟是来找种子的野生访客。</p>';
       if (g.pet) html += PET_FOODS.filter((f) => f.treat).map((f) => card(`${f.icon} ${f.name}`, `${f.blurb} · 亲密度 +${f.love}${g.pet!.pantry?.[f.id] ? ` · 储物柜里 ${g.pet!.pantry[f.id]} 份` : ''}`, f.price, '买一份', `data-buytreat="${f.id}"`)).join('')
         + `<p class="muted small-print">零食放在储物柜里，在小狗面板里给它；每人每天最多给 2 次。</p>`;
       break;
@@ -1798,11 +1806,6 @@ $('shopList').addEventListener('click', async (e) => {
   if (b.dataset.buytreat) await act([{ op: 'buyTreat', food: b.dataset.buytreat as PetFoodId }], `买了${petFood(b.dataset.buytreat)!.name}，放进了储物柜`, sfx.coin);
   if (b.dataset.buydecor) await act([{ op: 'buyDecor', kind: b.dataset.buydecor as DecorKind }], `买了${decorOf(b.dataset.buydecor).name}，去仓库的装饰分类摆出来`, sfx.coin);
   if (b.dataset.expand) { $('shopModal').hidden = true; openExpand(); }
-  if (b.dataset.adoptcompanion) {
-    const kind = b.dataset.adoptcompanion as CompanionKind;
-    if (await act([{ op: 'adoptCompanion', kind }], `${companionOf(kind)!.name}来到了花园！`, sfx.tap)) { $('shopModal').hidden = true; showCompanion(kind); }
-  }
-  if (b.dataset.companion) { $('shopModal').hidden = true; showCompanion(b.dataset.companion as CompanionKind); return; }
   if (b.dataset.openConstruction) { $('shopModal').hidden = true; noticeCenter.open('construction'); return; }
   if (b.dataset.adopt) { $('shopModal').hidden = true; openAdopt(); return; }
   if (b.dataset.showpet) { $('shopModal').hidden = true; showPet(); return; }
@@ -1914,31 +1917,9 @@ $('subBar').addEventListener('click', async (e) => {
   if (ok) cancelPetInteraction(); else renderPetInteraction();
 });
 
-// ---------- companion care ----------
-function showCompanion(kind: CompanionKind) {
-  openInfo(() => {
-    const def = companionOf(kind), p = garden?.companions?.[kind];
-    if (!def || !p) return '';
-    const hungry = p.fedUntil < now(), full = p.fedUntil > now() + 12 * HOUR;
-    return `<h3>${def.icon} ${def.name}</h3><p>${def.blurb}</p>
-      <p>${hungry ? '肚子饿了，喂饱后就会帮忙赶鸟' : '吃饱了，正在帮忙照看种子'}</p>
-      <button class="primary" data-companionfeed="${kind}" ${full ? 'disabled' : ''}>喂${def.food} · 免费</button>
-      <button data-companionpet="${kind}">摸摸它</button>
-      <p class="muted small-print">不会离开花园；抚摸没有次数限制。与来访的野生小动物分开照顾。</p>`;
-  });
-}
 $('infoBody').addEventListener('click', async (e) => {
   if ((e.target as HTMLElement).closest('[data-craft-planter]')) {
     await act([{op:'craftPlanter'}], '花盆做好，已放入装饰仓库', sfx.tap);
-    return;
-  }
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
-  if (!b || b.disabled) return;
-  const kind = (b.dataset.companionfeed ?? b.dataset.companionpet) as CompanionKind;
-  if (!companionOf(kind)) return;
-  const feeding = !!b.dataset.companionfeed;
-  if (await act([{ op: feeding ? 'feedCompanion' : 'petCompanion', kind }], feeding ? '吃得香香的' : '它靠过来蹭了蹭你', feeding ? sfx.feed : sfx.tap)) {
-    world.companions.react(kind, feeding ? 'nibble' : 'roll'); showCompanion(kind);
   }
 });
 
@@ -2904,7 +2885,7 @@ document.querySelector('#welcome .tabs')!.addEventListener('click', (e) => {
 function awaySummary(since: number): string | null {
   if (!garden) return null;
   const parts: string[] = [];
-  for (const h of garden.happenings) if (h.at > since) parts.push(HAPPENINGS[h.kind].name);
+  for (const h of garden.happenings) if (h.at > since && h.kind !== 'cat' && (!h.guard || h.guard === 'dog')) parts.push(HAPPENINGS[h.kind].name);
   const probs = garden.problems.filter((p) => p.at > since);
   if (probs.length) parts.push(`出现了${[...new Set(probs.map((p) => PROBLEMS[p.kind].name))].join('、')}`);
   return parts.length ? `你不在的时候：${[...new Set(parts)].slice(0, 4).join('，')}` : null;

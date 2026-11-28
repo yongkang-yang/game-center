@@ -40,7 +40,7 @@
       "catalog": "assets/garden/pets/catalog.json",
       "readme": "assets/garden/pets/README.md",
       "source_records": "assets/garden/source-manifest.json",
-      "note": "Three adoptable companions; the bird is a wild seed pest, never a pet. Imported for BD-188 follow-up on 2026-10-17."
+      "note": "Retired companion assets are preserved alongside the active wild seed bird. Imported for BD-188 follow-up on 2026-10-17."
     }
   ]
 }

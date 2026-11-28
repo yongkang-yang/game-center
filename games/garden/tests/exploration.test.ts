@@ -119,7 +119,7 @@ assert.equal(JSON.stringify(rejected), beforeReject);
 assert.throws(() => act(rejected, [{ op: 'observe', place: 'future-palace' } as unknown as Action]), /无法观察/);
 assert.equal(rejected.exploration, undefined);
 
-// Fish, dog caps, a missing pet, and a cat that was or was not met.
+// Fish, dog caps, a missing pet, and retired cat encounters.
 const animals = make();
 assert.throws(() => act(animals, [{ op: 'feed' }]), /饱着/);
 assert.equal(animals.exploration, undefined);
@@ -158,15 +158,38 @@ for (let n = 0; n < PLAYS_COUNTED + 1; n++) act(animals, [{ op: 'ball' }]);
 assert.equal(stat(animals, 'ball')?.operations, PLAYS_COUNTED);
 assert.throws(() => act(animals, [{ op: 'claim', id: 'no-such-cat' }]), /结束/);
 assert.equal(stat(animals, 'cat'), undefined);
-animals.happenings.push({ id: 'cat-1', kind: 'cat', at: now, until: now + day, claimedBy: [] });
-act(animals, [{ op: 'claim', id: 'cat-1' }]);
-act(animals, [{ op: 'claim', id: 'cat-1' }]);
-act(animals, [{ op: 'claim', id: 'cat-1' }], 'b');
-assert.equal(stat(animals, 'cat')?.operations, 1);
-assert.equal(stat(animals, 'cat', 'b')?.operations, 1);
 animals.happenings.push({ id: 'rainbow-1', kind: 'rainbow', at: now, until: now + day, claimedBy: [] });
 act(animals, [{ op: 'claim', id: 'rainbow-1' }]);
-assert.equal(stat(animals, 'cat')?.operations, 1);
+assert.equal(stat(animals, 'cat'), undefined);
+
+// Legacy visits can still pay the original reward, including for old pages without request IDs.
+const oldVisit = make();
+oldVisit.happenings.push({ id: 'old-cat', kind: 'cat', at: now - HOUR, until: now + HOUR });
+const restoredVisit = JSON.parse(JSON.stringify(oldVisit)) as Garden;
+const oldClaim = { op: 'claim', id: 'old-cat' } as const;
+const startPetals = restoredVisit.petals;
+act(restoredVisit, [oldClaim], 'a', now, '');
+assert.equal(restoredVisit.petals, startPetals + 5);
+assert.equal(restoredVisit.album.claimed, 1);
+assert.deepEqual(restoredVisit.happenings[0].claimedBy, ['a']);
+act(restoredVisit, [oldClaim], 'a', now, '');
+assert.equal(restoredVisit.petals, startPetals + 5, 'a repeated claim cannot pay out again');
+act(restoredVisit, [oldClaim], 'b', now);
+assert.equal(restoredVisit.petals, startPetals + 10, 'both members keep their original reward');
+assert.equal(restoredVisit.album.claimed, 2);
+act(restoredVisit, [], 'b', now);
+assert.equal(stat(restoredVisit, 'cat'), undefined);
+assert.equal(stat(restoredVisit, 'cat', 'b'), undefined);
+assert.throws(() => act(oldVisit, [oldClaim], 'b', now + HOUR), /结束/);
+assert.equal(oldVisit.petals, startPetals, 'an expired visit pays no reward');
+
+oldVisit.happenings[0].claimedBy = ['a'];
+act(oldVisit, [oldClaim], 'b', now);
+act(oldVisit, [], 'b', now);
+assert.equal(stat(oldVisit, 'cat')?.operations, 1, 'pre-retirement cat encounters still count');
+assert.equal(stat(oldVisit, 'cat', 'b'), undefined, 'a late petal claim adds no encounter');
+assert.ok(memberView(oldVisit, 'a').messageStyles?.members.a?.owned.includes('paper:cat'));
+assert.ok(!memberView(oldVisit, 'b').messageStyles?.members.b?.owned.includes('paper:cat'));
 
 // Notes, signs, shaking a grown tree, and a same-request pet replay.
 const notes = make();
