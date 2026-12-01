@@ -1,6 +1,6 @@
 # Industrial progression and economy baseline
 
-Work items: [DUET-42](https://app.plane.so/yongkang/browse/DUET-42), [DUET-176](https://app.plane.so/yongkang/browse/DUET-176), [DUET-31](https://app.plane.so/yongkang/browse/DUET-31), [DUET-14](https://app.plane.so/yongkang/browse/DUET-14), [DUET-40](https://app.plane.so/yongkang/browse/DUET-40).
+Work items: [DUET-42](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-42), [DUET-176](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-176), [DUET-31](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-31), [DUET-14](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-14), [DUET-40](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-40).
 
 ## Evidence and scope
 

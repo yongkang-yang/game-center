@@ -4,7 +4,7 @@
 >
 > This document defines **visual presentation, not player placement**. It does not prescribe the geography, settlement layout, roads, sects, world history, or game mechanics that the author and players decide.
 >
-> Planning: [DUET-48](https://app.plane.so/yongkang/browse/DUET-48) (global art direction), [DUET-26](https://app.plane.so/yongkang/browse/DUET-26) (performance), and [DUET-161](https://app.plane.so/yongkang/browse/DUET-161) (cultivation world).
+> Planning: [DUET-48](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-48) (global art direction), [DUET-26](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-26) (performance), and [DUET-161](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-161) (cultivation world).
 
 ## 1. Visual goal and decision priority
 
@@ -59,9 +59,9 @@
 | Origin cultivation continent | Original Chinese xianxia architecture, blue-green mountains, cloud seas, wooded valleys and temples | Storybook-level low-poly polish, a handcrafted feel, not photorealism |
 | Upper realm and future continents | Distinct local climates, architecture, cultural motifs, and intelligent creature design | Recognizably related shapes, materials, character scale, and visual quality |
 
-- Region names, coordinates, terrain relationships, sects, and historical facts must come from **user-approved content in [DUET-153](https://app.plane.so/yongkang/browse/DUET-153)**. Do not invent a canonical map based on a concept painting.
-- Follow [DUET-174](https://app.plane.so/yongkang/browse/DUET-174) for geographic partitions and load/unload boundaries; a large-looking continent does not justify loading it all at once.
-- All 12 named intelligent upper-realm creatures require distinctive original character designs under [DUET-155](https://app.plane.so/yongkang/browse/DUET-155): their silhouettes, clothing, and lived histories must remain identifiable. Ordinary monster GLBs do not substitute for their primary character models.
+- Region names, coordinates, terrain relationships, sects, and historical facts must come from **user-approved content in [DUET-153](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-153)**. Do not invent a canonical map based on a concept painting.
+- Follow [DUET-174](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-174) for geographic partitions and load/unload boundaries; a large-looking continent does not justify loading it all at once.
+- All 12 named intelligent upper-realm creatures require distinctive original character designs under [DUET-155](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-155): their silhouettes, clothing, and lived histories must remain identifiable. Ordinary monster GLBs do not substitute for their primary character models.
 - Keep internal spoilers and author-facing concept art separate from player-visible previews, maps, model browsers, and announcements. Do not reveal undiscovered regions, sects, true identities, seals, or story outcomes.
 
 ## 4. Asset reuse and production priority
@@ -93,7 +93,7 @@ Use explicit asset states:
 - Keep comparable screenshots at the same camera framing: default view and close-ups; day/night; relevant weather and seasons; desktop and a 390px mobile viewport.
 - Review four areas: **(1)** target style and atmosphere, **(2)** coherence with neighboring assets, **(3)** player interaction, occlusion and saved state, **(4)** frame rate, download size, and memory release when leaving a region.
 - Require an **independent reviewer not involved in production**. The user makes the final calls on visual direction, prominent buildings, and important characters.
-- Follow [DUET-26](https://app.plane.so/yongkang/browse/DUET-26) and AGENTS.md for compression, triangle budgets, and lazy loading. Cultivation-continent models only begin loading after a relevant flight destination is selected; they must not enter the manor's first-screen asset bundle.
+- Follow [DUET-26](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-26) and AGENTS.md for compression, triangle budgets, and lazy loading. Cultivation-continent models only begin loading after a relevant flight destination is selected; they must not enter the manor's first-screen asset bundle.
 - Every visual PR should include comparative screenshots and actual asset IDs/paths. Importing a licensed model by itself is **not evidence of successful art review**.
 
 ## 6. First visual-upgrade pass (planned, not implemented)
