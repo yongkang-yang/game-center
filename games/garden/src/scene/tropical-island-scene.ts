@@ -38,7 +38,6 @@ export class TropicalIslandScene {
   private aircraft = region();
   private dock = region();
   readonly detail = this.terrain.root;
-  private proxy = new Group();
   private lamps: PointLight[] = [];
   private garden?: Garden;
   private clock = 0;
@@ -48,9 +47,7 @@ export class TropicalIslandScene {
     this.group.name = 'tropical-island'; this.group.position.copy(point(ISLAND_DESIGN[TROPICAL].at)); this.group.userData.tropical = 'show';
     this.plane.name = 'tropical-freighter'; this.plane.userData.tropical = 'show'; this.plane.add(this.aircraft.root);
     this.cargoDock.name = 'tropical-airport-dock'; this.cargoDock.userData.tropical = 'show'; this.cargoDock.position.copy(point(CARGO_DOCK)); this.cargoDock.add(this.dock.root);
-    this.group.add(this.detail, this.proxy);
-    const distant = new Geo(); distant.ell(0, -2, 0, 5.8, 2.2, 5.4, '#948b77', 10, 4); distant.ell(0, -.05, 0, 5.8, .2, 5.4, '#9bb36e', 12, 3); distant.ell(-2, 2, -2, 2, 2, 2, '#79a06c', 7, 4);
-    this.proxy.add(ownedGeo(distant));
+    this.group.add(this.detail);
     const crate = new Geo(); crate.box(0, 0, 0, .36, .4, .36, '#ba9b75'); this.bridgeCrate.add(ownedGeo(crate));
     const handling = new Geo(); handling.box(0, .15, 0, .28, .3, .28, '#b5a379'); this.loadingCrate.add(ownedGeo(handling));
     scene.add(this.group, this.plane, this.cargoDock, this.bridgeCrate, this.loadingCrate);
@@ -75,7 +72,10 @@ export class TropicalIslandScene {
   private buildIsland(low: boolean) {
     const r = this.terrain; this.clear(r); this.lamps = [];
     const base = new Group(); base.position.y = -TROPICAL_DECK; r.root.add(base);
-    const fallback = new Geo(); fallback.ell(0, TROPICAL_DECK - 2, 0, 5.8, 2, 5.4, '#a3af7d', 10, 4); base.add(ownedGeo(fallback)); this.mount('island_base', base, r, low);
+    const fallback = new Geo();
+    fallback.ell(0, TROPICAL_DECK - 2, 0, 5.8, 2.2, 5.4, '#948b77', 10, 4);
+    fallback.ell(0, TROPICAL_DECK - .05, 0, 5.8, .2, 5.4, '#9bb36e', 12, 3);
+    base.add(ownedGeo(fallback)); this.mount('island_base', base, r, low);
     const jungle = new Group(); jungle.position.copy(point(TROPICAL_PADS.jungle)); r.root.add(jungle); this.mount('jungle_hill', jungle, r, low);
     for (const id of ['seed', 'herb', 'depot'] as const) {
       const f = this.garden!.tropicalIsland.facilities[id], pad = TROPICAL_PADS[id], root = new Group(); root.name = `tropical-${id}-mount`; root.position.copy(point(pad)); r.root.add(root);
@@ -114,10 +114,10 @@ export class TropicalIslandScene {
     const islandNear = target.distanceTo(this.group.position) < 17 || camera.distanceTo(this.group.position) < 24;
     const airportNear = target.distanceTo(point(AIRPORT_AT)) < 23 || camera.distanceTo(point(AIRPORT_AT)) < 32;
     this.group.visible = known && (islandNear || airportNear);
-    const islandKey = known && islandNear ? JSON.stringify([low, (['seed', 'herb', 'depot'] as const).map(id => { const f = g.tropicalIsland.facilities[id]; return [f.level, f.construction?.target]; })]) : '';
-    if (islandKey !== this.terrain.key) { this.terrain.key = islandKey; if (islandKey) this.buildIsland(low); else { this.clear(this.terrain); this.lamps = []; } }
-    this.detail.visible = !!islandKey; this.proxy.visible = !islandKey;
-    for (const lamp of this.lamps) lamp.intensity = night ? 1.1 : 0;
+    const terrainLow = low || !islandNear;
+    const islandKey = this.group.visible ? JSON.stringify([terrainLow, (['seed', 'herb', 'depot'] as const).map(id => { const f = g.tropicalIsland.facilities[id]; return [f.level, f.construction?.target]; })]) : '';
+    if (islandKey !== this.terrain.key) { this.terrain.key = islandKey; if (islandKey) this.buildIsland(terrainLow); else { this.clear(this.terrain); this.lamps = []; } }
+    for (const lamp of this.lamps) { lamp.visible = islandNear; lamp.intensity = night ? 1.1 : 0; }
     const line = g.freight.lines?.[TROPICAL_LINE], voyage = line?.voyage && g.freight.voyages.find(v => v.id === line.voyage);
     const atAirport = !line || line.leg === 1;
     const flight = tropicalFlight(voyage || undefined, now, atAirport); this.plane.position.copy(flight.at); this.plane.lookAt(flight.ahead);

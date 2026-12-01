@@ -25,7 +25,7 @@ export class VolcanoIslandScene {
   private detail = new Group();
   private anchor = new Group();
   private anchorKey = '';
-  private distant = new Group();
+  private fallbackTerrain: Group;
   private shipShape = new Group();
   private shipCargo = new Group();
   private models: Object3D[] = [];
@@ -44,7 +44,7 @@ export class VolcanoIslandScene {
     const at = ISLAND_DESIGN[VOLCANO].at;
     this.group.position.set(at.x, at.y, at.z); this.group.name = 'volcano-island'; this.group.userData.volcano = 'show';
     this.airship.name = 'lava-airship'; this.airship.userData.volcano = 'show';
-    this.group.add(this.detail, this.distant); this.airship.add(this.shipShape, this.shipCargo, this.lamp);
+    this.group.add(this.detail); this.airship.add(this.shipShape, this.shipCargo, this.lamp);
     scene.add(this.group, this.airship, this.anchor);
     this.anchor.position.set(WORLD_PLAN.volcano.dock.x, .45, WORLD_PLAN.volcano.dock.z); this.anchor.userData.volcano = 'show'; this.group.visible = false; this.airship.visible = false;
     const g = new Geo();
@@ -52,7 +52,7 @@ export class VolcanoIslandScene {
     g.ell(0, -.1, 0, 10.7, .35, 11.7, '#746c70', 12, 3);
     g.ell(-2, 2, -3, 4, 4, 3.8, '#8f7270', 9, 4);
     g.ell(-2, 5, -3, 1.7, .25, 1.5, '#de8658', 9, 3);
-    this.distant.add(g.toGroup({ glow, cast: false, receive: false }));
+    this.fallbackTerrain = g.toGroup({ glow, cast: false, receive: false });
   }
   sync(g: Garden, now: number) {
     this.garden = g; this.clock = now - Date.now();
@@ -104,8 +104,8 @@ export class VolcanoIslandScene {
   }
   private build(low: boolean) {
     this.clear(this.detail); this.siteLamps = [];
-    const base = this.distant.children[0].clone();
-    // The distant geometry is shared with its own permanent silhouette.
+    const base = this.fallbackTerrain.clone();
+    // Keep the shared fallback geometry intact when unmounting the regional models.
     base.traverse(o => { o.userData.volcanoModel = true; });
     const baseMount = new Group(); baseMount.add(base); this.detail.add(baseMount);
     this.mount('island_base', baseMount, low, 24, false, true);
@@ -157,13 +157,13 @@ export class VolcanoIslandScene {
     const g = this.garden; if (!g) return;
     const anchorNear = target.distanceTo(this.anchor.position) < 18 || camera.distanceTo(this.anchor.position) < 25;
     this.anchor.visible = !!g.volcanoIsland.facilities.anchor.level && anchorNear;
-    const near = this.group.visible && (target.distanceTo(this.group.position) < 26 || camera.distanceTo(this.group.position) < 40);
-    const key = this.group.visible ? JSON.stringify([near, low, FACILITIES.map(id => [g.volcanoIsland.facilities[id].level, g.volcanoIsland.facilities[id].construction?.target]),
+    const targetDistance = target.distanceTo(this.group.position), cameraDistance = camera.distanceTo(this.group.position);
+    const near = this.group.visible && (targetDistance < 26 || cameraDistance < 40);
+    const regional = this.group.visible && (targetDistance < 44 || cameraDistance < 52);
+    const terrainLow = low || !near;
+    const key = regional ? JSON.stringify([terrainLow, FACILITIES.map(id => [g.volcanoIsland.facilities[id].level, g.volcanoIsland.facilities[id].construction?.target]),
       !!g.freight.depots[producerDepot('oil')]?.stock.crude, !!g.freight.depots[MOORING]?.stock.crude]) : '';
-    if (key !== this.key) { this.key = key; if (near) this.build(low); else this.clear(this.detail); }
-    this.detail.visible = near;
-    // Keep the large proxy out of the manor composition while retaining it around the transport routes.
-    this.distant.visible = !near && (target.distanceTo(this.group.position) < 44 || camera.distanceTo(this.group.position) < 52);
+    if (key !== this.key) { this.key = key; if (key) this.build(terrainLow); else this.clear(this.detail); }
     if (near) this.visited = true;
     const shipNear = this.visited && this.airship.visible && (near || target.distanceTo(this.airship.position) < 16);
     const shipKey = `${this.airship.visible}:${shipNear}:${low}:${g.volcanoIsland.facilities.airship.level}`;
@@ -180,7 +180,7 @@ export class VolcanoIslandScene {
         if (shipNear) this.mount(`airship_lv${g.volcanoIsland.facilities.airship.level}`, this.shipShape, low, 5.2, true);
       }
     }
-    for (const lamp of this.siteLamps) lamp.intensity = night ? 1.8 : 0;
+    for (const lamp of this.siteLamps) { lamp.visible = near; lamp.intensity = night ? 1.8 : 0; }
     const tool = this.detail.getObjectByName('mine-tool'), drive = this.detail.getObjectByName('pump-drive');
     if (tool) tool.rotation.z = Math.sin(t * 1.7) * .35;
     if (drive) drive.rotation.x = Math.sin(t * 1.1) * .2;

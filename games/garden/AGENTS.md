@@ -196,9 +196,9 @@ Existing golden retriever pipeline: scripts/blender/golden_from_ai.py cleans an 
 Every visual or scene change must pass these steps:
 
 1. Run npm run build && npm run dev:garden:local. Open http://localhost:4321 with Playwright/Chromium. Use /api/dev/* to set time, weather, and growth consistently.
-2. Capture the default camera and a close-up, daytime and nighttime, both desktop and mobile at 390px width; include weather and seasons when they affect appearance. For before/after comparisons, use the **same camera and conditions**. For actual 3D models, also include inspect_and_preview.py previews.
+2. Capture the default camera and a close-up, daytime and nighttime, on a desktop viewport (Duet Garden is desktop-only; mobile adaptation is intentionally removed); include weather and seasons when they affect appearance. For before/after comparisons, use the **same camera and conditions**. For actual 3D models, also include inspect_and_preview.py previews.
 3. Ask an agent **who did not produce the work** to assess screenshots, available reference imagery, DESIGN.md, and section 2.4. Review style, proportions, occlusion, readability, nighttime rendering, and performance. Do not self-approve the results.
-4. Fix findings before submission and show screenshots to the user. When modifying the asset registry, run python3 scripts/assets/check_garden_catalog.py. Validate Quaternius assets with their existing validator when applicable. Respect DUET-26 lazy-loading and mobile performance budgets.
+4. Fix findings before submission and show screenshots to the user. When modifying the asset registry, run python3 scripts/assets/check_garden_catalog.py. Validate Quaternius assets with their existing validator when applicable. Respect DUET-26 lazy-loading and desktop performance budgets.
 
 ## 4. Game design principles
 

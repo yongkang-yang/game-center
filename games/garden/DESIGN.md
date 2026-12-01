@@ -90,7 +90,7 @@ Use explicit asset states:
 
 ## 5. Visual acceptance and performance
 
-- Keep comparable screenshots at the same camera framing: default view and close-ups; day/night; relevant weather and seasons; desktop and a 390px mobile viewport.
+- Keep comparable screenshots at the same camera framing: default view and close-ups; day/night; relevant weather and seasons; on desktop viewports (Duet Garden targets desktop only; mobile adaptation has been removed).
 - Review four areas: **(1)** target style and atmosphere, **(2)** coherence with neighboring assets, **(3)** player interaction, occlusion and saved state, **(4)** frame rate, download size, and memory release when leaving a region.
 - Require an **independent reviewer not involved in production**. The user makes the final calls on visual direction, prominent buildings, and important characters.
 - Follow [DUET-26](https://app.plane.so/yongkang/browse/DUET-26) and AGENTS.md for compression, triangle budgets, and lazy loading. Cultivation-continent models only begin loading after a relevant flight destination is selected; they must not enter the manor's first-screen asset bundle.

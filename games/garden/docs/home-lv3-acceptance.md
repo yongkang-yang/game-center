@@ -21,18 +21,19 @@ placed them. Occupied optional plots require clearance before starting work.
 
 ## Art mounts
 
-The [model catalog](../../../assets/garden/manor-lv3/catalog.json) lists six
-existing models and their low-detail variants for portrait and low-quality
-views. When a download fails, the cottage uses its Lv2 shell and the pond,
-boardwalk, rowboat, fountain and woodshop retain procedural geometry. The
-observatory remains the sole unassigned mount. DUET-18's guest cottage uses its
-own exterior and clear-footprint rule.
+The [model catalog](../../../assets/garden/manor-lv3/catalog.json) records the
+supplied manor models. Upgraded cottages reuse the existing entrance threshold.
+The guest cottage has its own exterior and appears when its footprint is clear.
 
-Cottage art uses the existing home position and rotation. Pond shore art mounts
-at the pond center. The boardwalk and rowboat use their existing pond-local
-transforms. The fountain and woodshop use the centers in `AMENITIES`. Preserve the existing protected
-bounds and entry coordinates when replacing placeholders. Keep the pond as the
-live basin for fish and water interactions.
+The live basin, shoreline, dock and boardwalk follow the pond contour selected
+for the garden. An occupied new bank uses a smaller contour to preserve placed
+objects. At Lv3, check the waterfall and the rowboat at the boardwalk. The boat
+has a procedural fallback while its model loads. The observatory plot stays empty until its exterior is available.
+
+Check both satellite bridges at Lv2 and Lv3. Their mainland ends follow the
+expanded lawn, and the far ends follow the farm and flower islet. Verify that
+the deck is visible over open air and that the dog can reach both landings.
+Saved decorations and flower beds should stay registered to their islands.
 
 ## Scene review
 

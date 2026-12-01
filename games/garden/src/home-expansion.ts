@@ -1,5 +1,6 @@
+import { AMENITIES, amenityPlot } from './manor-amenities.js';
 import type { Garden } from './sim.js';
-import { HOME } from './islands.js';
+import { FARM, FLOWER_ISLET, HOME, ISLAND_DESIGN, manorIslandPose, type IslandId } from './islands.js';
 
 export const HOME_PROJECTS = ['home_land', 'home_cottage', 'home_pond', 'home_final_land', 'home_landscape'] as const;
 export type HomeProject = typeof HOME_PROJECTS[number];
@@ -27,13 +28,38 @@ export function homeTerrainLevel(g: State) {
 }
 
 /** Older saves stored the footprint in island.level, including test gardens with a pre-grown ring. */
-export function syncHomeProgress(g: State) {
+export function syncHomeProgress(g: State & Partial<Pick<Garden, 'notes'>>) {
   const island = g.islands.find(i => i.id === HOME);
   if (!island) return;
   island.terrainLevel = homeTerrainLevel(g);
   island.level = homeLv3Complete(g) ? 3 : homeComplete(g) ? 2 : 1;
+  // Notes predate island-local storage. Their shuffled hints also move with the
+  // grass beneath them, including a decoy on a different island from the note.
+  for (const note of g.notes ?? []) {
+    const p = note.place;
+    if (!p?.island || (p.terrainLevel ?? 1) === island.terrainLevel) continue;
+    const delta = (id: IslandId) => {
+      const old = manorIslandPose(id, p.terrainLevel ?? 1).at;
+      const next = manorIslandPose(id, island.terrainLevel).at;
+      return { x: next.x - old.x, z: next.z - old.z };
+    };
+    const d = delta(p.island);
+    if (p.x !== undefined) p.x += d.x;
+    if (p.z !== undefined) p.z += d.z;
+    if (p.cx !== undefined) p.cx += d.x;
+    if (p.cz !== undefined) p.cz += d.z;
+    for (const circle of p.areas ?? []) {
+      // Legacy circles record island ground height, unique among these three lawns.
+      const id = [FLOWER_ISLET, FARM].find(id => ISLAND_DESIGN[id].at.y === circle.y);
+      if (!id) continue;
+      const shift = delta(id);
+      circle.x += shift.x;
+      circle.z += shift.z;
+    }
+    p.terrainLevel = island.terrainLevel;
+  }
 }
-export const homePondLevel = (g: State) => homeLv3Complete(g) ? 3 : homeDone(g, 'home_pond') ? 2 : 1;
+export const homePondLevel = (g: State): 1 | 2 | 3 => homeLv3Complete(g) ? 3 : homeDone(g, 'home_pond') ? 2 : 1;
 export const homeComplete = (g: Construction) => HOME_LV2_PROJECTS.every(id => homeDone(g, id));
 export const fishCapacity = (g: State) => homePondLevel(g) >= 2 ? 16 : 10;
 const HOME_LV2_PROJECTS = ['home_land', 'home_cottage', 'home_pond'] as const;
@@ -91,15 +117,80 @@ export function liveHomeLv3Milestones(g: State, now: number) {
 }
 
 export const POND_CENTER = { x: -4.7, z: 3.7 };
-/** Grow towards the new west/south lawn; the old garden-facing bank and centre stay fixed. */
-export function pondRadii(level: number, x: number, z: number) {
-  return { rx: 1.55 + (level >= 2 && x < 0 ? .75 : 0), rz: 1.2 + (level >= 2 && z > 0 ? .65 : 0) };
+
+export type PondShape = 1 | 2 | 3 | 'legacy';
+type PondOccupants = Partial<Pick<Garden, 'decor' | 'trees' | 'pet'>>;
+
+// The steeply curving front bay can cross the side of the old basin even
+// when its center is dry. Test its full footprint for each expanded bank once.
+const oldFountainWet = new Set<PondShape>();
+{
+  const plot = amenityPlot({ expansion: { built: [{ project: 'manor_fountain' }] } }, 'fountain');
+  for (const shape of [2, 3] as const) {
+    for (let i = 0; i < 64; i++) {
+      const angle = i * Math.PI / 32;
+      const radius = plot.radius + .18;
+      if (inPond(plot.x + radius * Math.cos(angle), plot.z + radius * Math.sin(angle), shape, .08)) {
+        oldFountainWet.add(shape);
+        break;
+      }
+    }
+  }
 }
-export function pondPoint(level: number, angle: number, margin = 0) {
-  const x = Math.cos(angle), z = Math.sin(angle), { rx, rz } = pondRadii(level, x, z);
-  return { x: x * (rx + margin), z: z * (rz + margin) };
+
+/** Older shorelines remain available when the expanded bank would cover saved objects. */
+export function homePondShape(g: State & PondOccupants): PondShape {
+  const level = homePondLevel(g);
+  if (level === 1) return 1;
+  const fountain = amenityPlot(g, 'fountain');
+  const oldFountain = fountain !== AMENITIES.fountain;
+  const overlaps = (shape: PondShape) => {
+    if (oldFountain && oldFountainWet.has(shape)) return true;
+    const nearBank = (o: { island?: string; x: number; z: number }, margin: number) =>
+      (o.island ?? HOME) === HOME && inPond(o.x, o.z, shape, margin + .16);
+    return g.decor?.some(o => nearBank(o, ['bench', 'swing', 'arch'].includes(o.kind) ? .85 : .55))
+      || g.trees?.some(o => nearBank(o, .75))
+      || (g.pet?.bed && nearBank(g.pet.bed, .5));
+  };
+  if (overlaps(2)) return 'legacy';
+  return level === 3 && !overlaps(3) ? 3 : 2;
 }
-export function inPond(x: number, z: number, level = 1, margin = 0) {
-  const dx = x - POND_CENTER.x, dz = z - POND_CENTER.z, { rx, rz } = pondRadii(level, dx, dz);
-  return (dx / (rx + margin)) ** 2 + (dz / (rz + margin)) ** 2 < 1;
+
+function pondRadius(shape: PondShape, angle: number) {
+  const x = Math.cos(angle), z = Math.sin(angle);
+  const expanded = shape !== 1;
+  const rx = x < 0 ? (shape === 3 ? 4.80 : shape === 2 ? 3.55 : expanded ? 2.3 : 1.55)
+    : 1.55 + Math.max(0, z) ** 2 * (shape === 3 ? 5.2 : shape === 2 ? 1.35 : 0);
+  const rz = z > 0 ? (shape === 3 ? 4.45 : shape === 2 ? 2.85 : expanded ? 1.85 : 1.2)
+    : (shape === 3 ? .98 : shape === 2 ? 1.42 : 1.2);
+  const scallop = shape === 2 || shape === 3
+    ? (Math.sin(3 * angle + .72) - Math.sin(.72)) * .096 + Math.sin(5 * angle) * .094
+    : 0;
+  // The garden's southwest lantern stands at the inside shoulder of the cove.
+  const coveAngle = Math.atan2(z, x);
+  const lanternCove = (shape === 2 || shape === 3) && coveAngle > 0 && coveAngle < .44
+    ? .70 * Math.sin(coveAngle * Math.PI / .44) ** 2 : 0;
+  // The waterfront widens into the front lawn, along the diagonal between
+  // the south fence and the island rim. Keep the lamp on its dry shoulder.
+  const terraceArc = (coveAngle - .25) / 1.15;
+  const frontBay = terraceArc > 0 && terraceArc < 1
+    ? Math.sin(Math.PI * terraceArc) ** 2 * (shape === 3 ? 3.6 : shape === 2 ? .55 : 0)
+    : 0;
+  return 1 / Math.hypot(x / rx, z / rz) + scallop - lanternCove + frontBay;
+}
+
+/** Pond-local coordinates along the shoreline. Margin is measured radially in world units. */
+export function pondPoint(shape: PondShape, angle: number, margin = 0) {
+  const r = Math.max(0, pondRadius(shape, angle) + margin);
+  return { x: Math.cos(angle) * r, z: Math.sin(angle) * r };
+}
+export function inPond(x: number, z: number, shape: PondShape = 1, margin = 0) {
+  const dx = x - POND_CENTER.x, dz = z - POND_CENTER.z;
+  if (shape === 1 || shape === 'legacy') {
+    const rx = shape === 'legacy' && dx < 0 ? 2.3 : 1.55;
+    const rz = shape === 'legacy' && dz > 0 ? 1.85 : 1.2;
+    return (dx / (rx + margin)) ** 2 + (dz / (rz + margin)) ** 2 < 1;
+  }
+  if (dx < -4.7 - margin || dx > 6.5 + margin || dz < -1.6 - margin || dz > 6.5 + margin) return false;
+  return Math.hypot(dx, dz) < pondRadius(shape, Math.atan2(dz, dx)) + margin;
 }

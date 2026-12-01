@@ -1,5 +1,5 @@
 import { LANDSCAPE } from './landscape.js';
-import { AMENITIES, amenityClear, amenityOccupied, type Amenity } from './manor-amenities.js';
+import { AMENITIES, newAmenityLayout, amenityClear, amenityOccupied, type Amenity } from './manor-amenities.js';
 // Operator test gardens: ordinary gardens flagged `test`, where an operator can skip the usual limits to try
 // features (including expansions players cannot open yet). Cheats only ever run on a test garden, and only
 // through the operator endpoint (api/garden/operator.ts); a player's garden is never touched by them.
@@ -105,7 +105,7 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
         ids.push(...MANOR_LV3_OPTIONAL);
       }
       for (const id of ids) if (!isBuilt(g, id)) {
-        g.expansion.site = { project: id, openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
+        g.expansion.site = { project: id, ...newAmenityLayout(id), openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
         finishSite(g, now);
       }
       if (cheat.state === 'lv3amenities') clearFixtureAmenityScenery(g);
@@ -191,7 +191,7 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
         if (!id) throw new GardenError('所有扩建都已经完成了');
         const amenity = (Object.keys(AMENITIES) as Amenity[]).find(kind => AMENITIES[kind].project === id);
         if (amenity && amenityOccupied(g, amenity)) throw new GardenError('规划用地上还有摆放物，请先移开再预览');
-        g.expansion.site = { project: id, openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
+        g.expansion.site = { project: id, ...newAmenityLayout(id), openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
       }
       const built = finishSite(g, now);
       if (built && MANOR_LV3_OPTIONAL.some(id => id === built.project)) clearFixtureAmenityScenery(g);

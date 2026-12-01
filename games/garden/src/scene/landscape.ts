@@ -1,7 +1,8 @@
 import { inSecondaryCottage } from '../secondary-cottage';
+import { COTTAGE_WIDE_FOOTPRINT, inCottage } from '../layout';
 import { BufferGeometry, Group, InstancedMesh, LineBasicMaterial, LineLoop, Mesh, Object3D, Vector3 } from 'three';
 import { LANDSCAPE, GRASS_PATCH_SIZE, grassPatchId, landscapeBlocked, landscapeItem, landscapePosition, type LandscapeItem } from '../landscape';
-import { inPond } from '../home-expansion';
+import { inPond, type PondShape } from '../home-expansion';
 import { BASE_MAT, Geo, P, Rand } from './artisan';
 import * as art from './scenery';
 import type { Season } from './scenery';
@@ -22,13 +23,42 @@ export class Landscape {
   private back = new Map<string, number>();
   private onIsland = (id: string) => this.islands.has(landscapeItem(id)?.island ?? 'home');
   private homeLevel = 1;
-  private pondLevel = 1;
+  private pondLevel: PondShape = 1;
   private pondArt = false;
   private secondaryCottage = false;
+  private wideCottage = false;
+  setWideCottage(wide: boolean) {
+    if (wide === this.wideCottage) return;
+    this.wideCottage = wide;
+    this.key = '';
+    this.refill();
+  }
   setSecondaryCottage(active: boolean) { if (active === this.secondaryCottage) return; this.secondaryCottage = active; this.key = ''; this.refill(); }
   setPondArt(loaded: boolean) { if (this.pondArt === loaded) return; this.pondArt = loaded; this.key = ''; this.refill(); }
-  private shown = (id: string) => !(this.secondaryCottage && landscapeItem(id)?.island === 'home' && inSecondaryCottage(landscapeItem(id)!.x,landscapeItem(id)!.z,.1)) && !(this.pondArt && id.startsWith('pond-stone:')) && (landscapeItem(id)?.minHomeLevel ?? 1) <= this.homeLevel
-    && !(this.pondLevel >= 2 && !id.startsWith('pond-stone:') && inPond(landscapeItem(id)!.x, landscapeItem(id)!.z, 2, .08)) && this.onIsland(id) && (!this.cleared.has(id) || this.back.has(id));
+  private shown = (id: string) => {
+    const item = landscapeItem(id);
+    if (!item || !this.onIsland(id) || (item.minHomeLevel ?? 1) > this.homeLevel) return false;
+    if (item.island === 'home') {
+      if (this.secondaryCottage && inSecondaryCottage(item.x, item.z, .1)) return false;
+      if (id.startsWith('pond-stone:')) {
+        if (this.pondArt && !item.spot) return false;
+      } else if (!item.spot && this.pondLevel !== 1 && inPond(item.x, item.z, this.pondLevel, .08)) return false;
+      if (!item.spot && this.homeLevel >= 2) {
+        if (this.homeLevel === 3 && id === 'native-tree:small') return false;
+        // Keep the expanded lawn tidy by thinning non-essential stones and bushes without altering saved IDs.
+        if (id.startsWith('rim-stone:') && item.seed % 10 < 6) return false;
+        if (id.startsWith('wild:') && item.kind === 'shrub' && item.seed % 10 < 5) return false;
+        if (id.startsWith('home-lv2:') && (item.kind === 'stone' || item.kind === 'shrub') && item.seed % 10 < 6) return false;
+        if (this.homeLevel === 2 && (item.kind === 'stone' || item.kind === 'shrub' || item.kind === 'flower')) {
+          const inPlot = (Math.abs(item.x - 5.8) < 1.6 && Math.abs(item.z - .4) < 1.4)
+            || (Math.abs(item.x - 3.9) < 1.7 && Math.abs(item.z - 4.2) < 1.4);
+          if (inPlot) return false;
+        }
+      }
+      if (this.homeLevel === 3 && id === 'native-tree:large') return false;
+    }
+    return !this.cleared.has(id) || this.back.has(id);
+  };
   private scaleOf = (id: string) => this.cleared.has(id) ? this.back.get(id) ?? 0 : 1;
   private key = '';
   private selection = new LineLoop(new BufferGeometry(), new LineBasicMaterial({ color: '#ffde87', depthTest: false }));
@@ -104,7 +134,7 @@ export class Landscape {
     for (const batch of this.batches) {
       batch.active = batch.items.filter((x) => this.shown(x.id));
       batch.active.forEach((item, i) => {
-        const { x, z } = landscapePosition(item, this.pondLevel);
+        const { x, z } = landscapePosition(item, this.pondLevel, this.homeLevel);
         transform.position.set(x, item.y ?? (item.kind === 'stone' ? (item.id === 'native-rock:large' ? 0.15 : 0.04) : 0), z);
         transform.rotation.y = (item.seed % 628) / 100;
         transform.scale.setScalar(item.size * this.scaleOf(item.id));
@@ -117,7 +147,13 @@ export class Landscape {
     }
     for (const [id, kinds] of this.trees) {
       const v = this.cleared.has(id) ? this.variants.get(id) ?? 0 : 0;
-      kinds.forEach((tree, i) => { tree.visible = i === v && this.shown(id); tree.scale.setScalar(this.scaleOf(id) || 1); });
+      const item = landscapeItem(id)!;
+      const { x, z } = landscapePosition(item, this.pondLevel, this.homeLevel);
+      kinds.forEach((tree, i) => {
+        tree.visible = i === v && this.shown(id);
+        tree.scale.setScalar(this.scaleOf(id) || 1);
+        tree.position.set(x, item.y ?? 0, z);
+      });
     }
   }
   /** Which islands exist: scenery appears on a satellite island once it is built. */
@@ -127,7 +163,7 @@ export class Landscape {
     this.islands = next; this.key = ''; this.refill();
   }
 
-  setHomeLevels(home: number, pond: number) {
+  setHomeLevels(home: number, pond: PondShape) {
     if (home === this.homeLevel && pond === this.pondLevel) return;
     this.homeLevel = home; this.pondLevel = pond; this.key = ''; this.refill(); this.highlight(null);
   }
@@ -155,7 +191,7 @@ export class Landscape {
       : Array.from({ length: 48 }, (_, i) => [Math.cos(i * Math.PI / 24) * r, Math.sin(i * Math.PI / 24) * r]);
     this.selection.geometry.setFromPoints(points.map(([x, z]) => new Vector3(x, 0.045, z)));
     this.selection.geometry.computeBoundingSphere();
-    const { x, z } = landscapePosition(item, this.pondLevel);
+    const { x, z } = landscapePosition(item, this.pondLevel, this.homeLevel);
     this.selection.position.set(x, item.y ?? 0, z);
   }
 }

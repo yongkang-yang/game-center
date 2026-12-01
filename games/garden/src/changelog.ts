@@ -4,6 +4,16 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-01-waterside', date: '2026-12-01', title: '沿池岸散步', items: [
+    '扩建后的主宅屋顶更醒目。池岸多了浅滩和花草，小船系在木栈桥旁。',
+  ] },
+  { id: '2026-11-30-courtyard-proportions', date: '2026-11-30', title: '庭院与池岸', items: [
+    '扩建后的庭院调整了房屋和水面的比例，从全景也能看清池岸。',
+    '庭院扩建后，通向邻岛的吊桥也会延长，从岸边就能看见完整的桥面。',
+  ] },
+  { id: '2026-11-30-distant-scenery', date: '2026-11-30', title: '远处的岛屿更自然了', items: [
+    '从邻岛望过去，也能看清已经开放的岛屿地貌。',
+  ] },
   { id: '2026-11-19-workshop-exteriors', date: '2026-11-19', title: '工坊现在可以直接点开', items: [
     '在已经开放的工坊旁，可以直接点建筑或招牌查看订单。升级后的工坊也会添上新的物件。',
   ] },

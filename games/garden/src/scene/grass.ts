@@ -3,6 +3,7 @@
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, Quaternion, Vector3,
 } from 'three';
+import { inPond, type PondShape } from '../home-expansion';
 import { grassPatchId, grassBlades } from '../landscape';
 
 /** Shared clock + wind for every animated material. */
@@ -80,13 +81,14 @@ export function grassField(R: (a: number) => number, blocked: (x: number, z: num
 }
 
 /** Compact from the immutable source: switching quality or refreshing never grows removed blades back. */
-export function setGrassCleared(mesh: InstancedMesh, ids: readonly string[], low: boolean, back: ReadonlyMap<string, number> = new Map()) {
+export function setGrassCleared(mesh: InstancedMesh, ids: readonly string[], low: boolean, back: ReadonlyMap<string, number> = new Map(), pondShape: PondShape = 1) {
   const source = mesh.userData.grassSource as { matrices: Float32Array; colors: Float32Array; patches: string[] };
   const cleared = new Set(ids);
   let n = 0;
   source.patches.forEach((patch, i) => {
     const regrown = cleared.has(patch) ? back.get(patch) : 1;
     if (!regrown) return;
+    if (pondShape !== 1 && inPond(source.matrices[i * 16 + 12], source.matrices[i * 16 + 14], pondShape, .06)) return;
     mesh.instanceMatrix.array.set(source.matrices.subarray(i * 16, i * 16 + 16), n * 16);
     // a lawn patch growing back: shorter blades (scale the blade's up axis)
     if (regrown < 1) for (const k of [4, 5, 6]) mesh.instanceMatrix.array[n * 16 + k] *= regrown;
@@ -120,12 +122,13 @@ export function gpuPond(mat: MeshStandardMaterial) {
     sh.vertexShader = 'varying vec3 vPondW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vPondW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.uniforms.uDay = gpu.day;
     sh.fragmentShader = 'uniform float uTime; uniform float uDay; varying vec3 vPondW;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      // thin, slowly wandering light lines (like sun through ripples) and a rare sparkle; daylight only
-      vec2 q = vPondW.xz * 3.2;
-      float n = sin(q.x * 1.7 + uTime * 0.5) + sin(q.y * 2.1 - uTime * 0.4) + sin((q.x + q.y) * 1.3 + uTime * 0.35);
-      float lines = smoothstep(0.12, 0.0, abs(n)) * 0.10;
-      float sp = pow(max(0.0, sin(q.x * 5.3 + uTime * 1.9) * sin(q.y * 6.1 - uTime * 1.6)), 60.0) * 0.6;
-      totalEmissiveRadiance += vec3(0.85, 0.93, 1.0) * (lines + sp) * uDay;`);
+      // Soft, organic sunlit caustic ribbons without any repeating dot grid; daylight only
+      vec2 q = vPondW.xz * 2.6;
+      float w1 = sin(q.x * 1.4 + q.y * 0.6 + uTime * 0.45) + sin(q.y * 1.8 - q.x * 0.5 - uTime * 0.38);
+      float w2 = sin((q.x * 0.9 - q.y * 1.3) * 1.2 + uTime * 0.32);
+      float lines = smoothstep(0.16, 0.0, abs(w1 + w2 * 0.6)) * 0.085;
+      float sheen = smoothstep(0.25, 0.0, abs(w1 - w2)) * 0.035;
+      totalEmissiveRadiance += vec3(0.86, 0.96, 1.0) * (lines + sheen) * uDay;`);
   };
 }
 
