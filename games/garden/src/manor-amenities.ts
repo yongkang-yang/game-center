@@ -1,19 +1,40 @@
 /** Proposed optional facilities. Plot markers alone leave these footprints usable. */
 export const AMENITIES = {
- fountain: { x: 0, z: 5.5, radius: .9, project: 'manor_fountain' },
- woodshop: { x: 8, z: -3.8, radius: 1.6, project: 'manor_woodshop' },
+ fountain: { x: -3.45, z: .75, radius: .9, project: 'manor_fountain' },
+ woodshop: { x: 6.4, z: 3.35, radius: 1.55, project: 'manor_woodshop' },
  observatory: { x: 4.3, z: -6.7, radius: 1.15, project: 'manor_observatory' },
 } as const;
 export type Amenity = keyof typeof AMENITIES;
-export function inAmenity(x:number,z:number,kind:Amenity,margin=0) {
- const a=AMENITIES[kind];return Math.hypot(x-a.x,z-a.z)<a.radius+margin;
+interface AmenityRecord { project: string; amenityLayout?: 2 }
+interface AmenityState { expansion?: { built: readonly AmenityRecord[]; site?: AmenityRecord | null } }
+const previousPlots = {
+ fountain: { ...AMENITIES.fountain, x: 0, z: 5.5 },
+ woodshop: { ...AMENITIES.woodshop, x: 8, z: -3.8, radius: 1.6 },
+ observatory: AMENITIES.observatory,
+};
+
+export function newAmenityLayout(project: string): { amenityLayout?: 2 } {
+ return Object.values(AMENITIES).some(a => a.project === project) ? { amenityLayout: 2 } : {};
 }
 
-export function builtAmenities(g: { expansion?: { built: readonly { project: string }[]; site?: {project: string} | null } }) {
+/** Persist the layout at groundbreaking so existing sites and completed buildings keep their land. */
+export function amenityPlot(g: AmenityState, kind: Amenity) {
+ const plot = AMENITIES[kind];
+ const record = g.expansion?.built.find(b => b.project === plot.project)
+   ?? (g.expansion?.site?.project === plot.project ? g.expansion.site : undefined);
+ return record && !record.amenityLayout ? previousPlots[kind] : plot;
+}
+
+export function inAmenity(x: number, z: number, kind: Amenity, margin = 0, g: AmenityState = {}) {
+ const plot = amenityPlot(g, kind);
+ return Math.hypot(x - plot.x, z - plot.z) < plot.radius + margin;
+}
+
+export function builtAmenities(g: AmenityState) {
  return (Object.keys(AMENITIES) as Amenity[]).filter(k => g.expansion?.built.some(b => b.project === AMENITIES[k].project));
 }
-export function amenityClear(g: { expansion?: { built: readonly { project: string }[]; site?: {project: string} | null } }, x: number, z: number, margin = 0) {
- return !(Object.keys(AMENITIES) as Amenity[]).some(k => (g.expansion?.built.some(b => b.project === AMENITIES[k].project) || g.expansion?.site?.project === AMENITIES[k].project) && inAmenity(x, z, k, margin));
+export function amenityClear(g: AmenityState, x: number, z: number, margin = 0) {
+ return !(Object.keys(AMENITIES) as Amenity[]).some(k => (g.expansion?.built.some(b => b.project === AMENITIES[k].project) || g.expansion?.site?.project === AMENITIES[k].project) && inAmenity(x, z, k, margin, g));
 }
 
 interface PlacedPoint { island?: string; x: number; z: number }

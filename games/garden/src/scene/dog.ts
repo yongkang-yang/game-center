@@ -7,7 +7,7 @@ import {
 } from 'three';
 import { paint, place, merge, rng, jitter } from './lowpoly';
 import { DEFAULT_PET_BED, PET_BOWL, PET_DOOR, petWalkable, petPathClear, petGround, bridgePaths, islandRing, wxz, Garden } from '../sim';
-import { HOME, ISLAND_DESIGN, defaultIslands, reachable, linksFor, alongLink, type Island } from '../islands';
+import { HOME, insideIsland, defaultIslands, reachable, linksFor, alongLink, type Island } from '../islands';
 import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
 import { DogAnimation, DogClip, loadDog } from './dog-animation';
 import { DOG_MODEL_SCALE as SCALE, DOG_SCALE_FACTOR, dogArrived, dogGaitClip, dogIdleDuration, dogIdleMode, dogLookAngles, dogTravelSpeed, dogTurn, dogTurnDelta } from './dog-motion';
@@ -15,7 +15,7 @@ import { DogLife, type DogStoryCue, type HabitStore } from './dog-life';
 import { DogClearance, dogScenery } from './dog-clearance';
 import { PetNavigation } from './pet-navigation';
 import { shownIslands } from '../expansion';
-import { homePondLevel, homeTerrainLevel } from '../home-expansion';
+import { homePondShape, homeTerrainLevel, type PondShape } from '../home-expansion';
 import { LANDSCAPE } from '../landscape';
 import { regrown } from '../regrow';
 
@@ -66,12 +66,12 @@ export class Dog {
   private bedGhost: Mesh | null = null;
   private aim: Line | null = null;
   private landing: Mesh | null = null;
-  private obstacles: Pick<Garden, 'decor' | 'trees' | 'cleared' | 'islands'> & Partial<Pick<Garden, 'expansion'>> = { decor: [], trees: [], cleared: [], islands: defaultIslands() };
+  private obstacles: Pick<Garden, 'decor' | 'trees' | 'cleared' | 'islands'> & Partial<Pick<Garden, 'expansion' | 'pet'>> = { decor: [], trees: [], cleared: [], islands: defaultIslands() };
   private obstacleKey = '';
   private clearance = new DogClearance([], 1, false);
   private pondArt = false;
   private grown: ReadonlyMap<string, number> = new Map();
-  private pondLevel = 1;
+  private pondLevel: PondShape = 1;
   private homeLevel = 1;
   private giftObstacle: { x: number; z: number; radius: number } | null = null;
   private readonly routeBody = {
@@ -356,28 +356,39 @@ export class Dog {
   }
 
   setGarden(g: Garden) {
-    this.life.bed(wxz(g.pet?.bed ?? DEFAULT_PET_BED), this.lifeNow);
+    const terrainLevel = homeTerrainLevel(g);
+    const bed = wxz(g.pet?.bed ?? DEFAULT_PET_BED, terrainLevel);
+    this.life.bed(bed, this.lifeNow);
     const grown = regrown(g, this.lifeNow);
+    const islands = shownIslands(g);
     this.interests = LANDSCAPE.filter(p => p.kind === 'mushroom' && (!g.cleared.includes(p.id) || grown.has(p.id)))
-      .map(p => ({ id: p.id, point: new Vector3(p.x + .35, 0, p.z) }));
+      .map(p => {
+        const { x, z } = wxz({ island: p.island, x: p.lx, z: p.lz }, terrainLevel);
+        return { id: p.id, point: new Vector3(x + .35, 0, z) };
+      });
     this.interests.push({ id: 'door', point: DOOR_WAIT.clone() });
-    bridgePaths(shownIslands(g)).forEach((p, i) => this.interests.push({ id: `bridge:${i}`, point: new Vector3(p.x, 0, p.z) }));
-    for (const island of this.satellites()) {
-      const point = islandRing(island.id)[0];
-      if (point) this.interests.push({ id: `grass:${island.id}`, point: new Vector3(point.x, 0, point.z) });
-    }
+    bridgePaths(islands).forEach((p, i) => this.interests.push({ id: `bridge:${i}`, point: new Vector3(p.x, 0, p.z) }));
     const key = JSON.stringify([g.decor, g.trees.map((t) => [t.island, t.x, t.z]), g.cleared, [...grown],
-      g.expansion.built, (g.islands ?? []).map((i) => [i.id, i.level])]);
+      g.expansion.built, g.pet?.bed, islands.map((i) => [i.id, i.level, i.terrainLevel])]);
     if (key !== this.obstacleKey) {
       this.obstacleKey = key;
       if (this.lifeAction) { this.lifeAction = null; this.timer = 0; }
-      this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared], islands: structuredClone(shownIslands(g)), expansion: structuredClone(g.expansion) };
+      const occupied = this.obstacles.islands.find(i => i.id !== HOME && insideIsland(i, this.position.x, this.position.z));
+      const moved = occupied && islands.find(i => i.id === occupied.id);
+      if (occupied && moved) {
+        this.position.x += moved.at.x - occupied.at.x;
+        this.position.z += moved.at.z - occupied.at.z;
+      }
+      this.obstacles = { decor: structuredClone(g.decor), trees: structuredClone(g.trees), cleared: [...g.cleared], islands: structuredClone(islands), expansion: structuredClone(g.expansion), pet: g.pet ? structuredClone(g.pet) : undefined };
       this.grown = grown;
-      this.homeLevel = homeTerrainLevel(g);
-      this.pondLevel = homePondLevel(g);
+      this.homeLevel = terrainLevel;
+      this.pondLevel = homePondShape(g);
       this.refreshClearance();
     }
-    const bed = wxz(g.pet?.bed ?? DEFAULT_PET_BED);
+    for (const island of this.satellites()) {
+      const point = islandRing(island)[0];
+      if (point) this.interests.push({ id: `grass:${island.id}`, point: new Vector3(point.x, 0, point.z) });
+    }
     if (bed.x === this.bedAt.x && bed.z === this.bedAt.z) return;
     this.bedAt.set(bed.x, 0, bed.z);
     this.bed.position.copy(this.bedAt);
@@ -511,7 +522,7 @@ export class Dog {
   }
   /** The satellite island near a point (within `r` of its centre), if any. */
   private satelliteNear(p: { x: number; z: number }, r: number) {
-    return this.satellites().find((i) => Math.hypot(p.x - ISLAND_DESIGN[i.id].at.x, p.z - ISLAND_DESIGN[i.id].at.z) < r) ?? null;
+    return this.satellites().find((i) => Math.hypot(p.x - i.at.x, p.z - i.at.z) < r) ?? null;
   }
 
   /** Run off to scare critters away; `near` is the bed they were raiding (beds on another island get a run over the bridge). */
@@ -519,7 +530,7 @@ export class Dog {
     if (!this.visible) return;
     const there = near ? this.satelliteNear(near, 2.5) : null;
     if (near && there) {
-      const spot = islandRing(there.id).reduce((b, p) => Math.hypot(p.x - near.x, p.z - near.z) < Math.hypot(b.x - near.x, b.z - near.z) ? p : b);
+      const spot = islandRing(there).reduce((b, p) => Math.hypot(p.x - near.x, p.z - near.z) < Math.hypot(b.x - near.x, b.z - near.z) ? p : b);
       this.goTo(new Vector3(spot.x, 0, spot.z));
     } else this.goTo(this.randomSpot(4));
     this.mode = 'chase';
@@ -557,11 +568,11 @@ export class Dog {
     if (here ? this.r() < 0.6 : away.length && this.r() < 0.12) {
       if (here) { for (let k = 0; k < 20; k++) { const a = this.r() * Math.PI * 2, d = Math.sqrt(this.r()); const p = new Vector3(Math.cos(a) * d * 6, 0, Math.sin(a) * d * 5); if (this.walkable(p.x, p.z) && p.distanceTo(from) > minDist) return p; } }
       else {
-        const to = away.length > 1 ? away[Math.floor(this.r() * away.length)] : away[0], ring = islandRing(to.id);
+        const to = away.length > 1 ? away[Math.floor(this.r() * away.length)] : away[0], ring = islandRing(to);
         const p = ring[Math.floor(this.r() * ring.length)]; if (this.walkable(p.x, p.z)) return new Vector3(p.x, 0, p.z);
       }
     } else if (here) {
-      const ring = islandRing(here.id), p = ring[Math.floor(this.r() * ring.length)];
+      const ring = islandRing(here), p = ring[Math.floor(this.r() * ring.length)];
       if (this.walkable(p.x, p.z)) return new Vector3(p.x, 0, p.z);
     }
     for (let k = 0; k < 40; k++) {

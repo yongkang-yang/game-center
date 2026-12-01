@@ -1,5 +1,5 @@
-/** BD-349: the separate red-roof house behind/right of the main Lv3 cottage. */
-export const SECONDARY_COTTAGE = { x: -1.2, z: -6, halfW: 1.05, halfD: 1.1 };
+/** BD-349: the separate red-roof house in the upper-center between the main Lv3 cottage and the observatory. */
+export const SECONDARY_COTTAGE = { x: 2.35, z: -6.95, halfW: 1.85, halfD: 1.92 };
 interface Point { x: number; z: number; island?: string }
 export interface SecondaryCottageState {
  expansion?: { built: readonly { project: string }[] };

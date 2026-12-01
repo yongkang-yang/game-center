@@ -21,7 +21,7 @@ import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, im
 import './style.css';
 import { Vector3 } from 'three';
 import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/world';
-import { liveHomeLv3Milestones, ManorCelebration, POND_CENTER } from './home-expansion';
+import { homeTerrainLevel, liveHomeLv3Milestones, ManorCelebration, POND_CENTER } from './home-expansion';
 import { COTTAGE_AT } from './layout';
 import { buildPlant } from './scene/plants';
 import {
@@ -31,7 +31,7 @@ import {
   FISH, fishOf, fishCapacity, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
   NOTE_AREA_R, NOTE_DECOYS, MAX_HIDDEN_NOTES, noteAreaCentre, noteAreas, noteSpotIsland, noteCircles, noteCircleAt, toWorld, type NoteCircle, HOME, FLOWER_ISLET, type IslandId,
-  petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, landscapeClearReason, landscapeCleanup, regrown, treeVariants,
+  petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, hiddenManorScenery, landscapeClearReason, landscapeCleanup, regrown, treeVariants,
   boardToday, upcomingMemos, nextMilestone, Memo, MemoKind, MAX_MEMOS, type Wish,
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, treeMoveOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
@@ -84,7 +84,7 @@ world.dog.onBark = () => { if (performance.now() - lastBark > 900) { lastBark = 
 world.wfx.onThunder = (d) => sfx.thunder(d);
 const forcedWeather = forcedWeatherKind(q.get('w')); // ?w=snow etc. for previewing effects; legacy partly/cloudy play as clear, junk is ignored
 const nav = navigator as Navigator & { deviceMemory?: number };
-if (q.has('low') || (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 3) world.setQuality(true);
+if (q.has('low')) world.setQuality(true);
 
 // ---------- state ----------
 let code = '';
@@ -277,7 +277,7 @@ function render() {
   world.setDecor(garden.decor);
   { const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me && x.status === 'active');
     world.setQuestMarks({ mound: q?.presentation?.digSpot, chest: q?.presentation?.chest }); }
-  world.setLandscape(garden.cleared, regrown(garden, t), treeVariants(garden, t));
+  world.setLandscape([...garden.cleared, ...hiddenManorScenery(garden)], regrown(garden, t), treeVariants(garden, t));
   { // The chalkboard by the door, with fireworks on commemorative days.
     const bt = boardToday(garden, t);
     world.board.set(bt, garden.chalk);
@@ -328,7 +328,7 @@ function render() {
     if (h.kind !== 'chase' || (h.guard && h.guard !== 'dog') || seenChase.has(h.id)) continue;
     seenChase.add(h.id);
     if (t - h.at < 30 * 60_000) {
-      const at = h.plot !== undefined ? plotCenter(h.plot) : undefined;
+      const at = h.plot !== undefined ? world.plotCenter(h.plot) : undefined;
       world.dog.chase(at);
       const name = pet?.name ?? '小狗';
       toast(`${name}把${critterName(h.what)}赶跑了！`, 'love');
@@ -415,7 +415,7 @@ addNeeds(() => {
       toast(cs.length > 1 ? `${said}。岛上亮起了 ${cs.length} 个发光圈，纸条藏在其中一个里${left < cs.length ? `（还剩 ${left} 个没找过）` : ''}，点圈里任意地方试试`
         : `${said}。点发光圈里任意地方就能找到`, 'love', 6000);
     } else {
-      const sp = SPOT_POS[n.spot];
+      const sp = world.spotPosition(n.spot);
       if (sp) world.lookNear(sp.p.x, Math.min(sp.p.y, 1), sp.p.z);
       toast(`${said}。纸条藏在${spotName(n.spot)}，点一下闪光的地方`, 'love', 6000);
     }
@@ -661,7 +661,7 @@ let decorRot = 0;
 let ghostAt: { x: number; z: number } | null = null;
 
 const HINTS: Record<Tool, string> = {
-  look: '点地块、池塘、装饰看看；拖动挪动视图，右键（手机双指）旋转，滚轮或捏合在指着的地方缩放',
+  look: '点地块、池塘、装饰看看；拖动挪动视图，右键旋转，滚轮在指着的地方缩放',
   plant: '点空地种下选好的种子；点口渴的会浇水，点开好的花会收获。按住拖过几块地可以一起浇或一起收',
   sign: '',
   feed: '点一下池塘撒鱼食',
@@ -795,9 +795,19 @@ function rotateGhost() {
   decorRot = (decorRot + Math.PI / 4) % (Math.PI * 2);
   if (decorKind && ghostAt) world.previewDecor(decorKind, ghostAt.x, ghostAt.z, decorRot, decorOk(ghostAt.x, ghostAt.z));
 }
-const decorOk = (x: number, z: number) => !garden ? false : isTree(decorKind) ? treeSpotOk(garden, x, z)
-  : decorSpotOk(x, z, garden) && petPropsClear(garden, x, z, petDecorRadius(decorKind as DecorKind))
-    && !garden.decor.some((d) => Math.hypot(wxz(d).x - x, wxz(d).z - z) < 0.7) && !garden.trees.some((t) => Math.hypot(wxz(t).x - x, wxz(t).z - z) < 0.9);
+const decorOk = (x: number, z: number) => {
+  if (!garden) return false;
+  if (isTree(decorKind)) return treeSpotOk(garden, x, z);
+  const terrainLevel = homeTerrainLevel(garden);
+  const tooClose = (item: Parameters<typeof wxz>[0], distance: number) => {
+    const point = wxz(item, terrainLevel);
+    return Math.hypot(point.x - x, point.z - z) < distance;
+  };
+  return decorSpotOk(x, z, garden, petDecorRadius(decorKind as DecorKind) + .16)
+    && petPropsClear(garden, x, z, petDecorRadius(decorKind as DecorKind))
+    && !garden.decor.some(d => tooClose(d, .7))
+    && !garden.trees.some(t => tooClose(t, .9));
+};
 
 // ---------- info card ----------
 let info: (() => void) | null = null;

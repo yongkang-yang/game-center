@@ -1,10 +1,18 @@
-import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, PointLight } from 'three';
-import { AMENITIES, builtAmenities, type Amenity } from '../manor-amenities';
+import { CircleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight } from 'three';
+import { AMENITIES, amenityPlot, builtAmenities, type Amenity } from '../manor-amenities';
 import type { Garden } from '../sim';
-import { Geo, GLOW_MAT, P, lantern } from './artisan';
+import { Geo, GLOW_MAT, P, Rand, lantern } from './artisan';
 import { disposeManorMesh, loadManorModel, mountManorModel } from './manor-model';
 
 function placeholder(kind: Amenity) {
+  if (kind === 'observatory') {
+    // The test plot has no approved exterior. Its existing interaction stays
+    // on the ground until a model replaces the empty parcel.
+    const plot = new Mesh(new CircleGeometry(AMENITIES.observatory.radius, 16), new MeshBasicMaterial({ visible: false }));
+    plot.rotation.x = -Math.PI / 2;
+    plot.position.y = .03;
+    return plot;
+  }
   const geo = new Geo();
   if (kind === 'fountain') {
     geo.cyl([0, 0, 0], [0, .24, 0], .62, P.stone, 12, .59);
@@ -13,7 +21,7 @@ function placeholder(kind: Amenity) {
     geo.cyl([0, .68, 0], [0, .76, 0], .22, P.stone, 12, .31);
     geo.cyl([0, .74, 0], [0, .98, 0], .09, P.rock2, 8);
     geo.cyl([0, .96, 0], [0, 1.055, 0], .08, P.stone2, 10, .17);
-  } else if (kind === 'woodshop') {
+  } else {
     geo.box(0, 0, 0, 1.92, .16, 1.62, P.stone);
     geo.box(0, .16, -.08, 1.75, 1.15, 1.42, P.walls);
     geo.quad([-1.05, 1.30, -.99], [1.05, 1.30, -.99], [1.05, 1.84, -.08], [-1.05, 1.84, -.08], P.roof2);
@@ -22,12 +30,6 @@ function placeholder(kind: Amenity) {
     geo.box(0, .16, .647, .51, .88, .045, P.wooddark);
     geo.box(.58, .67, .65, .35, .32, .05, P.shutter2);
     geo.box(-.63, .30, .74, .44, .10, .40, P.woodmid);
-  } else {
-    geo.cyl([0, 0, 0], [0, .20, 0], .91, P.stone, 10);
-    geo.cyl([0, .20, 0], [0, 1.09, 0], .76, P.walls, 10);
-    geo.ell(0, 1.11, 0, .86, .65, .86, P.tin, 12, 5);
-    geo.box(0, .19, .722, .40, .79, .055, P.wooddark);
-    geo.cyl([0, 1.69, 0], [0, 1.84, 0], .055, P.woodmid, 6);
   }
   return geo.toGroup({ receive: true });
 }
@@ -61,39 +63,101 @@ export class ManorAmenities {
     for (const kind of Object.keys(AMENITIES) as Amenity[]) {
       const active = this.active.get(kind);
       const present = built.includes(kind);
-      if (active && (!present || detailChanged)) {
+      if (active && (!present || detailChanged || active.position.x !== amenityPlot(g, kind).x)) {
         if (kind === 'fountain') this.clearWater();
         active.removeFromParent();
         active.traverse(disposeManorMesh);
         this.active.delete(kind);
       }
       if (!present || this.active.has(kind)) continue;
-      const a = AMENITIES[kind], root = new Group(), anchor = new Group();
+      const a = amenityPlot(g, kind), root = new Group(), anchor = new Group();
       root.position.set(a.x, 0, a.z);
       root.userData.amenity = kind;
       const slot = `manor-${kind}` as const;
       anchor.name = slot;
+      if (kind === 'woodshop') {
+        root.rotation.y = -.32;
+        anchor.scale.setScalar(.84);
+      } else if (kind === 'fountain') {
+        anchor.scale.setScalar(1.0);
+      }
       anchor.add(placeholder(kind));
       root.add(anchor);
       if (kind === 'fountain' || kind === 'woodshop') {
-        const [x, z, scale] = kind === 'fountain' ? [-.90, .37, .77] : [1.11, .85, .99];
+        const [x, z, scale] = kind === 'fountain' ? [1.38, .35, .72] : [1.08, .85, .74];
         const geo = new Geo();
         lantern(geo, x, z, 0, scale);
+        if (kind === 'fountain') {
+          // Wide circular paved courtyard with radial stone blocks & 4 curved floral borders (Lv3 reference)
+          const r = new Rand(311);
+          lantern(geo, -1.32, -.25, 0, .70);
+          geo.cyl([0, 0, 0], [0, .024, 0], 1.62, '#d1c4aa', 28);
+          geo.cyl([0, .024, 0], [0, .038, 0], 1.48, '#e3d9c3', 28);
+          geo.cyl([0, .038, 0], [0, .050, 0], .82, '#d8ceb7', 20);
+          // 16 pale stone radial paving blocks around the plaza ring
+          for (let i = 0; i < 16; i++) {
+            const ang = i * Math.PI * 2 / 16;
+            geo.box(Math.cos(ang) * 1.16, .041, Math.sin(ang) * 1.16, .34, .016, .24,
+              i % 2 ? '#e9e1ce' : '#dfd5bf', -ang);
+          }
+          // 4 symmetrical lush flowerbed arcs framing the fountain basin
+          for (let q = 0; q < 4; q++) {
+            const baseA = q * Math.PI / 2 + Math.PI / 4;
+            for (let k = -2; k <= 2; k++) {
+              const ang = baseA + k * .18;
+              const fx = Math.cos(ang) * .84, fz = Math.sin(ang) * .84;
+              geo.ell(fx, .10, fz, .13, .09, .12, r.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
+              geo.ell(fx, .17, fz, .058, .048, .058, r.choice([P.pink, P.yellow, P.white, P.purple]), 5, 3);
+            }
+          }
+        } else {
+          // Woodshop: compact left vine pergola trellis + low wooden courtyard fences + flower clusters (Lv3 reference)
+          const r = new Rand(317);
+          const px0 = -1.52, px1 = -.88, pz0 = -.38, pz1 = .52, ph = 1.12;
+          for (const [px, pz] of [[px0, pz0], [px0, pz1], [px1, pz0], [px1, pz1]] as const) {
+            geo.cyl([px, 0, pz], [px, ph, pz], .036, P.wooddark, 6);
+          }
+          geo.cyl([px0, ph, pz0], [px1, ph, pz0], .028, P.woodmid, 5);
+          geo.cyl([px0, ph, pz1], [px1, ph, pz1], .028, P.woodmid, 5);
+          for (let k = 0; k <= 3; k++) {
+            const px = px0 + (px1 - px0) * k / 3;
+            geo.cyl([px, ph + .025, pz0], [px, ph + .025, pz1], .024, P.woodlight, 5);
+            geo.ell(px, ph + .065, (pz0 + pz1) / 2, .13, .065, .42, r.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
+            if (k % 2 === 0) geo.ell(px, ph + .11, (pz0 + pz1) / 2, .058, .042, .058, r.choice([P.pink, P.purple, P.yellow]), 5, 3);
+          }
+          // Low wooden courtyard rail segments in front of the woodshop
+          for (const [x0, z0, x1, z1] of [[-1.45, .92, -.42, 1.02], [.48, 1.0, 1.32, .80]] as const) {
+            for (let i = 0; i <= 3; i++) {
+              const t = i / 3, fx = x0 + (x1 - x0) * t, fz = z0 + (z1 - z0) * t;
+              geo.cyl([fx, 0, fz], [fx, .36, fz], .030, P.wooddark, 6);
+            }
+            geo.cyl([x0, .27, z0], [x1, .27, z1], .020, P.woodmid, 5);
+            geo.cyl([x0, .14, z0], [x1, .14, z1], .018, P.woodmid, 5);
+          }
+          for (const [fx, fz] of [[-1.30, .86], [-.82, .96], [.76, .92], [1.24, .65]] as const) {
+            geo.ell(fx, .095, fz, .15, .11, .14, r.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
+            geo.ell(fx, .17, fz, .06, .045, .06, r.choice([P.pink, P.yellow, P.purple, P.white]), 5, 3);
+          }
+        }
         const light = new PointLight('#ffcd8b', 0, 3, 1.6);
         light.name = 'amenity-light';
         light.position.set(x, scale - .20, z);
         root.add(geo.toGroup({ glow: this.glow, receive: true }), light);
       }
-      if (kind === 'fountain') this.addWater(root, false);
+      if (kind === 'fountain') this.addWater(root, false, anchor.scale.x);
       this.active.set(kind, root);
       this.group.add(root);
       void loadManorModel(slot, low).then(model => {
         if (!model) return;
         if (this.active.get(kind) !== root) { model.scene.traverse(disposeManorMesh); return; }
         mountManorModel(anchor, model.scene);
+        if (kind === 'woodshop') {
+          const scale = a === AMENITIES.woodshop ? 1.04 : .96;
+          anchor.scale.set(scale, scale * 1.04, scale);
+        }
         if (kind === 'fountain') {
           this.clearWater();
-          this.addWater(root, true);
+          this.addWater(root, true, anchor.scale.x);
         }
       });
     }
@@ -109,14 +173,15 @@ export class ManorAmenities {
     this.water = [];
   }
 
-  private addWater(root: Group, imported: boolean) {
+  private addWater(root: Group, imported: boolean, scale: number) {
     const material = new MeshStandardMaterial({ color: '#8acbdc', transparent: true, opacity: .73, roughness: .18 });
     const levels = imported ? [[.24, .49, .018], [.72, .27, .018], [1.03, .14, .018], [1.17, .014, .28]]
       : [[.30, .52, .02], [.77, .27, .02], [1.06, .14, .02], [1.17, .014, .22]];
     for (const [y, radius, height] of levels) {
       const water = new Mesh(new CylinderGeometry(radius, radius, height, 12), material);
       water.name = 'fountain-water';
-      water.position.y = y;
+      water.position.y = y * scale;
+      water.scale.setScalar(scale);
       water.visible = this.running;
       root.add(water);
       this.water.push(water);

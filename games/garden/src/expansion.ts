@@ -1,5 +1,5 @@
 import { LANDSCAPE } from './landscape.js';
-import { AMENITIES, amenityOccupied, inAmenity, type Amenity } from './manor-amenities.js';
+import { AMENITIES, newAmenityLayout, amenityOccupied, inAmenity, type Amenity } from './manor-amenities.js';
 // Building the manor (BD-211): a plan of projects, a building site where both of you lay a foundation stone,
 // anyone delivers materials, then half a day to a day of work, and a celebration on the blackboard.
 // Shared by the browser and the API. Completion happens in `settleExpansion`, called from `tick`, so the
@@ -12,7 +12,7 @@ import { GardenError } from './sim.js';
 import { ledger } from './economy.js';
 import { FACTORIES, factoryLevel } from './industry.js';
 import { EMERGENCY_CATALOG } from './market.js';
-import { HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
+import { manorIslandPose, HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
 import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
 
 export type ProjectId = import('./harbor-projects.js').HarborProjectId | 'manor_fountain' | 'manor_woodshop' | 'manor_observatory' | 'home_final_land' | 'home_landscape' | 'home_land' | 'home_cottage' | 'home_pond' | 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'resource-volcano' | 'resource-snow' | 'refinery' | 'factory_2' | 'volcano_anchor' | 'blacksmith' | 'mixer' | `${import('./industry.js').AdvancedFactory}_${2 | 3}` | 'runway_1' | 'runway_2' | 'runway_3' | 'airport_terminal' | 'airport_tower' | 'airport_hangar' | 'resource-tropical';
@@ -88,6 +88,7 @@ export const projectOf = (id: string) => PROJECTS.find((p) => p.id === id);
 
 export interface Site {
   project: ProjectId;
+  amenityLayout?: 2;
   openedAt: number;
   /** New landscaping sites use shared stones. Existing sites keep their original opener rule. */
   pairedFoundation?: true;
@@ -99,7 +100,7 @@ export interface Site {
   startedAt: number | null;
   readyAt: number | null;
 }
-export interface Built { project: ProjectId; at: number; by: string[]; names: string[] }
+export interface Built { amenityLayout?: 2; project: ProjectId; at: number; by: string[]; names: string[] }
 export interface ManorFoundation { at: number; by: string[]; names: string[] }
 export interface Expansion { site: Site | null; built: Built[]; lv3Foundation?: ManorFoundation }
 export const emptyExpansion = (): Expansion => ({ site: null, built: [] });
@@ -201,7 +202,7 @@ export function settleExpansion(g: Garden, now: number) {
   if (!s?.readyAt || s.readyAt > now) return null;
   const p = projectOf(s.project)!;
   const by = Object.keys(s.stones);
-  const built: Built = { project: p.id, at: s.readyAt, by, names: by.map((id) => g.members.find((m) => m.id === id)?.nick ?? '') };
+  const built: Built = { project: p.id, ...(s.amenityLayout ? { amenityLayout: s.amenityLayout } : {}), at: s.readyAt, by, names: by.map((id) => g.members.find((m) => m.id === id)?.nick ?? '') };
   g.expansion.built.push(built);
   g.expansion.site = null;
   const island = g.islands.find((i) => i.id === p.island);
@@ -224,7 +225,7 @@ export function layStone(g: Garden, who: string, project: ProjectId, now: number
     if(amenity && LANDSCAPE.some(o => o.island===HOME && o.kind!=='grass' && !g.cleared.includes(o.id) && inAmenity(o.x,o.z,amenity,o.radius))) throw new GardenError('规划用地上还有环境物件，请先整理再建造');
     if(amenity && amenityOccupied(g, amenity)) throw new GardenError('规划用地上还有摆放物，请先移开再建造');
     if (project === 'home_pond' && [...g.decor, ...g.trees, ...(g.pet?.bed ? [g.pet.bed] : [])].some(o => (o.island ?? HOME) === HOME && inPond(o.x, o.z, 2, .45) && !inPond(o.x, o.z, 1, .45))) throw new GardenError('新水岸上还有摆放的物品，请先移到草地上再扩建池塘');
-    g.expansion.site = { project, ...(project === 'home_landscape' ? { pairedFoundation: true as const } : {}), openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
+    g.expansion.site = { project, ...newAmenityLayout(project), ...(project === 'home_landscape' ? { pairedFoundation: true as const } : {}), openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
   }
   const site = g.expansion.site!;
   if (Object.hasOwn(site.stones, who)) throw new GardenError('你已经放过奠基石了');
@@ -274,7 +275,11 @@ export const siteIsland = (site: Pick<Site, 'project'>) => projectOf(site.projec
  */
 export function shownIslands(g: Pick<Garden, 'islands' | 'expansion'>): Island[] {
   const site = g.expansion.site, id = site ? projectOf(site.project)?.island : undefined;
-  const islands = g.islands.map(i => i.id === HOME ? { ...i, terrainLevel: homeTerrainLevel(g) } : i);
+  const terrainLevel = homeTerrainLevel(g);
+  const withPose = (i: Island): Island => i.id === HOME
+    ? { ...i, terrainLevel }
+    : { ...i, ...manorIslandPose(i.id, terrainLevel) };
+  const islands = g.islands.map(withPose);
   if (!id || islands.some((i) => i.id === id) || !ISLAND_DESIGN[id]) return islands;
-  return [...islands, { ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: 0 }];
+  return [...islands, withPose({ ...ISLAND_DESIGN[id], level: 0 })];
 }

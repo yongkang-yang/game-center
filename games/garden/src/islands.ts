@@ -2,8 +2,7 @@
 // share it. Everything that sits on an island is stored as "island id + local x/z"; the main island `home`
 // sits at the world origin without rotation, so its local coordinates are the world coordinates.
 //
-// Island poses and docks are fixed by design (players never move islands), so the links between them are
-// code, not save data. A save keeps which islands exist and their level.
+// Island poses and docks follow the built manor terrain tier. Saves keep island-local points and levels.
 import { islandRadius } from './layout.js';
 
 export type IslandId = string;
@@ -25,7 +24,7 @@ export interface Island {
 }
 export type LinkKind = 'bridge' | 'rail';
 /** A bridge or a rail line between two docks, given in each island's local coordinates. */
-export interface Link { id: string; kind: LinkKind; a: { island: IslandId } & Vec3; b: { island: IslandId } & Vec3; sag: number; raisedLanding?: boolean }
+export interface Link { id: string; kind: LinkKind; a: { island: IslandId } & Vec3; b: { island: IslandId } & Vec3; sag: number; raisedLanding?: boolean; manorTerrainLevel?: number }
 export interface IslandPoint { island: IslandId; x: number; z: number }
 
 export const HOME: IslandId = 'home';
@@ -90,19 +89,30 @@ export function normalizeIslands(list: Island[] | undefined): Island[] {
   return out;
 }
 
-const pose = (id: IslandId) => ISLAND_DESIGN[id] ?? ISLAND_DESIGN[HOME];
+type IslandPose = Pick<Island, 'at' | 'rot'>;
+
+/** Move the satellites outward with the expanding lawn while keeping their own local layout. */
+export function manorIslandPose(id: IslandId, terrainLevel = 1): IslandPose {
+  const base = ISLAND_DESIGN[id] ?? ISLAND_DESIGN[HOME];
+  if (terrainLevel < 2 || (id !== FLOWER_ISLET && id !== FARM)) return base;
+  const gap = (terrainLevel - 1) * (id === FLOWER_ISLET ? 2.25 : 2.6);
+  const { x, y, z } = base.at, length = Math.hypot(x, z);
+  return { at: { x: x + x * gap / length, y, z: z + z * gap / length }, rot: base.rot };
+}
+
+const pose = (island: IslandId | IslandPose) => typeof island === 'string' ? manorIslandPose(island) : island;
 /** Island-local → world. */
-export function toWorld(island: IslandId, x: number, z: number) {
+export function toWorld(island: IslandId | IslandPose, x: number, z: number) {
   const p = pose(island), c = Math.cos(p.rot), s = Math.sin(p.rot);
   return { x: p.at.x + x * c + z * s, y: p.at.y, z: p.at.z - x * s + z * c };
 }
 /** World → island-local. */
-export function toLocal(island: IslandId, x: number, z: number) {
+export function toLocal(island: IslandId | IslandPose, x: number, z: number) {
   const p = pose(island), c = Math.cos(p.rot), s = Math.sin(p.rot), dx = x - p.at.x, dz = z - p.at.z;
   return { x: dx * c - dz * s, z: dx * s + dz * c };
 }
-export const pointWorld = (p: IslandPoint) => toWorld(p.island, p.x, p.z);
-export const worldVec = (island: IslandId, v: Vec3) => { const w = toWorld(island, v.x, v.z); return { x: w.x, y: w.y + v.y, z: w.z }; };
+export const pointWorld = (p: IslandPoint, terrainLevel = 1) => toWorld(manorIslandPose(p.island, terrainLevel), p.x, p.z);
+export const worldVec = (island: IslandId | IslandPose, v: Vec3) => { const w = toWorld(island, v.x, v.z); return { x: w.x, y: w.y + v.y, z: w.z }; };
 
 /** Add an outer ring without transforming anything inside the old outline. */
 export function homeOutline(level = 1) {
@@ -127,8 +137,8 @@ export const manorGrassOutline = (angle: number) => {
 export const isletOutline = (a: number) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0.25 * Math.abs(Math.cos(a));
 
 /** Rough size of an island for framing the camera and picking: centre (world) and radius. */
-export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level' | 'terrainLevel'>) {
-  const at = pose(i.id).at;
+export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level' | 'terrainLevel'> & Partial<IslandPose>) {
+  const at = i.at ?? pose(i.id).at;
   const r = i.theme === 'home' ? 9.6 + 1.5 * ((i.terrainLevel ?? i.level) - 1) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : i.theme === 'factory' ? factoryRadius(i.level) + .4 : i.theme === 'runway' ? 7 : i.theme === 'resource-volcano' ? 14 : i.theme === 'resource-snow' ? 11 : i.theme === 'resource-tropical' ? 7 : 6;
   return { x: at.x, y: at.y, z: at.z, r };
 }
@@ -142,7 +152,7 @@ export const factoryRadius = (level: number) => level >= 2 ? 7.6 : FACTORY_R;
 /** The farm island's grass radius (its outline wobbles a little outside this). */
 export const FARM_R = 4.6;
 export const farmOutline = (a: number) => FARM_R + 0.22 * Math.sin(a * 3 + 0.7) + 0.14 * Math.sin(a * 5 + 2);
-type GroundIsland = Pick<Island, 'id' | 'theme' | 'level' | 'terrainLevel'>;
+type GroundIsland = Pick<Island, 'id' | 'theme' | 'level' | 'terrainLevel'> & Partial<IslandPose>;
 type XZ = { x: number; z: number };
 
 function walkableRadii(island: GroundIsland): [number, number] | null {
@@ -159,7 +169,7 @@ function walkableRadii(island: GroundIsland): [number, number] | null {
 export function insideIsland(island: GroundIsland, x: number, z: number) {
   const radii = walkableRadii(island);
   if (!radii) return false;
-  const l = toLocal(island.id, x, z);
+  const l = toLocal(island.at && island.rot !== undefined ? { at: island.at, rot: island.rot } : island.id, x, z);
   return island.theme === 'home' ? (l.x / radii[0]) ** 2 + (l.z / radii[1]) ** 2 <= 1 : Math.hypot(l.x, l.z) < radii[0];
 }
 
@@ -168,7 +178,8 @@ export function islandWalkableSpan(island: GroundIsland, a: XZ, b: XZ): [number,
   const radii = walkableRadii(island);
   if (!radii) return null;
   const [rx, rz] = radii;
-  const start = toLocal(island.id, a.x, a.z), end = toLocal(island.id, b.x, b.z);
+  const localPose = island.at && island.rot !== undefined ? { at: island.at, rot: island.rot } : island.id;
+  const start = toLocal(localPose, a.x, a.z), end = toLocal(localPose, b.x, b.z);
   const x = start.x / rx, z = start.z / rz;
   const dx = (end.x - start.x) / rx, dz = (end.z - start.z) / rz;
   const lengthSquared = dx * dx + dz * dz;
@@ -183,7 +194,10 @@ export function islandWalkableSpan(island: GroundIsland, a: XZ, b: XZ): [number,
 export const islandAt = (islands: Island[], x: number, z: number) => islands.find((i) => insideIsland(i, x, z)) ?? null;
 
 // ---------- links ----------
-export const linkEnds = (l: Link) => ({ a: worldVec(l.a.island, l.a), b: worldVec(l.b.island, l.b) });
+export const linkEnds = (l: Link) => ({
+  a: worldVec(manorIslandPose(l.a.island, l.manorTerrainLevel), l.a),
+  b: worldVec(manorIslandPose(l.b.island, l.manorTerrainLevel), l.b),
+});
 /** Where a world point is along a link: t 0..1 from a to b, signed offset and distance from its centre line. */
 export function alongLink(l: Link, x: number, z: number) {
   const { a, b } = linkEnds(l);
@@ -216,17 +230,18 @@ export function linkPath(l: Link, steps = 10) {
 /** Links between islands that exist; the dog only walks bridges, trains only run on rails. */
 export const linksFor = (islands: Island[], kind: LinkKind) => LINKS.filter((l) => l.kind === kind && islands.some((i) => i.id === l.a.island) && islands.some((i) => i.id === l.b.island)).map(l => {
   const level = islands.find(i => i.id === HOME);
-  const ring = Math.max(0, (level?.terrainLevel ?? level?.level ?? 1) - 1) * 1.5;
+  const manorTerrainLevel = level?.terrainLevel ?? level?.level ?? 1;
+  const ring = Math.max(0, manorTerrainLevel - 1) * 1.5;
   if (!ring || l.a.island !== HOME) return l;
   const len = Math.hypot(l.a.x, l.a.z);
   const a = { ...l.a, x: l.a.x + l.a.x / len * ring, z: l.a.z + l.a.z / len * ring };
   if (kind === 'bridge' && ring === 3) {
-    // The shorter Lv3 crossing needs less sag so the first boards sit above the grassy lip.
+    // Keep the first Lv3 boards above the grassy lip and the longer span gently bowed.
     const heading = Math.atan2(a.z, a.x);
     const radius = Math.min(len + ring, manorGrassOutline(heading) + .06);
-    return { ...l, a: { ...a, x: Math.cos(heading) * radius, z: Math.sin(heading) * radius, y: .19 }, sag: l.sag * .36, raisedLanding: true };
+    return { ...l, a: { ...a, x: Math.cos(heading) * radius, z: Math.sin(heading) * radius, y: .19 }, sag: l.sag * .7, raisedLanding: true, manorTerrainLevel };
   }
-  return { ...l, a };
+  return { ...l, a, manorTerrainLevel };
 });
 /** Islands reachable from `from` over links of one kind (breadth first, including `from`). */
 export function reachable(islands: Island[], from: IslandId, kind: LinkKind) {

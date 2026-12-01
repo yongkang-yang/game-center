@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { apply, newGarden, normalize, join, Garden, wxz, migratePoint, petGround, petWalkable, DEFAULT_PET_BED, ISLET_AT, BRIDGE_A, BRIDGE_B } from '../src/sim';
+import { apply, newGarden, normalize, join, Garden, wxz, migratePoint, petGround, petWalkable, petPathClear, shownIslands, DEFAULT_PET_BED, ISLET_AT, BRIDGE_A, BRIDGE_B } from '../src/sim';
 import {
-  HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, defaultIslands, normalizeIslands, toWorld, toLocal, islandAt, linkEnds, reachable, linksFor, homeOutline, type Island,
+  HOME, FLOWER_ISLET, FARM, ISLAND_DESIGN, LINKS, defaultIslands, normalizeIslands, toWorld, toLocal, islandAt, bridgeLanding, linkEnds, linkDeckY, BRIDGE_BOARD_HEIGHT, reachable, linksFor, homeOutline, type Island,
 } from '../src/islands';
 import { islandRadius } from '../src/layout';
-import { LANDSCAPE, landscapeItem } from '../src/landscape';
+import { LANDSCAPE, landscapeItem, landscapePosition } from '../src/landscape';
 import { CHEST_AT, MAP_X } from '../../../lib/garden-mysteries';
 
 const now = Date.UTC(2026, 9, 15, 12);
@@ -128,6 +128,40 @@ console.log('islands: list, local coordinates, save migration (world positions u
   art.ropeBridge(newBridge, [a.x, a.y, a.z], [b.x, b.y, b.z], 8, bridge.sag);
   same(positions(oldBridge), positions(newBridge), 'rope bridge');
   console.log('islands: islet terrain, beds and bridge geometry identical to before');
+}
+
+// Expanding the mainland takes both bridges and their satellite-side content with it.
+{
+  const expanded = structuredClone(migrated);
+  expanded.islands.push({ ...ISLAND_DESIGN[FARM], level: 1 });
+  const saved = structuredClone(expanded.decor);
+  let previous = linksFor(shownIslands(expanded), 'bridge');
+  for (const tier of [2, 3]) {
+    expanded.islands.find(i => i.id === HOME)!.terrainLevel = tier;
+    const islands = shownIslands(expanded);
+    const islet = islands.find(i => i.id === FLOWER_ISLET)!;
+    const decor = wxz(expanded.decor[2], tier);
+    assert.deepEqual(expanded.decor, saved, 'expansion preserves every saved island-local coordinate');
+    assert.ok(close(toLocal(islet, decor.x, decor.z).x, saved[2].x));
+    assert.ok(close(toLocal(islet, decor.x, decor.z).z, saved[2].z));
+    const tree = landscapeItem('native-tree:islet')!;
+    const natural = landscapePosition(tree, tier, tier);
+    assert.ok(close(natural.x, toWorld(islet, tree.lx, tree.lz).x));
+    assert.ok(close(natural.z, toWorld(islet, tree.lx, tree.lz).z));
+    assert.equal(islandAt(islands, islet.at.x, islet.at.z)?.id, FLOWER_ISLET);
+    const bridges = linksFor(islands, 'bridge');
+    for (const [index, link] of bridges.entries()) {
+      const { a, b } = linkEnds(link), old = linkEnds(previous[index]);
+      const landing = islands.find(i => i.id === link.b.island)!;
+      assert.deepEqual(b, { ...toWorld(landing, link.b.x, link.b.z), y: landing.at.y + link.b.y });
+      assert.ok(Math.hypot(b.x - a.x, b.z - a.z) > Math.hypot(old.b.x - old.a.x, old.b.z - old.a.z) + .5);
+      const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+      assert.ok(close(petGround(mid.x, mid.z, islands), linkDeckY(link, .5) + BRIDGE_BOARD_HEIGHT));
+      assert.ok(petPathClear(expanded, link.raisedLanding ? bridgeLanding(link) : a, { x: b.x + (b.x - a.x) * .05, z: b.z + (b.z - a.z) * .05 }));
+    }
+    previous = bridges;
+  }
+  assert.deepEqual(normalize(structuredClone(expanded), now).decor, saved);
 }
 
 // ---- layout D: the industrial port and the planned islands keep clear lanes (BD-224 / BD-330) ----

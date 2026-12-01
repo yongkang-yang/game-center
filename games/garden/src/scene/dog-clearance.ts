@@ -1,4 +1,4 @@
-import { inPond } from '../home-expansion';
+import { inPond, type PondShape } from '../home-expansion';
 import { alongLink, linksFor, type Island } from '../islands';
 import { LANDSCAPE, landscapePosition } from '../landscape';
 import { wxz, type Garden } from '../sim';
@@ -17,7 +17,7 @@ const HALF_WIDTH = .125 * DOG_MODEL_SCALE;
 
 /** Ground-level props the dog can touch, with the same placements as the renderer. */
 export function dogScenery(garden: Pick<Garden, 'decor' | 'cleared'>, grown: ReadonlyMap<string, number>,
-  islands: Island[], homeLevel: number, pondLevel: number, pondArt: boolean): Obstacle[] {
+  islands: Island[], homeLevel: number, pondLevel: PondShape, pondArt: boolean): Obstacle[] {
   const cleared = new Set(garden.cleared);
   const visibleIslands = new Set(islands.map(island => island.id));
   const bridges = linksFor(islands, 'bridge');
@@ -29,10 +29,10 @@ export function dogScenery(garden: Pick<Garden, 'decor' | 'cleared'>, grown: Rea
       return t >= -.37 && t <= 1.12 && d < .7;
     })) return [];
     const rim = item.id.startsWith('pond-stone:');
-    if (rim ? pondArt : pondLevel >= 2 && inPond(item.x, item.z, pondLevel, .08)) return [];
+    if (rim ? pondArt && !item.spot : item.island === 'home' && !item.spot && pondLevel !== 1 && inPond(item.x, item.z, pondLevel, .08)) return [];
     const scale = cleared.has(item.id) ? grown.get(item.id) ?? 0 : 1;
     if (!scale) return [];
-    const { x, z } = landscapePosition(item, pondLevel);
+    const { x, z } = landscapePosition(item, pondLevel, homeLevel);
     const size = item.size * scale;
     if (item.kind !== 'stone') return [{ x, z, radius: size * .49 }];
     // The stone batch uses a central lobe with a smaller offset lobe.
@@ -44,7 +44,7 @@ export function dogScenery(garden: Pick<Garden, 'decor' | 'cleared'>, grown: Rea
     ];
   });
   for (const decor of garden.decor) {
-    const { x, z } = wxz(decor);
+    const { x, z } = wxz(decor, homeLevel);
     if (decor.kind === 'wheelbarrow') {
       for (const [along, radius] of [[-.64, .30], [0, .49], [.54, .27]]) {
         scenery.push({ x: x + Math.sin(decor.rot) * along, z: z + Math.cos(decor.rot) * along, radius });
@@ -63,7 +63,7 @@ export function dogScenery(garden: Pick<Garden, 'decor' | 'cleared'>, grown: Rea
 
 export class DogClearance {
   private cells = new Map<number, Obstacle[]>();
-  constructor(obstacles: readonly Obstacle[], private pondLevel: number, private pondArt: boolean) {
+  constructor(obstacles: readonly Obstacle[], private pondLevel: PondShape, private pondArt: boolean) {
     for (const obstacle of obstacles) {
       const { x, z, radius } = obstacle;
       for (let i = Math.floor((x - radius) / CELL); i <= Math.floor((x + radius) / CELL); i++) {
@@ -90,8 +90,8 @@ export class DogClearance {
       }
     }
     // The cattails are inside the basin. Expanded pond art also covers part of the bank.
-    if (Math.max(ax, bx) + radius < -7.5 || Math.min(ax, bx) - radius > -2.5 ||
-        Math.max(az, bz) + radius < 2 || Math.min(az, bz) - radius > 6.5) return true;
+    if (Math.max(ax, bx) + radius < -9.6 || Math.min(ax, bx) - radius > -.9 ||
+        Math.max(az, bz) + radius < 1.5 || Math.min(az, bz) - radius > 8.35) return true;
     const steps = Math.max(1, Math.ceil(Math.sqrt(lengthSquared) / .06));
     for (let k = 0; k <= steps; k++) {
       if (inPond(ax + dx * k / steps, az + dz * k / steps, this.pondLevel, radius + (this.pondArt ? .26 : .02))) return false;

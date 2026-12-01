@@ -4,41 +4,38 @@
 // The island cap is one coarse mesh, so the hole is cut with the stencil buffer instead of geometry: an
 // invisible lid at ground level marks the opening (only where nothing nearer covers it), then the basin's
 // inside faces draw there ignoring the ground's depth, then fish, reeds and food draw normally inside.
-import { Geo, P, Rand } from './artisan';
+import { Geo, P, Rand, type V3 } from './artisan';
 import { tree } from './scenery';
-import { pondRadii } from '../home-expansion';
+import { POND_CENTER, pondPoint, type PondShape } from '../home-expansion';
 import { loadModel } from '../loading';
-import { BOARDWALK_MOUNT, manorBoardwalk, manorWaterfallShore } from './manor-landscape';
+import { POND_FALL_ANGLE, manorBoardwalk, manorWaterfallShore, pondShorePoint } from './manor-landscape';
 import { disposeManorMesh, loadManorModel, mountManorModel } from './manor-model';
 import type { ManorModelSlot } from '../home-model-slots';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { AnimationMixer, Box3, Object3D } from 'three';
 import { gpuPond } from './grass';
 import {
-  Group, Mesh, MeshStandardMaterial, BoxGeometry, BufferGeometry, Float32BufferAttribute, CylinderGeometry, SphereGeometry, ConeGeometry,
+  Group, Mesh, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute, CylinderGeometry, SphereGeometry, ConeGeometry,
   OctahedronGeometry, Color, Vector3, DoubleSide, BackSide, RingGeometry, MeshBasicMaterial,
   AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, AlwaysDepth,
 } from 'three';
 import { paint, place, merge, rng, Rng } from './lowpoly';
 import type { FishKind } from '../sim';
 
-export const POND_C = new Vector3(-4.7, 0, 3.7);
-export const POND_RX = 1.55, POND_RZ = 1.2;
+export const POND_C = new Vector3(POND_CENTER.x, 0, POND_CENTER.z);
 const SURFACE = 0.17;
-const LV3_BANK_SCALE = .88, LV3_BANK_OFFSET = -.29;
-const LV3_WATER_INSET = .26;
-const LV3_BOAT = { x: -.59, z: 1.17 };
+const WATER_INSET = .035;
+const CLEAN_WATER = '#67bfd1';
+const TAU = Math.PI * 2;
 
-function waterPoint(level: number, x: number, z: number) {
-  const { rx, rz } = pondRadii(level, x, z);
-  if (level < 3) return { x: x * rx, z: z * rz };
-  return {
-    x: LV3_BANK_OFFSET + x * (rx - LV3_WATER_INSET) * LV3_BANK_SCALE,
-    z: z * (rz - LV3_WATER_INSET),
-  };
+function waterPoint(shape: PondShape, x: number, z: number) {
+  const distance = Math.hypot(x, z);
+  const p = pondPoint(shape, Math.atan2(z, x), shape === 1 || shape === 'legacy' ? 0 : -WATER_INSET);
+  return { x: p.x * distance, z: p.z * distance };
 }
+
 /** Bottom of the basin: deep enough that the tallest fish model (~0.45 with fins at full size) stays underwater. */
-export const POND_BOTTOM = -0.45;
+export const POND_BOTTOM = -0.58;
 /** Fish keep their top fin this far under the surface. */
 const FIN_CLEARANCE = 0.03;
 const LID_Y = 0.015; // just above the grass cap, under the rim stones
@@ -115,126 +112,248 @@ export class Pond {
   private t = 0;
   private fishMat = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, side: DoubleSide });
 
-  private level = 1;
+  private level: number;
+  private shoreline: PondShape;
   private lowDetail = false;
   private manorArt = new Group();
   private artGeneration = 0;
-  private cascade: Mesh | null = null;
+  private cascadeTime = { value: 0 };
+  private boatPoint: { x: number; z: number } | null = null;
   onArtChanged: ((loaded: boolean) => void) | null = null;
   get hasManorArt() { return this.manorArt.children.length > 0; }
+  get currentShape() { return this.shoreline; }
 
   private async loadManorArt() {
     const generation = ++this.artGeneration;
-    if (this.level < 2) return;
+    if (this.level === 1) return;
+    const shore = new Group(), walk = manorBoardwalk(this.shoreline, this.level);
+    shore.name = `home-pond-lv${this.level}`;
+    walk.name = this.level === 3 ? 'home-boardwalk-lv3' : 'home-pond-dock';
+    const geo = new Geo(), random = new Rand(341);
+    // A continuous low bank joins the water to the lawn. Raised stones and
+    // planting occur in pockets, leaving gaps where the wet gravel shows.
+    const bank = (angle: number, inset: number, y: number): V3 => {
+      const p = pondPoint(this.shoreline, angle, inset);
+      return [p.x, y, p.z];
+    };
+    const shoreSteps = this.level === 3 ? 84 : 64;
+    for (let i = 0; i < shoreSteps; i++) {
+      const a = TAU * i / shoreSteps, b = TAU * (i + 1) / shoreSteps;
+      const shelf = (t: number) => -.20 - .09 * Math.cos(3 * t + .5);
+      geo.quad(bank(a, shelf(a), .085), bank(b, shelf(b), .085), bank(b, .04, .195),
+        bank(a, .04, .195), random.choice(['#aab49b', '#a7b49e', '#b9bca1']));
+      geo.quad(bank(a, .04, .195), bank(b, .04, .195), bank(b, .19, .035),
+        bank(a, .19, .035), '#9eae77');
+      const atDeck = this.level === 2 ? a >= .70 && a <= 1.24
+        : a >= .39 && a <= 2.01;
+      if (atDeck || Math.cos(4 * a + .4) + .55 * Math.sin(7 * a) < -.72) continue;
+      const p = pondPoint(this.shoreline, a, random.uniform(-.13, .02));
+      const w = random.uniform(.17, .33);
+      geo.ell(p.x, .14, p.z, w, random.uniform(.08, .17), w * .81,
+        random.choice(['#bfba9f', '#cdc6aa', '#9d9e8f', '#abb49c']), 7, 3);
+      if (i % 5 === 0) {
+        const [x, y, z] = bank(a, .10, .12);
+        for (let j = 0; j < 5; j++) {
+          const t = TAU * j / 5 + a;
+          geo.leaf([x, y, z], [x + Math.cos(t) * .18, y + random.uniform(.23, .44), z + Math.sin(t) * .18],
+            .052, random.choice([P.leaf2, P.leaf3]));
+        }
+        geo.ell(x + .09, .27, z, .054, .035, .052, P.yellow, 6, 3);
+      }
+    }
+    // Low drifts follow the wet bank. The open reaches between them frame the koi.
+    for (const [angle, color] of [[2.10, P.white], [2.83, P.pink], [3.36, P.purple],
+      [4.57, P.white], [5.13, P.yellow], [5.85, P.pink]] as const) {
+      for (let j = 0; j < 9; j++) {
+        const [x, y, z] = bank(angle + random.uniform(-.13, .13), random.uniform(-.06, .12), .15);
+        const h = random.uniform(.09, .24);
+        geo.ell(x, y, z, .12, .09, .105, random.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
+        geo.cyl([x, y, z], [x, y + h, z], .011, P.leaf2, 4);
+        for (let k = 0; k < 5; k++) {
+          const t = TAU * k / 5;
+          geo.ell(x + .037 * Math.cos(t), y + h, z + .037 * Math.sin(t), .039, .026, .037, color, 5, 2);
+        }
+        geo.ell(x, y + h + .013, z, .023, .017, .023, P.gold, 5, 2);
+      }
+    }
+    const blossom = pondPoint(this.shoreline, 2.25, -.13);
+    geo.ell(blossom.x, .095, blossom.z, .38, .16, .29, P.rock2, 8, 4);
+    tree(geo, random, blossom.x, blossom.z, .34, ['#f2b8c6', '#f6c9d3', '#eaa3b6', '#f9dbe1'], false, .17);
+    shore.add(geo.toGroup({ receive: true }));
+    this.manorArt.add(shore, walk);
+
+    const boat = new Group();
     if (this.level === 3) {
-      const shore = new Group(), boardwalk = new Group(), boat = new Group();
-      const { x, y, z, rotationY } = BOARDWALK_MOUNT;
-      boardwalk.position.set(x, y, z);
-      boardwalk.rotation.y = rotationY;
-      // The procedural deck follows the actual waterline in pond-local coordinates.
-      const walk = manorBoardwalk();
-      boardwalk.updateMatrix();
-      walk.applyMatrix4(boardwalk.matrix.clone().invert());
-      shore.position.x = LV3_BANK_OFFSET;
-      shore.scale.x = LV3_BANK_SCALE;
-      shore.add(manorWaterfallShore());
-      boardwalk.add(walk);
-      boat.position.set(LV3_BOAT.x, .18, LV3_BOAT.z);
-      boat.scale.setScalar(.7);
-      boat.rotation.y = .45;
+      shore.add(manorWaterfallShore(this.shoreline));
+      this.addCascade(shore);
+      const berth = 1.34;
+      const at = pondShorePoint(this.shoreline, berth, -1.16);
+      const ahead = pondShorePoint(this.shoreline, berth + .02, -1.16);
+      const yaw = Math.atan2(ahead.x - at.x, ahead.z - at.z);
+      this.boatPoint = at;
+      boat.name = 'home-pond-boat';
+      boat.position.set(at.x, SURFACE - .048, at.z);
+      boat.scale.setScalar(1.13);
+      boat.rotation.y = yaw;
+      const postAt = pondShorePoint(this.shoreline, 1.31, -.56);
+      const post: V3 = [postAt.x, .49, postAt.z];
+      const bow: V3 = [at.x + .46 * Math.sin(yaw), .32, at.z + .46 * Math.cos(yaw)];
+      const slack: V3 = [(post[0] + bow[0]) / 2, .30, (post[2] + bow[2]) / 2];
+      const line = new Geo();
+      line.cyl(post, slack, .014, P.rope, 6);
+      line.cyl(slack, bow, .014, P.rope, 6);
+      shore.add(line.toGroup({ receive: true }));
       const hull = new Geo();
       hull.ell(0, .075, 0, .28, .10, .47, P.woodmid, 8, 3);
       hull.box(0, .15, -.06, .37, .035, .12, P.woodlight);
       boat.add(hull.toGroup({ receive: true }));
-      this.manorArt.add(shore, boardwalk, boat);
-      this.manorArt.traverse(node => { node.userData.pond = true; if (node instanceof Mesh) node.renderOrder = 1.4; });
-      const mount = async (slot: ManorModelSlot, anchor: Group, scale = 1) => {
-        anchor.name = slot;
-        const model = await loadManorModel(slot, this.lowDetail);
-        if (!model) return;
-        if (generation !== this.artGeneration) { model.scene.traverse(disposeManorMesh); return; }
-        model.scene.scale.setScalar(scale);
-        mountManorModel(anchor, model.scene);
-        anchor.traverse(o => { o.userData.pond = true; if (o instanceof Mesh) o.renderOrder = 1.4; });
-        if (anchor === shore) {
-          this.onArtChanged?.(true);
-          this.addCascade();
-        }
-      };
-      await Promise.all([
-        mount('home-pond-lv3', shore), mount('home-boardwalk-lv3', boardwalk, 1.23), mount('home-pond-boat', boat),
-      ]);
-      return;
+      this.manorArt.add(boat);
     }
-    try {
-      const [shore, bridge] = await Promise.all([loadModel('./models/manor/pond-lv2.glb'), loadModel('./models/manor/pond-bridge.glb')]);
-      if (generation !== this.artGeneration) return;
-      const bank = shore.scene, crossing = bridge.scene;
-      crossing.position.set(-1.12, .20, .05);
-      crossing.rotation.y = Math.PI / 2;
-      this.manorArt.add(bank, crossing);
-      const islandTree = new Geo();
-      tree(islandTree, new Rand(341), 0, 0, .31, ['#f2b8c6','#f6c9d3','#eaa3b6','#f9dbe1'], false);
-      const blossom = islandTree.toGroup();
-      blossom.position.y = .28;
-      this.manorArt.add(blossom);
-      this.manorArt.traverse(o => {
-        o.userData.pond = true;
-        if (o instanceof Mesh) {
-          o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone();
-          o.castShadow = o.receiveShadow = true;
-          o.renderOrder = 1.4;
+    this.markArt(this.manorArt);
+    this.onArtChanged?.(true);
+    if (this.level === 3) {
+      const model = await loadManorModel('home-pond-boat', this.lowDetail);
+      if (!model) return;
+      if (generation !== this.artGeneration) { model.scene.traverse(disposeManorMesh); return; }
+      mountManorModel(boat, model.scene);
+      this.markArt(boat);
+    }
+  }
+
+  private markArt(group: Group) {
+    group.traverse(node => {
+      node.userData.pond = true;
+      if (node instanceof Mesh) node.renderOrder = 1.4;
+    });
+  }
+
+  private addCascade(shore: Group) {
+    const angle = POND_FALL_ANGLE;
+    const vertices: number[] = [], uvs: number[] = [], indices: number[] = [];
+    // Outward distance, elevation and half-width from the spring to the splash pool.
+    const sections = [
+      [.70, .83, .20], [.48, .83, .46], [.14, .82, .64], [-.16, .80, .62],
+      [-.33, .76, .59], [-.44, .68, .58], [-.55, .50, .59],
+      [-.62, .28, .62], [-.67, SURFACE + .032, .66], [-.89, SURFACE + .018, .74],
+    ];
+    const lanes = 18;
+    for (const [row, [out, y, width]] of sections.entries()) {
+      for (let j = 0; j <= lanes; j++) {
+        const u = j / lanes, side = (u * 2 - 1) * width;
+        const lip = .048 * Math.sin(u * 15) + .022 * Math.sin(u * 27);
+        const at = pondPoint(this.shoreline, angle, out + lip);
+        vertices.push(at.x - Math.sin(angle) * side, y + .009 * Math.cos(u * 25),
+          at.z + Math.cos(angle) * side);
+        uvs.push(u, row / (sections.length - 1));
+        if (row && j) {
+          const n = row * (lanes + 1) + j;
+          indices.push(n - lanes - 2, n - 1, n, n - lanes - 2, n, n - lanes - 1);
         }
-      });
-      this.onArtChanged?.(true);
-      this.addCascade();
-    } catch { /* Preserve the functional basin and removable stones on load failure. */ }
+      }
+    }
+    const sheet = new BufferGeometry();
+    sheet.setAttribute('position', new Float32BufferAttribute(vertices, 3));
+    sheet.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+    sheet.setIndex(indices);
+    sheet.computeVertexNormals();
+    const water = new MeshStandardMaterial({ color: '#78c6ce', side: DoubleSide, roughness: .36 });
+    water.onBeforeCompile = shader => {
+      shader.uniforms.uFlowTime = this.cascadeTime;
+      shader.vertexShader = 'varying vec2 vFall;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nvFall = uv;');
+      shader.fragmentShader = 'varying vec2 vFall; uniform float uFlowTime;\n' + shader.fragmentShader.replace(
+        '#include <color_fragment>', `#include <color_fragment>
+        float lane = vFall.x * 47.0 + 1.0 * sin(vFall.x * 22.0) + .4 * sin(vFall.y * 11.0 - uFlowTime * 2.4);
+        float crest = smoothstep(.34, .56, vFall.y);
+        float streak = smoothstep(.18, .93, sin(lane)) * (.65 + .35 * sin(vFall.y * 27.0 - uFlowTime * 7.0 + lane));
+        float splash = smoothstep(.78, .93, vFall.y) * (.5 + .5 * sin(lane * 1.7 + vFall.y * 40.0 - uFlowTime * 5.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .95, .91), .13 + crest * streak * .72 + splash * .25);`);
+    };
+    const fall = new Mesh(sheet, water);
+    fall.name = 'pond-spring-cascade';
+    shore.add(fall);
+    const foam = new Geo(), random = new Rand(733);
+    for (let k = 0; k < 27; k++) {
+      const side = random.uniform(-.68, .68);
+      const at = pondPoint(this.shoreline, angle, random.uniform(-.96, -.68));
+      foam.ell(at.x - Math.sin(angle) * side, SURFACE + .026, at.z + Math.cos(angle) * side,
+        random.uniform(.044, .11), random.uniform(.016, .050), .064, '#d7eee4', 7, 3);
+    }
+    shore.add(foam.toGroup({ receive: true }));
   }
-  private addCascade() {
-    // Animated water ribbon from the high back ledge into the existing live basin.
-    const ribbon = new Mesh(new BoxGeometry(.15,.25,.035), new MeshStandardMaterial({color:'#8ed7e5',transparent:true,opacity:.75,roughness:.2}));
-    ribbon.position.set(this.level === 3 ? LV3_BANK_OFFSET - .08 * LV3_BANK_SCALE : -.08, .38, -1.01);
-    ribbon.userData.pond = true;
-    this.manorArt.add(ribbon);
-    this.cascade = ribbon;
+
+  frame(aspect: number, fov: number) {
+    const points = Array.from({ length: 48 }, (_, i) => {
+      const bank = pondPoint(this.shoreline, i * TAU / 48, .29);
+      return new Vector3(bank.x, .03, bank.z);
+    });
+    const tree = pondPoint(this.shoreline, 2.25, -.13);
+    points.push(new Vector3(tree.x - .3, 1.14, tree.z));
+    const direction = new Vector3(.35, .63, 1).normalize();
+    const right = new Vector3(direction.z, 0, -direction.x).normalize();
+    const up = direction.clone().cross(right);
+    const mid = (axis: Vector3) => {
+      const dots = points.map(p => p.dot(axis));
+      return (Math.min(...dots) + Math.max(...dots)) * .5;
+    };
+    const center = right.clone().multiplyScalar(mid(right)).addScaledVector(up, mid(up))
+      .addScaledVector(direction, mid(direction));
+    const vertical = Math.tan(fov * Math.PI / 360) * .78;
+    const horizontal = vertical * aspect;
+    const depth = Math.max(...points.map(point => {
+      const p = point.clone().sub(center);
+      return p.dot(direction) + Math.max(Math.abs(p.dot(right)) / horizontal, Math.abs(p.dot(up)) / vertical);
+    }));
+    return { target: center.add(POND_C), offset: direction.multiplyScalar(depth) };
   }
+
   get currentLevel() { return this.level; }
-  constructor(level = 1, loadArt = true) {
+  constructor(level = 1, loadArt = true, shoreline: PondShape = level >= 3 ? 3 : level >= 2 ? 2 : 1) {
     this.level = level;
+    this.shoreline = shoreline;
     const r = rng(404);
     const parts: BufferGeometry[] = [];
     // Removable rim stones are rendered by the shared landscape batch.
-    // reeds at the back edge, rooted on the bottom
-    for (let k = 0; k < 7; k++) {
-      const a = -2.2 + k * 0.12;
-      const h = 0.5 + r() * 0.35, stem = h + 0.05 - POND_BOTTOM;
-      parts.push(paint(place(new ConeGeometry(0.025, stem, 3), [Math.cos(a) * POND_RX * 0.76, POND_BOTTOM + stem / 2, Math.sin(a) * POND_RZ * 0.76], [(r() - 0.5) * 0.05, 0, (r() - 0.5) * 0.05]), '#6f9a46', 0.1, r));
-      if (k % 2) parts.push(paint(place(new CylinderGeometry(0.03, 0.03, 0.12, 5), [Math.cos(a) * POND_RX * 0.76, h * 0.8, Math.sin(a) * POND_RZ * 0.76]), '#7a4f2c', 0.06, r));
+    // Cattails and pads follow the tier's shoreline and leave the centre free for fish.
+    for (const start of level === 1 ? [-2.2] : [-1.65, 2.72, .24]) {
+      for (let k = 0; k < 7; k++) {
+        const a = start + k * .075;
+        const { x, z } = waterPoint(shoreline, Math.cos(a) * .87, Math.sin(a) * .87);
+        const h = .38 + r() * .30, stem = h + .05 - POND_BOTTOM;
+        parts.push(paint(place(new ConeGeometry(.021, stem, 3), [x, POND_BOTTOM + stem / 2, z],
+          [(r() - .5) * .13, 0, (r() - .5) * .13]), '#6f9a46', .10, r));
+        if (k % 2) parts.push(paint(place(new CylinderGeometry(.027, .027, .102, 5), [x, h * .81, z]), '#7a4f2c', .06, r));
+      }
     }
-    // lily pads with one flower
-    for (const [x, z, s] of [[0.6, -0.3, 1], [-0.5, 0.45, 0.8], [0.15, 0.55, 0.65]]) {
-      const pad = new CylinderGeometry(0.2 * s, 0.2 * s, 0.015, 9, 1, false, 0.3, Math.PI * 2 - 0.6);
-      parts.push(paint(place(pad, [x, SURFACE + 0.008, z], [0, r() * 6, 0]), '#5fa34a', 0.06, r));
-    }
-    for (let k = 0; k < 6; k++) {
-      const pet = new ConeGeometry(0.035, 0.09, 3);
-      parts.push(paint(place(pet, [0.6 + Math.cos(k) * 0.03, SURFACE + 0.05, -0.3 + Math.sin(k) * 0.03], [0.5, k, 0]), '#f7b6cf', 0.05, r));
+    const pads = level === 1 ? [[.38, -.26], [-.32, .39], [.12, .47]]
+      : [[.42, -.37], [-.61, -.15], [-.33, .59], [.07, .64], [-.68, .37], [.24, -.63]];
+    for (const [i, [px, pz]] of pads.entries()) {
+      const { x, z } = waterPoint(shoreline, px, pz);
+      const s = .72 + r() * .37;
+      const pad = new CylinderGeometry(.19 * s, .19 * s, .015, 9, 1, false, .3, TAU - .6);
+      parts.push(paint(place(pad, [x, SURFACE + .008, z], [0, r() * 6, 0]), '#73a64c', .1, r));
+      if (i % 3 !== 0) continue;
+      for (let k = 0; k < 6; k++) {
+        const a = k * TAU / 6;
+        parts.push(paint(place(new ConeGeometry(.036, .088, 3), [x + Math.cos(a) * .031, SURFACE + .048, z + Math.sin(a) * .031],
+          [.57, a, 0]), '#f7b6cf', .06, r));
+      }
     }
     const base = new Mesh(merge(parts), flat());
     base.castShadow = true; base.receiveShadow = true;
     base.renderOrder = INSIDE_ORDER;
     this.group.add(base, ...this.hole());
 
-    const wg = new CylinderGeometry(1, 1, 0.02, level === 3 ? 48 : 24, 1);
+    const wg = new CylinderGeometry(1, 1, 0.02, level === 1 ? 32 : 64, 1);
     this.shape(wg);
-    this.waterMat = new MeshStandardMaterial({ color: '#5fb4d8', transparent: true, opacity: 0.38, roughness: 0.08, metalness: 0.2, depthWrite: false });
+    this.waterMat = new MeshStandardMaterial({ color: CLEAN_WATER, transparent: true, opacity: 0.28, roughness: 0.14, metalness: 0.12, depthWrite: false });
     gpuPond(this.waterMat);
     this.water = new Mesh(wg, this.waterMat);
     this.water.position.y = SURFACE;
     this.water.name = 'pond-water';
     this.water.renderOrder = 2;
     // a soft white foam line along the rim, breathing slowly
-    const fg = new RingGeometry(level === 3 ? .97 : .90, 1, 48, 1);
+    const fg = new RingGeometry(level === 1 ? .96 : .987, 1, level === 1 ? 32 : 64, 1);
     fg.rotateX(-Math.PI / 2);
     this.shape(fg);
     this.foamMat = new MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.4, depthWrite: false });
@@ -250,27 +369,27 @@ export class Pond {
   private shape(geometry: BufferGeometry) {
     const p = geometry.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
-      const { x, z } = waterPoint(this.level, p.getX(i), p.getZ(i));
+      const { x, z } = waterPoint(this.shoreline, p.getX(i), p.getZ(i));
       p.setXYZ(i, x, p.getY(i), z);
     }
     geometry.computeVertexNormals();
   }
 
-  setLevel(level: number, low = false) {
+  setLevel(level: number, low = false, shoreline: PondShape = level >= 3 ? 3 : level >= 2 ? 2 : 1) {
     const lowDetail = level === 3 && low;
-    if (level === this.level) {
+    if (level === this.level && shoreline === this.shoreline) {
       if (lowDetail === this.lowDetail) return;
       this.lowDetail = lowDetail;
       this.manorArt.traverse(disposeManorMesh);
       this.manorArt.clear();
-      this.cascade = null;
+      this.boatPoint = null;
       this.onArtChanged?.(false);
       void this.loadManorArt();
       return;
     }
     // Keep the public group and all fish objects. Replace the basin, lid and surface only.
-    this.level = level; this.lowDetail = lowDetail; this.onArtChanged?.(false);
-    const replacement = new Pond(level, false);
+    this.level = level; this.shoreline = shoreline; this.lowDetail = lowDetail; this.onArtChanged?.(false);
+    const replacement = new Pond(level, false, shoreline);
     for (const child of [...this.group.children]) {
       if (this.fish.some(f => f.mesh === child)) continue;
       this.group.remove(child);
@@ -279,7 +398,7 @@ export class Pond {
     this.group.add(...[...replacement.group.children]);
     replacement.fishMat.dispose(); replacement.rippleMat.dispose();
     this.water = replacement.water; this.waterMat = replacement.waterMat;
-    this.manorArt = replacement.manorArt; this.cascade = null;
+    this.manorArt = replacement.manorArt; this.boatPoint = null;
     void this.loadManorArt();
     this.algae = replacement.algae; this.foam = replacement.foam; this.foamMat = replacement.foamMat;
     this.food = []; this.ripples = [];
@@ -289,7 +408,7 @@ export class Pond {
 
   /** The invisible lid that marks the opening, and the basin's inside walls and bottom. */
   private hole(): Mesh[] {
-    const lidGeo = new CylinderGeometry(1, 1, 0.001, 32);
+    const lidGeo = new CylinderGeometry(1, 1, 0.001, this.level === 1 ? 32 : 64);
     this.shape(lidGeo);
     const lid = new Mesh(lidGeo, new MeshBasicMaterial({
       colorWrite: false, depthWrite: false,
@@ -297,30 +416,60 @@ export class Pond {
     }));
     lid.position.y = LID_Y;
     lid.renderOrder = LID_ORDER;
-    // sloping walls (visible from the usual high camera) that darken with depth: pale stone at the lip,
-    // mossy earth, then deep blue-green at the bottom
+    // Sloping walls and sunlit basin floor with clear shallow-to-deep color layering:
+    // warm sandy rim -> bright aqua shelf -> deep clear turquoise bed.
     const depth = LID_Y - POND_BOTTOM;
-    const basin = new CylinderGeometry(1, 0.72, depth, 32, 5).toNonIndexed();
+    const basin = new CylinderGeometry(1, 0.70, depth, this.level === 1 ? 32 : 64, 6).toNonIndexed();
     this.shape(basin);
     basin.translate(0, LID_Y - depth / 2, 0);
     basin.deleteAttribute('uv');
     const pos = basin.getAttribute('position'), cols = new Float32Array(pos.count * 3);
-    const lip = new Color('#b8ab8c'), top = new Color('#7d8a5a'), deep = new Color('#1b3446'), c = new Color(), r = rng(77);
+    const lip = new Color('#dfd1ab'), shallow = new Color('#84cfc5'), deep = new Color('#246a82'), c = new Color(), r = rng(77);
     for (let f = 0; f < pos.count; f += 3) {
       const y = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
       const k = Math.max(0, Math.min(1, (y - POND_BOTTOM) / depth));
-      if (k > 0.85) c.lerpColors(top, lip, (k - 0.85) / 0.15); else c.lerpColors(deep, top, (k / 0.85) ** 1.4);
-      c.multiplyScalar(0.94 + r() * 0.12);
+      if (k > 0.78) c.lerpColors(shallow, lip, (k - 0.78) / 0.22);
+      else c.lerpColors(deep, shallow, (k / 0.78) ** 1.35);
+      c.multiplyScalar(0.93 + r() * 0.14);
       for (let v = 0; v < 3; v++) cols.set([c.r, c.g, c.b], (f + v) * 3);
     }
     basin.setAttribute('color', new Float32BufferAttribute(cols, 3));
     const inside = new Mesh(basin, new MeshStandardMaterial({
-      vertexColors: true, flatShading: true, roughness: 0.95, side: BackSide,
+      vertexColors: true, flatShading: true, roughness: 0.92, side: BackSide,
       depthFunc: AlwaysDepth, stencilWrite: true, stencilRef: 1, stencilFunc: EqualStencilFunc,
     }));
     inside.receiveShadow = true;
     inside.renderOrder = BASIN_ORDER;
-    return [lid, inside];
+
+    // Underwater riverbed pebbles, flat stepping stones, and aquatic weed tufts visible through clear water.
+    const bedGeo = new Geo(), bedRand = new Rand(419);
+    const pebbleCount = this.level === 1 ? 18 : 34;
+    for (let i = 0; i < pebbleCount; i++) {
+      const a = bedRand.uniform(0, TAU), d = Math.sqrt(bedRand.uniform(.06, .74));
+      const pt = waterPoint(this.shoreline, Math.cos(a) * d, Math.sin(a) * d);
+      const y = POND_BOTTOM + .03 + Math.max(0, d - .55) * .35;
+      const w = bedRand.uniform(.09, .24);
+      bedGeo.ell(pt.x, y, pt.z, w, w * bedRand.uniform(.32, .52), w * bedRand.uniform(.75, 1.1),
+        bedRand.choice(['#c9be9e', '#9fb5aa', '#7fa19c', '#b7ae94', '#6d8f92']), 6, 3);
+    }
+    const weedCount = this.level === 1 ? 6 : 12;
+    for (let i = 0; i < weedCount; i++) {
+      const a = bedRand.uniform(0, TAU), d = bedRand.uniform(.32, .68);
+      const pt = waterPoint(this.shoreline, Math.cos(a) * d, Math.sin(a) * d);
+      const base = POND_BOTTOM + .04 + Math.max(0, d - .55) * .30;
+      for (let k = 0; k < 4; k++) {
+        const ba = a + k * 1.5 + bedRand.uniform(-.3, .3);
+        bedGeo.leaf([pt.x, base, pt.z],
+          [pt.x + Math.cos(ba) * .12, base + bedRand.uniform(.18, .32), pt.z + Math.sin(ba) * .12],
+          .04, bedRand.choice(['#3e7d5e', '#4f9169', '#2f6a54']));
+      }
+    }
+    const bedMesh = new Mesh(bedGeo.geometry('all')!, new MeshStandardMaterial({
+      vertexColors: true, flatShading: true, roughness: 0.9,
+      stencilWrite: true, stencilRef: 1, stencilFunc: EqualStencilFunc,
+    }));
+    bedMesh.renderOrder = BASIN_ORDER + .05;
+    return [lid, inside, bedMesh];
   }
 
   /** Swim height for a fish so its top fin stays under the surface (y of the fish's origin). */
@@ -339,7 +488,7 @@ export class Pond {
       const mesh = new Group();
       const fallback = new Mesh(fishGeometry(f.kind, r), this.fishMat); fallback.renderOrder = INSIDE_ORDER; mesh.add(fallback);
       const age = Math.max(0, (now - f.at) / 86400000);
-      mesh.scale.setScalar(0.85 + Math.min(0.55, age * 0.04)); // they grow a little over the weeks
+      mesh.scale.setScalar(1.12 + Math.min(0.55, age * 0.04)); // vivid, readable koi silhouette
       mesh.renderOrder = INSIDE_ORDER;
       this.group.add(mesh);
       const a = r() * Math.PI * 2;
@@ -354,7 +503,15 @@ export class Pond {
       if (!this.fish.includes(f)) return;
       const model = clone(source.scene);
       model.rotation.y = Math.PI / 2; // authored +Z becomes the swimmer's +X
-      model.traverse(o => { o.renderOrder = INSIDE_ORDER; o.userData.pond = true; });
+      model.traverse(o => {
+        o.renderOrder = INSIDE_ORDER;
+        o.userData.pond = true;
+        if (o instanceof Mesh && o.material instanceof MeshStandardMaterial) {
+          o.material = o.material.clone();
+          o.material.roughness = 0.34;
+          o.material.metalness = 0.04;
+        }
+      });
       f.fallback.visible = false; f.mesh.add(model);
       f.mixer = new AnimationMixer(model);
       const clip = source.animations.find(a => a.name === 'swim') ?? source.animations[0];
@@ -365,8 +522,8 @@ export class Pond {
 
   setState(hungry: boolean, dirty: boolean, algae: boolean) {
     this.hungry = hungry; this.dirty = dirty;
-    this.waterMat.color.set(dirty ? '#7a8a52' : '#5fb4d8');
-    this.waterMat.opacity = dirty ? 0.72 : 0.38;
+    this.waterMat.color.set(dirty ? '#7a8a52' : CLEAN_WATER);
+    this.waterMat.opacity = dirty ? 0.72 : 0.28;
     if (algae && !this.algae.children.length) {
       const r = rng(9);
       for (let k = 0; k < 9; k++) {
@@ -380,7 +537,8 @@ export class Pond {
   feed(at?: Vector3) {
     const r = rng(Math.floor(this.t * 1000));
     for (let k = 0; k < 10; k++) {
-      const x = (at ? at.x - POND_C.x : 0) + (r() - 0.5) * 0.5, z = (at ? at.z - POND_C.z : 0) + (r() - 0.5) * 0.4;
+      const { x, z } = this.clampToWater((at ? at.x - POND_C.x : 0) + (r() - .5) * .5,
+        (at ? at.z - POND_C.z : 0) + (r() - .5) * .4, .68);
       const m = new Mesh(new OctahedronGeometry(0.018, 0), new MeshStandardMaterial({ color: '#b5793a', flatShading: true }));
       m.position.set(x, SURFACE + 0.3, z);
       m.renderOrder = INSIDE_ORDER;
@@ -389,26 +547,32 @@ export class Pond {
     }
   }
 
+  private clampToWater(x: number, z: number, limit: number) {
+    const a = Math.atan2(z, x), distance = Math.hypot(x, z);
+    const edge = waterPoint(this.shoreline, Math.cos(a), Math.sin(a));
+    const reach = Math.hypot(edge.x, edge.z) * limit;
+    return distance <= reach ? { x, z } : { x: x * reach / distance, z: z * reach / distance };
+  }
+
   private newTarget(f: Swimmer) {
     const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.72; // the walls slope in, keep clear of them
-    const fraction = Math.max(this.level >= 2 ? .37 : 0, d);
-    const point = waterPoint(this.level, Math.cos(a) * fraction, Math.sin(a) * fraction);
+    const point = waterPoint(this.shoreline, Math.cos(a) * d, Math.sin(a) * d);
     f.tx = point.x; f.tz = point.z;
   }
 
   update(dt: number) {
     this.t += dt;
-    if (this.cascade) this.cascade.scale.x = .92 + Math.sin(this.t * 7) * .08;
+    this.cascadeTime.value = this.t;
     const lazy = this.hungry || this.dirty;
     this.water.position.y = SURFACE + Math.sin(this.t * 1.3) * 0.004;
     this.foamMat.opacity = (this.level === 3 ? .16 : .32) + Math.sin(this.t * .9) * (this.level === 3 ? .045 : .10);
-    this.foam.scale.setScalar((this.level >= 3 ? .92 : 1) * (1 + Math.sin(this.t * 0.9) * 0.012));
+
     // rain: little rings that spread and fade
     if (this.rainRate > 0 && Math.random() < this.rainRate * dt) {
       const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.85;
       const g = new RingGeometry(0.03, 0.05, 16, 1); g.rotateX(-Math.PI / 2);
       const m = new Mesh(g, this.rippleMat.clone());
-      const point = waterPoint(this.level, Math.cos(a) * d, Math.sin(a) * d);
+      const point = waterPoint(this.shoreline, Math.cos(a) * d, Math.sin(a) * d);
       m.position.set(point.x, SURFACE + 0.008, point.z);
       m.renderOrder = 3;
       this.group.add(m);
@@ -424,7 +588,7 @@ export class Pond {
     // food sinks slowly and disappears after a while
     for (const fd of this.food) { fd.t += dt; fd.mesh.position.y = Math.max(SURFACE - 0.08, fd.mesh.position.y - dt * 0.25); }
     const eaten = this.food.filter((fd) => fd.t > 8);
-    for (const fd of eaten) { this.group.remove(fd.mesh); fd.mesh.geometry.dispose(); }
+    for (const fd of eaten) { this.group.remove(fd.mesh); disposeManorMesh(fd.mesh); }
     this.food = this.food.filter((fd) => fd.t <= 8);
     for (const f of this.fish) {
       f.mixer?.update(dt * (lazy ? .3 : 1));
@@ -440,14 +604,13 @@ export class Pond {
       f.heading += Math.max(-2.5 * dt, Math.min(2.5 * dt, d));
       f.x += Math.cos(f.heading) * speed * dt;
       f.z += Math.sin(f.heading) * speed * dt;
-      // stay inside the ellipse
-      const offset = this.level === 3 ? LV3_BANK_OFFSET : 0;
-      const localX = f.x - offset;
-      const edge = waterPoint(this.level, Math.sign(localX) || 1, Math.sign(f.z) || 1);
-      const e = (localX / ((edge.x - offset) * .78)) ** 2 + (f.z / (edge.z * .78)) ** 2;
-      if (this.level === 3 && Math.hypot(f.x - LV3_BOAT.x, f.z - LV3_BOAT.z) < .42) { f.x += .45; this.newTarget(f); }
-      if (this.level >= 2 && Math.hypot(f.x,f.z) < .38) { const a = Math.atan2(f.z,f.x); f.x = Math.cos(a)*.39; f.z = Math.sin(a)*.39; this.newTarget(f); }
-      if (e > 1) { f.x = offset + (f.x - offset) / Math.sqrt(e); f.z /= Math.sqrt(e); this.newTarget(f); }
+      const point = this.clampToWater(f.x, f.z, .75);
+      if (point.x !== f.x || point.z !== f.z) {
+        f.x = point.x; f.z = point.z;
+        this.newTarget(f);
+      }
+      const boat = this.boatPoint;
+      if (boat && Math.hypot(f.x - boat.x, f.z - boat.z) < .35) this.newTarget(f);
       if (Math.hypot(tx - f.x, tz - f.z) < 0.1 && !this.food.length) this.newTarget(f);
       const wig = Math.sin(this.t * (lazy ? 3 : 9) + f.phase) * (lazy ? 0.08 : 0.25);
       // bob only downward so the fins never break the surface; lazy fish sink a little

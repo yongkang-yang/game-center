@@ -1,4 +1,4 @@
-import { AMENITIES, builtAmenities, amenityClear } from './manor-amenities.js';
+import { AMENITIES, amenityOccupied, amenityPlot, builtAmenities, amenityClear, type Amenity } from './manor-amenities.js';
 import { have, take } from './materials.js';
 import { SECONDARY_COTTAGE, secondaryCottageVisible, secondaryCottageBlocks } from './secondary-cottage.js';
 import { readHomeNews, type HomeMemory } from './home-news.js';
@@ -23,19 +23,19 @@ import {
 } from './message-styles.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
 import { starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb, type MysteryPolicy } from './mysteries.js';
-import { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
+import { COTTAGE_AT, COTTAGE_UPGRADE_FOOTPRINT, COTTAGE_WIDE_FOOTPRINT, cottageCanWiden, cottagePoint, inCottage, overlapsCottageWing, type CottageYard } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
-import { landscapeItem, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
+import { LANDSCAPE, landscapeItem, landscapePosition, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
 import { avatarOk } from './avatars.js';
 import {
-  HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, ISLET_BEDS, normalizeIslands, defaultIslands, homeOutline, islandAt, insideIsland, islandDisc, toLocal, toWorld,
+  HOME, FLOWER_ISLET, ISLAND_DESIGN, LINKS, ISLET_BEDS, normalizeIslands, defaultIslands, homeOutline, manorIslandPose, islandAt, insideIsland, islandDisc, toLocal, toWorld,
   alongLink, islandWalkableSpan, linkDeckY, bridgeLanding, BRIDGE_LANDING_LENGTH, BRIDGE_BOARD_HEIGHT, linkPath, linkEnds, linksFor, type Island, type IslandId, type Link,
 } from './islands.js';
 export * from './islands.js';
 import { regrown, regrowReward } from './regrow.js';
 export { regrown, regrowReward, treeVariants, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
 import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
-import { homeDone, homeTerrainLevel, homePondLevel, fishCapacity, inPond, syncHomeProgress } from './home-expansion.js';
+import { homeDone, homeTerrainLevel, homePondShape, fishCapacity, inPond, syncHomeProgress } from './home-expansion.js';
 export { fishCapacity } from './home-expansion.js';
 import { emptyExpansion, settleExpansion, shownIslands, layStone, deliver, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
@@ -43,7 +43,10 @@ export * from './expansion.js';
 import { emptyFarm, settleFarm, feedAnimals, petAnimal, milkCow, collectEgg, cleanPen, herdHens, leaveMilk, drinkMilk, sell, FARM_BUILDINGS, inCreek, type Farm, type AnimalKind } from './farm.js';
 export * from './farm.js';
 /** World x/z of something stored on an island (older objects without an island are on the main island). */
-export const wxz = (p: { island?: IslandId; x: number; z: number }) => (!p.island || p.island === HOME ? { x: p.x, z: p.z } : toWorld(p.island, p.x, p.z));
+export const wxz = (p: { island?: IslandId; x: number; z: number }, terrainLevel = 1) =>
+  !p.island || p.island === HOME ? { x: p.x, z: p.z } : toWorld(manorIslandPose(p.island, terrainLevel), p.x, p.z);
+const terrainOf = (g: Partial<Pick<Garden, 'islands' | 'expansion'>>) =>
+  g.islands && g.expansion ? homeTerrainLevel({ islands: g.islands, expansion: g.expansion }) : 1;
 /** Which island an old world-space point belongs to, and its local x/z there (exact on the main island). */
 export function migratePoint(islands: Island[], x: number, z: number) {
   const island = islandAt(islands, x, z)?.id ?? HOME;
@@ -52,10 +55,11 @@ export function migratePoint(islands: Island[], x: number, z: number) {
   return { island, x: l.x, z: l.z };
 }
 /** A world point the client sent (clients send world x/z) → island + local x/z, rounded like before. */
-function onIslandPoint(g: Pick<Garden, 'islands'>, x: number, z: number) {
-  const island = islandAt(g.islands ?? defaultIslands(), x, z)?.id ?? HOME;
-  const l = toLocal(island, x, z);
-  return { island, x: Math.round(l.x * 100) / 100, z: Math.round(l.z * 100) / 100 };
+function onIslandPoint(g: Pick<Garden, 'islands' | 'expansion'>, x: number, z: number) {
+  const built = islandsOf(g).filter(i => i.level > 0);
+  const island = islandAt(built, x, z);
+  const l = toLocal(island ?? HOME, x, z);
+  return { island: island?.id ?? HOME, x: Math.round(l.x * 100) / 100, z: Math.round(l.z * 100) / 100 };
 }
 // Duet Garden rules, shared by the browser and the API (so the server applies exactly the same logic).
 // Time is wall-clock milliseconds; the server's clock is the one that counts.
@@ -182,15 +186,15 @@ export function treeSpotOk(g: Garden, x: number, z: number, ignore?: string) {
   if (!petPropsClear(g, x, z, 0.6)) return false;
   if (g.pet && Math.hypot(x - PET_DOOR.x, z - PET_DOOR.z) < 0.8) return false;
   if ((x / 7.9) ** 2 + (z / 6.9) ** 2 > 0.9) return false; // not right on the rim
-  if (g.trees.some((t) => t.id !== ignore && Math.hypot(wxz(t).x - x, wxz(t).z - z) < 1.5)) return false;
-  if (g.decor.some((d) => Math.hypot(wxz(d).x - x, wxz(d).z - z) < 0.9)) return false;
+  if (g.trees.some((t) => t.id !== ignore && Math.hypot(wxz(t, terrainOf(g)).x - x, wxz(t, terrainOf(g)).z - z) < 1.5)) return false;
+  if (g.decor.some((d) => Math.hypot(wxz(d, terrainOf(g)).x - x, wxz(d, terrainOf(g)).z - z) < 0.9)) return false;
   return true;
 }
 /** Moving a planted tree: the same room as planting (ignoring the tree itself), and somewhere new. */
 export function treeMoveOk(g: Garden, id: string, x: number, z: number) {
   const t = g.trees.find((o) => o.id === id);
   if (!t || !Number.isFinite(x) || !Number.isFinite(z)) return false;
-  if (Math.hypot(wxz(t).x - x, wxz(t).z - z) < 0.3) return false;
+  if (Math.hypot(wxz(t, terrainOf(g)).x - x, wxz(t, terrainOf(g)).z - z) < 0.3) return false;
   return treeSpotOk(g, x, z, id);
 }
 export const MAX_DECOR = 30;
@@ -235,7 +239,7 @@ export interface NoteCircle { x: number; z: number; y: number }
  * order. The partner's copy carries only `areas` (see visibleNote), so it never learns the exact point,
  * the island or which circle is real; the server keeps the rest.
  */
-export interface NotePlace { island?: IslandId; cx?: number; cz?: number; x?: number; y?: number; z?: number; areas?: NoteCircle[] }
+export interface NotePlace { terrainLevel?: number; island?: IslandId; cx?: number; cz?: number; x?: number; y?: number; z?: number; areas?: NoteCircle[] }
 /**
  * `spot` is one of SPOTS for notes hidden in the old fixed hiding places; notes hidden at a picked point
  * have `spot: ''` and a `place`.
@@ -903,6 +907,10 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   normalizeAirport(g);
   normalizeTropicalIsland(g, now);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
+  for (const kind of builtAmenities(g)) {
+    const record = g.expansion.built.find(b => b.project === AMENITIES[kind].project)!;
+    if (!record.amenityLayout && !amenityOccupied(g, kind)) record.amenityLayout = 2;
+  }
   placeStarterDecor(g); // after decor, trees, pet and landscape are in shape
   return g;
 }
@@ -1185,6 +1193,15 @@ export const PET_BOWL = { x: bowlPoint[0], z: bowlPoint[1] };
 const doorPoint = cottagePoint(-0.35, 3.45), doorOut = cottagePoint(-0.35, 6); // beside the stepping stone, not on it
 export const PET_DOOR = { x: doorPoint[0], z: doorPoint[1], outX: doorOut[0], outZ: doorOut[1] };
 
+// A relocated building covers native scenery without marking it harvested in the save.
+const manorPlotScenery = Object.fromEntries((Object.keys(AMENITIES) as Amenity[]).map(kind => {
+  const plot = AMENITIES[kind];
+  return [kind, LANDSCAPE.filter(o => o.island === HOME && Math.hypot(o.x - plot.x, o.z - plot.z) < plot.radius + o.radius).map(o => o.id)];
+})) as Record<Amenity, string[]>;
+export function hiddenManorScenery(g: Pick<Garden, 'expansion'>) {
+  return builtAmenities(g).flatMap(kind => amenityPlot(g, kind) === AMENITIES[kind] ? manorPlotScenery[kind] : []);
+}
+
 export interface LandscapeState { cleared?: readonly string[] }
 export const originalPresent = (g: LandscapeState, id: string) => !g.cleared?.includes(id);
 export function spotAvailable(g: LandscapeState, spot: string) {
@@ -1199,7 +1216,7 @@ export function landscapeCleanup(g: Garden, item: LandscapeItem, now: number) {
   return { regrown: scale, ...r, reason: scale ? null : '这里已经整理过了' };
 }
 export function landscapeClearReason(g: Garden, item: LandscapeItem): string | null {
-  if (!originalPresent(g, item.id)) return '这里已经整理过了';
+  if (!originalPresent(g, item.id) || hiddenManorScenery(g).includes(item.id)) return '这里已经整理过了';
   if (item.minHomeLevel && !homeDone(g, 'home_land')) return '这片地皮还没有扩建';
   // scenery on a satellite island can be tidied once that island exists
   if (item.island !== HOME && item.island !== FLOWER_ISLET && !(g.islands ?? []).some((i) => i.id === item.island)) return '这座岛还没有建好';
@@ -1208,10 +1225,12 @@ export function landscapeClearReason(g: Garden, item: LandscapeItem): string | n
 }
 
 // ---------- islands, bridges and where the dog can go (see islands.ts) ----------
-type NavState = Pick<Garden, 'decor' | 'trees'> & Partial<Pick<Garden, 'islands' | 'expansion'>> & LandscapeState;
+type NavState = Pick<Garden, 'decor' | 'trees'> & Partial<Pick<Garden, 'islands' | 'expansion' | 'pet'>> & LandscapeState;
 const islandsOf = (g: Partial<Pick<Garden, 'islands' | 'expansion'>>) => g.islands && g.expansion ? shownIslands(g as Garden) : g.islands ?? DEFAULT_ISLANDS;
-const pondLevelOf = (g: Partial<Pick<Garden, 'islands' | 'expansion'>>) => g.islands && g.expansion ? homePondLevel(g as Garden) : 1;
-const pondPlacementLevelOf = (g: Partial<Pick<Garden, 'islands' | 'expansion'>>) => g.expansion?.site?.project === 'home_pond' ? 2 : pondLevelOf(g);
+const pondLevelOf = (g: Partial<Pick<Garden, 'islands' | 'expansion' | 'decor' | 'trees' | 'pet'>>) => g.islands && g.expansion ? homePondShape({ ...g, islands: g.islands, expansion: g.expansion }) : 1;
+const pondPlacementLevelOf = (g: Partial<Pick<Garden, 'expansion'>>) => g.expansion?.site?.project === 'home_pond' ? 2
+  : g.expansion && (homeDone({ expansion: g.expansion }, 'home_landscape') || g.expansion.site?.project === 'home_landscape') ? 3
+  : g.expansion && homeDone({ expansion: g.expansion }, 'home_pond') ? 2 : 1;
 const DEFAULT_ISLANDS = defaultIslands();
 const BRIDGE = LINKS.find((l) => l.id === 'home-islet')!;
 /** The first rope bridge's ends in world space (x, deck y, z) and its sag; kept for older callers. */
@@ -1236,9 +1255,9 @@ const onAnyBridge = (islands: Island[], x: number, z: number) => linksFor(island
 /** Grass the dog can stand on, in island terms: inside the walkable outline minus fixed structures on it. */
 function onGrass(island: Island, x: number, z: number) {
   if (!insideIsland(island, x, z)) return false;
-  if (island.theme === 'flower-islet') { const l = toLocal(island.id, x, z); return !(Math.abs(l.x) < ISLET_BEDS.hx && Math.abs(l.z) < ISLET_BEDS.hz); }
+  if (island.theme === 'flower-islet') { const l = toLocal(island, x, z); return !(Math.abs(l.x) < ISLET_BEDS.hx && Math.abs(l.z) < ISLET_BEDS.hz); }
   if (island.theme === 'farm') { // around the coop, pen and barn that are built so far
-    const l = toLocal(island.id, x, z);
+    const l = toLocal(island, x, z);
     if (island.level >= 1 && inCreek(l.x, l.z)) return false; // the dog crosses the creek on the plank bridge
     return !FARM_BUILDINGS.some((b) => island.level >= b.level && Math.abs(l.x - b.x) < b.hx + 0.15 && Math.abs(l.z - b.z) < b.hz + 0.15);
   }
@@ -1268,34 +1287,40 @@ export function petGround(x: number, z: number, islands: Island[] = DEFAULT_ISLA
 export const bridgePaths = (islands: Island[] = DEFAULT_ISLANDS) => linksFor(islands, 'bridge').flatMap((l) => linkPath(l));
 export const BRIDGE_PATH = bridgePaths();
 /** Points on a satellite island's grass ring (for roaming there and chasing critters off its beds). */
-export function islandRing(island: IslandId, n = 10, r = 1.3) {
-  const at = ISLAND_DESIGN[island]?.at ?? { x: 0, z: 0 };
+export function islandRing(island: IslandId | Island, n = 10, r = 1.3) {
+  const at = typeof island === 'string' ? manorIslandPose(island).at : island.at;
   return Array.from({ length: n }, (_, i) => ({ x: at.x + Math.cos(i * 2 * Math.PI / n) * r, z: at.z + Math.sin(i * 2 * Math.PI / n) * r }));
 }
 export const ISLET_RING = islandRing(FLOWER_ISLET);
+
+function cottageFootprint(g: CottageYard & Partial<Pick<Garden, 'expansion'>>): typeof COTTAGE_AT & { left?: number } {
+  if (!g.expansion || !homeDone({ expansion: g.expansion }, 'home_cottage')) return COTTAGE_AT;
+  return cottageCanWiden(g) ? COTTAGE_WIDE_FOOTPRINT : COTTAGE_UPGRADE_FOOTPRINT;
+}
 
 /** Shared by placement validation and the dog's navigation. */
 export function petWalkable(g: NavState, x: number, z: number) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
   const islands = islandsOf(g);
   if (onAnyBridge(islands, x, z) || satellites(islands).some((i) => onGrass(i, x, z))) {
-    if (originalPresent(g, 'native-tree:islet') && Math.hypot(x - ISLET_TREE.x, z - ISLET_TREE.z) < 0.4) return false;
-    return !g.decor.some((d) => Math.hypot(x - wxz(d).x, z - wxz(d).z) < petDecorRadius(d.kind));
+    const tree = wxz(ISLET_TREE, terrainOf(g));
+    if (originalPresent(g, 'native-tree:islet') && Math.hypot(x - tree.x, z - tree.z) < 0.4) return false;
+    return !g.decor.some((d) => Math.hypot(x - wxz(d, terrainOf(g)).x, z - wxz(d, terrainOf(g)).z) < petDecorRadius(d.kind));
   }
   if (!insideIsland(HOME_ISLAND(islands), x, z)) return false;
   if (Math.abs(x) < 3.12 && Math.abs(z - 0.7) < 3.12) return false;
   if (!amenityClear(g, x, z, .1)) return false;
-  if (inCottage(x, z, 0.05) || secondaryCottageBlocks(g,x,z,.05)) return false;
+  if (inCottage(x, z, 0.05, cottageFootprint(g)) || secondaryCottageBlocks(g,x,z,.05)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.75) return false;
   if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 0.8) return false;
   if (originalPresent(g, 'native-tree:small') && Math.hypot(x - 6.6, z + 1.2) < 0.6) return false;
   if (inPond(x, z, pondLevelOf(g), .3)) return false;
-  if (g.decor.some((d) => Math.hypot(x - wxz(d).x, z - wxz(d).z) < petDecorRadius(d.kind))) return false;
-  if (g.trees.some((t) => Math.hypot(x - wxz(t).x, z - wxz(t).z) < 0.75)) return false;
+  if (g.decor.some((d) => Math.hypot(x - wxz(d, terrainOf(g)).x, z - wxz(d, terrainOf(g)).z) < petDecorRadius(d.kind))) return false;
+  if (g.trees.some((t) => Math.hypot(x - wxz(t, terrainOf(g)).x, z - wxz(t, terrainOf(g)).z) < 0.75)) return false;
   return true;
 }
 const HOME_ISLAND = (islands: Island[]) => islands.find((i) => i.id === HOME)!;
-const ISLET_TREE = (() => { const t = landscapeItem('native-tree:islet')!; return { x: t.x, z: t.z }; })();
+const ISLET_TREE = (() => { const t = landscapeItem('native-tree:islet')!; return { island: t.island, x: t.lx, z: t.lz }; })();
 
 function rectangleSpan(ax: number, az: number, bx: number, bz: number, xmin: number, xmax: number, zmin: number, zmax: number): [number, number] | null {
   let lo = 0, hi = 1;
@@ -1347,21 +1372,27 @@ export function petPathClear(g: NavState, a: PathPoint, b: PathPoint): boolean {
   if(rectangle(a.x,a.z,b.x,b.z,-3.12,3.12,.7-3.12,.7+3.12))return false;
   // each flower islet's beds and the old islet tree, exactly (sampling alone can clip a corner and strand the dog there)
   for (const i of islands) if (i.theme === 'flower-islet') {
-    const la = toLocal(i.id, a.x, a.z), lb = toLocal(i.id, b.x, b.z);
+    const la = toLocal(i, a.x, a.z), lb = toLocal(i, b.x, b.z);
     if(rectangle(la.x,la.z,lb.x,lb.z,-ISLET_BEDS.hx,ISLET_BEDS.hx,-ISLET_BEDS.hz,ISLET_BEDS.hz))return false;
   }
-  if(originalPresent(g,'native-tree:islet') && circle(ISLET_TREE.x,ISLET_TREE.z,.4))return false;
-  const c=Math.cos(COTTAGE_AT.rot),s=Math.sin(COTTAGE_AT.rot);
-  const local=(p:{x:number;z:number})=>[(p.x-COTTAGE_AT.x)*c-(p.z-COTTAGE_AT.z)*s,(p.x-COTTAGE_AT.x)*s+(p.z-COTTAGE_AT.z)*c];
-  const aa=local(a),bb=local(b);
-  if(rectangle(aa[0],aa[1],bb[0],bb[1],-COTTAGE_AT.halfW-.05,COTTAGE_AT.halfW+.05,COTTAGE_AT.back-.05,COTTAGE_AT.front+.05))return false;
-  if(builtAmenities(g).some(k => circle(AMENITIES[k].x,AMENITIES[k].z,AMENITIES[k].radius+.1)))return false;
+  const tree = wxz(ISLET_TREE, terrainOf(g));
+  if (originalPresent(g, 'native-tree:islet') && circle(tree.x, tree.z, .4)) return false;
+  const cottage = cottageFootprint(g);
+  const c = Math.cos(cottage.rot), s = Math.sin(cottage.rot);
+  const local = (p: PathPoint) => [(p.x - cottage.x) * c - (p.z - cottage.z) * s, (p.x - cottage.x) * s + (p.z - cottage.z) * c];
+  const aa = local(a), bb = local(b);
+  if (rectangle(aa[0], aa[1], bb[0], bb[1], -(cottage.left ?? cottage.halfW) - .05, cottage.halfW + .05, cottage.back - .05, cottage.front + .05)) return false;
+  if (builtAmenities(g).some(kind => {
+    const plot = amenityPlot(g, kind);
+    return circle(plot.x, plot.z, plot.radius + .1);
+  })) return false;
   if(circle(BOARD_AT[0],BOARD_AT[1],.75))return false;
+  const pondShape = pondLevelOf(g);
   const pondSamples = Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.06);
-  for(let k=0;k<=pondSamples;k++) if(inPond(a.x+(b.x-a.x)*k/(pondSamples||1),a.z+(b.z-a.z)*k/(pondSamples||1),pondLevelOf(g),.3))return false;
+  for(let k=0;k<=pondSamples;k++) if(inPond(a.x+(b.x-a.x)*k/(pondSamples||1),a.z+(b.z-a.z)*k/(pondSamples||1),pondShape,.3))return false;
   if(originalPresent(g,'native-tree:large') && circle(5.2,-3.5,.8))return false;
   if(originalPresent(g,'native-tree:small') && circle(6.6,-1.2,.6))return false;
-  if(g.decor.some(d=>circle(wxz(d).x,wxz(d).z,petDecorRadius(d.kind))) || g.trees.some(t=>circle(wxz(t).x,wxz(t).z,.75)))return false;
+  if(g.decor.some(d=>circle(wxz(d, terrainOf(g)).x,wxz(d, terrainOf(g)).z,petDecorRadius(d.kind))) || g.trees.some(t=>circle(wxz(t, terrainOf(g)).x,wxz(t, terrainOf(g)).z,.75)))return false;
   return true;
 }
 export const petDecorRadius = (kind: DecorKind) => ['bench', 'swing', 'arch'].includes(kind) ? 0.85 : 0.55;
@@ -1375,7 +1406,8 @@ function petSpaceOk(g: Garden, x: number, z: number, radius: number) {
   if (!petWalkable(g, x, z)) return false;
   if (['native-rock:large', 'native-rock:small', 'native-bush'].some((id) => {
     const item = landscapeItem(id)!;
-    return originalPresent(g, id) && Math.hypot(x - item.x, z - item.z) < item.radius + radius;
+    const at = landscapePosition(item, pondLevelOf(g));
+    return originalPresent(g, id) && Math.hypot(x - at.x, z - at.z) < item.radius + radius;
   })) return false;
   if (PET_SCENERY.some(([sx, sz, r]) => Math.hypot(x - sx, z - sz) < r + radius)) return false;
   for (let i = 0; i < 16; i++) {
@@ -1384,7 +1416,7 @@ function petSpaceOk(g: Garden, x: number, z: number, radius: number) {
   }
   return Math.hypot(x - PET_BOWL.x, z - PET_BOWL.z) >= radius + 0.2;
 }
-export const petBedSpotOk = (g: Garden, x: number, z: number) => !inPond(x, z, pondPlacementLevelOf(g), .5) && insideIsland(HOME_ISLAND(islandsOf(g)), x, z) && !onAnyBridge(islandsOf(g), x, z) && petSpaceOk(g, x, z, 0.5);
+export const petBedSpotOk = (g: Garden, x: number, z: number) => !inPond(x, z, pondPlacementLevelOf(g), .66) && insideIsland(HOME_ISLAND(islandsOf(g)), x, z) && !onAnyBridge(islandsOf(g), x, z) && petSpaceOk(g, x, z, 0.5);
 export function ballSpotOk(g: Garden, x: number, z: number) {
   const bed = wxz(g.pet?.bed ?? DEFAULT_PET_BED);
   return petSpaceOk(g, x, z, 0.25) && Math.hypot(x - bed.x, z - bed.z) >= 0.65;
@@ -1411,14 +1443,14 @@ function placeStarterDecor(g: Garden) {
   g.starterDecor = 1;
   for (const s of STARTER_DECOR) {
     const free = g.decor.length < MAX_DECOR && decorSpotOk(s.x, s.z, g) && petPropsClear(g, s.x, s.z, petDecorRadius(s.kind))
-      && !g.decor.some((d) => Math.hypot(wxz(d).x - s.x, wxz(d).z - s.z) < 0.7)
-      && !g.trees.some((t) => Math.hypot(wxz(t).x - s.x, wxz(t).z - s.z) < 0.9);
+      && !g.decor.some((d) => Math.hypot(wxz(d, terrainOf(g)).x - s.x, wxz(d, terrainOf(g)).z - s.z) < 0.7)
+      && !g.trees.some((t) => Math.hypot(wxz(t, terrainOf(g)).x - s.x, wxz(t, terrainOf(g)).z - s.z) < 0.9);
     if (free) g.decor.push({ id: `starter-${s.kind}`, kind: s.kind, ...onIslandPoint(g, s.x, s.z), rot: 0, by: '', at: g.createdAt });
     else g.inventory[s.kind] = (g.inventory[s.kind] ?? 0) + 1;
   }
 }
 const finalLawnOutline = homeOutline(3);
-export function decorSpotOk(x: number, z: number, g: LandscapeState & Partial<Pick<Garden, 'islands' | 'expansion'>> = {}) {
+export function decorSpotOk(x: number, z: number, g: LandscapeState & CottageYard & Partial<Pick<Garden, 'islands' | 'expansion'>> = {}, pondClearance = .91) {
   const ring = g.islands && g.expansion ? 1.5 * (homeTerrainLevel({ islands: g.islands, expansion: g.expansion }) - 1) : 0;
   if ((x / (7.9 + ring)) ** 2 + (z / (6.9 + ring)) ** 2 > 1) return false;
   // Newly placeable ground stays inside the rendered turf, including its narrow inlets.
@@ -1426,11 +1458,14 @@ export function decorSpotOk(x: number, z: number, g: LandscapeState & Partial<Pi
     && Math.hypot(x, z) > finalLawnOutline(Math.atan2(z, x)) * .94 - .08) return false;
   if (Math.abs(x) < 3.4 && Math.abs(z - 0.7) < 3.4) return false;
   if (!amenityClear(g, x, z, .7)) return false;
-  if (inCottage(x, z, 0.3) || secondaryCottageBlocks(g,x,z,.9)) return false;
+  const cottage = cottageFootprint(g);
+  if (inCottage(x, z, .3) || secondaryCottageBlocks(g,x,z,.9)) return false;
+  if (cottage.left && overlapsCottageWing(x, z, .85)) return false;
   if (Math.hypot(x - BOARD_AT[0], z - BOARD_AT[1]) < 0.9) return false; // the blackboard
   if (originalPresent(g, 'native-tree:large') && Math.hypot(x - 5.2, z + 3.5) < 1.1) return false;
   if (originalPresent(g, 'native-tree:small') && Math.hypot(x - 6.6, z + 1.2) < 0.8) return false;
-  if (inPond(x, z, pondPlacementLevelOf(g), .4)) return false;
+  const pondShape = pondPlacementLevelOf(g);
+  if (inPond(x, z, pondShape, pondShape === 1 ? .4 : pondClearance)) return false;
   return true;
 }
 
@@ -1618,7 +1653,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         const y = Number.isFinite(Number(a.y)) ? Math.round(Math.max(-5, Math.min(12, Number(a.y))) * 100) / 100 : undefined;
         const r2 = (v: number) => Math.round(v * 100) / 100;
         const { cx, cz } = noteAreaCentre(noteId, x, z);
-        place = { island, cx, cz, x: r2(x), z: r2(z), ...(y === undefined ? {} : { y }), areas: noteAreas(g, noteId, island, cx, cz) };
+        place = { island, terrainLevel: homeTerrainLevel(g), cx, cz, x: r2(x), z: r2(z), ...(y === undefined ? {} : { y }), areas: noteAreas(g, noteId, island, cx, cz) };
       } else {
         spot = String(a.spot ?? '');
         if (!SPOTS.some((s) => s.id === spot) || !spotAvailable(g, spot)) throw new GardenError('这个藏纸条的地方已经整理掉了');
@@ -1738,9 +1773,9 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       if (!DECOR.some((x) => x.kind === a.kind)) throw new GardenError('没有这种装饰');
       if (!(g.inventory[a.kind] ?? 0)) throw new GardenError('仓库里没有这个了');
       if (g.decor.length >= MAX_DECOR) throw new GardenError('装饰太多啦');
-      if (!Number.isFinite(a.x) || !Number.isFinite(a.z) || !decorSpotOk(a.x, a.z, g) || !petPropsClear(g, a.x, a.z, petDecorRadius(a.kind))) throw new GardenError('这里放不下');
-      if (g.decor.some((d) => Math.hypot(wxz(d).x - a.x, wxz(d).z - a.z) < 0.7)) throw new GardenError('离别的装饰太近了');
-      if (g.trees.some((t) => Math.hypot(wxz(t).x - a.x, wxz(t).z - a.z) < 0.9)) throw new GardenError('离树太近了');
+      if (!Number.isFinite(a.x) || !Number.isFinite(a.z) || !decorSpotOk(a.x, a.z, g, petDecorRadius(a.kind) + .16) || !petPropsClear(g, a.x, a.z, petDecorRadius(a.kind))) throw new GardenError('这里放不下');
+      if (g.decor.some((d) => Math.hypot(wxz(d, terrainOf(g)).x - a.x, wxz(d, terrainOf(g)).z - a.z) < 0.7)) throw new GardenError('离别的装饰太近了');
+      if (g.trees.some((t) => Math.hypot(wxz(t, terrainOf(g)).x - a.x, wxz(t, terrainOf(g)).z - a.z) < 0.9)) throw new GardenError('离树太近了');
       g.inventory[a.kind] = (g.inventory[a.kind] ?? 0) - 1;
       g.decor.push({ id: String(a.id).slice(0, 24), kind: a.kind, ...onIslandPoint(g, a.x, a.z), rot: Math.round((a.rot || 0) * 100) / 100, by: who, at: now });
       syncMysteryPlacement(g);

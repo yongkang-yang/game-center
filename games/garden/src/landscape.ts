@@ -1,7 +1,7 @@
 import { cottagePoint, inCottage, islandRadius } from './layout.js';
-import { HOME, FLOWER_ISLET, ISLAND_DESIGN, toLocal, toWorld, homeOutline, type IslandId } from './islands.js';
+import { HOME, FLOWER_ISLET, ISLAND_DESIGN, manorIslandPose, toLocal, toWorld, homeOutline, type IslandId } from './islands.js';
 import { ISLAND_SCENERY } from './island-scenery.js';
-import { POND_CENTER, pondPoint } from './home-expansion.js';
+import { inPond, POND_CENTER, pondPoint, type PondShape } from './home-expansion.js';
 
 export type LandscapeKind = 'flower' | 'shrub' | 'grass' | 'stone' | 'tree' | 'mushroom';
 export const LANDSCAPE_VERSION = 1;
@@ -136,8 +136,14 @@ const byId = new Map(LANDSCAPE.map((item) => [item.id, item]));
 export const landscapeItem = (id: string) => byId.get(id);
 export const LANDSCAPE_SPOTS = new Map(LANDSCAPE.filter((item) => item.spot).map((item) => [item.spot!, item.id]));
 
-/** Removable stones follow the bank when the pond grows. */
-export function landscapePosition(item: LandscapeItem, pondLevel: number) {
+/** Removable scenery follows its island or pond bank as the manor grows. */
+export function landscapePosition(item: LandscapeItem, pondLevel: PondShape, terrainLevel = 1) {
+  if (item.island !== HOME && terrainLevel > 1) return toWorld(manorIslandPose(item.island, terrainLevel), item.lx, item.lz);
+  if (item.id === 'native-bush' && inPond(item.x, item.z, pondLevel, item.radius * .5)) {
+    const angle = Math.atan2(item.z - POND_CENTER.z, item.x - POND_CENTER.x);
+    const bank = pondPoint(pondLevel, angle, .48);
+    return { x: POND_CENTER.x + bank.x, z: POND_CENTER.z + bank.z };
+  }
   if (!item.id.startsWith('pond-stone:')) return item;
   const rim = pondPoint(pondLevel, Number(item.id.slice('pond-stone:'.length)) * Math.PI / 8, .12);
   return { x: POND_CENTER.x + rim.x, z: POND_CENTER.z + rim.z };
