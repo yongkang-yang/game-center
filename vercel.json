@@ -5,9 +5,6 @@
   "functions": {
     "api/garden/archive.ts": {
       "maxDuration": 60
-    },
-    "api/garden/plane-hook.ts": {
-      "maxDuration": 60
     }
   },
   "rewrites": [

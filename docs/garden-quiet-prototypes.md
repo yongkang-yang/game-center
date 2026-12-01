@@ -1,6 +1,6 @@
 # DUET-178 三条主岛原型（作者稿，不随客户端发布）
 
-依据 [DUET-89](https://app.plane.so/yongkang/browse/DUET-89)、[DUET-178](https://app.plane.so/yongkang/browse/DUET-178) 和人物档案 DUET-64/253/254/257/261。此文不 import 到游戏、不复制到 public、公告、图鉴或收藏。不存在观察者身份的标准答案。
+依据 [DUET-89](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-89)、[DUET-178](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-178) 和人物档案 DUET-64/253/254/257/261。此文不 import 到游戏、不复制到 public、公告、图鉴或收藏。不存在观察者身份的标准答案。
 
 ## 已实现与占位
 
@@ -12,10 +12,10 @@
 
 **阻塞正式故事接入的依赖**：
 
-- [DUET-125](https://app.plane.so/yongkang/browse/DUET-125)：服务端事件 ID/version、稳定 memberId、有效行为与地点资格、个人知情范围、幂等/双端/迁移/重见策略，以及按权限下发后期文字。将来由 adapter 接管建议；不得将本地坐标或动画直接升级为事实。接口是提案，需以 DUET-125 最终契约为准。
-- [DUET-159](https://app.plane.so/yongkang/browse/DUET-159)：地点兴趣与自主回望/迎接、无日程门前巡游机会。当前不实现自主兴趣记忆，狗不被引向蘑菇或桥。
-- [DUET-162](https://app.plane.so/yongkang/browse/DUET-162)：低机位跟随、吊桥细节与通行；这里不加新镜头或桥结构，仅允许主动看已有木板绳索。过桥途中偶发嗅闻留该任务统一调度。
-- [DUET-177](https://app.plane.so/yongkang/browse/DUET-177)：非奖励拾回，本 PR 不发物件、不增加收藏。
+- [DUET-125](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-125)：服务端事件 ID/version、稳定 memberId、有效行为与地点资格、个人知情范围、幂等/双端/迁移/重见策略，以及按权限下发后期文字。将来由 adapter 接管建议；不得将本地坐标或动画直接升级为事实。接口是提案，需以 DUET-125 最终契约为准。
+- [DUET-159](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-159)：地点兴趣与自主回望/迎接、无日程门前巡游机会。当前不实现自主兴趣记忆，狗不被引向蘑菇或桥。
+- [DUET-162](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-162)：低机位跟随、吊桥细节与通行；这里不加新镜头或桥结构，仅允许主动看已有木板绳索。过桥途中偶发嗅闻留该任务统一调度。
+- [DUET-177](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-177)：非奖励拾回，本 PR 不发物件、不增加收藏。
 - DUET-64/253/254/257/261 角色剧情和 DUET-166 归乡进程：下列上界对话为作者稿，尚未运行时接入；不伪造这些依赖已完成。
 
 合并协调：`src/main.ts` 的 tap/生命周期、`src/scene/dog.ts` 的 mode/动画/命令会与 DUET-125/284/285/286 重叠；`style.css` 的轻旁白样式可能与 DUET-125/286 重叠；`changelog.ts` 顶部也可能冲突。优先沿用 DUET-125 统一展示器、DUET-159/285 行为仲裁，移植普通观察内容和后备路径，避免双层旁白与重复节流。不改 sim/net/API/存档/秘境，独立新模块便于搬迁。

@@ -35,9 +35,6 @@ async function gh<T>(method: string, path: string, body?: unknown): Promise<T> {
 
 export const createGhIssue = (title: string, body: string, labels: string[]) => gh<GhIssue>('POST', '/issues', { title, body, labels });
 export const getGhIssue = (n: number) => gh<GhIssue>('GET', `/issues/${n}`);
-export const commentGh = (n: number, body: string) => gh('POST', `/issues/${n}/comments`, { body });
-export const labelGh = (n: number, labels: string[]) => gh('POST', `/issues/${n}/labels`, { labels });
-export const closeGh = (n: number, reason: 'completed' | 'not_planned') => gh<GhIssue>('PATCH', `/issues/${n}`, { state: 'closed', state_reason: reason });
 
 /** The wish board's view of a GitHub issue: 收到了 / 计划中 / 做好了 / 没做. */
 export function wishStateOf(i: GhIssue): { state: string; stateType: string } {
