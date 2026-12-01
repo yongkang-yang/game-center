@@ -146,7 +146,11 @@ try {
     assert.equal(details.database, database);
     assert.equal(details.players, 0);
     assert.equal(details[count], 0);
-    if (database === 'garden') assert.equal(details.github, 'ok');
+    if (database === 'garden') {
+      assert.equal(details.github, 'ok');
+      assert.equal('plane' in details, false);
+      assert.equal('planeWebhook' in details, false);
+    }
   }
   assert.equal(probes, 1);
 
@@ -228,6 +232,26 @@ try {
   assert.equal(databases.get('woodslide')!.players.size, 1);
   assert.equal(gardenDb.players.get(registered.id), await sha256(registered.secret));
   await expect(firstSave(registered), 200); // A legacy player can migrate even after reaching the registration cap.
+
+  // Legacy wishes without source='github' keep their saved state with no external call; GitHub wishes still sync.
+  const wishRow = gardenDb.gardens.get(code)!;
+  wishRow.state.wishes.unshift({
+    id: 'legacy-1', title: 'Legacy wish', body: '', by: owner.id, at: 1, issueId: 'old-uuid', identifier: 'DUET-1',
+    url: 'https://example.test/DUET-1', state: 'In Progress', stateType: 'started', checkedAt: 0,
+  });
+  const ghWish = wishRow.state.wishes.find((w) => w.source === 'github')!;
+  ghWish.checkedAt = 0;
+  const fetchedUrls: string[] = [];
+  globalThis.fetch = async (url, init) => {
+    fetchedUrls.push(String(url));
+    assert.match(String(url), new RegExp(`/issues/${ghWish.issueId}$`));
+    assert.equal(init?.method ?? 'GET', 'GET');
+    return Response.json({ number: Number(ghWish.issueId), html_url: ghWish.url, state: 'open', state_reason: null, labels: [{ name: 'planned' }] });
+  };
+  const synced = await expect(wishesGET(makeRequest(`/api/garden/wishes?code=${code}`, owner, ip)), 200);
+  assert.equal(fetchedUrls.length, 1);
+  assert.equal(synced.wishes.find((w: { id: string }) => w.id === 'legacy-1').state, 'In Progress');
+  assert.equal(synced.wishes.find((w: { id: string }) => w.id === ghWish.id).state, '计划中');
 
   console.log('API abuse limits: shared code failures, creation quotas, liveness, authenticated health and wish caps passed');
 } finally {
