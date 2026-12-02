@@ -67,6 +67,7 @@ addEventListener('storage', (e) => {
   $('hud').hidden = true; void refresh(false);
 });
 const CODE_KEY = 'garden:code';
+const LAST_REGULAR_GARDEN_KEY = 'garden:last-regular-code';
 
 // ---------- 3D ----------
 const world = new World($('stage'));
@@ -549,6 +550,13 @@ function testTools() {
     catch (e) { result.textContent = (e as Error).message; toast((e as Error).message, 'bad'); }
     finally { button.disabled = false; }
   };
+  const returnButton = document.createElement('button');
+  returnButton.textContent = '返回原花园';
+  returnButton.onclick = () => void run(returnButton, async () => {
+    await returnToRegularGarden();
+    return '';
+  });
+  controls.append(returnButton);
   for (const [label, cheat] of cheats) {
     const b = document.createElement('button');
     b.textContent = label;
@@ -563,6 +571,30 @@ function testTools() {
   inspect.onclick = () => void run(inspect, async () => JSON.stringify(await operatorApi.inspectTest(code), null, 2));
   controls.append(inspect, result);
   document.body.appendChild(testPanel);
+}
+
+async function returnToRegularGarden() {
+  const saved = localStorage.getItem(LAST_REGULAR_GARDEN_KEY);
+  let target = saved;
+  if (saved) {
+    try {
+      if ((await api.get(saved)).garden.test) target = null;
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 404) throw e;
+      target = null;
+    }
+  }
+  if (!target) {
+    // The membership list orders regular gardens before test gardens.
+    const { gardens } = await api.mine();
+    const candidate = gardens[0]?.code;
+    if (!candidate || candidate === code || (await api.get(candidate)).garden.test) {
+      throw new Error('当前账号没有可返回的普通花园');
+    }
+    target = candidate;
+  }
+  localStorage.setItem(CODE_KEY, target);
+  location.reload();
 }
 
 /** Members are told, once each, when an operator has opened their garden read-only, and why. */
@@ -641,10 +673,11 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
 }
 
 function forget() {
+  const previous = code;
   code = ''; garden = null; mysteriesUI.reset(); observationsUI.reset(); dogFinds.sync('', '');
   manorCelebration.pause();
   if (operator.active) return; // the operator's own saved garden is never touched
-  try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
+  try { if (localStorage.getItem(CODE_KEY) === previous) localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
 }
 
 // ---------- tools ----------
@@ -2802,6 +2835,7 @@ async function checkIdentity() {
       try {
         localStorage.setItem('gamecenter:player:revoked', localStorage.getItem('gamecenter:player') ?? '');
         localStorage.removeItem('gamecenter:player'); localStorage.removeItem(CODE_KEY);
+        localStorage.removeItem(LAST_REGULAR_GARDEN_KEY);
       } catch { /* storage blocked */ }
       location.reload(); return;
     }
@@ -2855,7 +2889,7 @@ $('pairLogin').addEventListener('click', () => {
   $('pairInput').focus();
 });
 $('pairBack').addEventListener('click', () => { switchTab('create'); });
-/** Set just before reloading after a pairing-code sign-in: the next boot looks up the player's garden. */
+/** Ask the next normal boot to find a garden for the current player. */
 const PAIRED_KEY = 'garden:just-paired';
 function justPaired() {
   try { return sessionStorage.getItem(PAIRED_KEY) === '1'; } catch { return false; }
@@ -2876,6 +2910,7 @@ $('pairForm').addEventListener('submit', async (e) => {
     // A consumed code cannot be retried. Reload after persisting so garden lookup can be retried independently.
     await identityApi.redeem(($('pairInput') as HTMLInputElement).value);
     localStorage.removeItem(CODE_KEY);
+    localStorage.removeItem(LAST_REGULAR_GARDEN_KEY);
     try { sessionStorage.setItem(PAIRED_KEY, '1'); } catch { /* storage blocked: the welcome page still works */ }
     location.assign(location.pathname);
   } catch (err) {
@@ -2927,7 +2962,12 @@ function awaySummary(since: number): string | null {
 
 async function enter(reply: { garden: Garden; now: number; code?: string }, fresh: 'created' | 'joined' | null) {
   if (reply.code) code = reply.code;
-  if (!operator.active) try { localStorage.setItem(CODE_KEY, code); } catch { /* ignore */ }
+  if (!operator.active) {
+    try {
+      localStorage.setItem(CODE_KEY, code);
+      if (!reply.garden.test) localStorage.setItem(LAST_REGULAR_GARDEN_KEY, code);
+    } catch { /* ignore */ }
+  }
   history.replaceState(null, '', location.pathname + (q.has('h') ? `?h=${q.get('h')}` : ''));
   $('welcome').hidden = true;
   $('hud').hidden = false;
@@ -3074,7 +3114,7 @@ addEventListener('offline', () => manorCelebration.pause());
 async function operatorBoot() {
   const banner = document.createElement('div');
   banner.className = 'operator-banner';
-  banner.textContent = '运营只读查看 · 每次打开都会记录并告知玩家 · 在这里的操作不会保存';
+  banner.textContent = '运营面板 · 查看花园会记录并告知玩家';
   banner.style.cssText = 'position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:60;background:#7a3b2e;color:#fff6e7;font:600 13px/1 sans-serif;padding:7px 14px;border-radius:0 0 12px 12px;pointer-events:none';
   document.body.appendChild(banner);
   try {
@@ -3104,7 +3144,38 @@ async function operatorBoot() {
         try { const reply = await operatorApi.open(gd.code, reason); panel.remove(); code = reply.code; syncMe(); await enter(reply, null); }
         catch (e) { toast((e as Error).message, 'bad'); }
       };
-      panel.appendChild(b);
+      if (!gd.canDelete) { panel.appendChild(b); continue; }
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;gap:8px';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '删除';
+      remove.setAttribute('aria-label', `删除测试花园 ${gd.name || '（未命名）'} ${gd.code}`);
+      remove.style.cssText = 'flex-shrink:0;padding:8px 10px;border:1px solid #d9c6a5;border-radius:10px;background:#fff;color:#8b3529;cursor:pointer';
+      remove.onclick = async () => {
+        if (!confirm(`永久删除测试花园「${gd.name || '（未命名）'}」（${gd.code}）？花园进度将无法恢复。`)) return;
+        b.disabled = remove.disabled = true;
+        try {
+          await operatorApi.deleteTest(gd.code);
+          row.remove();
+          try {
+            if (localStorage.getItem(CODE_KEY) === gd.code) {
+              const previous = localStorage.getItem(LAST_REGULAR_GARDEN_KEY);
+              if (previous) localStorage.setItem(CODE_KEY, previous);
+              else {
+                localStorage.removeItem(CODE_KEY);
+                sessionStorage.setItem(PAIRED_KEY, '1');
+              }
+            }
+          } catch { /* Storage is optional. */ }
+          toast('测试花园已删除');
+        } catch (e) {
+          b.disabled = remove.disabled = false;
+          toast((e as Error).message, 'bad');
+        }
+      };
+      row.append(b, remove);
+      panel.appendChild(row);
     }
     document.body.appendChild(panel);
   } catch (e) { toast((e as Error).message, 'bad', 8000); }

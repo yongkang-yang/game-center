@@ -127,11 +127,12 @@ async function operatorCall<T>(query: string, body?: unknown): Promise<T> {
   if (!res.ok) throw new ApiError(res.status, data.error ?? `出错了（${res.status}）`, data.code);
   return data;
 }
-export interface OperatorListing { code: string; name: string; members: number; test?: boolean; updatedAt: number }
+export interface OperatorListing { code: string; name: string; members: number; test?: boolean; canDelete?: boolean; updatedAt: number }
 export const operatorApi = {
   list: () => operatorCall<{ gardens: OperatorListing[] }>('?list=1'),
   /** A new test garden owned by this browser's player; open it like any garden (no operator mode). */
   createTest: (name: string, nick: string) => operatorCall<{ code: string }>('', { op: 'createTest', name, nick }),
+  deleteTest: (code: string) => operatorCall<{ ok: boolean }>('', { op: 'deleteTest', code }),
   /** Skip a limit in a test garden (refused for any other garden). */
   cheat: (code: string, cheat: import('./test-garden').TestCheat) => operatorCall<{ message: string }>('', { op: 'cheat', code, cheat }),
   inspectTest: (code: string) => operatorCall<{ balances: unknown[]; events: unknown[] }>('', { op: 'inspectTest', code }),

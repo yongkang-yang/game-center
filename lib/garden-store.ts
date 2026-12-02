@@ -42,7 +42,8 @@ export async function withJoinAttempt<T>(sql: Sql, req: Request, join: () => Pro
 }
 
 export async function load(sql: Sql, code: string) {
-  const rows = await sql`SELECT state, version FROM gardens WHERE code = ${code}`;
+  const rows = await sql`SELECT state, version FROM gardens WHERE code = ${code}
+    AND state->'deletedTest' IS DISTINCT FROM 'true'::jsonb`;
   if (!rows.length) throw new HttpError(404, '找不到这个花园，检查一下配对码');
   return { g: rows[0].state as Garden, version: rows[0].version as number };
 }

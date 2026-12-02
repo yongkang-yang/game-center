@@ -6,11 +6,12 @@
 //   POST /api/garden/operator { op: 'createTest', name, nick } (+ player headers) -> { code }
 //        a test garden owned by the calling player, flagged `test`
 //   POST /api/garden/operator { op: 'cheat', code, cheat }  -> { message } (test gardens only)
+//   POST /api/garden/operator { op: 'deleteTest', code }    -> { ok } (creator only)
 // Auth: header x-operator-token must equal GARDEN_OPERATOR_TOKEN (at least 24 characters). Without the
 // variable the endpoint does not exist (404). Nothing the operator does in the page is ever written back.
 import { gameDb, json, fail, HttpError, readPlayer, checkPlayer } from '../../lib/game-db.js';
 import { tokensMatch } from '../../lib/api-auth.js';
-import { update, normCode } from '../../lib/garden-store.js';
+import { update, normCode, unavailableGardenCode } from '../../lib/garden-store.js';
 import { applyAll, normalize, recordOperatorView, newGarden, GardenError } from '../../games/garden/src/sim.js';
 import { validateTestCheat } from '../../games/garden/src/test-garden.js';
 import { inspectTestLedger, runTestCheat } from '../../lib/garden-test-tools.js';
@@ -34,9 +35,12 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     if (url.searchParams.has('list')) {
       // Listing shows only what is needed to pick a garden: no nicknames, notes or messages.
-      const rows = await sql`SELECT code, state->>'name' AS name, jsonb_array_length(state->'members') AS members, (state->>'test') = 'true' AS test, updated_at
-        FROM gardens ORDER BY updated_at DESC LIMIT 200`;
-      return json({ gardens: rows.map((r) => ({ code: r.code, name: r.name, members: r.members, test: !!r.test, updatedAt: new Date(r.updated_at).getTime() })) });
+      const playerId = req.headers.get('x-player-id') ?? '';
+      const rows = await sql`SELECT code, state->>'name' AS name, jsonb_array_length(state->'members') AS members,
+          state->'test' = 'true'::jsonb AS test, state#>>'{members,0,id}' = ${playerId} AS owned, updated_at
+        FROM gardens WHERE state->'deletedTest' IS DISTINCT FROM 'true'::jsonb ORDER BY updated_at DESC LIMIT 200`;
+      return json({ gardens: rows.map((r) => ({ code: r.code, name: r.name, members: r.members,
+        test: !!r.test, canDelete: !!r.test && !!r.owned, updatedAt: new Date(r.updated_at).getTime() })) });
     }
     const code = normCode(url.searchParams.get('code'));
     const reason = String(url.searchParams.get('reason') ?? '').trim();
@@ -68,7 +72,23 @@ export async function operatorPOST(req: Request, database: () => Sql) {
     try { body = JSON.parse(text); } catch { throw new HttpError(400, '请求格式不对'); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, '请求格式不对');
     if (body.op === 'cheat') validateTestCheat(body.cheat);
-    if (!['createTest', 'cheat', 'inspectTest'].includes(body.op ?? '')) throw new HttpError(400, '未知操作');
+    if (!['createTest', 'cheat', 'inspectTest', 'deleteTest'].includes(body.op ?? '')) throw new HttpError(400, '未知操作');
+    if (body.op === 'deleteTest') {
+      if (typeof body.code !== 'string' || !/^[0-9A-Z]{6}$/.test(body.code)) {
+        throw new HttpError(400, '测试花园配对码无效');
+      }
+      const { id, secret } = readPlayer(req);
+      const sql = database();
+      if (!await checkPlayer(sql, id, secret, false, req)) throw new HttpError(401, '缺少有效的玩家凭证');
+      // Remove the playable state and reserve its code while retaining the economy archive's foreign key.
+      // Increment the version so in-flight gameplay writes cannot restore the removed state.
+      const rows = await sql`UPDATE gardens SET state = '{"deletedTest":true}'::jsonb,
+          version = version + 1, updated_at = now()
+        WHERE code = ${body.code} AND state->'test' = 'true'::jsonb AND state#>>'{members,0,id}' = ${id}
+        RETURNING code`;
+      if (!rows.length) throw unavailableGardenCode();
+      return json({ ok: true });
+    }
     const sql = database();
     if (body.op === 'createTest') {
       // The operator's own player identity owns the test garden, so it is played like any other garden.
