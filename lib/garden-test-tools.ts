@@ -49,7 +49,8 @@ export function runTestCheat(g: Garden, value: unknown, now: number) {
 
 /** Pairing codes are resolved on the server, and every query rechecks the flag in SQL. */
 export async function inspectTestLedger(sql: Sql, code: string) {
-  const [row] = await sql`SELECT state FROM gardens WHERE code=${code}`;
+  const [row] = await sql`SELECT state FROM gardens WHERE code=${code}
+    AND state->'deletedTest' IS DISTINCT FROM 'true'::jsonb`;
   if (!row) throw new HttpError(404, '找不到这个花园');
   requireTestGarden(row.state as Garden);
   const balances = await sql`SELECT a.account, a.resource, a.ledger_balance, a.observed_balance,

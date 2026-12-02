@@ -127,11 +127,12 @@ async function operatorCall<T>(query: string, body?: unknown): Promise<T> {
   if (!res.ok) throw new ApiError(res.status, data.error ?? `出错了（${res.status}）`, data.code);
   return data;
 }
-export interface OperatorListing { code: string; name: string; members: number; test?: boolean; updatedAt: number }
+export interface OperatorListing { code: string; name: string; members: number; test?: boolean; canDelete?: boolean; updatedAt: number }
 export const operatorApi = {
   list: () => operatorCall<{ gardens: OperatorListing[] }>('?list=1'),
   /** A new test garden owned by this browser's player; open it like any garden (no operator mode). */
   createTest: (name: string, nick: string) => operatorCall<{ code: string }>('', { op: 'createTest', name, nick }),
+  deleteTest: (code: string) => operatorCall<{ ok: boolean }>('', { op: 'deleteTest', code }),
   /** Skip a limit in a test garden (refused for any other garden). */
   cheat: (code: string, cheat: import('./test-garden').TestCheat) => operatorCall<{ message: string }>('', { op: 'cheat', code, cheat }),
   inspectTest: (code: string) => operatorCall<{ balances: unknown[]; events: unknown[] }>('', { op: 'inspectTest', code }),
@@ -160,7 +161,9 @@ const sandbox = {
 };
 
 export const api = {
-  mine: () => call<{ gardens: { code: string; name: string }[] }>('GET', undefined, '?mine=1'),
+  mine: (regularOnly = false) => call<{ gardens: { code: string; name: string }[] }>(
+    'GET', undefined, regularOnly ? '?mine=1&regular=1' : '?mine=1',
+  ),
   get: (code: string) => operator.active ? sandbox.get(code) : call('GET', undefined, `?code=${encodeURIComponent(code)}`),
   create: (name: string, nick: string) => operator.active ? readOnly() : call('POST', { op: 'create', name, nick, tz: -new Date().getTimezoneOffset() }),
   join: (code: string, nick: string) => operator.active ? readOnly() : call('POST', { op: 'join', code, nick }),
