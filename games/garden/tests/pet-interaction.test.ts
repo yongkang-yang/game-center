@@ -162,22 +162,41 @@ dog.setGiftObstacle({ x: 5, z: 0, radius: .34 });
 assert(!dog.canFetch(new Vector3(5, 0, 0)), 'a shown gift blocks the route even though it is not a saved decoration');
 dog.setGiftObstacle(null);
 assert(dog.canFetch(new Vector3(5, 0, 0)), 'claiming the gift clears the route');
-// Moving the bed only needs a route to the bed, even if a decoration currently
-// blocks the player's fixed ball-return point.
+// A decoration at the usual drop-off spot must not prevent a throw.
 garden.decor.push({id:'return-blocker',kind:'pot',x:FETCH_RETURN.x,z:FETCH_RETURN.z,rot:0,by:'a',at:now});
 dog.setGarden(garden);
 assert(petWalkable(garden,dog.position.x,dog.position.z),'new obstacles must free an overlapped dog');
 assert(dog.canReach(new Vector3(5,0,0)));
-assert(!dog.canFetch(new Vector3(5,0,0)));
+assert(dog.canFetch(new Vector3(5,0,0)));
+dog.throwBall(new Vector3(5,0,0));
+let carriedAroundPot = false;
+for (let i = 0; i < 3000; i++) {
+  advance();
+  if (state.mode === 'bring') carriedAroundPot = true;
+  if (carriedAroundPot && state.mode === 'happy') break;
+}
+assert(carriedAroundPot && state.mode === 'happy');
+assert(dog.position.distanceTo(FETCH_RETURN) > .5 && dog.position.distanceTo(FETCH_RETURN) < 1.3);
 garden.decor.pop();dog.setGarden(garden);
 
-apply(garden, { op: 'movePetBed', x: 4.5, z: 2 }, 'b', now);
+state.mode = 'idle';
+apply(garden, { op: 'movePetBed', x: 2, z: 5 }, 'b', now);
 dog.setGarden(garden);
+assert.equal(state.mode, 'walk', 'an idle dog visits the relocated bed during the day');
+for (let i = 0; i < 2400 && state.mode === 'walk'; i++) advance();
+assert.equal(state.mode, 'sit');
+assert(dog.position.distanceTo(new Vector3(2, 0, 5)) < .3);
 dog.setState({ visible: true, age: 1, hungry: false, night: true });
 state.mode = 'idle'; state.timer = 0;
 for (let i = 0; i < 3000 && state.mode !== 'sleep'; i++) advance();
 assert.equal(state.mode, 'sleep', 'dog sleeps at the moved bed');
-assert(dog.position.distanceTo(new Vector3(4.5, 0, 2)) < 0.5);
+assert(dog.position.distanceTo(new Vector3(2, 0, 5)) < 0.5);
+apply(garden, { op: 'movePetBed', x: 4.5, z: 2 }, 'b', now);
+dog.setGarden(garden);
+assert.equal(state.mode, 'walk', 'the sleeping dog gets up when its bed moves');
+for (let i = 0; i < 3000 && state.mode !== 'sleep'; i++) advance();
+assert.equal(state.mode, 'sleep');
+assert(dog.position.distanceTo(new Vector3(4.5, 0, 2)) < .3);
 const secondDog = new Dog();
 secondDog.setGarden(JSON.parse(JSON.stringify(garden)));
 assert.deepEqual((secondDog as unknown as { bedAt: Object3D['position'] }).bedAt.toArray(), state.bedAt.toArray(), 'two clients render the same saved bed');
