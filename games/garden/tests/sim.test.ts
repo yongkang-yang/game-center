@@ -416,11 +416,11 @@ console.log('settings tests passed');
   let b = boardToday(d, at('2026-10-14T08:00:00Z'));
   assert.equal(b.together, 430); assert.equal(b.big, '第 430 天'); assert.equal(b.small, '在一起'); assert(!b.fireworks); assert.equal(b.theme, 'plain');
   b = boardToday(d, at('2025-08-11T10:00:00Z'));
-  assert.equal(b.together, 1); assert(b.fireworks); assert.equal(b.big, '在一起的第一天');
-  b = boardToday(d, at('2026-08-11T10:00:00Z')); assert.equal(b.big, '在一起 1 周年'); assert.equal(b.theme, 'anniversary');
-  b = boardToday(d, at('2026-11-16T10:00:00Z')); assert.equal(b.big, '初见 2 周年');
-  b = boardToday(d, at('2026-08-23T10:00:00Z')); assert.equal(b.big, '康宝生日快乐'); assert(!/岁/.test(b.big + b.sub + b.small), 'no ages'); assert(b.fireworks); assert.equal(b.theme, 'birthday');
-  b = boardToday(d, at('2026-12-07T10:00:00Z')); assert.equal(b.big, '鱼宝生日快乐'); assert.equal(b.sub, '在一起第 484 天');
+  assert.equal(b.together, 1); assert(b.fireworks); assert.equal(b.big, '第 1 天'); assert.equal(b.sub, '在一起的第一天');
+  b = boardToday(d, at('2026-08-11T10:00:00Z')); assert.equal(b.big, '第 366 天'); assert.equal(b.sub, '在一起 1 周年'); assert.equal(b.theme, 'anniversary');
+  b = boardToday(d, at('2026-11-16T10:00:00Z')); assert.equal(b.big, `第 ${b.together} 天`); assert.equal(b.sub, '初见 2 周年');
+  b = boardToday(d, at('2026-08-23T10:00:00Z')); assert.equal(b.big, `第 ${b.together} 天`); assert.equal(b.sub, '康宝生日快乐'); assert(!/岁/.test(b.big + b.sub + b.small), 'no ages'); assert(b.fireworks); assert.equal(b.theme, 'birthday');
+  b = boardToday(d, at('2026-12-07T10:00:00Z')); assert.equal(b.big, '第 484 天'); assert.equal(b.sub, '鱼宝生日快乐');
   // Construction on the same day does not mask day-count milestones.
   d.expansion.built.push(
     { project: 'farm', at: at('2025-11-18T09:00:00Z'), by: ['a'], names: ['A'] },
