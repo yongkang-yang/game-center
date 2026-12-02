@@ -2960,12 +2960,14 @@ function awaySummary(since: number): string | null {
   return parts.length ? `你不在的时候：${[...new Set(parts)].slice(0, 4).join('，')}` : null;
 }
 
-async function enter(reply: { garden: Garden; now: number; code?: string }, fresh: 'created' | 'joined' | null) {
+async function enter(reply: { garden: Garden; now: number; code?: string }, fresh: 'created' | 'joined' | null, persistCode = true) {
   if (reply.code) code = reply.code;
   if (!operator.active) {
     try {
-      localStorage.setItem(CODE_KEY, code);
-      if (!reply.garden.test) localStorage.setItem(LAST_REGULAR_GARDEN_KEY, code);
+      if (persistCode) localStorage.setItem(CODE_KEY, code);
+      if (!reply.garden.test && localStorage.getItem(CODE_KEY) === code) {
+        localStorage.setItem(LAST_REGULAR_GARDEN_KEY, code);
+      }
     } catch { /* ignore */ }
   }
   history.replaceState(null, '', location.pathname + (q.has('h') ? `?h=${q.get('h')}` : ''));
@@ -3082,6 +3084,12 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('offline', () => manorCelebration.pause());
 
 // ---------- boot ----------
+function isCurrentGardenRequest(requestedCode: string) {
+  if (code !== requestedCode) return false;
+  try { return localStorage.getItem(CODE_KEY) === requestedCode; }
+  catch { return true; }
+}
+
 (async () => {
   $('btnHome').hidden = !location.pathname.startsWith('/garden');
   setTool('look');
@@ -3094,9 +3102,9 @@ addEventListener('offline', () => manorCelebration.pause());
     if (!code) { if (justPaired()) await recoverGarden(); else openWelcome(); return; }
     requestedCode = code;
     const reply = await api.get(requestedCode);
-    if (code !== requestedCode) return;
+    if (!isCurrentGardenRequest(requestedCode)) return;
     loadProgress.set('garden', 1);
-    await enter(reply, null);
+    await enter(reply, null, false);
     if (!reply.garden.pet) loadProgress.skip('dog');
     // show the garden once the cottage (and the dog) have arrived and a couple of frames are drawn —
     // but never keep people waiting on a slow model: the simple stand-ins are fine to start with
@@ -3104,7 +3112,7 @@ addEventListener('offline', () => manorCelebration.pause());
     await world.warmUp();
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   } catch (e) {
-    if (requestedCode !== null && code !== requestedCode) return;
+    if (requestedCode !== null && !isCurrentGardenRequest(requestedCode)) return;
     if (e instanceof ApiError && (e.status === 403 || e.status === 404)) { forget(); openWelcome(e.message); }
     // another device is playing: only the "continue here" dialog shows; the garden itself is fine
     else if (e instanceof ApiError && e.code === 'device_inactive') { /* dialog already open */ }
