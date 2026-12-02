@@ -1,0 +1,43 @@
+"""Clean the Drive-hosted BD347 observatory v4 GLB into a texture-free, vertex-colored
+runtime model fitted to the Lv3 observatory terrace.
+
+Usage: .blender-venv/bin/python games/garden/scripts/blender/observatory_from_ai.py work/observatory/BD347_observatory_50k_v4.glb
+"""
+import bpy
+import os
+import runpy
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[4]
+raw = Path(sys.argv[-1])
+output = root / 'games/garden/public/models/manor'
+output.mkdir(parents=True, exist_ok=True)
+sources = root / 'assets/garden/blender/manor'
+sources.mkdir(parents=True, exist_ok=True)
+
+sys.argv = ['clean_ai_model.py', str(raw), str(output / 'observatory.glb'), '--fit', '2.5x2.5', '--name', 'observatory']
+runpy.run_path(str(root / 'games/garden/scripts/blender/clean_ai_model.py'), run_name='__main__')
+
+tris = 0
+for o in [obj for obj in bpy.data.objects if obj.type == 'MESH']:
+    bpy.context.view_layer.objects.active = o
+    mod = o.modifiers.new('budget-decimation', 'DECIMATE')
+    mod.ratio = 0.45
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    for p in o.data.polygons:
+        p.use_smooth = False
+    tris += sum(len(p.vertices) - 2 for p in o.data.polygons)
+for m in list(bpy.data.materials):
+    if not m.users:
+        bpy.data.materials.remove(m)
+for im in list(bpy.data.images):
+    bpy.data.images.remove(im)
+bpy.ops.wm.save_as_mainfile(filepath=str(sources / 'observatory.blend'), compress=True)
+bpy.ops.export_scene.gltf(
+    filepath=str(output / 'observatory.glb'),
+    export_format='GLB',
+    export_animations=False,
+    export_vertex_color='ACTIVE',
+)
+print('observatory', tris, os.path.getsize(output / 'observatory.glb'))

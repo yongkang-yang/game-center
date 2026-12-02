@@ -891,6 +891,15 @@
       "used_by": "games/garden/scripts/blender/port_buildings_from_ai.py",
       "plane": "DUET-14",
       "drive_file_id": "private-id"
+    },
+    {
+      "path": "work/observatory/BD347_observatory_50k_v4.glb",
+      "sha256": "d33853e840d46547f6a0540133bde8bf1553ea32c8693ce55db50910b32228ba",
+      "bytes": 36783940,
+      "used_by": "games/garden/scripts/blender/observatory_from_ai.py",
+      "linear": "BD-347",
+      "drive_file_id": "private-id",
+      "source": "Split archive BD347_observatory_50k_v4.part00 (1QPBwd6sXdPtMpPAbLk7-3nShehBUs5mp) + part01 (1HeA93v3rTsktvDG2BYUXDN2iFO96BdjV)"
     }
   ],
   "storage": {

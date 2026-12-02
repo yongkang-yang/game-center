@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import {newGarden,apply,decorSpotOk,petWalkable,petPathClear,boardToday} from '../src/sim';
+import {newGarden,normalize,hiddenManorScenery,apply,decorSpotOk,petWalkable,petPathClear,boardToday} from '../src/sim';
 import {runTestCheat} from '../../../lib/garden-test-tools';
 import {projectOf,projectClosed,availableProjects} from '../src/expansion';
 import {observeLedger,type LedgerEvent} from '../src/economy';
 import {homeNews} from '../src/home-news';
+import {homePondShape, inPond} from '../src/home-expansion';
 import {AMENITIES,amenityClear} from '../src/manor-amenities';
 const at=Date.UTC(2026,9,21),g=newGarden('Amenities',{id:'a',nick:'A'},at);
 const initial=g.inventory.pot??0;
@@ -13,7 +14,7 @@ assert.throws(()=>runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at),/æµ
 g.test=true;runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at);
 const n=g.expansion.built.length;runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at);assert.equal(g.expansion.built.length,n);
 for (const { project } of Object.values(AMENITIES)) {
-  assert.equal(projectClosed({}, projectOf(project)!), project === 'manor_observatory');
+  assert.equal(projectClosed({}, projectOf(project)!), false);
   assert.deepEqual(projectOf(project)!.requires, ['home_landscape']);
   assert.ok(g.expansion.built.some(b => b.project === project));
 }
@@ -46,7 +47,39 @@ for(const a of Object.values(AMENITIES)){
  assert.equal(petPathClear(g,{x:a.x-a.radius-1,z:a.z},{x:a.x+a.radius+1,z:a.z}),false);
 }
 const fresh=newGarden('fresh',{id:'a',nick:'A'},at);fresh.expansion.site={project:'manor_fountain',openedAt:at,stones:{},delivered:{},startedAt:null,readyAt:null};
-assert.equal(amenityClear(fresh,AMENITIES.fountain.x,AMENITIES.fountain.z),false);
+assert.equal(amenityClear(fresh, 0, 5.5), false);
+assert.equal(amenityClear(fresh, AMENITIES.fountain.x, AMENITIES.fountain.z), true);
+fresh.expansion.site = null;
+fresh.expansion.built.push({ project: 'manor_woodshop', at, by: ['a'], names: ['A'] });
+assert.equal(amenityClear(fresh, 8, -3.8), false);
+assert.equal(amenityClear(fresh, AMENITIES.woodshop.x, AMENITIES.woodshop.z), true);
+const newPlot = AMENITIES.woodshop;
+fresh.decor.push({ ...item, id: 'legacy-pot', x: newPlot.x, z: newPlot.z });
+normalize(fresh, at);
+assert.equal(amenityClear(fresh, 8, -3.8), false);
+fresh.decor.pop();
+const originalCleared = [...fresh.cleared];
+normalize(fresh, at);
+assert.equal(amenityClear(fresh, 8, -3.8), true);
+assert.equal(amenityClear(fresh, newPlot.x, newPlot.z), false);
+assert.deepEqual(fresh.cleared, originalCleared);
+assert.ok(hiddenManorScenery(fresh).length > 0);
+const oldFountainGarden = structuredClone(g);
+const oldFountainBuild = oldFountainGarden.expansion.built.find(b => b.project === 'manor_fountain')!;
+delete oldFountainBuild.amenityLayout;
+oldFountainGarden.decor.push({ ...item, x: AMENITIES.fountain.x, z: AMENITIES.fountain.z });
+normalize(oldFountainGarden, at);
+assert.equal(oldFountainBuild.amenityLayout, undefined);
+const oldShore = homePondShape(oldFountainGarden);
+// Whichever contour fits, the water stays off the earlier fountain plot.
+for (let i = 0; i < 360; i++) {
+  const angle = i * Math.PI / 180;
+  assert.equal(inPond(Math.cos(angle) * .9, 5.5 + Math.sin(angle) * .9, oldShore, .12), false);
+}
+oldFountainGarden.decor.pop();
+normalize(oldFountainGarden, at);
+assert.equal(oldFountainBuild.amenityLayout, 2);
+assert.equal(homePondShape(oldFountainGarden), 3);
 console.log('amenities: test-only idempotent fixture, released independent unlocks, bounded paid crafting, ledger and footprint protection passed');
 
 import {NodeIO} from '@gltf-transform/core';

@@ -26,7 +26,7 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   const g = make();
   const farm = projectOf('farm')!;
   assert.throws(() => apply(g, { op: 'deliver', what: 'wood', n: 1 }, 'a', t0), /没有在盖/);
-  assert.throws(() => apply(g, { op: 'layStone', project: 'pigsty' }, 'a', t0), /先完成前面/);
+  assert.throws(() => apply(g, { op: 'layStone', project: 'pigsty' }, 'a', t0), /还要先/);
   apply(g, { op: 'layStone', project: 'farm' }, 'a', t0);
   assert.deepEqual(availableProjects(g), [], 'no project can open while the shared site is occupied');
   assert.ok(!g.islands.some((i) => i.id === 'farm') && shownIslands(g).some((i) => i.id === 'farm' && i.level === 0), 'the island being built is shown (camera button, overview) before it is finished');
