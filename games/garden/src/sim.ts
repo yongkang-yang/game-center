@@ -572,13 +572,12 @@ export function dayMilestone(n: number | null): { label: string; theme: BoardThe
   if (n % 100 === 0) return { label: `满 ${n} 天啦`, theme: 'hundred' };
   return null;
 }
-/** What the blackboard says today (birthdays never show an age). */
+/** Keep the relationship day count as the headline, with today's celebrations underneath. */
 export function boardToday(g: Garden, now: number): BoardToday {
   const today = localDate(g, now);
   const tog = g.memos.find((m) => m.kind === 'together');
   const tp = tog ? parseDate(tog.date) : null;
   const together = tp && today.day >= tp.day ? today.day - tp.day + 1 : null;
-  const countLine = together ? `在一起第 ${together} 天` : '';
   const events: BoardToday['events'] = [];
   for (const m of g.memos) {
     const p = parseDate(m.date);
@@ -592,8 +591,11 @@ export function boardToday(g: Garden, now: number): BoardToday {
   const ms = dayMilestone(together);
   if (events.length) {
     const e = events[0];
-    return { small: events.length > 1 ? events.slice(1).map((x) => x.line).join(' · ') : '今天是', big: e.line, sub: ms ? `${countLine} · ${ms.label}` : countLine,
-      theme: e.kind === 'birthday' ? 'birthday' : 'anniversary', fireworks: true, together, events };
+    const theme = e.kind === 'birthday' ? 'birthday' : 'anniversary';
+    if (together) return { small: ms?.label ?? '在一起', big: `第 ${together} 天`, sub: events.map(x => x.line).join(' · '),
+      theme, fireworks: true, together, events };
+    return { small: events.length > 1 ? events.slice(1).map(x => x.line).join(' · ') : '今天是', big: e.line, sub: '',
+      theme, fireworks: true, together, events };
   }
   if (ms && together) return { small: ms.label, big: `第 ${together} 天`, sub: '在一起', theme: ms.theme, fireworks: true, together, events };
   if (together) return { small: '在一起', big: `第 ${together} 天`, sub: '', theme: 'plain', fireworks: false, together, events };
