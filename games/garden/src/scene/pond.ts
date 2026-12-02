@@ -6,9 +6,9 @@
 // inside faces draw there ignoring the ground's depth, then fish, reeds and food draw normally inside.
 import { Geo, P, Rand, type V3 } from './artisan';
 import { tree } from './scenery';
-import { POND_CENTER, pondPoint, type PondShape } from '../home-expansion';
+import { POND_CENTER, POND_FALL_ANGLE, pondCenter, pondPoint, type PondShape } from '../home-expansion';
 import { loadModel } from '../loading';
-import { POND_FALL_ANGLE, manorBoardwalk, manorWaterfallShore, pondShorePoint } from './manor-landscape';
+import { manorBoardwalk, manorWaterfallShore, pondShorePoint } from './manor-landscape';
 import { disposeManorMesh, loadManorModel, mountManorModel } from './manor-model';
 import type { ManorModelSlot } from '../home-model-slots';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -27,6 +27,9 @@ const SURFACE = 0.17;
 const WATER_INSET = .035;
 const CLEAN_WATER = '#67bfd1';
 const TAU = Math.PI * 2;
+
+/** Expanded basins reach out from near their north bank, so spread things over the open side. */
+const openAngle = (shape: PondShape, t: number) => shape === 2 || shape === 3 ? .15 + t * 2.85 : t * TAU;
 
 function waterPoint(shape: PondShape, x: number, z: number) {
   const distance = Math.hypot(x, z);
@@ -126,7 +129,9 @@ export class Pond {
   private async loadManorArt() {
     const generation = ++this.artGeneration;
     if (this.level === 1) return;
-    const shore = new Group(), walk = manorBoardwalk(this.shoreline, this.level);
+    // Only the full basin reserves ground for the waterfall, long deck, boat and pergola.
+    const full = this.level === 3 && this.shoreline === 3;
+    const shore = new Group(), walk = manorBoardwalk(this.shoreline, full ? 3 : 2);
     shore.name = `home-pond-lv${this.level}`;
     walk.name = this.level === 3 ? 'home-boardwalk-lv3' : 'home-pond-dock';
     const geo = new Geo(), random = new Rand(341);
@@ -136,7 +141,7 @@ export class Pond {
       const p = pondPoint(this.shoreline, angle, inset);
       return [p.x, y, p.z];
     };
-    const shoreSteps = this.level === 3 ? 84 : 64;
+    const shoreSteps = full ? 84 : 64;
     for (let i = 0; i < shoreSteps; i++) {
       const a = TAU * i / shoreSteps, b = TAU * (i + 1) / shoreSteps;
       const shelf = (t: number) => -.20 - .09 * Math.cos(3 * t + .5);
@@ -144,7 +149,7 @@ export class Pond {
         bank(a, .04, .195), random.choice(['#aab49b', '#a7b49e', '#b9bca1']));
       geo.quad(bank(a, .04, .195), bank(b, .04, .195), bank(b, .19, .035),
         bank(a, .19, .035), '#9eae77');
-      const atDeck = this.level === 2 ? a >= .70 && a <= 1.24
+      const atDeck = !full ? a >= .70 && a <= 1.24
         : a >= .39 && a <= 2.01;
       if (atDeck || Math.cos(4 * a + .4) + .55 * Math.sin(7 * a) < -.72) continue;
       const p = pondPoint(this.shoreline, a, random.uniform(-.13, .02));
@@ -176,14 +181,23 @@ export class Pond {
         geo.ell(x, y + h + .013, z, .023, .017, .023, P.gold, 5, 2);
       }
     }
-    const blossom = pondPoint(this.shoreline, 2.25, -.13);
-    geo.ell(blossom.x, .095, blossom.z, .38, .16, .29, P.rock2, 8, 4);
-    tree(geo, random, blossom.x, blossom.z, .34, ['#f2b8c6', '#f6c9d3', '#eaa3b6', '#f9dbe1'], false, .17);
+    const blossom = this.cherryIslet();
+    if (this.small) geo.ell(blossom.x, .095, blossom.z, .34, .16, .28, P.rock2, 8, 4);
+    else {
+    geo.ell(blossom.x, .05, blossom.z, .56, .24, .50, P.rock2, 9, 4);
+    geo.ell(blossom.x, .20, blossom.z, .46, .12, .41, '#93b262', 9, 4);
+    for (let i = 0; i < 9; i++) {
+      const a = TAU * i / 9 + random.uniform(-.12, .12), w = random.uniform(.11, .17);
+      geo.ell(blossom.x + Math.cos(a) * .55, .15, blossom.z + Math.sin(a) * .49, w, w * .75, w * .9, random.choice(['#bfba9f', '#cdc6aa', '#abb49c']), 7, 3);
+      if (i % 3 === 0) geo.ell(blossom.x + Math.cos(a) * .32, .33, blossom.z + Math.sin(a) * .28, .06, .05, .06, random.choice([P.white, P.pink]), 6, 3);
+    }
+    }
+    tree(geo, random, blossom.x, blossom.z, full ? .42 : this.small ? .30 : .34, ['#f2b8c6', '#f6c9d3', '#eaa3b6', '#f9dbe1'], false, this.small ? .17 : .28);
     shore.add(geo.toGroup({ receive: true }));
     this.manorArt.add(shore, walk);
 
     const boat = new Group();
-    if (this.level === 3) {
+    if (full) {
       shore.add(manorWaterfallShore(this.shoreline));
       this.addCascade(shore);
       const berth = 1.34;
@@ -211,13 +225,21 @@ export class Pond {
     }
     this.markArt(this.manorArt);
     this.onArtChanged?.(true);
-    if (this.level === 3) {
+    if (full) {
       const model = await loadManorModel('home-pond-boat', this.lowDetail);
       if (!model) return;
       if (generation !== this.artGeneration) { model.scene.traverse(disposeManorMesh); return; }
       mountManorModel(boat, model.scene);
       this.markArt(boat);
     }
+  }
+
+  /** The small rock island with the cherry tree, in open water (pond-local). */
+  private get small() { return this.shoreline === 'legacy'; }
+  private cherryIslet() {
+    if (this.small) return pondPoint(this.shoreline, 2.25, -.13);
+    // in the full basin it stands forward, leaving the waterfall in view
+    return this.shoreline === 3 ? { x: -.25, z: 1.95 } : pondPoint(this.shoreline, 2.62, -1.25);
   }
 
   private markArt(group: Group) {
@@ -287,8 +309,8 @@ export class Pond {
       const bank = pondPoint(this.shoreline, i * TAU / 48, .29);
       return new Vector3(bank.x, .03, bank.z);
     });
-    const tree = pondPoint(this.shoreline, 2.25, -.13);
-    points.push(new Vector3(tree.x - .3, 1.14, tree.z));
+    const tree = this.cherryIslet();
+    points.push(new Vector3(tree.x - .3, 1.3, tree.z));
     const direction = new Vector3(.35, .63, 1).normalize();
     const right = new Vector3(direction.z, 0, -direction.x).normalize();
     const up = direction.clone().cross(right);
@@ -304,7 +326,8 @@ export class Pond {
       const p = point.clone().sub(center);
       return p.dot(direction) + Math.max(Math.abs(p.dot(right)) / horizontal, Math.abs(p.dot(up)) / vertical);
     }));
-    return { target: center.add(POND_C), offset: direction.multiplyScalar(depth) };
+    const at = pondCenter(this.shoreline);
+    return { target: center.add(new Vector3(at.x, 0, at.z)), offset: direction.multiplyScalar(depth) };
   }
 
   get currentLevel() { return this.level; }
@@ -445,7 +468,7 @@ export class Pond {
     const bedGeo = new Geo(), bedRand = new Rand(419);
     const pebbleCount = this.level === 1 ? 18 : 34;
     for (let i = 0; i < pebbleCount; i++) {
-      const a = bedRand.uniform(0, TAU), d = Math.sqrt(bedRand.uniform(.06, .74));
+      const a = openAngle(this.shoreline, bedRand.uniform(0, 1)), d = Math.sqrt(bedRand.uniform(.06, .74));
       const pt = waterPoint(this.shoreline, Math.cos(a) * d, Math.sin(a) * d);
       const y = POND_BOTTOM + .03 + Math.max(0, d - .55) * .35;
       const w = bedRand.uniform(.09, .24);
@@ -454,7 +477,7 @@ export class Pond {
     }
     const weedCount = this.level === 1 ? 6 : 12;
     for (let i = 0; i < weedCount; i++) {
-      const a = bedRand.uniform(0, TAU), d = bedRand.uniform(.32, .68);
+      const a = openAngle(this.shoreline, bedRand.uniform(0, 1)), d = bedRand.uniform(.32, .68);
       const pt = waterPoint(this.shoreline, Math.cos(a) * d, Math.sin(a) * d);
       const base = POND_BOTTOM + .04 + Math.max(0, d - .55) * .30;
       for (let k = 0; k < 4; k++) {
@@ -491,8 +514,8 @@ export class Pond {
       mesh.scale.setScalar(1.12 + Math.min(0.55, age * 0.04)); // vivid, readable koi silhouette
       mesh.renderOrder = INSIDE_ORDER;
       this.group.add(mesh);
-      const a = r() * Math.PI * 2;
-      return { mesh, fallback, kind: f.kind, x: Math.cos(a) * 0.5, z: Math.sin(a) * 0.4, heading: r() * 6, tx: 0, tz: 0, phase: r() * 6, speed: 0.18 + r() * 0.1, y: this.swimY(mesh) };
+      const a = openAngle(this.shoreline, r());
+      return { mesh, fallback, kind: f.kind, ...this.startPoint(a, r()), heading: r() * 6, tx: 0, tz: 0, phase: r() * 6, speed: 0.18 + r() * 0.1, y: this.swimY(mesh) };
     });
     for (const f of this.fish) { this.newTarget(f); void this.attachModel(f); }
   }
@@ -537,8 +560,8 @@ export class Pond {
   feed(at?: Vector3) {
     const r = rng(Math.floor(this.t * 1000));
     for (let k = 0; k < 10; k++) {
-      const { x, z } = this.clampToWater((at ? at.x - POND_C.x : 0) + (r() - .5) * .5,
-        (at ? at.z - POND_C.z : 0) + (r() - .5) * .4, .68);
+      const { x, z } = this.clampToWater((at ? at.x - this.group.position.x : 0) + (r() - .5) * .5,
+        (at ? at.z - this.group.position.z : 0) + (r() - .5) * .4, .68);
       const m = new Mesh(new OctahedronGeometry(0.018, 0), new MeshStandardMaterial({ color: '#b5793a', flatShading: true }));
       m.position.set(x, SURFACE + 0.3, z);
       m.renderOrder = INSIDE_ORDER;
@@ -554,9 +577,19 @@ export class Pond {
     return distance <= reach ? { x, z } : { x: x * reach / distance, z: z * reach / distance };
   }
 
+  /** Fish start spread over the open water instead of in one corner. */
+  private startPoint(angle: number, along: number) {
+    const reach = .25 + along * .42;
+    return waterPoint(this.shoreline, Math.cos(angle) * reach, Math.sin(angle) * reach);
+  }
+
   private newTarget(f: Swimmer) {
-    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.72; // the walls slope in, keep clear of them
+    const a = openAngle(this.shoreline, Math.random()), d = Math.sqrt(.06 + Math.random() * .94) * 0.72; // the walls slope in, keep clear of them
     const point = waterPoint(this.shoreline, Math.cos(a) * d, Math.sin(a) * d);
+    const rock = this.level > 1 && !this.small ? this.cherryIslet() : null;
+    const near = rock ? Math.hypot(point.x - rock.x, point.z - rock.z) : 1;
+    // swim beside the cherry islet rather than under it
+    if (rock && near < .95) { point.x = rock.x + (point.x - rock.x) / (near || 1) * .95; point.z = rock.z + (point.z - rock.z) / (near || 1) * .95; }
     f.tx = point.x; f.tz = point.z;
   }
 

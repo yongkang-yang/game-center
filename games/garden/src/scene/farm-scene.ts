@@ -6,7 +6,7 @@ import { Geo, Rand, P } from './artisan';
 import * as art from './scenery';
 import { badge } from './props';
 import { loadModel } from '../loading';
-import { FARM, FARM_R, farmOutline } from '../islands';
+import { FARM, FARM_R, farmOutline, nearGardenDock } from '../islands';
 import {
   FARM_BUILDINGS, CREEK, CREEK_HALF, FOOTBRIDGE, henNextSpot, coopDoor, animalState, farmNight, canMilk, hensOut, farmHas, hasFarm, projectOf, buildProgress, deliveredShare,
   type Garden, type Animal, type AnimalKind, type Site,
@@ -77,7 +77,8 @@ export class FarmScene {
     const g = new Geo();
     // the farm: a grassy island; the site: a smaller rocky platform waiting for its grass
     // the site already has the island's full shape (the bridge lands on it); the buildings come with the work
-    art.island(g, farmOutline, 0, 0, 0, 3.8, 1201, this.season, { vines: kind === 'farm' ? 16 : 6, pillars: 14, stones: 36 });
+    art.island(g, farmOutline, 0, 0, 0, 3.8, 1201, this.season, { vines: kind === 'farm' ? 16 : 6, pillars: 14, stones: 36,
+      ...(kind === 'farm' ? { keepOut: (x: number, z: number) => nearGardenDock(x, z, 1) } : {}) });
     const m = new Mesh(g.geometry('all')!, this.ground);
     m.castShadow = true; m.receiveShadow = true; m.userData.own = true;
     m.userData.farmGround = true;

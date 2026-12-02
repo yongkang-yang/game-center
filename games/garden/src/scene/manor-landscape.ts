@@ -1,16 +1,16 @@
 import { CatmullRomCurve3, Group, Mesh, PointLight, Vector3 } from 'three';
 import { deliveredShare, shownIslands, type Site } from '../expansion';
-import { homeComplete, homeLv3Complete, homePondShape, homeTerrainLevel, inPond, manorLv3Project, POND_CENTER, pondPoint, type PondShape } from '../home-expansion';
+import { homeComplete, homeLv3Complete, homePondShape, homeTerrainLevel, inPond, manorLv3Project, POND_FALL_ANGLE, pondCenter, pondPoint, type PondShape } from '../home-expansion';
 import { AMENITIES, amenityPlot, builtAmenities, type Amenity } from '../manor-amenities';
 import { HOME, homeOutline, bridgeLanding, linkEnds, linksFor, manorGrassOutline } from '../islands';
-import { COTTAGE_AT, cottagePoint, inCottage } from '../layout';
-import { LANDSCAPE } from '../landscape';
+import { COTTAGE_AT, cottagePoint, cottageShift, inCottage } from '../layout';
+import { manorGroundProps } from '../manor-grounds';
+import { flowerDrift } from './garden-islet';
+import { LANDSCAPE, LV2_RESERVED } from '../landscape';
 import { inSecondaryCottage } from '../secondary-cottage';
 import { originalPresent, type Garden } from '../sim';
 import { Geo, GLOW_MAT, P, Rand, lantern, type V3 } from './artisan';
-import { cypress, shrub, tree } from './scenery';
-import { loadModel } from '../loading';
-import { finishManorFacade } from './manor-model';
+import { shrub, tree } from './scenery';
 
 const TAU = Math.PI * 2;
 const PAVING = ['#c6b298', '#cbb8a0', '#cebaa0', '#c2ad92', '#c9b49a'];
@@ -30,11 +30,11 @@ const pathPoint = (a: number): Point => {
 };
 
 export function manorPathSegments(g: Garden) {
-  const pondShape = homePondShape(g);
+  const pondShape = homePondShape(g), water = pondCenter(pondShape), shift = cottageShift(g);
   const loop = Array.from({ length: 100 }, (_, i) => pathPoint(i * TAU / 100));
   const atCottage = (across: number, forward: number) => {
     const [x, z] = cottagePoint(across, forward);
-    return { x, z };
+    return { x: x + shift.x, z: z + shift.z };
   };
   const loopAnchors = [
     [pathPoint(3.11), { x: -7.85, z: .30 }, { x: -6.65, z: .45 }, atCottage(.05, 3.3), atCottage(.05, 2.16)],
@@ -48,11 +48,11 @@ export function manorPathSegments(g: Garden) {
   }
   for (const angle of [1.12, 1.91]) {
     const dock = pondPoint(pondShape, angle, .38);
-    const at = { x: POND_CENTER.x + dock.x, z: POND_CENTER.z + dock.z };
+    const at = { x: water.x + dock.x, z: water.z + dock.z };
     const start = pathPoint(Math.atan2(at.z, at.x));
     if (Math.hypot(start.x - at.x, start.z - at.z) > .4) loopAnchors.push([start, at]);
   }
-  for (const bridge of linksFor(shownIslands(g), 'bridge')) {
+  for (const bridge of linksFor(shownIslands(g), 'bridge').filter(link => link.a.island === HOME)) {
     const { a } = linkEnds(bridge);
     const angle = Math.atan2(a.z, a.x);
     const landing = bridgeLanding(bridge);
@@ -70,13 +70,13 @@ export function manorPathSegments(g: Garden) {
   ].filter(o => (o.island ?? HOME) === HOME);
   const parcels = (Object.keys(AMENITIES) as Amenity[]).map(kind => amenityPlot(g, kind));
   const occupied = (x: number, z: number, width: number, route: number) => {
-    const dx = x - COTTAGE_AT.x, dz = z - COTTAGE_AT.z;
+    const dx = x - shift.x - COTTAGE_AT.x, dz = z - shift.z - COTTAGE_AT.z;
     const across = dx * Math.cos(COTTAGE_AT.rot) - dz * Math.sin(COTTAGE_AT.rot);
     const forward = dx * Math.sin(COTTAGE_AT.rot) + dz * Math.cos(COTTAGE_AT.rot);
     const atSteps = route === 1 && Math.abs(across) < .45 && forward >= 2.14;
     return footprints.some(o => Math.hypot(x - o.x, z - o.z) < o.radius + width)
       || inPond(x, z, pondShape, width + .18)
-      || (!atSteps && inCottage(x, z, width - .25))
+      || (!atSteps && inCottage(x - shift.x, z - shift.z, width - .25))
       || inSecondaryCottage(x, z, width)
       || parcels.some(a => Math.hypot(x - a.x, z - a.z) < a.radius + width);
   };
@@ -92,22 +92,71 @@ export function manorPathSegments(g: Garden) {
   }));
 }
 
+const FLAGSTONES = ['#e4d8bf', '#dbd0b5', '#d2c4a6', '#e8dec9', '#d7cab0'];
+
+/** Two staggered rows of warm stones along a route, so every path reads as one continuous walk. */
+function pave(geo: Geo, random: Rand, points: Point[], blocked: (x: number, z: number) => boolean, half = .25) {
+  const curve = new CatmullRomCurve3(points.map(p => new Vector3(p.x, 0, p.z)));
+  const count = Math.max(3, Math.ceil(curve.getLength() / .40));
+  const samples = curve.getSpacedPoints(count);
+  for (let i = 0; i < samples.length; i++) {
+    const p = samples[i], prev = samples[Math.max(0, i - 1)], next = samples[Math.min(samples.length - 1, i + 1)];
+    const length = Math.hypot(next.x - prev.x, next.z - prev.z) || 1;
+    const nx = -(next.z - prev.z) / length, nz = (next.x - prev.x) / length;
+    for (const side of [-1, 1]) {
+      const off = side * half * random.uniform(.82, 1.08);
+      const x = p.x + nx * off + random.uniform(-.035, .035), z = p.z + nz * off + random.uniform(-.035, .035);
+      if (blocked(x, z)) continue;
+      geo.ell(x, .022, z, random.uniform(.20, .26), .028, random.uniform(.17, .22), random.choice(FLAGSTONES), 7, 3);
+    }
+  }
+}
+
+/** Draw the furniture that the shared rules say is standing. */
+function furnish(geo: Geo, random: Rand, g: Garden) {
+  for (const p of manorGroundProps(g)) {
+    if (p.kind === 'fence') {
+      const steps = Math.max(2, Math.round(Math.hypot(p.x2 - p.x, p.z2 - p.z) / .6));
+      for (let i = 0; i <= steps; i++) {
+        const x = p.x + (p.x2 - p.x) * i / steps, z = p.z + (p.z2 - p.z) * i / steps;
+        geo.cyl([x, 0, z], [x, .46, z], .038, P.wooddark, 6);
+        geo.cyl([x, .46, z], [x, .49, z], .044, P.woodlight, 6);
+      }
+      for (const y of [.35, .18]) geo.cyl([p.x, y, p.z], [p.x2, y, p.z2], .025, P.woodmid, 5);
+    } else if (p.kind === 'tree') tree(geo, random, p.x, p.z, .66, [P.leaf, P.leaf2, P.leaf3, '#97bf5a'], false, 0);
+    else if (p.kind === 'table') {
+      geo.cyl([p.x, 0, p.z], [p.x, .36, p.z], .09, P.wooddark, 7);
+      geo.cyl([p.x, .36, p.z], [p.x, .42, p.z], .40, P.woodlight, 10);
+      geo.ell(p.x + .08, .47, p.z - .05, .09, .07, .09, P.white, 7, 4);
+      for (const a of [.5, 2.6, 4.7]) {
+        const x = p.x + Math.cos(a) * .58, z = p.z + Math.sin(a) * .58;
+        geo.cyl([x, 0, z], [x, .24, z], .13, P.woodmid, 7);
+      }
+    } else if (p.kind === 'bench') {
+      geo.box(p.x, .24, p.z, .86, .06, .34, P.woodlight, p.rot);
+      geo.box(p.x - Math.sin(p.rot) * .13, .36, p.z - Math.cos(p.rot) * .13, .86, .20, .05, P.woodmid, p.rot);
+      for (const s of [-.34, .34]) geo.box(p.x + Math.cos(p.rot) * s, 0, p.z - Math.sin(p.rot) * s, .07, .24, .30, P.wooddark, p.rot);
+    }
+  }
+}
+
+const placedOnLawn = (g: Garden) => [
+  ...g.decor.map(o => ({ ...o, r: ['bench', 'swing', 'arch'].includes(o.kind) ? .85 : .5 })),
+  ...g.trees.map(o => ({ ...o, r: .5 })),
+  ...(g.pet?.bed ? [{ ...g.pet.bed, r: .5 }] : []),
+].filter(o => (o.island ?? HOME) === HOME);
+
 function perimeter(g: Garden) {
   const geo = new Geo(), random = new Rand(214);
   for (const { a, b, nx, nz, wa, wb, route } of manorPathSegments(g)) {
+    const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
     if (route > 0) {
-      geo.ell((a.x + b.x) / 2, .021, (a.z + b.z) / 2,
-        .18 + (wa + wb) * .18, .029, .14 + (wa + wb) * .16,
-        random.choice(PAVING), 7, 3);
+      geo.ell(x, .021, z, .18 + (wa + wb) * .18, .029, .14 + (wa + wb) * .16, random.choice(FLAGSTONES), 7, 3);
       continue;
     }
-    const point = (p: Point, offset: number, y: number): V3 => [p.x + nx * offset, y, p.z + nz * offset];
-    const inner = (p: Point, width: number) => point(p, width, .029);
-    geo.quad(inner(a, wa), inner(b, wb), inner(b, -wb), inner(a, -wa), random.choice(PAVING));
     for (const side of [-1, 1]) {
-      const aw = side * wa, bw = side * wb, edging = random.uniform(.05, .11) * side;
-      const edge = [inner(a, aw), inner(b, bw), point(b, bw + edging, .016), point(a, aw + edging, .016)] as const;
-      geo.quad(...(side > 0 ? edge : [edge[3], edge[2], edge[1], edge[0]] as const), random.choice(['#a99c71', '#afa177', '#b5a17d']));
+      const off = side * (wa + wb) * .33;
+      geo.ell(x + nx * off, .022, z + nz * off, random.uniform(.24, .31), .028, random.uniform(.20, .25), random.choice(FLAGSTONES), 7, 3);
     }
   }
   // Edge groups stay beyond the placeable lawn. Low plants leave the sky and the two-person estate open.
@@ -121,213 +170,96 @@ function perimeter(g: Garden) {
     geo.ell(x - .17, .05, z + .12, .12, .10, .12, P.rock1, 7, 3);
   }
 
-  // Lv3 open central meadow (replacing the relocated flowerbed) — shade tree, picnic table, benches,
-  // low wooden garden fences, colorful flower clusters, and upper-right observatory terrace (Lv3 reference).
-  const placed = [
-    ...g.decor.map(o => ({ ...o, r: .85 })),
-    ...g.trees.map(o => ({ ...o, r: .9 })),
-    ...(g.pet?.bed ? [{ ...g.pet.bed, r: .6 }] : []),
-  ].filter(o => (o.island ?? HOME) === HOME);
+  const placed = placedOnLawn(g), shape = homePondShape(g), shift = cottageShift(g);
   const clearAt = (x: number, z: number, r: number) => !placed.some(o => Math.hypot(o.x - x, o.z - z) < o.r + r);
-  const addBench = (x: number, z: number, rot: number) => {
-    if (!clearAt(x, z, .75)) return;
-    geo.box(x, .24, z, .86, .06, .34, P.woodlight, rot);
-    geo.box(x - Math.sin(rot) * .13, .44, z - Math.cos(rot) * .13, .86, .16, .05, P.woodmid, rot);
-    for (const s of [-.34, .34]) {
-      const lx = x + Math.cos(rot) * s, lz = z - Math.sin(rot) * s;
-      geo.box(lx, .12, lz, .07, .24, .30, P.wooddark, rot);
-    }
-  };
-  const addFenceRail = (x0: number, z0: number, x1: number, z1: number) => {
-    const len = Math.hypot(x1 - x0, z1 - z0);
-    const steps = Math.max(2, Math.round(len / .65));
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps, px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t;
-      if (!clearAt(px, pz, .35)) return;
-      geo.cyl([px, 0, pz], [px, .46, pz], .038, P.wooddark, 6);
-      geo.cyl([px, .46, pz], [px, .49, pz], .044, P.woodlight, 6);
-    }
-    geo.cyl([x0, .35, z0], [x1, .35, z1], .026, P.woodmid, 5);
-    geo.cyl([x0, .18, z0], [x1, .18, z1], .024, P.woodmid, 5);
-  };
-  const addFlowerCluster = (x: number, z: number, n = 4) => {
-    if (!clearAt(x, z, .35)) return;
-    for (let k = 0; k < n; k++) {
-      const ox = random.uniform(-.22, .22), oz = random.uniform(-.22, .22);
-      geo.ell(x + ox, .09, z + oz, .14, .10, .13, random.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-      geo.ell(x + ox, .17, z + oz, .062, .048, .062, random.choice([P.pink, P.yellow, P.white, P.purple]), 5, 3);
-    }
-  };
+  const fountain = amenityPlot(g, 'fountain'), shop = amenityPlot(g, 'woodshop'), tower = amenityPlot(g, 'observatory');
+  const built = builtAmenities(g);
+  furnish(geo, random, g);
 
-  // Central meadow shade tree + round picnic table & stools + park benches
-  if (clearAt(-.45, -.55, 1.15)) {
-    tree(geo, random, -.45, -.55, .74, [P.leaf, P.leaf2, P.leaf3, '#97bf5a'], false, 0);
-  }
-  if (clearAt(.75, .55, .85)) {
-    geo.cyl([.75, 0, .55], [.75, .36, .55], .09, P.wooddark, 7);
-    geo.cyl([.75, .36, .55], [.75, .42, .55], .42, P.woodlight, 10);
-    for (const [sx, sz] of [[.22, .45], [1.26, .42], [.80, 1.08]] as const) {
-      geo.cyl([sx, 0, sz], [sx, .24, sz], .13, P.woodmid, 7);
-    }
-  }
-  addBench(-.65, 1.05, .32);
-  addBench(-.15, 3.85, -.52);
-  addBench(4.5, 6.1, .22);
-  // Low wooden fences framing the pond boardwalk terrace, meadow edges, and observatory (Lv3 reference)
-  addFenceRail(-2.2, 2.7, -.2, 4.4);
-  addFenceRail(.1, 4.5, 2.1, 5.25);
-  addFenceRail(2.4, 5.25, 4.6, 5.05);
-  addFenceRail(1.5, -3.5, 4.3, -4.4);
-  for (const [fx, fz] of [
-    [-2.0, 2.2], [-1.3, 3.1], [.1, 4.3], [1.6, 4.9], [3.0, 5.1],
-    [-2.2, -1.3], [1.6, -1.6], [2.6, 1.2], [4.5, 4.5], [-6.8, 1.3],
-  ] as const) {
-    addFlowerCluster(fx, fz, 4);
-  }
-
-  // Enlarged upper-right observatory terrace (unobstructed, beside the upper bridge — Lv3 reference)
-  const ox = 7.2, oz = -3.8;
-  geo.cyl([ox, 0, oz], [ox, .20, oz], 2.15, '#d4cab4', 24);
-  geo.cyl([ox, .20, oz], [ox, .28, oz], 1.95, '#e4dcc8', 24);
-  for (let s = 0; s < 3; s++) {
-    geo.box(ox - .68 - s * .24, .05 + (2 - s) * .07, oz + 1.78 + s * .26, 1.32, .07, .28, '#ded5c0', -.38);
-  }
-  addFenceRail(ox - 2.35, oz - .55, ox - 2.22, oz + .65);
-  addFenceRail(ox - 2.22, oz + .65, ox - 1.22, oz + 1.95);
-  addFenceRail(ox + .45, oz + 2.02, ox + 2.05, oz + .92);
-  addFenceRail(ox + 2.05, oz + .92, ox + 2.32, oz - .42);
-  cypress(geo, random, ox - 2.05, oz - .85, .64, false);
-  cypress(geo, random, ox + 1.95, oz - .65, .62, false);
-  cypress(geo, random, ox + 1.55, oz - 1.55, .54, false);
-  addFlowerCluster(ox - 1.78, oz + 1.35, 4);
-  addFlowerCluster(ox + 1.42, oz + 1.48, 4);
-
-  // Connected cobblestone / flagstone stepping-stone pathways across the entire Lv3 island
-  const pondShape = homePondShape(g);
-  const stonePalette = ['#e4d8bf', '#dbd0b5', '#d2c4a6', '#e8dec9', '#d7cab0'];
-  const shopPlot = amenityPlot(g, 'woodshop');
-  const fountainPlot = amenityPlot(g, 'fountain');
-  const lv3Routes: Point[][] = [
-    // Main cottage front steps -> Fountain plaza
-    [{ x: -3.75, z: -1.35 }, { x: -3.45, z: -.45 }, { x: fountainPlot.x, z: fountainPlot.z }],
-    // Fountain plaza -> West waterfall overlook & upper-left garden
-    [{ x: fountainPlot.x - 1.25, z: fountainPlot.z }, { x: -5.8, z: .55 }, { x: -7.6, z: .95 }, { x: -9.1, z: 2.1 }, { x: -9.7, z: 3.6 }],
-    // Fountain plaza -> Guest cottage -> Observatory -> Upper-right bridge
-    [
-      { x: fountainPlot.x + 1.1, z: fountainPlot.z - .6 }, { x: -.95, z: -1.65 }, { x: .55, z: -3.45 },
-      { x: 2.15, z: -4.25 }, { x: 4.1, z: -3.85 }, { x: 5.7, z: -2.05 }, { x: 7.9, z: -1.75 }, { x: 10.6, z: -2.0 },
-    ],
-    // Fountain plaza -> Pond boardwalk -> South meadow -> Woodshop -> Lower-right bridge
-    [
-      { x: fountainPlot.x + .85, z: fountainPlot.z + 1.05 }, { x: -1.55, z: 2.65 }, { x: -.45, z: 4.25 },
-      { x: 1.45, z: 5.65 }, { x: 3.85, z: 6.15 }, { x: 6.05, z: 5.35 }, { x: 8.15, z: 4.15 }, { x: 10.2, z: 3.1 },
-    ],
-    // Central meadow cross-walkway linking Fountain / Center Lawn -> Observatory & Woodshop
-    [{ x: -1.45, z: .35 }, { x: .65, z: -.95 }, { x: 2.95, z: -1.45 }, { x: 5.55, z: -1.65 }],
-    [{ x: 2.95, z: -1.45 }, { x: 4.15, z: .85 }, { x: 4.75, z: 2.85 }, { x: 5.45, z: 4.85 }],
-    // East garden rim connecting Woodshop to Upper-right bridge
-    [{ x: 8.15, z: 4.15 }, { x: 8.95, z: 1.95 }, { x: 9.15, z: -.25 }, { x: 8.85, z: -1.85 }],
+  const blocked = (x: number, z: number) => inPond(x, z, shape, .30)
+    || Math.hypot(x - fountain.x, z - fountain.z) < (built.includes('fountain') ? 1.9 : fountain.radius + .2)
+    || Math.hypot(x - shop.x, z - shop.z) < shop.radius + .12
+    || Math.hypot(x - tower.x, z - tower.z) < tower.radius + .12
+    || inSecondaryCottage(x, z, .15) || inCottage(x - shift.x, z - shift.z, .1) || !clearAt(x, z, .24);
+  const [sx, sz] = cottagePoint(.05, 3.35), steps = { x: sx + shift.x, z: sz + shift.z };
+  const routes: Point[][] = [
+    // front steps, around the plaza
+    [steps, { x: fountain.x, z: fountain.z - 1.0 }],
+    // plaza to the waterfall and the west rim
+    [{ x: fountain.x - 1.7, z: fountain.z - .2 }, { x: -6.4, z: .55 }, { x: -8.0, z: 1.0 }, { x: -9.2, z: 1.9 }],
+    // plaza to the guest cottage, the observatory and the farm bridge
+    [{ x: fountain.x + 1.5, z: fountain.z - .9 }, { x: -.9, z: -1.9 }, { x: .5, z: -3.2 }, { x: 2.35, z: -4.4 },
+      { x: 4.2, z: -2.9 }, { x: 5.6, z: -1.45 }, { x: 7.6, z: -1.2 }, { x: 9.2, z: -2.0 }, { x: 10.2, z: -2.9 }],
+    // plaza along the water to the workshop and the flower islet's bridge
+    [{ x: fountain.x + 1.6, z: fountain.z + .9 }, { x: -.8, z: 2.35 }, { x: .3, z: 4.1 }, { x: 1.6, z: 5.4 },
+      { x: 4.0, z: 5.35 }, { x: 6.2, z: 5.35 }, { x: 8.1, z: 4.7 }, { x: 9.3, z: 4.3 }],
+    // east side: workshop to observatory
+    [{ x: 8.3, z: 4.5 }, { x: 8.55, z: 2.3 }, { x: 8.2, z: .5 }, { x: 7.6, z: -1.2 }],
   ];
-  const stoneBlocked = (x: number, z: number) =>
-    inPond(x + .85, z - .42, pondShape, .32)
-    || Math.hypot(x - fountainPlot.x, z - fountainPlot.z) < 1.38
-    || Math.hypot(x - shopPlot.x, z - shopPlot.z) < 1.55
-    || Math.hypot(x - ox, z - oz) < 2.08
-    || inSecondaryCottage(x, z, .22)
-    || (Math.abs(x - (-4.05)) < 2.15 && z > -5.5 && z < -1.7)
-    || !clearAt(x, z, .24);
-  for (const pts of lv3Routes) {
-    const curve = new CatmullRomCurve3(pts.map(p => new Vector3(p.x, 0, p.z)));
-    const count = Math.max(4, Math.ceil(curve.getLength() / .46));
-    const samples = curve.getSpacedPoints(count);
-    for (let i = 0; i < samples.length; i++) {
-      const p = samples[i];
-      if (stoneBlocked(p.x, p.z)) continue;
-      // Compute tangent for paired cobblestone feel
-      const prev = samples[Math.max(0, i - 1)], next = samples[Math.min(samples.length - 1, i + 1)];
-      const tx = next.x - prev.x, tz = next.z - prev.z, tlen = Math.hypot(tx, tz) || 1;
-      const nx = -tz / tlen, nz = tx / tlen;
-      // Main stepping stone
-      geo.ell(p.x + random.uniform(-.06, .06), .024, p.z + random.uniform(-.06, .06),
-        random.uniform(.23, .32), .030, random.uniform(.18, .26),
-        random.choice(stonePalette), 7, 3);
-      // Companion side cobble for rich handcrafted garden path width
-      const side = i % 2 === 0 ? 1 : -1;
-      const sx = p.x + nx * side * .25 + random.uniform(-.04, .04);
-      const sz = p.z + nz * side * .25 + random.uniform(-.04, .04);
-      if (!stoneBlocked(sx, sz)) {
-        geo.ell(sx, .022, sz, random.uniform(.14, .21), .026, random.uniform(.12, .18),
-          random.choice(stonePalette), 6, 3);
-      }
-    }
-  }
+  for (const points of routes) pave(geo, random, points, blocked);
 
+  // Generous drifts beside the house, the water, the paths and the facilities. They leave the lawn open.
+  const at = (across: number, forward: number): [number, number] => {
+    const [x, z] = cottagePoint(across, forward);
+    return [x + shift.x, z + shift.z];
+  };
+  const drifts: [number, number][] = [
+    at(-2.6, 2.3), at(-2.3, 2.75), at(-1.9, 3.05), at(1.8, 3.05), at(2.35, 2.75), at(2.65, 2.1), at(2.7, 1.3), at(2.7, .5),
+    [-1.35, -1.15], [-.75, -2.75], [-1.5, 1.9], [-.35, 1.65], [.95, 4.0], [2.6, 4.75], [4.0, -2.0], [3.2, -3.6],
+    [5.0, 1.5], [4.55, 2.4], [4.5, 4.2], [8.0, 5.45], [7.1, -.5], [9.6, -1.1], [9.35, 2.95], [-8.6, .35], [-6.9, 1.35], [-9.6, .8],
+    [.1, -5.2], [4.9, -5.5], [5.35, -5.9], [4.75, -4.7], [9.0, .15], [2.4, 6.6], [5.3, 6.3], [.8, 7.3],
+  ];
+  for (const [x, z] of drifts) {
+    if (clearAt(x, z, .4) && !inPond(x, z, shape, .3) && !inSecondaryCottage(x, z, -.1)
+      && [fountain, shop, tower].every(p => Math.hypot(x - p.x, z - p.z) > p.radius + .25)) flowerDrift(geo, random, x, z, 5, .25);
+  }
   return geo.toGroup({ receive: true });
 }
 
-/** Lv2 stepping-stone paths and two stone-bordered reserved earth plots matching the Lv2 reference. */
+/** Lv2 stone paths, furniture and the two stone-bordered earth plots. */
 function lv2Grounds(g: Garden) {
   const geo = new Geo(), random = new Rand(202);
-  const pondShape = homePondShape(g);
-  const footprints = [
-    ...g.decor.map(o => ({ ...o, radius: ['bench', 'swing', 'arch'].includes(o.kind) ? .85 : .55 })),
-    ...g.trees.map(o => ({ ...o, radius: .85 })),
-    ...(g.pet?.bed ? [{ ...g.pet.bed, radius: .55 }] : []),
-  ].filter(o => (o.island ?? HOME) === HOME);
-
-  const plots = [
-    { x: 5.8, z: .4, w: 2.6, d: 2.2, rot: -.07 },
-    { x: 3.9, z: 4.2, w: 2.8, d: 2.2, rot: .05 },
-  ];
-  for (const plot of plots) {
-    const blocked = footprints.some(o =>
-      Math.abs(o.x - plot.x) < plot.w / 2 + o.radius && Math.abs(o.z - plot.z) < plot.d / 2 + o.radius);
-    if (blocked) continue;
-    geo.box(plot.x, .032, plot.z, plot.w, .032, plot.d, '#ba956e', plot.rot);
+  const shape = homePondShape(g), water = pondCenter(shape), placed = placedOnLawn(g);
+  for (const plot of LV2_RESERVED) {
+    if (placed.some(o => Math.abs(o.x - plot.x) < plot.w / 2 + o.r && Math.abs(o.z - plot.z) < plot.d / 2 + o.r)) continue;
+    geo.box(plot.x, .012, plot.z, plot.w, .032, plot.d, '#ba956e', plot.rot);
     const c = Math.cos(plot.rot), s = Math.sin(plot.rot);
-    const placeStone = (lx: number, lz: number) => {
-      const wx = plot.x + lx * c - lz * s, wz = plot.z + lx * s + lz * c;
-      geo.ell(wx, .055, wz, random.uniform(.13, .19), .068, random.uniform(.11, .16),
-        random.choice(['#cdc6b7', '#c2baa9', '#d4cebf']), 7, 3);
+    const world = (lx: number, lz: number): [number, number] => [plot.x + lx * c + lz * s, plot.z - lx * s + lz * c];
+    const stone = (lx: number, lz: number) => {
+      const [x, z] = world(lx, lz);
+      geo.ell(x, .055, z, random.uniform(.13, .19), .068, random.uniform(.11, .16), random.choice(['#cdc6b7', '#c2baa9', '#d4cebf']), 7, 3);
     };
     const nx = Math.round(plot.w / .34), nz = Math.round(plot.d / .34);
-    for (let i = 0; i <= nx; i++) {
-      const lx = -plot.w / 2 + plot.w * i / nx;
-      placeStone(lx, -plot.d / 2);
-      placeStone(lx, plot.d / 2);
-    }
-    for (let j = 1; j < nz; j++) {
-      const lz = -plot.d / 2 + plot.d * j / nz;
-      placeStone(-plot.w / 2, lz);
-      placeStone(plot.w / 2, lz);
+    for (let i = 0; i <= nx; i++) for (const side of [-1, 1]) stone(-plot.w / 2 + plot.w * i / nx, side * plot.d / 2);
+    for (let j = 1; j < nz; j++) for (const side of [-1, 1]) stone(side * plot.w / 2, -plot.d / 2 + plot.d * j / nz);
+    for (const ex of [-1, 1]) for (const ez of [-1, 1]) {
+      const [x, z] = world(ex * plot.w / 2, ez * plot.d / 2);
+      geo.box(x, 0, z, .17, .42, .17, P.woodmid, plot.rot);
     }
   }
+  furnish(geo, random, g);
 
-  const pierEnd = pondShorePoint(pondShape, .95, .55);
+  const blocked = (x: number, z: number) => inPond(x, z, shape, .32) || inCottage(x, z, .2)
+    || (Math.abs(x) < 3.45 && Math.abs(z - .7) < 3.45)
+    || LV2_RESERVED.some(p => Math.abs(x - p.x) < p.w / 2 + .3 && Math.abs(z - p.z) < p.d / 2 + .3)
+    || placed.some(o => Math.hypot(x - o.x, z - o.z) < o.r + .24);
+  const pier = pondShorePoint(shape, .95, .6);
+  const [sx, sz] = cottagePoint(.05, 3.4);
   const routes: Point[][] = [
-    [
-      { x: POND_CENTER.x + pierEnd.x, z: POND_CENTER.z + pierEnd.z },
-      { x: -.2, z: 5.8 }, { x: .5, z: 4.4 }, { x: 1.0, z: 2.2 }, { x: 3.0, z: 1.5 },
-      { x: 5.4, z: .7 }, { x: 7.4, z: .2 },
-    ],
-    [
-      { x: 3.0, z: 1.5 }, { x: 4.8, z: 2.3 }, { x: 6.8, z: 2.6 }, { x: 8.2, z: 2.8 },
-    ],
-    [
-      { x: .5, z: 4.4 }, { x: -1.8, z: 3.5 }, { x: -3.2, z: 1.4 }, { x: -4.8, z: .5 },
-    ],
+    // house steps to the garden, the west bank and the pier
+    [{ x: sx, z: sz }, { x: -4.6, z: .9 }, { x: -3.75, z: 1.0 }],
+    [{ x: sx, z: sz }, { x: -6.6, z: .75 }, { x: -8.0, z: 1.7 }],
+    // pier, around the front of the garden, to the flower islet's bridge
+    [{ x: water.x + pier.x, z: water.z + pier.z }, { x: -.9, z: 5.2 }, { x: .6, z: 4.65 }, { x: 2.4, z: 4.35 }, { x: 3.75, z: 3.3 },
+      { x: 5.2, z: 2.75 }, { x: 6.8, z: 3.0 }, { x: 7.9, z: 3.9 }],
+    // up the east side and around the back of the garden to the house
+    [{ x: 3.85, z: 3.2 }, { x: 3.95, z: 1.2 }, { x: 4.0, z: -1.0 }, { x: 3.6, z: -2.9 }, { x: 1.4, z: -3.6 }, { x: -1.0, z: -3.6 }, { x: -3.2, z: -3.0 }],
+    // to the farm bridge
+    [{ x: 4.0, z: -1.0 }, { x: 5.9, z: -2.0 }, { x: 7.7, z: -2.2 }, { x: 9.2, z: -2.75 }],
   ];
-  for (const pts of routes) {
-    const curve = new CatmullRomCurve3(pts.map(p => new Vector3(p.x, 0, p.z)));
-    for (const p of curve.getSpacedPoints(Math.ceil(curve.getLength() / .48))) {
-      if (inPond(p.x, p.z, pondShape, .32) || inCottage(p.x, p.z, .3)) continue;
-      if (Math.abs(p.x) < 2.9 && Math.abs(p.z) < 2.2) continue;
-      if (plots.some(pl => Math.abs(p.x - pl.x) < pl.w / 2 + .26 && Math.abs(p.z - pl.z) < pl.d / 2 + .26)) continue;
-      if (footprints.some(o => Math.hypot(p.x - o.x, p.z - o.z) < o.radius + .25)) continue;
-      geo.ell(p.x + random.uniform(-.06, .06), .022, p.z + random.uniform(-.06, .06),
-        random.uniform(.18, .27), .028, random.uniform(.14, .21),
-        random.choice(PAVING), 7, 3);
-    }
+  for (const points of routes) pave(geo, random, points, blocked, .21);
+  for (const [x, z] of [[-3.9, 3.95], [-1.4, 6.6], [1.5, 5.6], [3.4, 6.9], [6.5, 5.3], [4.4, -2.0], [7.5, 1.5], [7.6, -.8], [-8.7, .1], [-2.4, -4.5], [2.6, -4.3], [5.9, 3.5]]) {
+    if (!blocked(x, z)) flowerDrift(geo, random, x, z, 4, .22);
   }
   return geo.toGroup({ receive: true });
 }
@@ -443,34 +375,26 @@ export function manorBoardwalk(shape: PondShape = 3, level = 3) {
   return geo.toGroup({ receive: true });
 }
 
-export const POND_FALL_ANGLE = -2.62;
 export function manorWaterfallShore(shape: PondShape) {
   const geo = new Geo(), rand = new Rand(741);
-  // Multi-tiered sculpted stepped cliff ledges matching the user's stepped rocky waterfall reference.
-  // Three crisp terraced rock tiers rise behind the spring, flanked by mossy low-poly boulders.
+  // Rounded boulders stacked into three ledges. The middle stays low so the water can spill over it.
   const tiers: readonly [number, number, number, number][] = [
-    [.76, .88, 1.35, .36],   // upper cliff terrace
-    [.34, .62, 1.55, .34],   // middle rock terrace
-    [-.06, .34, 1.72, .30],  // lower pond-edge rock shelf
+    [.98, .74, 1.30, .40], [.50, .50, 1.50, .38], [.02, .22, 1.66, .34],
   ];
-  for (const [tierIdx, [out, topY, halfW, depth]] of tiers.entries()) {
-    const blocks = 7;
-    for (let i = 0; i < blocks; i++) {
-      const u = (i / (blocks - 1)) * 2 - 1;
-      // Leave the central waterfall channel lower so the water curtain spills cleanly over the rocks
-      const channelDip = tierIdx > 0 && Math.abs(u) < .38 ? .24 : 0;
-      const side = u * halfW;
-      const p = pondPoint(shape, POND_FALL_ANGLE, out + rand.uniform(-.06, .06));
-      const x = p.x - Math.sin(POND_FALL_ANGLE) * side;
-      const z = p.z + Math.cos(POND_FALL_ANGLE) * side;
-      const h = Math.max(.16, topY - channelDip + rand.uniform(-.04, .05));
-      const w = (halfW * 2 / blocks) * rand.uniform(.88, 1.15);
-      geo.box(x, h / 2, z, w, h, depth * rand.uniform(.85, 1.12),
-        [P.rock1, P.rock2, '#b4b2a1', '#9c9e92'][(i + tierIdx) % 4],
-        -POND_FALL_ANGLE + rand.uniform(-.15, .15));
-      if (Math.abs(u) >= .35 || tierIdx === 0) {
-        geo.ell(x, h + .03, z, w * .52, .07, depth * .46,
-          rand.choice(['#98b468', '#89a75c', '#a6be74']), 7, 3);
+  for (const [tierIdx, [out, topY, halfW, size]] of tiers.entries()) {
+    const stones = 6;
+    for (let i = 0; i < stones; i++) {
+      const u = (i / (stones - 1)) * 2 - 1, side = u * halfW + rand.uniform(-.06, .06);
+      const channel = Math.abs(u) < .5;
+      const p = pondPoint(shape, POND_FALL_ANGLE, out + rand.uniform(-.08, .08));
+      const x = p.x - Math.sin(POND_FALL_ANGLE) * side, z = p.z + Math.cos(POND_FALL_ANGLE) * side;
+      const top = topY * (channel ? .86 : 1.05 + (1 - Math.abs(u)) * .25) + rand.uniform(-.03, .06);
+      const w = size * rand.uniform(.95, 1.2), h = top * .62;
+      geo.ell(x, top - h, z, w, h, w * rand.uniform(.82, 1), [P.rock1, P.rock2, '#b4b2a1', '#a9a899'][(i + tierIdx) % 4], 8, 5);
+      geo.ell(x, (top - h) * .4, z, w * 1.08, Math.max(.12, h * .8), w, [P.rock2, '#a9a899'][i % 2], 8, 4);
+      if (!channel) {
+        geo.ell(x, top - .015, z, w * .56, .06, w * .5, rand.choice(['#98b468', '#89a75c', '#a6be74']), 7, 3);
+        if (tierIdx < 2) for (let k = 0; k < 2; k++) geo.ell(x + rand.uniform(-.14, .14), top + .07, z + rand.uniform(-.12, .12), .05, .042, .05, rand.choice([P.white, P.pink, P.yellow]), 5, 3);
       }
     }
   }
@@ -536,15 +460,11 @@ export class ManorLandscape {
   private groundsKey = '';
   private pondLamp: PointLight | null = null;
   private pondLantern: Group | null = null;
-  private observatory: Group | null = null;
-  private observatoryLamp: PointLight | null = null;
-  private observatoryLoaded = false;
 
   constructor(private glow = GLOW_MAT) {}
 
   setNight(night: boolean) {
     if (this.pondLamp) this.pondLamp.intensity = night ? 1.1 : 0;
-    if (this.observatoryLamp) this.observatoryLamp.intensity = night ? 1.8 : 0;
   }
 
   sync(g: Garden) {
@@ -566,36 +486,14 @@ export class ManorLandscape {
         this.group.add(lot);
       }
     }
-    if (complete && !this.observatoryLoaded) {
-      this.observatoryLoaded = true;
-      const anchor = new Group();
-      anchor.name = 'manor-observatory-terrace';
-      anchor.position.set(7.2, .28, -3.8);
-      anchor.rotation.y = -.35;
-      const lampGeo = new Geo();
-      lantern(lampGeo, -1.48, 1.42, -.28, .82);
-      anchor.add(lampGeo.toGroup({ glow: this.glow, receive: true }));
-      const light = new PointLight('#ffd08a', 0, 5.2, 1.5);
-      light.position.set(-.75, 1.15, 1.42);
-      anchor.add(light);
-      this.observatoryLamp = light;
-      this.observatory = anchor;
-      this.group.add(anchor);
-      void loadModel('./models/manor/observatory.glb').then(({ scene }) => {
-        const model = scene.clone(true);
-        model.scale.set(1.68, 1.78, 1.68);
-        model.traverse(o => { if (o instanceof Mesh) { finishManorFacade(o, true); o.castShadow = true; o.receiveShadow = true; } });
-        anchor.add(model);
-      }).catch(() => { /* Optional exterior must not block garden load. */ });
-    }
-    if (this.observatory) this.observatory.visible = complete;
     this.group.visible = lv2;
     if (lv2) {
       const pondShape = homePondShape(g);
       const lamp = complete ? pondShorePoint(pondShape, 1.0, .34) : pondShorePoint(pondShape, 1.24, .34);
-      this.pondLantern?.position.set(POND_CENTER.x - (complete ? .85 : 0) + lamp.x, 0, POND_CENTER.z + (complete ? .42 : 0) + lamp.z);
+      const water = pondCenter(pondShape);
+      this.pondLantern?.position.set(water.x + lamp.x, 0, water.z + lamp.z);
       const key = JSON.stringify([complete, g.decor.map(o => [o.id, o.kind, o.island, o.x, o.z]),
-        g.trees.map(o => [o.id, o.island, o.x, o.z]), g.pet?.bed, pondShape, amenityPlot(g, 'fountain').x, amenityPlot(g, 'woodshop').x, builtAmenities(g).includes('woodshop'), shownIslands(g).some(i => i.id === 'farm')]);
+        g.trees.map(o => [o.id, o.island, o.x, o.z]), g.pet?.bed, pondShape, cottageShift(g).x, g.expansion.site?.project, builtAmenities(g).map(kind => [kind, amenityPlot(g, kind).x]), [...g.cleared].filter(id => id.startsWith('native-tree')), shownIslands(g).some(i => i.id === 'farm')]);
       if (key !== this.groundsKey) {
         this.groundsKey = key;
         this.grounds?.removeFromParent();

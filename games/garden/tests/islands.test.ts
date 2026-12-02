@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { apply, newGarden, normalize, join, Garden, wxz, migratePoint, petGround, petWalkable, petPathClear, shownIslands, DEFAULT_PET_BED, ISLET_AT, BRIDGE_A, BRIDGE_B } from '../src/sim';
 import {
-  HOME, FLOWER_ISLET, FARM, ISLAND_DESIGN, LINKS, defaultIslands, normalizeIslands, toWorld, toLocal, islandAt, bridgeLanding, linkEnds, linkDeckY, BRIDGE_BOARD_HEIGHT, reachable, linksFor, homeOutline, type Island,
+  HOME, FLOWER_ISLET, FARM, ISLAND_DESIGN, LINKS, defaultIslands, normalizeIslands, toWorld, toLocal, islandAt, bridgeLanding, linkEnds, linkDeckY, BRIDGE_BOARD_HEIGHT, reachable, linksFor, homeOutline, isletSceneryPoint, type Island,
 } from '../src/islands';
 import { islandRadius } from '../src/layout';
 import { LANDSCAPE, landscapeItem, landscapePosition } from '../src/landscape';
@@ -146,8 +146,9 @@ console.log('islands: list, local coordinates, save migration (world positions u
     assert.ok(close(toLocal(islet, decor.x, decor.z).z, saved[2].z));
     const tree = landscapeItem('native-tree:islet')!;
     const natural = landscapePosition(tree, tier, tier);
-    assert.ok(close(natural.x, toWorld(islet, tree.lx, tree.lz).x));
-    assert.ok(close(natural.z, toWorld(islet, tree.lx, tree.lz).z));
+    const rooted = isletSceneryPoint(tree.id, tree.lx, tree.lz, tier);
+    assert.ok(close(natural.x, toWorld(islet, rooted.x, rooted.z).x));
+    assert.ok(close(natural.z, toWorld(islet, rooted.x, rooted.z).z));
     assert.equal(islandAt(islands, islet.at.x, islet.at.z)?.id, FLOWER_ISLET);
     const bridges = linksFor(islands, 'bridge');
     for (const [index, link] of bridges.entries()) {

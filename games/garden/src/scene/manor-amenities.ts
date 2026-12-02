@@ -1,18 +1,10 @@
-import { CircleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight } from 'three';
+import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, PointLight } from 'three';
 import { AMENITIES, amenityPlot, builtAmenities, type Amenity } from '../manor-amenities';
 import type { Garden } from '../sim';
 import { Geo, GLOW_MAT, P, Rand, lantern } from './artisan';
 import { disposeManorMesh, loadManorModel, mountManorModel } from './manor-model';
 
 function placeholder(kind: Amenity) {
-  if (kind === 'observatory') {
-    // The test plot has no approved exterior. Its existing interaction stays
-    // on the ground until a model replaces the empty parcel.
-    const plot = new Mesh(new CircleGeometry(AMENITIES.observatory.radius, 16), new MeshBasicMaterial({ visible: false }));
-    plot.rotation.x = -Math.PI / 2;
-    plot.position.y = .03;
-    return plot;
-  }
   const geo = new Geo();
   if (kind === 'fountain') {
     geo.cyl([0, 0, 0], [0, .24, 0], .62, P.stone, 12, .59);
@@ -21,6 +13,9 @@ function placeholder(kind: Amenity) {
     geo.cyl([0, .68, 0], [0, .76, 0], .22, P.stone, 12, .31);
     geo.cyl([0, .74, 0], [0, .98, 0], .09, P.rock2, 8);
     geo.cyl([0, .96, 0], [0, 1.055, 0], .08, P.stone2, 10, .17);
+  } else if (kind === 'observatory') {
+    geo.cyl([0, 0, 0], [0, 1.0, 0], 1.5, P.walls, 14);
+    geo.ell(0, 1.0, 0, 1.55, 1.5, 1.55, '#5b82b8', 14, 6);
   } else {
     geo.box(0, 0, 0, 1.92, .16, 1.62, P.stone);
     geo.box(0, .16, -.08, 1.75, 1.15, 1.42, P.walls);
@@ -32,6 +27,51 @@ function placeholder(kind: Amenity) {
     geo.box(-.63, .30, .74, .44, .10, .40, P.woodmid);
   }
   return geo.toGroup({ receive: true });
+}
+
+const OBSERVATORY_BASE = 1.02;
+/** A stone tower under the dome: door, windows, steps, a low fence and planting, all inside the plot. */
+function observatoryTerrace() {
+  const geo = new Geo(), r = new Rand(347), TAU = Math.PI * 2;
+  geo.cyl([0, 0, 0], [0, .14, 0], 2.08, '#d4cab4', 24);
+  geo.cyl([0, .14, 0], [0, .24, 0], 1.86, '#e4dcc8', 24);
+  geo.cyl([0, .24, 0], [0, 1.02, 0], 1.46, '#e8dcc2', 20, 1.40);
+  // A moulded ring hides the model's uneven underside.
+  geo.cyl([0, .93, 0], [0, 1.12, 0], 1.74, '#cfc3a8', 24);
+  geo.cyl([0, 1.12, 0], [0, 1.19, 0], 1.80, P.woodlight, 24);
+  for (let i = 0; i < 22; i++) {
+    const a = i * TAU / 22 + r.uniform(-.05, .05), y = .34 + (i % 3) * .2;
+    geo.box(Math.cos(a) * 1.43, y, Math.sin(a) * 1.43, .10, .13, .30, r.choice(['#d6c9ab', '#cbbd9f', '#dfd3b8']), -a);
+  }
+  const door = 1.92; // faces the lawn
+  const out = (a: number, d: number): [number, number] => [Math.cos(a) * d, Math.sin(a) * d];
+  const [dx, dz] = out(door, 1.45), turn = Math.PI / 2 - door;
+  geo.box(dx, .24, dz, .56, .62, .12, '#cdbf9f', turn);
+  geo.box(dx + Math.cos(door) * .05, .24, dz + Math.sin(door) * .05, .40, .52, .10, P.wooddark, turn);
+  for (const a of [door - .72, door + .72]) {
+    const [x, z] = out(a, 1.46);
+    geo.box(x, .45, z, .30, .36, .08, '#cdbf9f', Math.PI / 2 - a);
+    geo.box(x + Math.cos(a) * .03, .49, z + Math.sin(a) * .03, .20, .28, .08, '#ffd98a', Math.PI / 2 - a);
+  }
+  for (let k = 0; k < 2; k++) {
+    const [x, z] = out(door, 1.90 + k * .11);
+    geo.box(x, 0, z, .80, .16 - k * .08, .20, '#ded5c0', turn);
+  }
+  for (let i = 0; i < 18; i++) {
+    const a = door + .5 + i * (TAU - 1) / 17, [x, z] = out(a, 1.99);
+    geo.cyl([x, .12, z], [x, .46, z], .032, P.wooddark, 6);
+    if (i) {
+      const [px, pz] = out(a - (TAU - 1) / 17, 1.99);
+      for (const y of [.25, .38]) geo.cyl([px, y, pz], [x, y, z], .02, P.woodmid, 5);
+    }
+    if (i % 2) continue;
+    const [fx, fz] = out(a + .08, 1.80);
+    geo.ell(fx, .31, fz, .13, .10, .13, r.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
+    for (let k = 0; k < 3; k++) geo.ell(fx + r.uniform(-.08, .08), .42, fz + r.uniform(-.08, .08), .045, .035, .045, r.choice([P.pink, P.white, P.yellow, P.purple]), 5, 3);
+  }
+  const [lx, lz] = out(door + 1.15, 1.78);
+  lantern(geo, lx, lz, .22, .72);
+  return geo;
 }
 
 export class ManorAmenities {
@@ -78,11 +118,20 @@ export class ManorAmenities {
       if (kind === 'woodshop') {
         root.rotation.y = -.32;
         anchor.scale.setScalar(.84);
-      } else if (kind === 'fountain') {
-        anchor.scale.setScalar(1.0);
       }
       anchor.add(placeholder(kind));
       root.add(anchor);
+      if (kind === 'observatory') {
+        // Everything scales with the plot, so a facility kept on its earlier, smaller plot stays inside it.
+        const k = a.radius / AMENITIES.observatory.radius;
+        root.scale.setScalar(k);
+        anchor.position.y = OBSERVATORY_BASE;
+        anchor.rotation.y = -.35;
+        const light = new PointLight('#ffd08a', 0, 5.2, 1.5);
+        light.name = 'amenity-light';
+        light.position.set(-.55, 1.1, 2.0);
+        root.add(observatoryTerrace().toGroup({ glow: this.glow, receive: true }), light);
+      }
       if (kind === 'fountain' || kind === 'woodshop') {
         const [x, z, scale] = kind === 'fountain' ? [1.38, .35, .72] : [1.08, .85, .74];
         const geo = new Geo();
@@ -91,13 +140,14 @@ export class ManorAmenities {
           // Wide circular paved courtyard with radial stone blocks & 4 curved floral borders (Lv3 reference)
           const r = new Rand(311);
           lantern(geo, -1.32, -.25, 0, .70);
-          geo.cyl([0, 0, 0], [0, .024, 0], 1.62, '#d1c4aa', 28);
-          geo.cyl([0, .024, 0], [0, .038, 0], 1.48, '#e3d9c3', 28);
+          const wide = a === AMENITIES.fountain ? 1.9 : 1.2; // the earlier plot has less room
+          geo.cyl([0, 0, 0], [0, .024, 0], wide, '#d1c4aa', 32);
+          geo.cyl([0, .024, 0], [0, .038, 0], wide - .13, '#e3d9c3', 32);
           geo.cyl([0, .038, 0], [0, .050, 0], .82, '#d8ceb7', 20);
           // 16 pale stone radial paving blocks around the plaza ring
-          for (let i = 0; i < 16; i++) {
-            const ang = i * Math.PI * 2 / 16;
-            geo.box(Math.cos(ang) * 1.16, .041, Math.sin(ang) * 1.16, .34, .016, .24,
+          for (let i = 0; i < 24; i++) {
+            const ang = i * Math.PI * 2 / 24, d = wide - .38;
+            geo.box(Math.cos(ang) * d, .030, Math.sin(ang) * d, .40, .018, .25,
               i % 2 ? '#e9e1ce' : '#dfd5bf', -ang);
           }
           // 4 symmetrical lush flowerbed arcs framing the fountain basin
@@ -151,6 +201,7 @@ export class ManorAmenities {
         if (!model) return;
         if (this.active.get(kind) !== root) { model.scene.traverse(disposeManorMesh); return; }
         mountManorModel(anchor, model.scene);
+        if (kind === 'observatory') anchor.scale.set(1.5, 1.6, 1.5);
         if (kind === 'woodshop') {
           const scale = a === AMENITIES.woodshop ? 1.04 : .96;
           anchor.scale.set(scale, scale * 1.04, scale);

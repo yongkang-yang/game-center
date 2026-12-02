@@ -1,10 +1,10 @@
-import { LANDSCAPE } from './landscape.js';
-import { AMENITIES, newAmenityLayout, amenityOccupied, inAmenity, type Amenity } from './manor-amenities.js';
+import { LANDSCAPE, sceneryThinned } from './landscape.js';
+import { AMENITIES, newAmenityLayout, amenityNeighbour, amenityOccupied, inAmenity, type Amenity } from './manor-amenities.js';
 // Building the manor (BD-211): a plan of projects, a building site where both of you lay a foundation stone,
 // anyone delivers materials, then half a day to a day of work, and a celebration on the blackboard.
 // Shared by the browser and the API. Completion happens in `settleExpansion`, called from `tick`, so the
 // browser's preview and the server agree on the moment.
-import { homeTerrainLevel, manorLv3Available, manorLv3Project, inPond, syncHomeProgress } from './home-expansion.js';
+import { homeLv3Complete, homeTerrainLevel, manorLv3Available, manorLv3Project, inPond, syncHomeProgress } from './home-expansion.js';
 import { deliveredToHarbor } from './harbor-progress.js';
 import { HARBOR_PROJECTS } from './harbor-projects.js';
 import type { Garden } from './sim.js';
@@ -12,7 +12,7 @@ import { GardenError } from './sim.js';
 import { ledger } from './economy.js';
 import { FACTORIES, factoryLevel } from './industry.js';
 import { EMERGENCY_CATALOG } from './market.js';
-import { manorIslandPose, HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
+import { manorIslandPose, FARM, FLOWER_ISLET, GARDEN_ISLET, HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
 import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
 
 export type ProjectId = import('./harbor-projects.js').HarborProjectId | 'manor_fountain' | 'manor_woodshop' | 'manor_observatory' | 'home_final_land' | 'home_landscape' | 'home_land' | 'home_cottage' | 'home_pond' | 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'resource-volcano' | 'resource-snow' | 'refinery' | 'factory_2' | 'volcano_anchor' | 'blacksmith' | 'mixer' | `${import('./industry.js').AdvancedFactory}_${2 | 3}` | 'runway_1' | 'runway_2' | 'runway_3' | 'airport_terminal' | 'airport_tower' | 'airport_hangar' | 'resource-tropical';
@@ -40,7 +40,7 @@ export const PROJECTS: ProjectInfo[] = [
   // BD-212 first-pass test prices; final balance remains subject to BD-295 evidence.
   { id: 'home_land', name: '主岛地皮外扩', blurb: '沿旧花园外缘长出一圈草地，原来的家与花圃留在原地', island: HOME, level: 1, petals: 120, materials: { wood: 20, stone: 14 }, hours: 18, requires: ['farm'] },
   // Route D requires the user's expanded cottage in the existing Blender source before opening this step.
-  // Approved Lv3 bills. The observatory remains test-only until its model is integrated.
+  // Approved Lv3 bills.
   { id: 'manor_fountain', name: '庭院喷泉', blurb: '独立选建的石砌喷泉，点水盘切换水景', island: HOME, level: 3, petals: 120, materials: { stone: 16, brick: 4 }, hours: 12, requires: ['home_landscape'] },
   { id: 'manor_woodshop', name: '木工作坊', blurb: '在工作台把木料做成可自由摆放的小花盆', island: HOME, level: 3, petals: 160, materials: { plank: 12, stone: 8 }, hours: 12, requires: ['home_landscape'] },
   { id: 'manor_observatory', name: '小观星台', blurb: '独立选建的小观星台，给两个人留一处看夜空的地方', island: HOME, level: 3, petals: 180, materials: { plank: 8, brick: 8, stone: 10 }, hours: 16, requires: ['home_landscape'] },
@@ -52,7 +52,7 @@ export const PROJECTS: ProjectInfo[] = [
   ...([1, 2, 3] as const).map((n): ProjectInfo => ({
     id: `runway_${n}`, name: `跑道第 ${n} 段`, blurb: n === 3 ? '把最后一段接好，让云间跑道连成一线' : '在远处的云间铺设一段跑道，保留未来航站楼与机库的位置',
     island: `runway-${n}`, level: 1, petals: 300, materials: { cement: 24, asphalt: 18, steel: 12 }, hours: 24,
-    requires: n === 1 ? ['factory', 'barn'] : [n === 2 ? 'runway_1' : 'runway_2'], ...(n === 1 ? { airportStart: true } : {}),
+    requires: n === 1 ? ['factory', 'barn', 'mixer_2', 'blacksmith_2'] : [n === 2 ? 'runway_1' : 'runway_2'], ...(n === 1 ? { airportStart: true } : {}),
   })),
   { id: 'airport_terminal', name: '小航站楼', blurb: '为旅行机准备候机与接机的地方', island: 'runway-2', level: 1,
     petals: 160, materials: { glass: 12, steel: 8, brick: 12 }, hours: 12, requires: ['runway_3', 'glass_workshop'] },
@@ -120,13 +120,16 @@ function missingMaterialSource(g: Pick<Garden, 'expansion'>, p: ProjectInfo) {
 }
 
 export const projectClosed = (g: Partial<Pick<Garden, 'test'>>, p: ProjectInfo) =>
-  p.closed === true || (p.id === 'manor_observatory' ? g.test !== true : manorLv3Project(p.id) && !manorLv3Available(g));
+  p.closed === true || (manorLv3Project(p.id) && !manorLv3Available(g));
 
 function projectStartError(g: ProjectGarden, p: ProjectInfo) {
   if (isBuilt(g, p.id)) return '这一项已经盖好啦';
   if (projectClosed(g, p)) return '这一项暂时还不能开工';
-  if (p.requires.some(r => !isBuilt(g, r))
-    || (manorLv3Project(p.id) && p.id !== 'home_final_land' && !isBuilt(g, 'home_final_land'))
+  const waiting = p.requires.filter(r => !isBuilt(g, r));
+  // Name the missing buildings only when they sit on islands the garden already shows (no spoilers for unseen islands).
+  if (waiting.length) return waiting.every(r => g.islands?.some(i => i.id === projectOf(r)!.island))
+    ? `还要先建成${waiting.map(r => projectOf(r)!.name).join('、')}` : '还要先完成前面的扩建';
+  if ((manorLv3Project(p.id) && p.id !== 'home_final_land' && !isBuilt(g, 'home_final_land'))
     || (p.airportStart && !airportSupplyReady(g))
     || (p.harborDelivery && !deliveredToHarbor(g, p.harborDelivery))
     || (p.freighter && (g.tropicalIsland?.purchasedAt === undefined || g.tropicalIsland.facilities.plane.level <= 0))) {
@@ -222,7 +225,12 @@ export function layStone(g: Garden, who: string, project: ProjectId, now: number
     const blocked = projectStartError(g, p);
     if (blocked) throw new GardenError(blocked);
     const amenity = (Object.keys(AMENITIES) as Amenity[]).find(k=>AMENITIES[k].project===project);
-    if(amenity && LANDSCAPE.some(o => o.island===HOME && o.kind!=='grass' && !g.cleared.includes(o.id) && inAmenity(o.x,o.z,amenity,o.radius))) throw new GardenError('规划用地上还有环境物件，请先整理再建造');
+    if(amenity && LANDSCAPE.some(o => o.island===HOME && o.kind!=='grass' && !g.cleared.includes(o.id) && !sceneryThinned(o, homeTerrainLevel(g), true) && inAmenity(o.x,o.z,amenity,o.radius))) throw new GardenError('规划用地上还有环境物件，请先整理再建造');
+    const neighbour = amenity && amenityNeighbour(g, amenity);
+    if (neighbour) {
+      const name = projectOf(AMENITIES[neighbour].project)!.name;
+      throw new GardenError(`${name}还在原来的位置，占着这块规划用地。先移开${name}新用地上的摆放物，它就会搬过去`);
+    }
     if(amenity && amenityOccupied(g, amenity)) throw new GardenError('规划用地上还有摆放物，请先移开再建造');
     if (project === 'home_pond' && [...g.decor, ...g.trees, ...(g.pet?.bed ? [g.pet.bed] : [])].some(o => (o.island ?? HOME) === HOME && inPond(o.x, o.z, 2, .45) && !inPond(o.x, o.z, 1, .45))) throw new GardenError('新水岸上还有摆放的物品，请先移到草地上再扩建池塘');
     g.expansion.site = { project, ...newAmenityLayout(project), ...(project === 'home_landscape' ? { pairedFoundation: true as const } : {}), openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
@@ -278,8 +286,10 @@ export function shownIslands(g: Pick<Garden, 'islands' | 'expansion'>): Island[]
   const terrainLevel = homeTerrainLevel(g);
   const withPose = (i: Island): Island => i.id === HOME
     ? { ...i, terrainLevel }
-    : { ...i, ...manorIslandPose(i.id, terrainLevel) };
+    : { ...i, ...manorIslandPose(i.id, terrainLevel), ...(i.id === FLOWER_ISLET ? { terrainLevel } : {}) };
   const islands = g.islands.map(withPose);
+  if (terrainLevel >= 3 && homeLv3Complete(g) && islands.some(i => i.id === FARM)
+    && !islands.some(i => i.id === GARDEN_ISLET)) islands.push({ ...ISLAND_DESIGN[GARDEN_ISLET], level: 1 });
   if (!id || islands.some((i) => i.id === id) || !ISLAND_DESIGN[id]) return islands;
   return [...islands, withPose({ ...ISLAND_DESIGN[id], level: 0 })];
 }

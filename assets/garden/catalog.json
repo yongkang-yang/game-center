@@ -23,7 +23,7 @@
       "name": "Main-island Lv3 model mounts",
       "status": "inventory",
       "catalog": "assets/garden/manor-lv3/catalog.json",
-      "note": "Existing manor GLBs and their low-detail variants. The observatory is reserved until its model is imported."
+      "note": "Existing manor GLBs and their low-detail variants."
     },
     {
       "id": "stylized-nature-megakit",

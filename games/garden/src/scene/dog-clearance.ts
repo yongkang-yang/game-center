@@ -1,7 +1,9 @@
 import { inPond, type PondShape } from '../home-expansion';
-import { alongLink, linksFor, type Island } from '../islands';
-import { LANDSCAPE, landscapePosition } from '../landscape';
-import { wxz, type Garden } from '../sim';
+import { alongLink, GARDEN_ISLET_PROPS, linksFor, toWorld, type Island } from '../islands';
+import { LANDSCAPE, landscapePosition, sceneryThinned } from '../landscape';
+import { hiddenManorScenery, wxz, type Garden } from '../sim';
+import { lv3Finished } from '../layout';
+import { manorGroundProps } from '../manor-grounds';
 import { DOG_MODEL_SCALE } from './dog-motion';
 
 type Point = { x: number; z: number };
@@ -16,13 +18,15 @@ const LYING_SPINE = .40 * DOG_MODEL_SCALE;
 const HALF_WIDTH = .125 * DOG_MODEL_SCALE;
 
 /** Ground-level props the dog can touch, with the same placements as the renderer. */
-export function dogScenery(garden: Pick<Garden, 'decor' | 'cleared'>, grown: ReadonlyMap<string, number>,
+export function dogScenery(garden: Pick<Garden, 'decor' | 'cleared'> & Partial<Pick<Garden, 'expansion' | 'trees' | 'islands' | 'pet'>>, grown: ReadonlyMap<string, number>,
   islands: Island[], homeLevel: number, pondLevel: PondShape, pondArt: boolean): Obstacle[] {
-  const cleared = new Set(garden.cleared);
+  const cleared = new Set(garden.cleared), finished = lv3Finished(garden);
+  const covered = new Set(garden.expansion ? hiddenManorScenery({ expansion: garden.expansion }) : []);
   const visibleIslands = new Set(islands.map(island => island.id));
   const bridges = linksFor(islands, 'bridge');
   const scenery = SCENERY.flatMap(item => {
-    if (!visibleIslands.has(item.island) || (item.minHomeLevel ?? 1) > homeLevel) return [];
+    if (!visibleIslands.has(item.island) || (item.minHomeLevel ?? 1) > homeLevel
+      || covered.has(item.id) || sceneryThinned(item, homeLevel, finished)) return [];
     // Decorative cliff fragments extend below the walk surface at bridgeheads.
     if (item.id.startsWith('rim-stone:') && bridges.some(link => {
       const { t, d } = alongLink(link, item.x, item.z);
@@ -58,6 +62,17 @@ export function dogScenery(garden: Pick<Garden, 'decor' | 'cleared'>, grown: Rea
       scenery.push({ x, z, radius });
     }
   }
+  for (const p of manorGroundProps({ ...garden, trees: garden.trees ?? [] })) {
+    if (p.kind === 'fence') {
+      const n = Math.ceil(Math.hypot(p.x2 - p.x, p.z2 - p.z) / .1);
+      for (let i = 0; i <= n; i++) scenery.push({ x: p.x + (p.x2 - p.x) * i / n, z: p.z + (p.z2 - p.z) * i / n, radius: .06 });
+    } else if (p.kind === 'bench') {
+      for (const along of [-.34, 0, .34]) scenery.push({ x: p.x + Math.cos(p.rot) * along, z: p.z - Math.sin(p.rot) * along, radius: .2 });
+    } else scenery.push({ x: p.x, z: p.z, radius: p.kind === 'tree' ? .3 : .72 });
+  }
+  for (const island of islands) if (island.theme === 'garden-islet') {
+    for (const p of Object.values(GARDEN_ISLET_PROPS)) scenery.push({ ...toWorld(island, p.x, p.z), radius: p.r });
+  }
   return scenery;
 }
 
@@ -90,8 +105,9 @@ export class DogClearance {
       }
     }
     // The cattails are inside the basin. Expanded pond art also covers part of the bank.
-    if (Math.max(ax, bx) + radius < -9.6 || Math.min(ax, bx) - radius > -.9 ||
-        Math.max(az, bz) + radius < 1.5 || Math.min(az, bz) - radius > 8.35) return true;
+    // This box holds every contour, including the full Lv3 basin and its bank.
+    if (Math.max(ax, bx) + radius < -10.6 || Math.min(ax, bx) - radius > .5 ||
+        Math.max(az, bz) + radius < .9 || Math.min(az, bz) - radius > 10.4) return true;
     const steps = Math.max(1, Math.ceil(Math.sqrt(lengthSquared) / .06));
     for (let k = 0; k <= steps; k++) {
       if (inPond(ax + dx * k / steps, az + dz * k / steps, this.pondLevel, radius + (this.pondArt ? .26 : .02))) return false;

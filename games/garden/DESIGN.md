@@ -47,7 +47,7 @@
 
 - Keep believable and consistent proportions between characters, pets, trees, roads, buildings, and small scenery.
 - Visual changes cannot break interaction hit areas, plant growth stages, placement freedom, save compatibility, or current gameplay.
-- Review object occlusion and readability at real gameplay camera distances and mobile viewport sizes. Polished detail must not obscure planting plots, intersections, characters, or interface cues.
+- Review object occlusion and readability at real gameplay camera distances on desktop viewports. Polished detail must not obscure planting plots, intersections, characters, or interface cues.
 - **Do not prescribe player-placed landscaping density, building arrangement, or path layout.** The player controls the garden. Fixed scenery-layer dressing (rim vegetation, vines, underside rocks) is art direction and may be densified.
 
 ## 3. One art direction, different worlds
@@ -101,7 +101,7 @@ Use explicit asset states:
 1. Capture baseline screenshots and verify the current manor's materials in daylight and at night.
 2. Adjust **lighting, fill, shadow behavior, grass/rock/water colors first**, rather than merely increasing exposure.
 3. Assess existing procedural models and licensed candidates for trees, flowers, roads, and rocks; selectively reuse or adapt better assets.
-4. Validate a limited area without modifying player layout, gameplay logic, or save state. Check mobile appearance and performance.
+4. Validate a limited area without modifying player layout, gameplay logic, or save state. Check desktop appearance and performance.
 5. Expand the proven treatment to existing manor features, then create a **small origin-continent arrival-area style sample** without prebuilding the entire map.
 
 > This file establishes standards, **not completed visual implementation**. Plane work items own the production work; modifying this document alone does not constitute a successful art upgrade.

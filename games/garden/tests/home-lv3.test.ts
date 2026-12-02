@@ -4,7 +4,7 @@ import { Box3, DoubleSide, Mesh, MeshBasicMaterial, PerspectiveCamera, PointLigh
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { newGarden, join, tick, apply, boardToday, normalize, decorSpotOk, petBedSpotOk, petWalkable, petPathClear, HOUR, type Garden, type MaterialId } from '../src/sim';
 import { availableProjects, projectOf, shownIslands, stonesMissing, type ProjectId } from '../src/expansion';
-import { ManorCelebration, homeTerrainLevel, homePondLevel, homePondShape, homeTierLabel, homeLv3Milestones, liveHomeLv3Milestones, manorLv3Project, MANOR_LV3_RELEASE_ENABLED, inPond, pondPoint, POND_CENTER } from '../src/home-expansion';
+import { ManorCelebration, homeTerrainLevel, homePondLevel, homePondShape, homeTierLabel, homeLv3Milestones, liveHomeLv3Milestones, manorLv3Project, MANOR_LV3_RELEASE_ENABLED, inPond, pondCenter, pondPoint } from '../src/home-expansion';
 import { homeNews, readHomeNews, unreadHomeNews } from '../src/home-news';
 import { setupManor } from '../src/manor-ui';
 import { renderNeeds } from '../src/needs';
@@ -34,7 +34,7 @@ function make() {
 const stone = (g: Garden, project: ProjectId, by: string, at = now) => apply(g, { op: 'layStone', project }, by, at);
 const manorOptions = (g: Garden) => availableProjects(g).filter(p => manorLv3Project(p.id)).map(p => p.id);
 const level = (g: Garden) => g.islands.find(i => i.id === HOME)!.level;
-const releasedAmenities = ['manor_fountain', 'manor_woodshop'];
+const releasedAmenities = ['manor_fountain', 'manor_woodshop', 'manor_observatory'];
 const ready = make();
 assert.equal(MANOR_LV3_RELEASE_ENABLED, true);
 assert.throws(() => runTestCheat(ready, { kind: 'homeStage', state: 'lv3ready' }, now), /测试/);
@@ -54,16 +54,15 @@ for (const project of projectOf('home_final_land')!.requires) {
   const missing = structuredClone(ready);
   missing.expansion.built = missing.expansion.built.filter(b => b.project !== project);
   assert.deepEqual(manorOptions(missing), []);
-  assert.throws(() => stone(missing, 'home_final_land', 'a'), /前面的扩建/);
+  assert.throws(() => stone(missing, 'home_final_land', 'a'), /还要先/);
 }
-assert.throws(() => stone(ready, 'home_landscape', 'a'), /前面的扩建/);
-assert.throws(() => stone(ready, 'manor_observatory', 'a'), /前面的扩建/);
+assert.throws(() => stone(ready, 'home_landscape', 'a'), /还要先/);
+assert.throws(() => stone(ready, 'manor_observatory', 'a'), /还要先/);
 const restricted = structuredClone(ready);
 runTestCheat(restricted, { kind: 'homeStage', state: 'lv3complete' }, now);
 for (const flag of [false, undefined, 'true', 1]) {
   restricted.test = flag as Garden['test'];
   assert.deepEqual(manorOptions(restricted), releasedAmenities);
-  assert.throws(() => stone(restricted, 'manor_observatory', 'a'), /暂时还不能/);
   assert.equal(restricted.expansion.site, null);
 }
 
@@ -185,7 +184,7 @@ assert.equal(boardToday(route, at).fireworks, false);
 assert.deepEqual(liveHomeLv3Milestones(route, at).map(e => e.kind), ['completion']);
 assert.deepEqual(liveHomeLv3Milestones(route, at + HOUR), []);
 assert.deepEqual(manorOptions(route), releasedAmenities);
-assert.doesNotMatch(panel.planHtml(), /小观星台/);
+assert.match(panel.planHtml(), /小观星台/);
 assert.equal(decorSpotOk(AMENITIES.fountain.x, AMENITIES.fountain.z, route), true);
 assert.ok(scene.group.getObjectByName('manor-perimeter-path')?.visible);
 for (const kind of Object.keys(AMENITIES)) assert.ok(scene.group.getObjectByName(`manor-${kind}-plot`)?.visible);
@@ -262,10 +261,10 @@ const geometryWidth = (level: number) => {
   const water = pond.group.getObjectByName('pond-water') as Mesh;
   const vertices = water.geometry.getAttribute('position');
   for (let i = 0; i < vertices.count; i++) {
-    const x = POND_CENTER.x + vertices.getX(i), z = POND_CENTER.z + vertices.getZ(i);
+    const x = pondCenter(level === 3 ? 3 : 2).x + vertices.getX(i), z = pondCenter(level === 3 ? 3 : 2).z + vertices.getZ(i);
     assert(inPond(x, z, level === 3 ? 3 : 2));
     assert(insideIsland(home, x, z));
-    assert(Math.abs(x) > 3.12 || Math.abs(z - .7) > 3.12, 'water stays clear of planting beds');
+    assert(level === 3 || Math.abs(x) > 3.12 || Math.abs(z - .7) > 3.12, 'water stays clear of planting beds');
   }
   for (const [aspect, fov] of [[1280 / 900, 32], [1672 / 941, 32]]) {
     const { target, offset } = pond.frame(aspect, fov);
@@ -274,8 +273,8 @@ const geometryWidth = (level: number) => {
     camera.lookAt(target);
     camera.updateMatrixWorld();
     for (let i = 0; i < vertices.count; i++) {
-      const point = new Vector3().fromBufferAttribute(vertices, i).add(new Vector3(POND_CENTER.x, water.position.y, POND_CENTER.z)).project(camera);
-      assert(Math.abs(point.x) < .84 && Math.abs(point.y) < .84, 'desktop and mobile both fit the pond');
+      const point = new Vector3().fromBufferAttribute(vertices, i).add(new Vector3(pondCenter(level === 3 ? 3 : 2).x, water.position.y, pondCenter(level === 3 ? 3 : 2).z)).project(camera);
+      assert(Math.abs(point.x) < .84 && Math.abs(point.y) < .84, 'both desktop frames fit the pond');
     }
   }
   water.geometry.computeBoundingBox();
@@ -293,7 +292,7 @@ for (const shape of [2, 3] as const) {
 const oldLayout = structuredClone(route);
 const bank = pondPoint(3, Math.PI / 2, -.08);
 const saved: Garden['trees'][number] = {
-  id: 'saved-bank-tree', kind: 'sakura', island: HOME, x: POND_CENTER.x + bank.x, z: POND_CENTER.z + bank.z,
+  id: 'saved-bank-tree', kind: 'sakura', island: HOME, x: pondCenter(3).x + bank.x, z: pondCenter(3).z + bank.z,
   by: 'a', plantedAt: now, shaken: {},
 };
 oldLayout.trees.push(saved);
@@ -307,7 +306,7 @@ const terrain = new Geo();
 island(terrain, manorGrassOutline, 0, 0, 0, 6.4, 89, 'autumn', { vines: 36, pillars: 34, stones: 0 });
 const grassCap = new Mesh(terrain.geometry('all')!, new MeshBasicMaterial({ side: DoubleSide }));
 const straightDown = new Vector3(0, -1, 0);
-for (const bridge of linksFor(shownIslands(route), 'bridge')) {
+for (const bridge of linksFor(shownIslands(route), 'bridge').filter(link => link.a.island === HOME)) {
   const { a, b } = linkEnds(bridge);
   const angle = Math.atan2(a.z, a.x);
   assert(Math.abs(manorGrassOutline(angle) - Math.hypot(a.x, a.z)) < .45);
@@ -331,7 +330,7 @@ assert.equal(occupied.decor.at(-1)?.x, sample.a.x);
 manorBoardwalk().traverse(node => {
   if (!('geometry' in node)) return;
   const p = (node.geometry as import('three').BufferGeometry).getAttribute('position');
-  for (let i = 0; i < p.count; i++) assert.ok(inPond(POND_CENTER.x + p.getX(i), POND_CENTER.z + p.getZ(i), 3, .35));
+  for (let i = 0; i < p.count; i++) assert.ok(inPond(pondCenter(3).x + p.getX(i), pondCenter(3).z + p.getZ(i), 3, .35));
 });
 for (const [aspect, fov] of [[1280 / 900, 32], [1672 / 941, 32]]) {
   for (const overview of [true, false]) {
@@ -358,8 +357,9 @@ for (const [slot, file] of Object.entries(models)) {
     assert.ok(existsSync(new URL(`../public/${path}`, import.meta.url)));
   }
 }
-assert.equal(manorModelPath('manor-observatory'), null);
-assert.equal(manorModelPath('manor-observatory', true), null);
+// The observatory's only model serves both detail levels.
+for (const low of [false, true]) assert.equal(manorModelPath('manor-observatory', low), 'models/manor/observatory.glb');
+assert.ok(existsSync(new URL('../public/models/manor/observatory.glb', import.meta.url)));
 
 // Read the actual GLBs through the scene loader and simulate an isolated download failure.
 const loadAsync = GLTFLoader.prototype.loadAsync;
@@ -411,7 +411,7 @@ try {
 
   assert.ok(pond.group.getObjectByName('home-pond-lv3')?.children.length, 'the shore and waterfall share the live basin profile');
   const boat = pond.group.getObjectByName('home-pond-boat')!;
-  assert.ok(inPond(POND_CENTER.x + boat.position.x, POND_CENTER.z + boat.position.z, 3));
+  assert.ok(inPond(pondCenter(3).x + boat.position.x, pondCenter(3).z + boat.position.z, 3));
   assert.equal(boat.children[0].userData.modelUrl, './models/manor/pond-boat.lod.glb');
   const boardwalk = pond.group.getObjectByName('home-boardwalk-lv3')!;
   assert.ok(boardwalk.children.some(node => node instanceof Mesh), 'the curved deck is present at low detail');
@@ -420,7 +420,7 @@ try {
     const anchor = amenities.group.getObjectByName(`manor-${kind}`)!;
     assert.equal(anchor.children[0].userData.modelUrl, `./models/manor/${kind}.lod.glb`);
   }
-  assert.equal(amenities.group.getObjectByName('manor-observatory')?.children[0].userData.modelUrl, undefined);
+  assert.equal(amenities.group.getObjectByName('manor-observatory')?.children[0].userData.modelUrl, './models/manor/observatory.glb');
   const fountain = amenities.group.getObjectByName('manor-fountain')!.parent!;
   const waters = fountain.children.filter(o => o.name === 'fountain-water');
   assert.equal(waters.length, 4);

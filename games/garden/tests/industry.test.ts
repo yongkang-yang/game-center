@@ -37,8 +37,8 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
   // Glass keeps the real island prerequisite even when sand is bought in the warehouse.
   assert.deepEqual(availableProjects(g).map((p) => p.id), ['home_land', 'sawmill', 'brick_kiln']);
   let at = now + p.hours * HOUR;
-  assert.throws(() => act(g, { op: 'layStone', project: 'glass_workshop' }, 'b', at), /前面的扩建/);
-  assert.throws(() => act(g, { op: 'layStone', project: 'sailboat_platform_1' }, 'b', at), /木板/);
+  assert.throws(() => act(g, { op: 'layStone', project: 'glass_workshop' }, 'b', at), /还要先完成前面的扩建/);
+  assert.throws(() => act(g, { op: 'layStone', project: 'sailboat_platform_1' }, 'b', at), /锯木坊、砖窑/);
   assert.equal(g.expansion.site, null, 'the failed start leaves the shared site free');
 
   // Finish both workshops through the shared site, checking that the sawmill alone is insufficient.
@@ -52,7 +52,7 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
     tick(g, at);
     if (project === 'sawmill') {
       assert(!availableProjects(g).some(p => p.id === 'sailboat_platform_1'));
-      assert.throws(() => act(g, { op: 'layStone', project: 'sailboat_platform_1' }, 'b', at), /砖块/);
+      assert.throws(() => act(g, { op: 'layStone', project: 'sailboat_platform_1' }, 'b', at), /还要先建成砖窑$/);
       assert.equal(g.expansion.site, null);
     }
   }
@@ -155,3 +155,18 @@ const queue = (g: Garden, factory = 'sawmill', recipe = 'plank', who = 'a', t = 
 assert.ok(PROJECTS.filter((p) => FACTORIES.some((f) => f.id === p.id)).every((p) => p.requires.includes('factory')));
 assert(projectOf('glass_workshop')!.requires.includes('resource-beach'));
 console.log('industry: expansion, choice, queues, offline, stock caps, two-member logs, retired beach compatibility, glass sand dependency, receipt replay passed');
+
+// Build order: every workshop-made material on a project has its producing workshop (or level) among the project's
+// prerequisites, so the plan board, the test garden's "build next" and the real start check all agree.
+{
+  const ancestors = (id: string, seen = new Set<string>()): Set<string> => {
+    for (const r of projectOf(id)!.requires) if (!seen.has(r)) { seen.add(r); ancestors(r, seen); }
+    return seen;
+  };
+  const producer = new Map<string, string>([['egg', 'farm'], ['fertilizer', 'pigsty'], ['milk', 'barn']]);
+  for (const f of FACTORIES) for (const r of f.recipes) if (!producer.has(r.output)) producer.set(r.output, (r.level ?? 1) > 1 ? `${f.id}_${r.level}` : f.id);
+  for (const p of PROJECTS) for (const m of Object.keys(p.materials)) {
+    const source = producer.get(m);
+    if (source) assert(ancestors(p.id).has(source), `${p.id} needs ${m}, so it must come after ${source}`);
+  }
+}

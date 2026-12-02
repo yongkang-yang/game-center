@@ -1,8 +1,8 @@
-/** Proposed optional facilities. Plot markers alone leave these footprints usable. */
+/** Optional facilities. Plot markers alone leave these footprints usable. */
 export const AMENITIES = {
  fountain: { x: -3.45, z: .75, radius: .9, project: 'manor_fountain' },
  woodshop: { x: 6.4, z: 3.35, radius: 1.55, project: 'manor_woodshop' },
- observatory: { x: 4.3, z: -6.7, radius: 1.15, project: 'manor_observatory' },
+ observatory: { x: 7.2, z: -3.8, radius: 2.15, project: 'manor_observatory' },
 } as const;
 export type Amenity = keyof typeof AMENITIES;
 interface AmenityRecord { project: string; amenityLayout?: 2 }
@@ -10,7 +10,7 @@ interface AmenityState { expansion?: { built: readonly AmenityRecord[]; site?: A
 const previousPlots = {
  fountain: { ...AMENITIES.fountain, x: 0, z: 5.5 },
  woodshop: { ...AMENITIES.woodshop, x: 8, z: -3.8, radius: 1.6 },
- observatory: AMENITIES.observatory,
+ observatory: { ...AMENITIES.observatory, x: 4.3, z: -6.7, radius: 1.15 },
 };
 
 export function newAmenityLayout(project: string): { amenityLayout?: 2 } {
@@ -38,11 +38,21 @@ export function amenityClear(g: AmenityState, x: number, z: number, margin = 0) 
 }
 
 interface PlacedPoint { island?: string; x: number; z: number }
+/** A built facility, still on its earlier plot, that reaches into this one. */
+export function amenityNeighbour(g: AmenityState, kind: Amenity) {
+  const plot = AMENITIES[kind];
+  return builtAmenities(g).find(other => {
+    if (other === kind) return false;
+    const at = amenityPlot(g, other);
+    return Math.hypot(at.x - plot.x, at.z - plot.z) < at.radius + plot.radius;
+  });
+}
 export function amenityOccupied(g: {
   decor: readonly (PlacedPoint & { kind?: string })[];
   trees: readonly PlacedPoint[];
   pet?: { bed?: PlacedPoint | null } | null;
-}, kind: Amenity) {
+} & AmenityState, kind: Amenity) {
+  if (amenityNeighbour(g, kind)) return true;
   const overlaps = (o: PlacedPoint, margin: number) =>
     (o.island ?? 'home') === 'home' && inAmenity(o.x, o.z, kind, margin);
   return g.decor.some(o => overlaps(o, ['bench', 'swing', 'arch'].includes(o.kind ?? '') ? .85 : .5))
