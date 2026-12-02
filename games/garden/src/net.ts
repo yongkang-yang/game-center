@@ -1,7 +1,7 @@
 import { identityCall, IdentityError } from '../../../lib/identity-client';
 // Talks to /api/garden as the game center's anonymous player (shared id + secret in localStorage).
 import { applyAll, GardenError, type Garden, type Action, type Wish, type Weather } from './sim';
-import { PROJECTS } from './expansion';
+import { PARALLEL_SITE_CAPABILITY, PROJECTS } from './expansion';
 import type { Station } from './weather';
 import type { WishKind, BugInfo } from './feedback';
 
@@ -28,7 +28,7 @@ export function getPlayer(): Player {
 declare const __BUILD__: string;
 /** The commit this page was built from ('dev' locally). */
 export const BUILD = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
-const SITE_PROJECTS = PROJECTS.map(p => p.id).join(',');
+const SITE_PROJECTS = [...PROJECTS.map(p => p.id), PARALLEL_SITE_CAPABILITY].join(',');
 let staleSent = false;
 /** The server runs a newer build than this page or requires support for a new construction site. */
 function checkBuild(res: Response, code?: string) {

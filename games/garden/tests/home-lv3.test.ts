@@ -102,7 +102,7 @@ for (const id of ['home_final_land', 'home_landscape'] as const) {
   assert.equal(capacity(route.warehouse), 100);
   assert.deepEqual(stonesMissing(route), ['b']);
   assert.deepEqual(manorOptions(route), []);
-  assert.throws(() => stone(route, 'brick_kiln', 'b', at), /正在盖/);
+  assert.throws(() => stone(route, 'manor_fountain', 'b', at), /正在盖/);
   assert.throws(() => stone(route, id, 'a', at + 1), /已经放过/);
   assert.throws(() => stone(route, id, 'outsider', at), /主人/);
   assert.throws(() => runTestCheat({ ...route, test: true }, { kind: 'homeStage', state: 'lv3complete' }, at), /当前工地/);

@@ -1,3 +1,5 @@
+import { activeSites } from './construction-sites.js';
+
 /** Optional facilities. Plot markers alone leave these footprints usable. */
 export const AMENITIES = {
  fountain: { x: -3.45, z: .75, radius: .9, project: 'manor_fountain' },
@@ -6,7 +8,10 @@ export const AMENITIES = {
 } as const;
 export type Amenity = keyof typeof AMENITIES;
 interface AmenityRecord { project: string; amenityLayout?: 2 }
-interface AmenityState { expansion?: { built: readonly AmenityRecord[]; site?: AmenityRecord | null } }
+interface AmenityState { expansion?: { built: readonly AmenityRecord[]; site?: AmenityRecord | null; parallelSite?: AmenityRecord } }
+function amenitySite(g: AmenityState, project: string) {
+ return activeSites(g.expansion).find(site => site.project === project);
+}
 const previousPlots = {
  fountain: { ...AMENITIES.fountain, x: 0, z: 5.5 },
  woodshop: { ...AMENITIES.woodshop, x: 8, z: -3.8, radius: 1.6 },
@@ -21,7 +26,7 @@ export function newAmenityLayout(project: string): { amenityLayout?: 2 } {
 export function amenityPlot(g: AmenityState, kind: Amenity) {
  const plot = AMENITIES[kind];
  const record = g.expansion?.built.find(b => b.project === plot.project)
-   ?? (g.expansion?.site?.project === plot.project ? g.expansion.site : undefined);
+   ?? amenitySite(g, plot.project);
  return record && !record.amenityLayout ? previousPlots[kind] : plot;
 }
 
@@ -34,7 +39,7 @@ export function builtAmenities(g: AmenityState) {
  return (Object.keys(AMENITIES) as Amenity[]).filter(k => g.expansion?.built.some(b => b.project === AMENITIES[k].project));
 }
 export function amenityClear(g: AmenityState, x: number, z: number, margin = 0) {
- return !(Object.keys(AMENITIES) as Amenity[]).some(k => (g.expansion?.built.some(b => b.project === AMENITIES[k].project) || g.expansion?.site?.project === AMENITIES[k].project) && inAmenity(x, z, k, margin, g));
+ return !(Object.keys(AMENITIES) as Amenity[]).some(k => (g.expansion?.built.some(b => b.project === AMENITIES[k].project) || amenitySite(g, AMENITIES[k].project)) && inAmenity(x, z, k, margin, g));
 }
 
 interface PlacedPoint { island?: string; x: number; z: number }

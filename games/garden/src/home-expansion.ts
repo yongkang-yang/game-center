@@ -1,4 +1,5 @@
 import { AMENITIES, amenityPlot } from './manor-amenities.js';
+import { activeSites } from './construction-sites.js';
 import type { Garden } from './sim.js';
 import { FARM, FLOWER_ISLET, HOME, ISLAND_DESIGN, manorIslandPose, type IslandId } from './islands.js';
 
@@ -17,9 +18,10 @@ export const homeDone = (g: Construction, id: HomeProject) => g.expansion.built.
 export const homeLv3Complete = (g: Construction) => MANOR_LV3_REQUIRED.every(id => homeDone(g, id));
 export function homeTierLabel(g: State) {
   if (homeLv3Complete(g)) return '主岛 Lv.3';
-  if (homeDone(g, 'home_final_land') || MANOR_LV3_REQUIRED.some(id => id === g.expansion.site?.project)) return '三级扩建中';
+  const sites = activeSites(g.expansion);
+  if (homeDone(g, 'home_final_land') || sites.some(site => MANOR_LV3_REQUIRED.some(id => id === site.project))) return '三级扩建中';
   if (homeComplete(g)) return '主岛 Lv.2';
-  return homeDone(g, 'home_land') || g.expansion.site?.project === 'home_land' ? '二级扩建中' : '主岛 Lv.1';
+  return homeDone(g, 'home_land') || sites.some(site => site.project === 'home_land') ? '二级扩建中' : '主岛 Lv.1';
 }
 export function homeTerrainLevel(g: State) {
   const island = g.islands.find(i => i.id === HOME);
