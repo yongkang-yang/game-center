@@ -6,7 +6,7 @@ import {
   OctahedronGeometry, TorusGeometry, Vector2, Vector3, Object3D, Line, LineBasicMaterial, RingGeometry, MeshBasicMaterial, DoubleSide,
 } from 'three';
 import { paint, place, merge, rng, jitter } from './lowpoly';
-import { DEFAULT_PET_BED, PET_BOWL, PET_DOOR, petWalkable, petPathClear, petGround, bridgePaths, islandRing, wxz, Garden } from '../sim';
+import { DEFAULT_PET_BED, PET_BOWL, PET_DOOR, defaultPetBed, petWalkable, petPathClear, petGround, bridgePaths, islandRing, wxz, Garden } from '../sim';
 import { HOME, insideIsland, defaultIslands, reachable, linksFor, alongLink, type Island } from '../islands';
 import { BALL_RADIUS, THROW_FROM, FETCH_RETURN, ballPoint, flightDuration } from './ball-flight';
 import { DogAnimation, DogClip, loadDog } from './dog-animation';
@@ -15,6 +15,7 @@ import { DogLife, type DogStoryCue, type HabitStore } from './dog-life';
 import { DogClearance, dogScenery } from './dog-clearance';
 import { PetNavigation } from './pet-navigation';
 import { shownIslands } from '../expansion';
+import { cottageShift } from '../layout';
 import { homePondShape, homeTerrainLevel, type PondShape } from '../home-expansion';
 import { LANDSCAPE } from '../landscape';
 import { regrown } from '../regrow';
@@ -29,7 +30,7 @@ function part(geos: BufferGeometry[]): Mesh {
 }
 
 export const BED = new Vector3(DEFAULT_PET_BED.x, 0, DEFAULT_PET_BED.z);
-export const BOWL = new Vector3(PET_BOWL.x, 0, PET_BOWL.z);
+const BOWL = new Vector3(PET_BOWL.x, 0, PET_BOWL.z);
 /** Where the dog sits to see you off / welcome you home: on the grass in front of the cottage door, facing out. */
 export const DOOR_WAIT = new Vector3(PET_DOOR.x, 0, PET_DOOR.z);
 const DOOR_OUT = new Vector3(PET_DOOR.outX, 0, PET_DOOR.outZ);
@@ -63,6 +64,12 @@ export class Dog {
   readonly props = new Group();
   private bed!: Mesh;
   private bedAt = BED.clone();
+  // The porch anchors move with the finished Lv3 cottage.
+  private bowlAt = BOWL.clone();
+  private doorWait = DOOR_WAIT.clone();
+  private doorOut = DOOR_OUT.clone();
+  private doorIn = DOOR_IN.clone();
+  private bowlMesh: Object3D | null = null;
   private bedGhost: Mesh | null = null;
   private aim: Line | null = null;
   private landing: Mesh | null = null;
@@ -212,7 +219,8 @@ export class Dog {
     const food = part(kibble);
     food.name = 'food';
     bowl.add(food);
-    bowl.position.copy(BOWL);
+    bowl.position.copy(this.bowlAt);
+    this.bowlMesh = bowl;
     bowl.userData.dog = true;
     this.props.add(bed, bowl);
 
@@ -306,7 +314,7 @@ export class Dog {
       this.life.visit('greeting', this.lifeNow);
       this.lifeAction = { stage: 'door', story: false };
       this.mode = 'idle'; this.timer = 1.2 + Math.random() * .8;
-      this.faceToward(DOOR_IN);
+      this.faceToward(this.doorIn);
       this.observation = '它先望了一眼门，又转过头来看你。'; this.observationUntil = this.lifeNow + 8000;
     }
     return this.lifeNow < this.observationUntil ? this.observation : null;
@@ -357,7 +365,11 @@ export class Dog {
 
   setGarden(g: Garden) {
     const terrainLevel = homeTerrainLevel(g);
-    const bed = wxz(g.pet?.bed ?? DEFAULT_PET_BED, terrainLevel);
+    const shift = cottageShift(g);
+    const porch: [Vector3, Vector3][] = [[this.bowlAt, BOWL], [this.doorWait, DOOR_WAIT], [this.doorOut, DOOR_OUT], [this.doorIn, DOOR_IN]];
+    for (const [at, base] of porch) at.set(base.x + shift.x, 0, base.z + shift.z);
+    this.bowlMesh?.position.set(this.bowlAt.x, this.bowlMesh.position.y, this.bowlAt.z);
+    const bed = wxz(g.pet?.bed ?? defaultPetBed(g), terrainLevel);
     this.life.bed(bed, this.lifeNow);
     const grown = regrown(g, this.lifeNow);
     const islands = shownIslands(g);
@@ -366,7 +378,7 @@ export class Dog {
         const { x, z } = wxz({ island: p.island, x: p.lx, z: p.lz }, terrainLevel);
         return { id: p.id, point: new Vector3(x + .35, 0, z) };
       });
-    this.interests.push({ id: 'door', point: DOOR_WAIT.clone() });
+    this.interests.push({ id: 'door', point: this.doorWait.clone() });
     bridgePaths(islands).forEach((p, i) => this.interests.push({ id: `bridge:${i}`, point: new Vector3(p.x, 0, p.z) }));
     const key = JSON.stringify([g.decor, g.trees.map((t) => [t.island, t.x, t.z]), g.cleared, [...grown],
       g.expansion.built, g.pet?.bed, islands.map((i) => [i.id, i.level, i.terrainLevel])]);
@@ -506,7 +518,7 @@ export class Dog {
     this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30;
   }
 
-  private bowlSpot() { return BOWL.clone().add(new Vector3(0, 0, 0.3 * SCALE * this.size)); } // snout over the bowl when eating
+  private bowlSpot() { return this.bowlAt.clone().add(new Vector3(0, 0, 0.3 * SCALE * this.size)); } // snout over the bowl when eating
 
   private pickUpBall() {
     const socket = this.animation?.socket ?? this.head;
@@ -604,7 +616,7 @@ export class Dog {
   private decide() {
     if (this.feeding) { this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30; return; }
     // Seeing someone off / welcoming them home keeps its old priority (commutes can be early or late).
-    if (this.waiting) { this.goTo(DOOR_WAIT); this.mode = 'walk'; this.timer = 30; return; }
+    if (this.waiting) { this.goTo(this.doorWait); this.mode = 'walk'; this.timer = 30; return; }
     if (this.hungry) { this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30; return; }
     if (this.mopey && this.r() < 0.5) { this.mode = 'sad'; this.timer = 6 + this.r() * 6; return; }
     if (this.night) { this.goTo(this.bedAt); this.mode = 'walk'; this.timer = 35; return; }
@@ -717,16 +729,16 @@ export class Dog {
         }
         gait = 1;
         if (this.moveToward(dt, 0.9) || this.timer < 0) {
-          if (this.waiting && !this.feeding && this.group.position.distanceTo(DOOR_WAIT) < 0.4) { this.mode = 'wait'; this.timer = 20; this.faceToward(DOOR_OUT); }
-          else if (this.feeding && this.group.position.distanceTo(this.bowlSpot()) < 0.35) { this.mode = 'eat'; this.timer = 4; this.faceToward(BOWL); }
-          else if (this.hungry && this.group.position.distanceTo(BOWL) < 1.3) { this.mode = 'sad'; this.timer = 30; this.faceToward(BOWL); }
+          if (this.waiting && !this.feeding && this.group.position.distanceTo(this.doorWait) < 0.4) { this.mode = 'wait'; this.timer = 20; this.faceToward(this.doorOut); }
+          else if (this.feeding && this.group.position.distanceTo(this.bowlSpot()) < 0.35) { this.mode = 'eat'; this.timer = 4; this.faceToward(this.bowlAt); }
+          else if (this.hungry && this.group.position.distanceTo(this.bowlAt) < 1.3) { this.mode = 'sad'; this.timer = 30; this.faceToward(this.bowlAt); }
           else if (this.night && this.group.position.distanceTo(this.bedAt) < 0.5) { this.mode = 'sleep'; this.timer = 60; }
           else this.decide();
         }
         break;
       }
       case 'sit': pose = 'sit'; wag = 3; if (this.timer < 0) this.decide(); break;
-      case 'wait': pose = 'sit'; wag = 6; if (this.timer < 0) { if (this.waiting) { this.timer = 20; this.faceToward(this.r() < .3 ? DOOR_IN : DOOR_OUT); } else this.decide(); } break;
+      case 'wait': pose = 'sit'; wag = 6; if (this.timer < 0) { if (this.waiting) { this.timer = 20; this.faceToward(this.r() < .3 ? this.doorIn : this.doorOut); } else this.decide(); } break;
       case 'sniff':
         headDown = 0.7; wag = 6;
         if (this.timer < 0) {
@@ -847,18 +859,18 @@ export class Dog {
     const { x, y, z } = this.position;
     const pointerNear = this.pointerTime > 0 && Math.hypot(this.pointer.x - x, this.pointer.z - z) < 3;
     const observerNear = this.observer && this.observer.distanceToSquared(this.position) < 12;
-    const target = (mode === 'sad' && this.hungry) || (mode === 'walk' && this.feeding) ? BOWL :
+    const target = (mode === 'sad' && this.hungry) || (mode === 'walk' && this.feeding) ? this.bowlAt :
       this.lifeAction?.stage === 'approach' ? this.target :
-      this.lifeAction?.stage === 'door' ? DOOR_IN :
+      this.lifeAction?.stage === 'door' ? this.doorIn :
       pointerNear ? this.pointer :
-      mode === 'wait' ? DOOR_OUT :
+      mode === 'wait' ? this.doorOut :
       mode === 'pet' || this.lifeAction?.stage === 'look' ? (observerNear ? this.observer : FETCH_RETURN) :
       observerNear ? this.observer : null;
     if (!target) return null;
     const dx = target.x - x, dz = target.z - z;
     if (dx * dx + dz * dz < .07 || dx * Math.sin(this.heading) + dz * Math.cos(this.heading) < -.6 * Math.hypot(dx, dz)) return null;
     const eye = this.mode === 'sad' ? .48 : .92;
-    const lift = target === this.observer ? 0 : target === this.pointer || target === BOWL ? .18 : .48;
+    const lift = target === this.observer ? 0 : target === this.pointer || target === this.bowlAt ? .18 : .48;
     return dogLookAngles(dx, target.y + lift - y - eye * DOG_SCALE_FACTOR * this.size, dz, this.heading, this.look);
   }
 

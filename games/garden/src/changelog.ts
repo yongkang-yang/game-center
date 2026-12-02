@@ -5,7 +5,10 @@ export interface ChangeEntry { id: string; date: string; title: string; items: s
 
 export const CHANGELOG: ChangeEntry[] = [
   { id: '2026-12-01-waterside', date: '2026-12-01', title: '沿池岸散步', items: [
-    '扩建后的主宅屋顶更醒目。池岸多了浅滩和花草，小船系在木栈桥旁。',
+    '扩建后的主宅屋顶更醒目。池岸多了浅滩和花草，鱼儿也会游得更开。',
+    '看不见的小石头不会再挡住预留地的开工。',
+    '小狗会绕开池水和农场里的房子，不再从中间穿过去。',
+    '暂时不能开工的建设，会直接写明还差哪一项。',
   ] },
   { id: '2026-11-30-courtyard-proportions', date: '2026-11-30', title: '庭院与池岸', items: [
     '扩建后的庭院调整了房屋和水面的比例，从全景也能看清池岸。',

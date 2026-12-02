@@ -89,7 +89,9 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
   for (let k = 0; k < stones; k++) {
     const a = r.random() * Math.PI * 2, f = r.uniform(0.92, 0.99), rad = R(a) * f;
     const sz = r.uniform(0.12, 0.35);
-    g.ell(cx + rad * Math.cos(a), top + 0.04, cz + rad * Math.sin(a), sz, sz * 0.43, sz * 0.8, r.choice([P.stone, P.stone2, P.rock1, P.rock2]), 7, 3);
+    const color = r.choice([P.stone, P.stone2, P.rock1, P.rock2]); // always drawn, so keepOut never shifts the other stones
+    if (opts.keepOut?.(cx + rad * Math.cos(a), cz + rad * Math.sin(a))) continue;
+    g.ell(cx + rad * Math.cos(a), top + 0.04, cz + rad * Math.sin(a), sz, sz * 0.43, sz * 0.8, color, 7, 3);
   }
   // rock pillars hanging under the rim, some with a grass cap
   const pillars = opts.pillars ?? 30;

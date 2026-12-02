@@ -6,7 +6,7 @@
 import { islandRadius } from './layout.js';
 
 export type IslandId = string;
-export type IslandTheme = 'home' | 'flower-islet' | 'farm' | 'factory' | 'mine' | 'runway' | 'resource-beach' | 'resource-volcano' | 'resource-snow' | 'resource-tropical';
+export type IslandTheme = 'home' | 'flower-islet' | 'garden-islet' | 'farm' | 'factory' | 'mine' | 'runway' | 'resource-beach' | 'resource-volcano' | 'resource-snow' | 'resource-tropical';
 /** The manor (home and its satellites, close together) and the far-away industry district. */
 export type Region = 'manor' | 'industry' | 'airport';
 export interface Vec3 { x: number; y: number; z: number }
@@ -31,9 +31,11 @@ export const HOME: IslandId = 'home';
 export const FLOWER_ISLET: IslandId = 'flower-islet';
 export const FACTORY: IslandId = 'factory';
 export const FARM: IslandId = 'farm';
+/** Derived from progress (see `shownIslands`), so it is never written to a save. */
+export const GARDEN_ISLET: IslandId = 'garden-islet';
 export const RUNWAYS = ['runway-1', 'runway-2', 'runway-3'] as const;
 /** The farm grows by projects: 1 the chicken coop, 2 the pig pen, 3 the cow barn. */
-export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, farm: 3, factory: 3, mine: 1, runway: 1, 'resource-beach': 1, 'resource-volcano': 1, 'resource-snow': 1, 'resource-tropical': 1 };
+export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, 'garden-islet': 1, farm: 3, factory: 3, mine: 1, runway: 1, 'resource-beach': 1, 'resource-volcano': 1, 'resource-snow': 1, 'resource-tropical': 1 };
 
 /**
  * Planned anchors for islands that later work will add (layout D, BD-224 / BD-330 / BD-219), world metres.
@@ -68,12 +70,20 @@ export const ISLAND_DESIGN: Record<IslandId, Omit<Island, 'level'>> = {
   [FLOWER_ISLET]: { id: FLOWER_ISLET, theme: 'flower-islet', region: 'manor', at: { x: 11.7, y: -0.75, z: 7.2 }, rot: 0 },
   /** Built through the expansion plan (BD-201 / BD-211); off the main island's back-right edge. */
   [FARM]: { id: FARM, theme: 'farm', region: 'manor', at: { x: 16.5, y: -0.6, z: -5.5 }, rot: 0 },
+  /** The finished Lv3 manor's flower garden, beyond the Lv3 farm. */
+  [GARDEN_ISLET]: { id: GARDEN_ISLET, theme: 'garden-islet', region: 'manor', at: { x: 28.1, y: -0.2, z: -14.3 }, rot: 0 },
 };
 /** The rope bridge off the main island's front-right edge, landing on the islet's north-west rim. */
 export const LINKS: Link[] = [
   { id: 'home-islet', kind: 'bridge', a: { island: HOME, x: 6.85, y: -0.05, z: 3.55 }, b: { island: FLOWER_ISLET, x: -1.35, y: 0.03, z: -1.15 }, sag: 0.45 },
   { id: 'home-farm', kind: 'bridge', a: { island: HOME, x: 8.25, y: -0.05, z: -2.45 }, b: { island: FARM, x: -4.15, y: 0.03, z: 1.2 }, sag: 0.5 },
+  { id: 'farm-garden', kind: 'bridge', a: { island: FARM, x: 4.2, y: 0.03, z: -0.45 }, b: { island: GARDEN_ISLET, x: -1.05, y: 0.03, z: 2.82 }, sag: 0.4 },
 ];
+
+/** Keeps the farm end of the garden islet's bridge free of stones and bushes. */
+export const nearGardenDock = (lx: number, lz: number, room = .75) => Math.hypot(lx - 4.2, lz + .45) < room;
+/** Farm-local waypoints over the plank bridge and between the coop and the pen, to the garden islet's bridge. */
+export const FARM_GARDEN_WALK = [[-2.6, .6], [-1.3, .3], [-.66, .3], [-.25, .22], [-.2, -.2], [.2, -.37], [.7, -.37], [1.4, -.37], [2.3, -.37], [3.2, -.37], [3.8, -.35], [3.75, .4]] as const;
 
 export const defaultIslands = (): Island[] => [HOME, FLOWER_ISLET].map((id) => ({ ...ISLAND_DESIGN[id], at: { ...ISLAND_DESIGN[id].at }, level: 1 }));
 
@@ -95,7 +105,8 @@ type IslandPose = Pick<Island, 'at' | 'rot'>;
 export function manorIslandPose(id: IslandId, terrainLevel = 1): IslandPose {
   const base = ISLAND_DESIGN[id] ?? ISLAND_DESIGN[HOME];
   if (terrainLevel < 2 || (id !== FLOWER_ISLET && id !== FARM)) return base;
-  const gap = (terrainLevel - 1) * (id === FLOWER_ISLET ? 2.25 : 2.6);
+  // The Lv3 flower islet is also wider, so it moves out far enough to keep its bridge a bridge.
+  const gap = (terrainLevel - 1) * (id === FLOWER_ISLET ? 2.25 : 2.6) + (id === FLOWER_ISLET && terrainLevel >= 3 ? 1.1 : 0);
   const { x, y, z } = base.at, length = Math.hypot(x, z);
   return { at: { x: x + x * gap / length, y, z: z + z * gap / length }, rot: base.rot };
 }
@@ -135,17 +146,37 @@ export const manorGrassOutline = (angle: number) => {
 
 /** The flower islet's outline (island-local, around its four beds). */
 export const isletOutline = (a: number) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0.25 * Math.abs(Math.cos(a));
+/** The final land expansion widens the islet, making room for every flower bed. */
+export const isletScale = (terrainLevel = 1) => terrainLevel >= 3 ? 1.4 : 1;
+/** The islet's own tree and bush step out to the wider rim, clear of the larger beds and the bridge. */
+const ISLET_RIM_SCENERY: Record<string, { x: number; z: number }> = {
+  'native-tree:islet': { x: 1.75, z: -1.95 }, 'islet-bush': { x: -2.45, z: .95 },
+};
+export function isletSceneryPoint(id: string, lx: number, lz: number, terrainLevel = 1) {
+  const k = isletScale(terrainLevel);
+  return k === 1 ? { x: lx, z: lz } : ISLET_RIM_SCENERY[id] ?? { x: lx * k, z: lz * k };
+}
+export const GARDEN_R = 3;
+export const gardenIsletOutline = (a: number) => GARDEN_R + .32 + .16 * Math.sin(a * 3 + .4) + .1 * Math.cos(a * 5);
+/** What stands on the garden islet (island-local circles), shared by its scene and the dog's navigation. */
+export const GARDEN_ISLET_PROPS = {
+  sakura: { x: 1.75, z: -1.2, r: .45 }, tree: { x: -2.05, z: -1.1, r: .3 },
+  archLeft: { x: -.78, z: -1.85, r: .18 }, archRight: { x: .62, z: -1.85, r: .18 },
+  bench: { x: 1.85, z: .15, r: .5 }, lantern: { x: -1.95, z: .55, r: .2 },
+} as const;
 
 /** Rough size of an island for framing the camera and picking: centre (world) and radius. */
 export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level' | 'terrainLevel'> & Partial<IslandPose>) {
   const at = i.at ?? pose(i.id).at;
-  const r = i.theme === 'home' ? 9.6 + 1.5 * ((i.terrainLevel ?? i.level) - 1) : i.theme === 'flower-islet' ? 2.3 : i.theme === 'farm' ? FARM_R + 0.5 : i.theme === 'factory' ? factoryRadius(i.level) + .4 : i.theme === 'runway' ? 7 : i.theme === 'resource-volcano' ? 14 : i.theme === 'resource-snow' ? 11 : i.theme === 'resource-tropical' ? 7 : 6;
+  const r = i.theme === 'home' ? 9.6 + 1.5 * ((i.terrainLevel ?? i.level) - 1) : i.theme === 'flower-islet' ? 2.3 * isletScale(i.terrainLevel) : i.theme === 'garden-islet' ? GARDEN_R + .4 : i.theme === 'farm' ? FARM_R + 0.5 : i.theme === 'factory' ? factoryRadius(i.level) + .4 : i.theme === 'runway' ? 7 : i.theme === 'resource-volcano' ? 14 : i.theme === 'resource-snow' ? 11 : i.theme === 'resource-tropical' ? 7 : 6;
   return { x: at.x, y: at.y, z: at.z, r };
 }
 
 // ---------- where the dog can stand on each island (island-local) ----------
 /** The islet's grass: a disc inside its rocky rim around the block of four beds. */
 export const ISLET_R = 1.7, ISLET_BEDS = { hx: 0.93, hz: 0.89 };
+/** Finished Lv3: four raised beds with a cross path. `half` is each bed's half width, border included. */
+export const ISLET_BEDS_LV3 = { centers: [[-.9, -.9], [.9, -.9], [-.9, .9], [.9, .9]], half: .7, hx: 1.6, hz: 1.6 } as const;
 /** Radius of the factory island's grass, shared with its scene and camera framing. */
 export const FACTORY_R = 6.3;
 export const factoryRadius = (level: number) => level >= 2 ? 7.6 : FACTORY_R;
@@ -160,7 +191,8 @@ function walkableRadii(island: GroundIsland): [number, number] | null {
     const ring = 1.5 * ((island.terrainLevel ?? island.level) - 1);
     return [8.2 + ring, 7 + ring];
   }
-  if (island.theme === 'flower-islet') return [ISLET_R, ISLET_R];
+  if (island.theme === 'flower-islet') { const r = ISLET_R * isletScale(island.terrainLevel); return [r, r]; }
+  if (island.theme === 'garden-islet') return [GARDEN_R - .2, GARDEN_R - .2];
   if (island.theme === 'farm') return [FARM_R - 0.35, FARM_R - 0.35];
   return null;
 }
@@ -232,16 +264,19 @@ export const linksFor = (islands: Island[], kind: LinkKind) => LINKS.filter((l) 
   const level = islands.find(i => i.id === HOME);
   const manorTerrainLevel = level?.terrainLevel ?? level?.level ?? 1;
   const ring = Math.max(0, manorTerrainLevel - 1) * 1.5;
-  if (!ring || l.a.island !== HOME) return l;
+  if (!ring) return l;
+  if (l.a.island !== HOME) return { ...l, manorTerrainLevel };
+  const k = l.b.island === FLOWER_ISLET ? isletScale(manorTerrainLevel) : 1;
+  const b = k === 1 ? l.b : { ...l.b, x: l.b.x * k, z: l.b.z * k };
   const len = Math.hypot(l.a.x, l.a.z);
   const a = { ...l.a, x: l.a.x + l.a.x / len * ring, z: l.a.z + l.a.z / len * ring };
   if (kind === 'bridge' && ring === 3) {
     // Keep the first Lv3 boards above the grassy lip and the longer span gently bowed.
     const heading = Math.atan2(a.z, a.x);
     const radius = Math.min(len + ring, manorGrassOutline(heading) + .06);
-    return { ...l, a: { ...a, x: Math.cos(heading) * radius, z: Math.sin(heading) * radius, y: .19 }, sag: l.sag * .7, raisedLanding: true, manorTerrainLevel };
+    return { ...l, b, a: { ...a, x: Math.cos(heading) * radius, z: Math.sin(heading) * radius, y: .19 }, sag: l.sag * .7, raisedLanding: true, manorTerrainLevel };
   }
-  return { ...l, a, manorTerrainLevel };
+  return { ...l, a, b, manorTerrainLevel };
 });
 /** Islands reachable from `from` over links of one kind (breadth first, including `from`). */
 export function reachable(islands: Island[], from: IslandId, kind: LinkKind) {

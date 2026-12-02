@@ -1,7 +1,7 @@
 import { inSecondaryCottage } from '../secondary-cottage';
 import { COTTAGE_WIDE_FOOTPRINT, inCottage } from '../layout';
 import { BufferGeometry, Group, InstancedMesh, LineBasicMaterial, LineLoop, Mesh, Object3D, Vector3 } from 'three';
-import { LANDSCAPE, GRASS_PATCH_SIZE, grassPatchId, landscapeBlocked, landscapeItem, landscapePosition, type LandscapeItem } from '../landscape';
+import { LANDSCAPE, GRASS_PATCH_SIZE, grassPatchId, landscapeBlocked, landscapeItem, landscapePosition, sceneryThinned, type LandscapeItem } from '../landscape';
 import { inPond, type PondShape } from '../home-expansion';
 import { BASE_MAT, Geo, P, Rand } from './artisan';
 import * as art from './scenery';
@@ -27,6 +27,8 @@ export class Landscape {
   private pondArt = false;
   private secondaryCottage = false;
   private wideCottage = false;
+  private finished = false;
+  setFinished(finished: boolean) { if (finished === this.finished) return; this.finished = finished; this.key = ''; this.refill(); }
   setWideCottage(wide: boolean) {
     if (wide === this.wideCottage) return;
     this.wideCottage = wide;
@@ -43,20 +45,9 @@ export class Landscape {
       if (id.startsWith('pond-stone:')) {
         if (this.pondArt && !item.spot) return false;
       } else if (!item.spot && this.pondLevel !== 1 && inPond(item.x, item.z, this.pondLevel, .08)) return false;
-      if (!item.spot && this.homeLevel >= 2) {
-        if (this.homeLevel === 3 && id === 'native-tree:small') return false;
-        // Keep the expanded lawn tidy by thinning non-essential stones and bushes without altering saved IDs.
-        if (id.startsWith('rim-stone:') && item.seed % 10 < 6) return false;
-        if (id.startsWith('wild:') && item.kind === 'shrub' && item.seed % 10 < 5) return false;
-        if (id.startsWith('home-lv2:') && (item.kind === 'stone' || item.kind === 'shrub') && item.seed % 10 < 6) return false;
-        if (this.homeLevel === 2 && (item.kind === 'stone' || item.kind === 'shrub' || item.kind === 'flower')) {
-          const inPlot = (Math.abs(item.x - 5.8) < 1.6 && Math.abs(item.z - .4) < 1.4)
-            || (Math.abs(item.x - 3.9) < 1.7 && Math.abs(item.z - 4.2) < 1.4);
-          if (inPlot) return false;
-        }
-      }
-      if (this.homeLevel === 3 && id === 'native-tree:large') return false;
+      if (sceneryThinned(item, this.homeLevel, this.finished)) return false;
     }
+    if (item.island === 'farm' && sceneryThinned(item, this.homeLevel, this.finished)) return false;
     return !this.cleared.has(id) || this.back.has(id);
   };
   private scaleOf = (id: string) => this.cleared.has(id) ? this.back.get(id) ?? 0 : 1;
@@ -151,7 +142,8 @@ export class Landscape {
       const { x, z } = landscapePosition(item, this.pondLevel, this.homeLevel);
       kinds.forEach((tree, i) => {
         tree.visible = i === v && this.shown(id);
-        tree.scale.setScalar(this.scaleOf(id) || 1);
+        // the two old trees keep their trunks' footprint but no longer tower over the expanded house
+        tree.scale.setScalar((this.scaleOf(id) || 1) * (item.island === 'home' && this.homeLevel >= 2 ? .72 : 1));
         tree.position.set(x, item.y ?? 0, z);
       });
     }

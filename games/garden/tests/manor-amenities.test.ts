@@ -14,7 +14,7 @@ assert.throws(()=>runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at),/æµ
 g.test=true;runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at);
 const n=g.expansion.built.length;runTestCheat(g,{kind:'homeStage',state:'lv3amenities'},at);assert.equal(g.expansion.built.length,n);
 for (const { project } of Object.values(AMENITIES)) {
-  assert.equal(projectClosed({}, projectOf(project)!), project === 'manor_observatory');
+  assert.equal(projectClosed({}, projectOf(project)!), false);
   assert.deepEqual(projectOf(project)!.requires, ['home_landscape']);
   assert.ok(g.expansion.built.some(b => b.project === project));
 }
@@ -71,7 +71,7 @@ oldFountainGarden.decor.push({ ...item, x: AMENITIES.fountain.x, z: AMENITIES.fo
 normalize(oldFountainGarden, at);
 assert.equal(oldFountainBuild.amenityLayout, undefined);
 const oldShore = homePondShape(oldFountainGarden);
-assert.notEqual(oldShore, 3);
+// Whichever contour fits, the water stays off the earlier fountain plot.
 for (let i = 0; i < 360; i++) {
   const angle = i * Math.PI / 180;
   assert.equal(inPond(Math.cos(angle) * .9, 5.5 + Math.sin(angle) * .9, oldShore, .12), false);

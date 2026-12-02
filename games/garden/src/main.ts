@@ -21,8 +21,8 @@ import { flowerThumb, fishThumb, decorThumb, dogThumb, isletThumb, treeThumb, im
 import './style.css';
 import { Vector3 } from 'three';
 import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/world';
-import { homeTerrainLevel, liveHomeLv3Milestones, ManorCelebration, POND_CENTER } from './home-expansion';
-import { COTTAGE_AT } from './layout';
+import { homeLv3Complete, homePondShape, homeTerrainLevel, pondCenter, liveHomeLv3Milestones, ManorCelebration } from './home-expansion';
+import { COTTAGE_AT, cottageShift } from './layout';
 import { buildPlant } from './scene/plants';
 import {
   Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
@@ -119,18 +119,21 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const uid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 12);
 const spotName = (id: string) => SPOTS.find((s) => s.id === id)?.name ?? '某个地方';
 /** A rough, friendly description of where a point is: the nearest landmark, never the exact spot. */
-const NOTE_LANDMARKS: { x: number; z: number; name: string }[] = [
-  { x: COTTAGE_AT.x, z: COTTAGE_AT.z, name: '小屋附近' },
-  { x: POND_CENTER.x, z: POND_CENTER.z, name: '池塘边' },
-  ...Array.from({ length: MAIN_PLOTS }, (_, i) => ({ x: plotCenter(i).x, z: plotCenter(i).z, name: '花圃附近' })),
+function noteLandmarks(): { x: number; z: number; name: string }[] {
+  const shift = garden ? cottageShift(garden) : { x: 0, z: 0 }, pond = pondCenter(garden ? homePondShape(garden) : 1);
+  return [
+  { x: COTTAGE_AT.x + shift.x, z: COTTAGE_AT.z + shift.z, name: '小屋附近' },
+  { ...pond, name: '池塘边' },
+  ...(garden && homeLv3Complete(garden) ? [] : Array.from({ length: MAIN_PLOTS }, (_, i) => ({ x: plotCenter(i).x, z: plotCenter(i).z, name: '花圃附近' }))),
   { x: 5.2, z: -3.5, name: '大树附近' },
   { x: 8.65, z: 4.85, name: '吊桥附近' },
-];
+  ];
+}
 function areaName(island: IslandId, x: number, z: number) {
   if (island === FLOWER_ISLET) return '吊桥那边的小岛上';
   if (island !== HOME) return '另一座岛上';
   let best = '草地上', bestD = 4;
-  for (const l of NOTE_LANDMARKS) { const d = Math.hypot(l.x - x, l.z - z); if (d < bestD) { best = l.name; bestD = d; } }
+  for (const l of noteLandmarks()) { const d = Math.hypot(l.x - x, l.z - z); if (d < bestD) { best = l.name; bestD = d; } }
   return best;
 }
 /**
@@ -149,7 +152,7 @@ function rememberGuess(n: Note, c: NoteCircle) {
   const live = new Set((garden?.notes ?? []).filter((x) => !x.foundAt).map((x) => x.id));
   try { localStorage.setItem(NOTE_GUESSES_KEY, JSON.stringify([...noteGuesses].filter((k) => live.has(k.split('@')[0])))); } catch { /* ignore */ }
 }
-const plotName = (i: number) => (i >= MAIN_PLOTS ? '小岛花圃' : '这块地');
+const plotName = (i: number) => (i >= MAIN_PLOTS || (garden && homeLv3Complete(garden)) ? '小岛花圃' : '这块地');
 
 // ---------- rendering the garden ----------
 const shown: string[] = Array(PLOTS).fill('');
@@ -2727,7 +2730,7 @@ for (const id of ['camSeg', 'islandSeg']) $(id).addEventListener('click', (e) =>
  * One button per place in the camera panel, added as each one opens: the islands the garden has (built or
  * under construction) and the lighthouse islet once the garden has a lighthouse.
  */
-const ISLAND_NAMES: Record<string, string> = { home: '主岛', 'flower-islet': '花圃小岛', farm: '农场岛', factory: '工厂岛', mine: '矿洞岛', runway: '跑道岛', 'resource-beach': '海滩山林岛', 'resource-volcano': '火山金属岛', 'resource-snow': '冰雪矿产岛', 'resource-tropical': '热带种子岛' };
+const ISLAND_NAMES: Record<string, string> = { home: '主岛', 'flower-islet': '花圃小岛', 'garden-islet': '花园小岛', farm: '农场岛', factory: '工厂岛', mine: '矿洞岛', runway: '跑道岛', 'resource-beach': '海滩山林岛', 'resource-volcano': '火山金属岛', 'resource-snow': '冰雪矿产岛', 'resource-tropical': '热带种子岛' };
 let islandButtonsKey = '';
 function renderIslandButtons(list: Island[]) {
   // the three runway segments share one button that frames the whole airport

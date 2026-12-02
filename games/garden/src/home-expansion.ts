@@ -119,6 +119,11 @@ export function liveHomeLv3Milestones(g: State, now: number) {
 export const POND_CENTER = { x: -4.7, z: 3.7 };
 
 export type PondShape = 1 | 2 | 3 | 'legacy';
+/** Where the full Lv3 basin's waterfall comes down, clear of the starter wheelbarrow. */
+export const POND_FALL_ANGLE = -2.93;
+const POND_CENTER_LV3 = { x: -5.3, z: 4.0 };
+/** The full Lv3 basin sits further southwest. Smaller contours kept for saved objects stay in place. */
+export const pondCenter = (shape: PondShape) => shape === 3 ? POND_CENTER_LV3 : POND_CENTER;
 type PondOccupants = Partial<Pick<Garden, 'decor' | 'trees' | 'pet'>>;
 
 // The steeply curving front bay can cross the side of the old basin even
@@ -152,16 +157,17 @@ export function homePondShape(g: State & PondOccupants): PondShape {
       || g.trees?.some(o => nearBank(o, .75))
       || (g.pet?.bed && nearBank(g.pet.bed, .5));
   };
-  if (overlaps(2)) return 'legacy';
-  return level === 3 && !overlaps(3) ? 3 : 2;
+  // The full basin has moved, so it does not cover all of the Lv2 one: try it on its own first.
+  if (level === 3 && !overlaps(3)) return 3;
+  return overlaps(2) ? 'legacy' : 2;
 }
 
 function pondRadius(shape: PondShape, angle: number) {
   const x = Math.cos(angle), z = Math.sin(angle);
   const expanded = shape !== 1;
-  const rx = x < 0 ? (shape === 3 ? 4.80 : shape === 2 ? 3.55 : expanded ? 2.3 : 1.55)
+  const rx = x < 0 ? (shape === 3 ? 4.15 : shape === 2 ? 3.55 : expanded ? 2.3 : 1.55)
     : 1.55 + Math.max(0, z) ** 2 * (shape === 3 ? 5.2 : shape === 2 ? 1.35 : 0);
-  const rz = z > 0 ? (shape === 3 ? 4.45 : shape === 2 ? 2.85 : expanded ? 1.85 : 1.2)
+  const rz = z > 0 ? (shape === 3 ? 3.85 : shape === 2 ? 2.85 : expanded ? 1.85 : 1.2)
     : (shape === 3 ? .98 : shape === 2 ? 1.42 : 1.2);
   const scallop = shape === 2 || shape === 3
     ? (Math.sin(3 * angle + .72) - Math.sin(.72)) * .096 + Math.sin(5 * angle) * .094
@@ -174,9 +180,16 @@ function pondRadius(shape: PondShape, angle: number) {
   // the south fence and the island rim. Keep the lamp on its dry shoulder.
   const terraceArc = (coveAngle - .25) / 1.15;
   const frontBay = terraceArc > 0 && terraceArc < 1
-    ? Math.sin(Math.PI * terraceArc) ** 2 * (shape === 3 ? 3.6 : shape === 2 ? .55 : 0)
+    ? Math.sin(Math.PI * terraceArc) ** 2 * (shape === 3 ? 3.35 : shape === 2 ? 1.15 : 0)
     : 0;
   return 1 / Math.hypot(x / rx, z / rz) + scallop - lanternCove + frontBay;
+}
+
+/** The waterfall's rocks stand on the bank outside the waterline (pond-local). */
+function onFallRocks(dx: number, dz: number, margin: number) {
+  const c = Math.cos(POND_FALL_ANGLE), s = Math.sin(POND_FALL_ANGLE);
+  const out = dx * c + dz * s - pondRadius(3, POND_FALL_ANGLE), side = Math.abs(dz * c - dx * s);
+  return out > -margin && out < 1.35 + margin && side < 1.85 + margin;
 }
 
 /** Pond-local coordinates along the shoreline. Margin is measured radially in world units. */
@@ -184,13 +197,15 @@ export function pondPoint(shape: PondShape, angle: number, margin = 0) {
   const r = Math.max(0, pondRadius(shape, angle) + margin);
   return { x: Math.cos(angle) * r, z: Math.sin(angle) * r };
 }
+/** On the pond's ground: its water and, for the full Lv3 basin, the waterfall's rocks. */
 export function inPond(x: number, z: number, shape: PondShape = 1, margin = 0) {
-  const dx = x - POND_CENTER.x, dz = z - POND_CENTER.z;
+  const center = pondCenter(shape), dx = x - center.x, dz = z - center.z;
   if (shape === 1 || shape === 'legacy') {
     const rx = shape === 'legacy' && dx < 0 ? 2.3 : 1.55;
     const rz = shape === 'legacy' && dz > 0 ? 1.85 : 1.2;
     return (dx / (rx + margin)) ** 2 + (dz / (rz + margin)) ** 2 < 1;
   }
-  if (dx < -4.7 - margin || dx > 6.5 + margin || dz < -1.6 - margin || dz > 6.5 + margin) return false;
+  if (dx < -4.9 - margin || dx > 6.5 + margin || dz < -2.9 - margin || dz > 6.5 + margin) return false;
+  if (shape === 3 && onFallRocks(dx, dz, margin)) return true;
   return Math.hypot(dx, dz) < pondRadius(shape, Math.atan2(dz, dx)) + margin;
 }

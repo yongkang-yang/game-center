@@ -1,7 +1,7 @@
 import { cottagePoint, inCottage, islandRadius } from './layout.js';
-import { HOME, FLOWER_ISLET, ISLAND_DESIGN, manorIslandPose, toLocal, toWorld, homeOutline, type IslandId } from './islands.js';
+import { HOME, FARM, FLOWER_ISLET, nearGardenDock, ISLAND_DESIGN, isletSceneryPoint, manorIslandPose, toLocal, toWorld, homeOutline, type IslandId } from './islands.js';
 import { ISLAND_SCENERY } from './island-scenery.js';
-import { inPond, POND_CENTER, pondPoint, type PondShape } from './home-expansion.js';
+import { inPond, pondCenter, pondPoint, type PondShape } from './home-expansion.js';
 
 export type LandscapeKind = 'flower' | 'shrub' | 'grass' | 'stone' | 'tree' | 'mushroom';
 export const LANDSCAPE_VERSION = 1;
@@ -138,13 +138,42 @@ export const LANDSCAPE_SPOTS = new Map(LANDSCAPE.filter((item) => item.spot).map
 
 /** Removable scenery follows its island or pond bank as the manor grows. */
 export function landscapePosition(item: LandscapeItem, pondLevel: PondShape, terrainLevel = 1) {
-  if (item.island !== HOME && terrainLevel > 1) return toWorld(manorIslandPose(item.island, terrainLevel), item.lx, item.lz);
+  if (item.island !== HOME && terrainLevel > 1) {
+    const l = item.island === FLOWER_ISLET ? isletSceneryPoint(item.id, item.lx, item.lz, terrainLevel) : { x: item.lx, z: item.lz };
+    return toWorld(manorIslandPose(item.island, terrainLevel), l.x, l.z);
+  }
+  const center = pondCenter(pondLevel);
   if (item.id === 'native-bush' && inPond(item.x, item.z, pondLevel, item.radius * .5)) {
-    const angle = Math.atan2(item.z - POND_CENTER.z, item.x - POND_CENTER.x);
-    const bank = pondPoint(pondLevel, angle, .48);
-    return { x: POND_CENTER.x + bank.x, z: POND_CENTER.z + bank.z };
+    const angle = Math.atan2(item.z - center.z, item.x - center.x);
+    let bank = pondPoint(pondLevel, angle, .48);
+    // the full basin's waterfall stands on this stretch of bank, so the bush steps round it
+    if (inPond(center.x + bank.x, center.z + bank.z, pondLevel, item.radius * .3)) bank = pondPoint(pondLevel, -1.65, .48);
+    return { x: center.x + bank.x, z: center.z + bank.z };
   }
   if (!item.id.startsWith('pond-stone:')) return item;
   const rim = pondPoint(pondLevel, Number(item.id.slice('pond-stone:'.length)) * Math.PI / 8, .12);
-  return { x: POND_CENTER.x + rim.x, z: POND_CENTER.z + rim.z };
+  return { x: center.x + rim.x, z: center.z + rim.z };
+}
+
+/** Earth plots reserved beside the Lv2 garden. */
+export const LV2_RESERVED = [
+  { x: 5.8, z: .4, w: 2.6, d: 2.2, rot: -.07 },
+  { x: 4.5, z: 5.05, w: 2.8, d: 2.1, rot: .05 },
+] as const;
+
+/**
+ * Scenery the expanded lawn no longer draws. It cannot be tapped, so the rules must not ask anyone to clear it
+ * and the dog must not walk around it. Saved IDs stay untouched.
+ */
+export function sceneryThinned(item: LandscapeItem, terrainLevel: number, finished = false) {
+  if (item.island === FARM) return finished && nearGardenDock(item.lx, item.lz);
+  if (item.island !== HOME || item.spot || terrainLevel < 2) return false;
+  // Nothing grows on the reserved earth, whatever its kind.
+  if (terrainLevel === 2 && ['stone', 'shrub', 'flower'].includes(item.kind)
+    && LV2_RESERVED.some(p => Math.abs(item.x - p.x) < p.w / 2 + .3 && Math.abs(item.z - p.z) < p.d / 2 + .3)) return true;
+  if (item.id.startsWith('rim-stone:')) return item.seed % 10 < 6;
+  if (item.id.startsWith('wild:') && item.kind === 'shrub') return item.seed % 10 < 5;
+  if (item.id.startsWith('home-lv2:') && (item.kind === 'stone' || item.kind === 'shrub')) return item.seed % 10 < 6;
+  // Weeds between the old beds go with the beds.
+  return item.id.startsWith('bed-tuft:') && finished;
 }
