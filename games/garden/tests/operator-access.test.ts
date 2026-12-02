@@ -4,7 +4,8 @@ import { operatorPOST } from '../../../api/garden/operator.js';
 import { newGarden, applyAll, type Garden } from '../src/sim.js';
 import { runTestCheat } from '../../../lib/garden-test-tools.js';
 import { accountBalances } from '../../../lib/garden-ledger.js';
-import type { Sql } from '../../../lib/garden-store.js';
+import { load, type Sql } from '../../../lib/garden-store.js';
+import { setIdentityStoreForTests, sha256 } from '../../../lib/game-db.js';
 import type { TestCheat } from '../src/test-garden.js';
 import type { LedgerEvent } from '../src/economy.js';
 import { capacity, usedSP, reservedSP, have } from '../src/materials.js';
@@ -98,6 +99,55 @@ try {
   assert.equal((await post(lv3Preview, null)).status, 401);
   assert.equal((await post(lv3Preview, 'wrong')).status, 401);
   assert.equal(queries, 0);
+
+  // Deletion requires both credentials, the original creator, and a strict test flag.
+  setIdentityStoreForTests(null);
+  const creator = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const other = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const secret = 'fixture-player-secret'.repeat(2);
+  const secretHash = await sha256(secret);
+  let state: { test?: unknown; members?: { id: string }[]; deletedTest?: boolean } = {
+    test: true, members: [{ id: creator }, { id: other }],
+  };
+  let deletions = 0;
+  const deleteSql = (async (parts: TemplateStringsArray, ...values: unknown[]) => {
+    const query = parts.join('?');
+    if (query.startsWith('SELECT secret_hash')) return [{ secret_hash: secretHash }];
+    if (query.startsWith('SELECT state, version')) {
+      assert.match(query, /state->'deletedTest' IS DISTINCT FROM 'true'::jsonb/);
+      return state.deletedTest ? [] : [{ state, version: 1 }];
+    }
+    assert.match(query, /SET state = '{"deletedTest":true}'::jsonb,/);
+    assert.match(query, /version = version \+ 1/);
+    assert.match(query, /WHERE code = \? AND state->'test' = 'true'::jsonb AND state#>>'\{members,0,id\}' = \?/);
+    if (values[0] !== 'ABCDEF' || state.test !== true || values[1] !== state.members?.[0]?.id) return [];
+    state = { deletedTest: true };
+    deletions++;
+    return [{ code: 'ABCDEF' }];
+  }) as unknown as Sql;
+  const remove = (player = creator, playerSecret = secret, pairCode = 'ABCDEF', auth = token) =>
+    operatorPOST(new Request('https://garden.test/api/garden/operator', {
+      method: 'POST', body: JSON.stringify({ op: 'deleteTest', code: pairCode }),
+      headers: { 'x-operator-token': auth, 'x-player-id': player, 'x-player-secret': playerSecret },
+    }), () => deleteSql);
+  try {
+    assert.equal((await remove(creator, secret, 'ABCDEF', 'wrong')).status, 401);
+    assert.equal((await remove(creator, 'wrong'.repeat(8))).status, 401);
+    assert.equal((await remove(creator, secret, 'ABCDEF!')).status, 400);
+    assert.equal((await remove(other)).status, 404);
+    assert.equal((await remove(creator, secret, 'NOPQRS')).status, 404);
+    for (const flag of [false, 'true', undefined]) {
+      state.test = flag;
+      assert.equal((await remove()).status, 404);
+    }
+    assert.equal(deletions, 0);
+    state.test = true;
+    assert.equal((await remove()).status, 200);
+    assert.deepEqual(state, { deletedTest: true });
+    await assert.rejects(load(deleteSql, 'ABCDEF'), { status: 404 });
+    assert.equal((await remove()).status, 404);
+    assert.equal(deletions, 1);
+  } finally { setIdentityStoreForTests(undefined); }
 
   const actions: TestCheat[] = [
     ...(['lv3ready', 'lv3land', 'lv3complete', 'lv3amenities'] as const).map(state => ({ kind: 'homeStage' as const, state })),
