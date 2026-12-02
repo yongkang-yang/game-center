@@ -4,9 +4,8 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
-  { id: '2026-12-03-parallel-construction', date: '2026-12-03', title: '主岛和工厂岛可以一起施工', items: [
-    '工厂岛施工时，也能开启主岛工程。建设页会分别显示各工地的奠基石、捐料和施工进度。',
-    '主岛地皮外扩完成后，就可以开启池塘扩建。',
+  { id: '2026-12-03-parallel-construction', date: '2026-12-03', title: '建设支持并行施工', items: [
+    '满足条件的工程可以同时施工。建设页会分别显示各工地的奠基石、捐料和施工进度。',
   ] },
   { id: '2026-12-02-return-from-test', date: '2026-12-02', title: '从测试花园返回', items: [
     '在「测试花园」面板里点「返回原花园」，即可回到平时照料的花园。',
