@@ -7,7 +7,8 @@ export async function GET(req: Request) {
   if (!hasLedgerAdminToken(req)) return json({ ok: true });
   try {
     const sql = gameDb('garden');
-    const [row] = await sql`SELECT current_database() AS db, (SELECT count(*) FROM players)::int AS players, (SELECT count(*) FROM gardens)::int AS gardens`;
+    const [row] = await sql`SELECT current_database() AS db, (SELECT count(*) FROM players)::int AS players,
+      (SELECT count(*) FROM gardens WHERE state->'deletedTest' IS DISTINCT FROM 'true'::jsonb)::int AS gardens`;
     // which integrations are configured (never the secrets themselves); GitHub access is checked live
     let github: string = process.env.GITHUB_TOKEN ? 'set' : 'missing';
     if (process.env.GITHUB_TOKEN) {

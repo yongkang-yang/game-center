@@ -4,6 +4,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-02-return-from-test', date: '2026-12-02', title: '从测试花园返回', items: [
+    '在「测试花园」面板里点「返回原花园」，即可回到平时照料的花园。',
+    '在运营面板里，可以手动删除自己创建的测试花园。',
+  ] },
   { id: '2026-12-01-waterside', date: '2026-12-01', title: '沿池岸散步', items: [
     '扩建后的主宅屋顶更醒目。池岸多了浅滩和花草，鱼儿也会游得更开。',
     '看不见的小石头不会再挡住预留地的开工。',

@@ -88,6 +88,20 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST') {
       const b = JSON.parse(body);
       if (b.op === 'createTest') { const c = Math.random().toString(36).slice(2, 8).toUpperCase(); const g = newGarden(b.name || '测试花园', { id, nick: b.nick || '测试' }, now); g.test = true; gardens.set(c, g); return send(res, 200, { code: c }); }
+      if (b.op === 'deleteTest') {
+        if (typeof b.code !== 'string' || !/^[0-9A-Z]{6}$/.test(b.code)) return send(res, 400, { error: '测试花园配对码无效' });
+        if (devIdentity) {
+          try {
+            if (!await checkPlayer(playersSql, id, String(req.headers['x-player-secret'] ?? ''), false)) {
+              throw new HttpError(401, '缺少有效的玩家凭证');
+            }
+          } catch (e) { return reply(fail(e)); }
+        }
+        const g = gardens.get(b.code);
+        if (g?.test !== true || g.members[0]?.id !== id) return send(res, 404, { error: '找不到可用的花园，请检查一下配对码' });
+        gardens.delete(b.code);
+        return send(res, 200, { ok: true });
+      }
       if (b.op === 'cheat') {
         const g = gardens.get(String(b.code)); if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
         try { return send(res, 200, { message: runTestCheat(g, b.cheat, now + (g.testSkew ?? 0)) }); }
@@ -102,7 +116,10 @@ http.createServer(async (req, res) => {
       }
       return send(res, 400, { error: '未知操作' });
     }
-    if (url.searchParams.has('list')) return send(res, 200, { gardens: [...gardens].map(([c, g]) => ({ code: c, name: g.name, members: g.members.length, test: !!g.test, updatedAt: now })) });
+    if (url.searchParams.has('list')) return send(res, 200, { gardens: [...gardens].map(([c, g]) => ({
+      code: c, name: g.name, members: g.members.length, test: g.test === true,
+      canDelete: g.test === true && g.members[0]?.id === id, updatedAt: now,
+    })) });
     const c = String(url.searchParams.get('code')), reason = String(url.searchParams.get('reason') ?? '').trim();
     const g = gardens.get(c); if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
     if ([...reason].length < 2) return send(res, 400, { error: '请写明查看原因（2-80 字），玩家会看到这条原因' });
@@ -116,7 +133,15 @@ http.createServer(async (req, res) => {
     const now = Date.now() + skew + (tg?.testSkew ?? 0); // only test gardens carry their own skew
     try {
       if (req.method === 'GET') {
-        if (url.searchParams.has('mine')) return send(res, 200, { gardens: [...gardens].filter(([, g]) => g.members.some((m) => m.id === id)).reverse().map(([code, g]) => ({ code, name: g.name })) });
+        if (url.searchParams.has('mine')) {
+          const mine = [...gardens]
+            .filter(([, g]) => g.members.some((m) => m.id === id))
+            .filter(([, g]) => !url.searchParams.has('regular') || g.test !== true)
+            .reverse()
+            .sort(([, a], [, b]) => Number(a.test === true) - Number(b.test === true))
+            .slice(0, 5);
+          return send(res, 200, { gardens: mine.map(([code, g]) => ({ code, name: g.name })) });
+        }
         if (!tg) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
         if (!tg.members.some((m) => m.id === id)) return send(res, 403, { error: '你还不是这个花园的成员' });
         const g = structuredClone(tg);

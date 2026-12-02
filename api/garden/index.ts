@@ -32,8 +32,10 @@ export async function gardenGET(req: Request, database: () => Sql) {
     await checkPlayer(sql, id, secret, true, req);
     const params = new URL(req.url).searchParams;
     if (params.has('mine')) {
+      const regularOnly = params.has('regular');
       const rows = await sql`SELECT code, state->>'name' AS name FROM gardens
         WHERE state->'members' @> ${JSON.stringify([{ id }])}::jsonb
+          AND (NOT ${regularOnly}::boolean OR state->'test' IS DISTINCT FROM 'true'::jsonb)
         ORDER BY COALESCE((state->>'test') = 'true', false), updated_at DESC LIMIT 5`;
       return json({ gardens: rows.map((r) => ({ code: String(r.code), name: String(r.name ?? '') })) });
     }
