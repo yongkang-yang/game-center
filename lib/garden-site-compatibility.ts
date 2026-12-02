@@ -1,3 +1,4 @@
+import { activeSites, PARALLEL_SITE_CAPABILITY } from '../games/garden/src/expansion.js';
 import { homeDone } from '../games/garden/src/home-expansion.js';
 import { HOME } from '../games/garden/src/islands.js';
 import type { Garden } from '../games/garden/src/sim.js';
@@ -16,11 +17,11 @@ const legacySites = new Set([
 ]);
 
 export function requireSupportedGardenSite(g: Pick<Garden, 'expansion'>, advertisedSites?: string | null, settleThrough?: number) {
-  const site = g.expansion?.site;
-  if (!site || (settleThrough !== undefined && site.readyAt && site.readyAt <= settleThrough)) return;
-  const { project } = site;
-  const supported = advertisedSites == null ? legacySites.has(project) : advertisedSites.split(',').includes(project);
-  if (!supported) throw new HttpError(409, '花园有新版本了，请刷新页面后再继续', 'refresh_required');
+  const sites = activeSites(g.expansion).filter(site => settleThrough === undefined || !site.readyAt || site.readyAt > settleThrough);
+  const supported = advertisedSites == null ? legacySites : new Set(advertisedSites.split(','));
+  if ((sites.length > 1 && !supported.has(PARALLEL_SITE_CAPABILITY)) || sites.some(site => !supported.has(site.project))) {
+    throw new HttpError(409, '花园有新版本了，请刷新页面后再继续', 'refresh_required');
+  }
 }
 
 export function gardenClientView(g: Garden, who: string, advertisedSites?: string | null) {

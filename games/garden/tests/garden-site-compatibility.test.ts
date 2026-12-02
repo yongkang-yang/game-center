@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { gardenGET, gardenPOST } from '../../../api/garden/index.js';
 import { setIdentityStoreForTests, sha256 } from '../../../lib/game-db.js';
 import type { Sql } from '../../../lib/garden-store.js';
-import { PROJECTS } from '../src/expansion.js';
+import { PARALLEL_SITE_CAPABILITY, PROJECTS } from '../src/expansion.js';
 import { HOUR, newGarden, type Garden } from '../src/sim.js';
 import { runTestCheat } from '../../../lib/garden-test-tools.js';
 import { HOME } from '../src/islands.js';
@@ -13,7 +13,8 @@ const first = '11111111-1111-4111-8111-111111111111';
 const second = '22222222-2222-4222-8222-222222222222';
 const secret = 'test-player-credential-for-site-compatibility';
 const hash = await sha256(secret);
-const clientSites = PROJECTS.map(p => p.id).join(',');
+const singleSiteClient = PROJECTS.map(p => p.id).join(',');
+const clientSites = `${singleSiteClient},${PARALLEL_SITE_CAPABILITY}`;
 const build = process.env.VERCEL_GIT_COMMIT_SHA;
 process.env.VERCEL_GIT_COMMIT_SHA = 'new-garden-build';
 setIdentityStoreForTests(null);
@@ -121,6 +122,21 @@ try {
     assert.equal(replyHome.level, expectedLevel);
   }
   assert.equal(saved.islands.find(island => island.id === HOME)!.level, 2);
+
+  // An old tab cannot open a concurrent job or act on a garden with both jobs active.
+  saved = newGarden('Parallel construction', { id: first, nick: 'A' }, now);
+  saved.loc = null;
+  saved.expansion.built.push(...(['farm', 'pigsty', 'barn'] as const).map(project => ({ project, at: now, by: [first], names: ['A'] })));
+  assert.equal((await gardenPOST(request(first, singleSiteClient, act('factory')), database)).status, 200);
+  const beforeParallel = writes;
+  await expectRefresh(await gardenPOST(request(first, singleSiteClient, act('home_land')), database));
+  assert.equal(writes, beforeParallel);
+  assert.equal(saved.expansion.parallelSite, undefined);
+  const concurrent = await gardenPOST(request(first, clientSites, act('home_land')), database);
+  assert.equal(concurrent.status, 200);
+  assert.equal((await concurrent.json()).garden.expansion.parallelSite.project, 'home_land');
+  await expectRefresh(await gardenGET(request(first, singleSiteClient), database));
+  await expectRefresh(await gardenPOST(request(first, singleSiteClient, act('home_pond')), database));
 
   // Current pages also show the refresh affordance when the server cannot use a commit SHA.
   const originalFetch = globalThis.fetch;
