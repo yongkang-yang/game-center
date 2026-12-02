@@ -618,14 +618,14 @@ export function upcomingMemos(g: Garden, now: number, count = 4) {
   }).filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => a.inDays - b.inDays).slice(0, count);
 }
 
-// ---------- wishes (feature requests mirrored in Linear) ----------
+// ---------- wishes (GitHub issues) ----------
 export interface Wish {
   id: string; title: string; body: string; by: string; at: number; issueId: string; identifier: string; url: string; state: string; stateType: string; checkedAt: number;
-  /** 'github': a GitHub issue (current); missing = an older wish filed straight into Linear */
+  /** 'github': a GitHub issue (current); missing = a legacy wish whose last saved state is kept */
   source?: 'github';
   /** 'bug': a bug report from the 反馈问题 tab; missing = a wish */
   kind?: 'bug';
-  /** what the sync has already told the GitHub issue (so it comments once): 'planned' | 'done' */
+  /** legacy sync note field retained on older saved wishes ('planned' | 'done') */
   pushed?: string;
 }
 

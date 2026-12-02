@@ -2167,7 +2167,7 @@ $('locMine').addEventListener('click', () => {
   }, () => toast('没拿到位置权限', 'bad'), { timeout: 10_000 });
 });
 
-// ---------- wishes (GitHub issues, scheduled via Linear) ----------
+// ---------- wishes (GitHub issues; 'planned' label = planned, closed = done) ----------
 const WISH_KEY = 'garden:wishSeen';
 const STATE_LABEL: Record<string, string> = { triage: '收到了', backlog: '收到了', unstarted: '计划中', started: '计划中', completed: '做好了', canceled: '没做' };
 let wishLinked = true;
