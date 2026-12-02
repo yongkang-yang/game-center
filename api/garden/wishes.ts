@@ -1,14 +1,13 @@
-// The garden's wish board. Each wish is a GitHub issue (user-facing); the developer groups wishes into
-// Plane issues by pasting the GitHub links into them. When such a Plane issue is scheduled or done, the
-// Plane webhook labels / comments on / closes the GitHub issues, and the board shows 收到了 · 计划中 · 做好了.
+// The garden's wish board. Each wish or bug report opens a GitHub issue (user-facing); progress is
+// recorded on the GitHub issue itself: the 'planned' label (or an assignee) means planned (计划中),
+// closing the issue means done (做好了), and closing as not_planned means canceled (没做).
 //   GET  /api/garden/wishes?code=XXXXXX            -> { wishes, linked }   (syncs states every few minutes)
 //   POST /api/garden/wishes { code, title, body, kind?, info? } -> { wishes, linked }   (opens a GitHub issue;
 //        kind 'bug' files a bug report labelled 'bug', with the device details in `info`)
-// Older wishes were filed straight into Plane; those keep following their Plane issue.
+// Older wishes whose source is not 'github' retain their last saved state with no external lookup.
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
 import { load, update, normCode, requireGardenMember, asGardenMiss } from '../../lib/garden-store.js';
 import { rateBucket, reserveRateLimit } from '../../lib/api-rate-limits.js';
-import { issuesByIds, planeReady } from '../../lib/plane.js';
 import { githubReady, createGhIssue, getGhIssue, wishStateOf } from '../../lib/github.js';
 import { normalize, Wish, Garden } from '../../games/garden/src/sim.js';
 import { issueFor, type BugInfo } from '../../games/garden/src/feedback.js';
@@ -30,7 +29,7 @@ async function member(req: Request, code: string) {
 const reply = (g: Garden) => json({ wishes: g.wishes, linked: githubReady() });
 const final = (w: Wish) => w.stateType === 'completed' || w.stateType === 'canceled';
 
-/** Read GitHub status; only the authenticated Plane webhook pushes developer progress. */
+/** Read GitHub issue status ('planned' label or assignee -> started, closed -> completed/canceled). */
 async function syncGithub(w: Wish): Promise<Partial<Wish>> {
   const issue = await getGhIssue(Number(w.issueId));
   return { ...wishStateOf(issue), url: issue.html_url };
@@ -43,21 +42,11 @@ export async function GET(req: Request) {
     const now = Date.now();
     const stale = g.wishes.filter((w) => now - w.checkedAt > CHECK_EVERY && !final(w));
     const gh = stale.filter((w) => w.source === 'github');
-    const lin = stale.filter((w) => w.source !== 'github');
     const changes = new Map<string, Partial<Wish>>();
     if (gh.length && githubReady()) {
       for (const w of gh) {
         try { changes.set(w.id, await syncGithub(w)); } catch { /* try again next time */ }
       }
-    }
-    if (lin.length && planeReady()) {
-      try {
-        const found = await issuesByIds(lin.map((w) => w.issueId));
-        for (const i of found) {
-          const w = lin.find((x) => x.issueId === i.id || x.issueId === i.externalId);
-          if (w) changes.set(w.id, { issueId: i.id, state: i.state.name, stateType: i.state.type, identifier: i.identifier, url: i.url });
-        }
-      } catch { /* ignore */ }
     }
     if (!changes.size) return reply(g);
     const { g: g2 } = await update(sql, code, (x, now) => {

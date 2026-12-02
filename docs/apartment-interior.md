@@ -1,6 +1,6 @@
 # DUET-94 室内模型
 
-按 [DUET-94](https://app.plane.so/yongkang/browse/DUET-94) 评论区的户型图和四张室内照片建模，并合并到岛上现有小屋。保留红瓦屋顶、木梁和门廊风格，按真实室内户型统一地面层外墙门窗；室内与室外共用同一套活动部件。
+按 [DUET-94](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-94) 评论区的户型图和四张室内照片建模，并合并到岛上现有小屋。保留红瓦屋顶、木梁和门廊风格，按真实室内户型统一地面层外墙门窗；室内与室外共用同一套活动部件。
 
 ![室内总览](../assets/garden/blender/apartment-interior-overview.png)
 

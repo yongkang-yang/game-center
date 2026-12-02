@@ -1,36 +1,36 @@
 {
   "workspace": "yongkang",
-  "web_url": "https://app.plane.so/yongkang",
+  "web_url": "https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang",
   "projects": [
     {
-      "id": "3df72bd7-fff6-4eae-b5e9-f5c4b4a49b38",
+      "id": "979e1bd1-f970-4317-99ad-44f5c73c2a94",
       "identifier": "DUET",
       "name": "Duet Garden",
-      "url": "https://app.plane.so/yongkang/projects/3df72bd7-fff6-4eae-b5e9-f5c4b4a49b38/work-items/"
+      "url": "https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/projects/979e1bd1-f970-4317-99ad-44f5c73c2a94/work-items/"
     },
     {
-      "id": "549c5bbf-a57f-4b1e-95c3-f6497a06903e",
+      "id": "e240c1f3-e4ad-4648-bb02-bed520850d57",
       "identifier": "DEFUSE",
       "name": "Defuse Duo",
-      "url": "https://app.plane.so/yongkang/projects/549c5bbf-a57f-4b1e-95c3-f6497a06903e/work-items/"
+      "url": "https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/projects/e240c1f3-e4ad-4648-bb02-bed520850d57/work-items/"
     },
     {
-      "id": "0517e82c-e6e2-4914-a572-18a5bf0f77bc",
+      "id": "e279d0c2-a49a-49c1-aa98-3f797df3832b",
       "identifier": "WOOD",
       "name": "Woodslide",
-      "url": "https://app.plane.so/yongkang/projects/0517e82c-e6e2-4914-a572-18a5bf0f77bc/work-items/"
+      "url": "https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/projects/e279d0c2-a49a-49c1-aa98-3f797df3832b/work-items/"
     },
     {
-      "id": "45c6f490-9c17-4afb-ac3d-fe1e891eb178",
+      "id": "074689a6-4931-4f22-a2bd-8283ebe9aa95",
       "identifier": "SHAPE",
       "name": "Shapeline",
-      "url": "https://app.plane.so/yongkang/projects/45c6f490-9c17-4afb-ac3d-fe1e891eb178/work-items/"
+      "url": "https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/projects/074689a6-4931-4f22-a2bd-8283ebe9aa95/work-items/"
     },
     {
-      "id": "d8fe108d-577f-491b-8128-69bc01073638",
+      "id": "edb38c2f-c873-43d0-b7af-c87931c8d40c",
       "identifier": "GRID",
       "name": "Gridtown",
-      "url": "https://app.plane.so/yongkang/projects/d8fe108d-577f-491b-8128-69bc01073638/work-items/"
+      "url": "https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/projects/edb38c2f-c873-43d0-b7af-c87931c8d40c/work-items/"
     }
   ],
   "repository_paths": {
