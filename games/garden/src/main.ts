@@ -3088,10 +3088,13 @@ addEventListener('offline', () => manorCelebration.pause());
   const joinCode = q.get('join')?.toUpperCase().replace(/[^0-9A-Z]/g, '');
   if (operator.active) { code = ''; await operatorBoot(); return; }
   void checkIdentity();
+  let requestedCode: string | null = null;
   try {
     if (joinCode && joinCode !== code) { openWelcome(undefined, joinCode); return; }
     if (!code) { if (justPaired()) await recoverGarden(); else openWelcome(); return; }
-    const reply = await api.get(code);
+    requestedCode = code;
+    const reply = await api.get(requestedCode);
+    if (code !== requestedCode) return;
     loadProgress.set('garden', 1);
     await enter(reply, null);
     if (!reply.garden.pet) loadProgress.skip('dog');
@@ -3101,6 +3104,7 @@ addEventListener('offline', () => manorCelebration.pause());
     await world.warmUp();
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   } catch (e) {
+    if (requestedCode !== null && code !== requestedCode) return;
     if (e instanceof ApiError && (e.status === 403 || e.status === 404)) { forget(); openWelcome(e.message); }
     // another device is playing: only the "continue here" dialog shows; the garden itself is fine
     else if (e instanceof ApiError && e.code === 'device_inactive') { /* dialog already open */ }
