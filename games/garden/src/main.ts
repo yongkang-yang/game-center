@@ -58,13 +58,17 @@ let me = getPlayer().id;
 const syncMe = () => { me = operator.active && operator.viewAs ? operator.viewAs : getPlayer().id; };
 addEventListener('storage', (e) => {
   if (e.key !== 'gamecenter:player' && e.key !== 'garden:code' && e.key !== null) return;
-  if (e.key === 'garden:code') code = e.newValue ?? '';
+  if (e.key === 'garden:code') {
+    if (operator.active) return;
+    code = e.newValue ?? '';
+  }
   if (e.key === 'gamecenter:player' || e.key === null) { location.reload(); return; }
   syncMe(); garden = null; mysteriesUI.reset(); observationsUI.reset(); gardenObservations.reset(); dogFinds.sync('', '');
   manorCelebration.pause();
   document.querySelectorAll<HTMLElement>('.modal').forEach((el) => { el.hidden = true; });
   document.querySelectorAll('.mystery-discovery').forEach((el) => el.remove());
-  $('hud').hidden = true; void refresh(false);
+  if (!code) openWelcome();
+  else { $('hud').hidden = true; void refresh(false); }
 });
 const CODE_KEY = 'garden:code';
 const LAST_REGULAR_GARDEN_KEY = 'garden:last-regular-code';
@@ -585,13 +589,9 @@ async function returnToRegularGarden() {
     }
   }
   if (!target) {
-    // The membership list orders regular gardens before test gardens.
-    const { gardens } = await api.mine();
-    const candidate = gardens[0]?.code;
-    if (!candidate || candidate === code || (await api.get(candidate)).garden.test) {
-      throw new Error('当前账号没有可返回的普通花园');
-    }
-    target = candidate;
+    const { gardens } = await api.mine(true);
+    target = gardens[0]?.code ?? null;
+    if (!target || target === code || (await api.get(target)).garden.test) throw new Error('当前账号没有可返回的普通花园');
   }
   localStorage.setItem(CODE_KEY, target);
   location.reload();
@@ -2889,7 +2889,7 @@ $('pairLogin').addEventListener('click', () => {
   $('pairInput').focus();
 });
 $('pairBack').addEventListener('click', () => { switchTab('create'); });
-/** Ask the next normal boot to find a garden for the current player. */
+/** Set just before reloading after a pairing-code sign-in: the next boot looks up the player's garden. */
 const PAIRED_KEY = 'garden:just-paired';
 function justPaired() {
   try { return sessionStorage.getItem(PAIRED_KEY) === '1'; } catch { return false; }
@@ -3156,16 +3156,16 @@ async function operatorBoot() {
         if (!confirm(`永久删除测试花园「${gd.name || '（未命名）'}」（${gd.code}）？花园进度将无法恢复。`)) return;
         b.disabled = remove.disabled = true;
         try {
+          const deletingCurrent = localStorage.getItem(CODE_KEY) === gd.code;
+          let previous = deletingCurrent ? localStorage.getItem(LAST_REGULAR_GARDEN_KEY) : null;
+          if (deletingCurrent && !previous) previous = (await api.mine(true)).gardens[0]?.code ?? null;
           await operatorApi.deleteTest(gd.code);
           row.remove();
           try {
-            if (localStorage.getItem(CODE_KEY) === gd.code) {
-              const previous = localStorage.getItem(LAST_REGULAR_GARDEN_KEY);
+            const current = localStorage.getItem(CODE_KEY);
+            if (deletingCurrent && (current === gd.code || !current)) {
               if (previous) localStorage.setItem(CODE_KEY, previous);
-              else {
-                localStorage.removeItem(CODE_KEY);
-                sessionStorage.setItem(PAIRED_KEY, '1');
-              }
+              else localStorage.removeItem(CODE_KEY);
             }
           } catch { /* Storage is optional. */ }
           toast('测试花园已删除');

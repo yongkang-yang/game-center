@@ -136,6 +136,7 @@ http.createServer(async (req, res) => {
         if (url.searchParams.has('mine')) {
           const mine = [...gardens]
             .filter(([, g]) => g.members.some((m) => m.id === id))
+            .filter(([, g]) => !url.searchParams.has('regular') || g.test !== true)
             .reverse()
             .sort(([, a], [, b]) => Number(a.test === true) - Number(b.test === true))
             .slice(0, 5);

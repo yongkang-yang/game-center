@@ -161,7 +161,9 @@ const sandbox = {
 };
 
 export const api = {
-  mine: () => call<{ gardens: { code: string; name: string }[] }>('GET', undefined, '?mine=1'),
+  mine: (regularOnly = false) => call<{ gardens: { code: string; name: string }[] }>(
+    'GET', undefined, regularOnly ? '?mine=1&regular=1' : '?mine=1',
+  ),
   get: (code: string) => operator.active ? sandbox.get(code) : call('GET', undefined, `?code=${encodeURIComponent(code)}`),
   create: (name: string, nick: string) => operator.active ? readOnly() : call('POST', { op: 'create', name, nick, tz: -new Date().getTimezoneOffset() }),
   join: (code: string, nick: string) => operator.active ? readOnly() : call('POST', { op: 'join', code, nick }),
