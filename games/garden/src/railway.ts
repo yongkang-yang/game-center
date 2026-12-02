@@ -4,7 +4,7 @@
 import type { Garden } from './sim.js';
 import { GardenError } from './sim.js';
 import { hasIndustry, FACTORIES, ordersFor, type FactoryOrder } from './industry.js';
-import { remaining } from './expansion.js';
+import { remainingConstruction } from './expansion.js';
 import { have, store, take, isMaterial, freeSP, stockSP, reserveInbound, releaseInbound, inboundOf, SP,
   type MaterialId, type Stock, type Warehouse } from './materials.js';
 import { type Account } from './economy.js';
@@ -77,7 +77,7 @@ function factoryLoad(g: Garden, at: number): { stock: Stock; raw: Stock; orders:
   }
   // Only construction demand comes home as raw cargo. Keep enough at the port for real
   // factory orders and explicit safety targets; donated construction materials are already excluded.
-  const demand = g.expansion.site ? remaining(g.expansion.site) : {}, needed = factoryDemand(g);
+  const demand = remainingConstruction(g.expansion), needed = factoryDemand(g);
   for (const [id, target] of Object.entries(demand) as [MaterialId, number][]) {
     if (!isMaterial(id)) continue;
     const n = Math.min(Math.max(0, target - have(g.warehouse, id) - inboundOf(g.warehouse, id)),
@@ -143,7 +143,7 @@ function supplyOrders(g: Garden, at: number) {
 
 function allocateDemand(g: Garden, at: number) {
   const r = g.railway, cargo: Stock = {}, demand = factoryDemand(g);
-  const protectedStock = g.expansion.site ? remaining(g.expansion.site) : {};
+  const protectedStock = remainingConstruction(g.expansion);
   let room = Math.max(0, freeSP(r.depot) - stockSP(r.outgoing));
   for (const [id, target] of Object.entries(demand) as [MaterialId, number][]) {
     const deficit = target - have(r.depot, id) - (r.outgoing[id] ?? 0) - inboundOf(r.depot, id);
@@ -275,7 +275,7 @@ export function sendRailway(g: Garden, id: string, amount: number, now: number, 
   if (!r.enabled || !hasIndustry(g)) throw new GardenError('先在车站开启运输');
   if (!isMaterial(id) || !['wood', 'stone', 'sand', 'fuel', 'crude', 'ore', 'obsidian', 'sulfur'].includes(id) || !Number.isSafeInteger(amount) || amount <= 0)
     throw new GardenError('请选择有效的原料数量');
-  const protectedCount = g.expansion.site ? (remaining(g.expansion.site)[id] ?? 0) : 0;
+  const protectedCount = remainingConstruction(g.expansion)[id] ?? 0;
   if (have(g.warehouse, id) - protectedCount < amount) throw new GardenError('先留够当前扩建所需的材料');
   if (stockSP(r.outgoing) + amount * SP[id] > freeSP(r.depot)) throw new GardenError('工厂待运区满了，先用掉一些原料');
   take(g.warehouse, id, amount);

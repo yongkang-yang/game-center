@@ -38,7 +38,7 @@ export { regrown, regrowReward, treeVariants, REGROW_MAX, REGROW_MAX_GRASS } fro
 import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
 import { homeDone, homeTerrainLevel, homePondShape, fishCapacity, inPond, syncHomeProgress } from './home-expansion.js';
 export { fishCapacity } from './home-expansion.js';
-import { emptyExpansion, settleExpansion, shownIslands, layStone, deliver, type Expansion, type ProjectId } from './expansion.js';
+import { activeSites, emptyExpansion, settleExpansion, shownIslands, layStone, deliver, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
 export * from './expansion.js';
 import { emptyFarm, settleFarm, feedAnimals, petAnimal, milkCow, collectEgg, cleanPen, herdHens, leaveMilk, drinkMilk, sell, FARM_BUILDINGS, inCreek, type Farm, type AnimalKind } from './farm.js';
@@ -1020,8 +1020,7 @@ export function tick(g: Garden, now: number) {
   g.happenings = g.happenings.filter((h) => h.until > now - 3 * 24 * HOUR).slice(-30);
   settle(g, now);
   settlePet(g, now);
-  const built = settleExpansion(g, now);
-  if (built) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
+  for (let built = settleExpansion(g, now); built; built = settleExpansion(g, now)) pushLog(g, { by: built.by[0] ?? '', kind: 'build', at: built.at, what: built.project });
   settleFarm(g, now);
   advanceFreight(g, now);
   settleAirport(g, now);
@@ -1242,8 +1241,8 @@ export function landscapeClearReason(g: Garden, item: LandscapeItem): string | n
 type NavState = Pick<Garden, 'decor' | 'trees'> & Partial<Pick<Garden, 'islands' | 'expansion' | 'pet'>> & LandscapeState;
 const islandsOf = (g: Partial<Pick<Garden, 'islands' | 'expansion'>>) => g.islands && g.expansion ? shownIslands(g as Garden) : g.islands ?? DEFAULT_ISLANDS;
 const pondLevelOf = (g: Partial<Pick<Garden, 'islands' | 'expansion' | 'decor' | 'trees' | 'pet'>>) => g.islands && g.expansion ? homePondShape({ ...g, islands: g.islands, expansion: g.expansion }) : 1;
-const pondPlacementLevelOf = (g: Partial<Pick<Garden, 'expansion'>>) => g.expansion?.site?.project === 'home_pond' ? 2
-  : g.expansion && (homeDone({ expansion: g.expansion }, 'home_landscape') || g.expansion.site?.project === 'home_landscape') ? 3
+const pondPlacementLevelOf = (g: Partial<Pick<Garden, 'expansion'>>) => activeSites(g.expansion).some(site => site.project === 'home_pond') ? 2
+  : g.expansion && (homeDone({ expansion: g.expansion }, 'home_landscape') || activeSites(g.expansion).some(site => site.project === 'home_landscape')) ? 3
   : g.expansion && homeDone({ expansion: g.expansion }, 'home_pond') ? 2 : 1;
 const DEFAULT_ISLANDS = defaultIslands();
 const BRIDGE = LINKS.find((l) => l.id === 'home-islet')!;

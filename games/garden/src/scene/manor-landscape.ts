@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Group, Mesh, PointLight, Vector3 } from 'three';
-import { deliveredShare, shownIslands, type Site } from '../expansion';
+import { constructionSiteOn, deliveredShare, shownIslands, type Site } from '../expansion';
 import { homeComplete, homeLv3Complete, homePondShape, homeTerrainLevel, inPond, manorLv3Project, POND_FALL_ANGLE, pondCenter, pondPoint, type PondShape } from '../home-expansion';
 import { AMENITIES, amenityPlot, builtAmenities, type Amenity } from '../manor-amenities';
 import { HOME, homeOutline, bridgeLanding, linkEnds, linksFor, manorGrassOutline } from '../islands';
@@ -486,6 +486,7 @@ export class ManorLandscape {
         this.group.add(lot);
       }
     }
+    const site = constructionSiteOn(g.expansion, HOME);
     this.group.visible = lv2;
     if (lv2) {
       const pondShape = homePondShape(g);
@@ -493,7 +494,7 @@ export class ManorLandscape {
       const water = pondCenter(pondShape);
       this.pondLantern?.position.set(water.x + lamp.x, 0, water.z + lamp.z);
       const key = JSON.stringify([complete, g.decor.map(o => [o.id, o.kind, o.island, o.x, o.z]),
-        g.trees.map(o => [o.id, o.island, o.x, o.z]), g.pet?.bed, pondShape, cottageShift(g).x, g.expansion.site?.project, builtAmenities(g).map(kind => [kind, amenityPlot(g, kind).x]), [...g.cleared].filter(id => id.startsWith('native-tree')), shownIslands(g).some(i => i.id === 'farm')]);
+        g.trees.map(o => [o.id, o.island, o.x, o.z]), g.pet?.bed, pondShape, cottageShift(g).x, site?.project, builtAmenities(g).map(kind => [kind, amenityPlot(g, kind).x]), [...g.cleared].filter(id => id.startsWith('native-tree')), shownIslands(g).some(i => i.id === 'farm')]);
       if (key !== this.groundsKey) {
         this.groundsKey = key;
         this.grounds?.removeFromParent();
@@ -504,7 +505,6 @@ export class ManorLandscape {
       }
     }
     const built = builtAmenities(g);
-    const site = g.expansion.site;
     for (const [kind, marker] of this.lots) marker.visible = complete && !built.includes(kind) && site?.project !== AMENITIES[kind].project;
 
     const pos = site && manorLv3Project(site.project) ? workPosition(g, site) : null;

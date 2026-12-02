@@ -57,7 +57,7 @@ function finishSite(g: Garden, now: number) {
   s.delivered = { ...p.materials, petals: p.petals };
   s.startedAt = now - p.hours * 3600_000;
   s.readyAt = now;
-  return settleExpansion(g, now);
+  return settleExpansion(g, now, s.project);
 }
 
 function clearFixtureAmenityScenery(g: Garden) {

@@ -6,7 +6,7 @@ import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3
 import type { Garden } from '../sim';
 import { FACTORY, FACTORY_R, ISLAND_DESIGN } from '../islands';
 import { FACTORIES, WAREHOUSE_AT, factoryBuilt, factoryClosed, factoryLevel, factoryVisible, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
-import { projectOf, type Site } from '../expansion';
+import { constructionSiteOn, type Site } from '../expansion';
 import { Geo, Rand, P, lantern } from './artisan';
 import * as art from './scenery';
 import type { Season } from './scenery';
@@ -67,7 +67,7 @@ export class IndustryScene {
   constructor(private island: () => Group, private ground: Material, private glow: MeshStandardMaterial, private season: Season) {}
   sync(g: Garden, now: number) {
     this.garden = g; this.clock = now - Date.now();
-    const site = g.expansion.site && projectOf(g.expansion.site.project)?.island === FACTORY ? g.expansion.site : null;
+    const site = constructionSiteOn(g.expansion, FACTORY) ?? null;
     const visible = hasIndustry(g) || !!site;
     this.root.visible = visible;
     if (!visible) { this.pickables.length = 0; this.structuresKey = ''; this.marksKey = ''; return; }

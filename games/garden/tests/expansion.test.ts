@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { shownIslands } from '../src/expansion';
+import { activeSites, constructionSiteOn, remainingConstruction, shownIslands } from '../src/expansion';
 import { apply, applyAll, newGarden, join, normalize, tick, boardToday, Garden, HOUR, landscapeClearReason } from '../src/sim';
 import { PROJECTS, availableProjects, remaining, stonesMissing, buildProgress, projectOf } from '../src/expansion';
 import { landscapeMaterials, warehouseCap, have, store } from '../src/materials';
@@ -79,6 +79,50 @@ const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0)
   const again = normalize(JSON.parse(JSON.stringify(g)) as Garden, done);
   assert.deepEqual(again.expansion, g.expansion);
   assert.deepEqual(again.islands, g.islands);
+}
+
+// An existing factory job can overlap a manor job, in either opening order.
+for (const order of [['factory', 'home_land'], ['home_land', 'factory']] as const) {
+  const g = make();
+  g.expansion.built.push(...(['farm', 'pigsty', 'barn'] as const).map(project => ({ project, at: t0, by: ['a'], names: ['甲'] })));
+  const open = (project: typeof order[number], who: 'a' | 'b') => apply(g, { op: 'layStone', project }, who, t0);
+  open(order[0], 'a');
+  assert(availableProjects(g).some(p => p.id === order[1]));
+  open(order[1], 'b');
+  assert.deepEqual(activeSites(g.expansion).map(s => s.project), [...order]);
+  assert.deepEqual(stonesMissing(g, constructionSiteOn(g.expansion, 'home')), [order[1] === 'home_land' ? 'a' : 'b']);
+  assert(shownIslands(g).some(island => island.id === 'factory' && island.level === 0));
+  assert.equal(remainingConstruction(g.expansion).wood, 56);
+  assert.throws(() => apply(g, { op: 'layStone', project: 'home_pond' }, 'a', t0), /正在盖主岛地皮外扩/);
+  assert.throws(() => apply(g, { op: 'deliver', what: 'wood', n: 1 }, 'a', t0), /无法确认/);
+  assert.deepEqual(availableProjects(g), []);
+
+  open(order[0], 'b');
+  open(order[1], 'a');
+  g.petals = 1000;
+  g.warehouse.level = 3;
+  for (const project of order) {
+    for (const [id, count] of Object.entries(projectOf(project)!.materials)) store(g.warehouse, id as never, count!);
+    for (const what of [...Object.keys(projectOf(project)!.materials), 'petals']) {
+      apply(g, { op: 'deliver', project, what: what as never, n: 999 }, 'a', t0);
+    }
+  }
+  assert.equal(g.petals, 660);
+  assert(activeSites(g.expansion).every(site => site.startedAt === t0));
+
+  const persisted = normalize(JSON.parse(JSON.stringify(g)), t0);
+  tick(persisted, t0 + 24 * HOUR);
+  assert.deepEqual(persisted.expansion.built.slice(-2).map(b => b.project), ['home_land', 'factory']);
+  assert.deepEqual(activeSites(persisted.expansion), []);
+
+  tick(g, t0 + 18 * HOUR);
+  assert.deepEqual(activeSites(g.expansion).map(site => site.project), ['factory']);
+  assert(availableProjects(g).some(p => p.id === 'home_pond'));
+  apply(g, { op: 'layStone', project: 'home_pond' }, 'a', t0 + 18 * HOUR);
+  tick(g, t0 + 24 * HOUR);
+  assert.deepEqual(activeSites(g.expansion).map(site => site.project), ['home_pond']);
+  assert.equal(g.expansion.site?.project, 'home_pond');
+  assert.equal(g.expansion.parallelSite, undefined);
 }
 
 // A delayed donation from a completed site must not pay the next project, even from an older client.
