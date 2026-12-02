@@ -1,3 +1,5 @@
+import { activeSites } from './construction-sites.js';
+export { activeSites } from './construction-sites.js';
 import { LANDSCAPE, sceneryThinned } from './landscape.js';
 import { AMENITIES, newAmenityLayout, amenityNeighbour, amenityOccupied, inAmenity, type Amenity } from './manor-amenities.js';
 // Building the manor (BD-211): a plan of projects, a building site where both of you lay a foundation stone,
@@ -12,7 +14,7 @@ import { GardenError } from './sim.js';
 import { ledger } from './economy.js';
 import { FACTORIES, factoryLevel } from './industry.js';
 import { EMERGENCY_CATALOG } from './market.js';
-import { manorIslandPose, FARM, FLOWER_ISLET, GARDEN_ISLET, HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
+import { manorIslandPose, FARM, FLOWER_ISLET, GARDEN_ISLET, FACTORY, HOME, ISLAND_DESIGN, type Island, type IslandId } from './islands.js';
 import { have, take, materialOf, isMaterial, type MaterialId, type Stock } from './materials.js';
 
 export type ProjectId = import('./harbor-projects.js').HarborProjectId | 'manor_fountain' | 'manor_woodshop' | 'manor_observatory' | 'home_final_land' | 'home_landscape' | 'home_land' | 'home_cottage' | 'home_pond' | 'farm' | 'pigsty' | 'barn' | 'factory' | 'sawmill' | 'brick_kiln' | 'glass_workshop' | 'resource-beach' | 'resource-volcano' | 'resource-snow' | 'refinery' | 'factory_2' | 'volcano_anchor' | 'blacksmith' | 'mixer' | `${import('./industry.js').AdvancedFactory}_${2 | 3}` | 'runway_1' | 'runway_2' | 'runway_3' | 'airport_terminal' | 'airport_tower' | 'airport_hangar' | 'resource-tropical';
@@ -102,13 +104,18 @@ export interface Site {
 }
 export interface Built { amenityLayout?: 2; project: ProjectId; at: number; by: string[]; names: string[] }
 export interface ManorFoundation { at: number; by: string[]; names: string[] }
-export interface Expansion { site: Site | null; built: Built[]; lv3Foundation?: ManorFoundation }
+export interface Expansion {
+  site: Site | null;
+  /** The second job is present only while the manor and factory are both occupied. */
+  parallelSite?: Site;
+  built: Built[];
+  lv3Foundation?: ManorFoundation;
+}
 export const emptyExpansion = (): Expansion => ({ site: null, built: [] });
 
 export const isBuilt = (g: Pick<Garden, 'expansion'>, id: ProjectId) => g.expansion.built.some((b) => b.project === id);
 const FARM_PRODUCERS: Partial<Record<MaterialId, ProjectId>> = { egg: 'farm', fertilizer: 'pigsty', milk: 'barn' };
 type ProjectGarden = Pick<Garden, 'expansion'> & Partial<Pick<Garden, 'islands' | 'warehouse' | 'freight' | 'tropicalIsland' | 'test'>>;
-
 /** A project must have a source for every material before it takes the shared site. */
 function missingMaterialSource(g: Pick<Garden, 'expansion'>, p: ProjectInfo) {
   return (Object.entries(p.materials) as [MaterialId, number][]).find(([id, n]) => {
@@ -139,10 +146,21 @@ function projectStartError(g: ProjectGarden, p: ProjectInfo) {
   if (missing) return `请先解锁${materialOf(missing)!.name}的来源再开工`;
 }
 
+export const PARALLEL_SITE_CAPABILITY = 'parallel-construction';
+
+export const constructionSiteOn = (expansion: Expansion, island: IslandId) =>
+  activeSites(expansion).find(site => siteIsland(site) === island);
+
+function blockingSite(expansion: Expansion, island: IslandId) {
+  return activeSites(expansion).find(site => {
+    const other = siteIsland(site);
+    return !(other === HOME && island === FACTORY || other === FACTORY && island === HOME);
+  });
+}
+
 /** Projects that can be started now given the prerequisites, material sources and shared site. */
 export function availableProjects(g: ProjectGarden) {
-  if (g.expansion.site) return [];
-  return PROJECTS.filter(p => !projectStartError(g, p));
+  return PROJECTS.filter(p => !blockingSite(g.expansion, p.island) && !projectStartError(g, p));
 }
 /** Two working satellites and a real first delivery from the tier-three economy. */
 export function airportSupplyReady(g: Partial<Pick<Garden, 'islands' | 'warehouse' | 'freight' | 'tropicalIsland'>>) {
@@ -171,8 +189,18 @@ export function deliveredShare(site: Site) {
   const left = Object.values(remaining(site)).reduce((a, b) => a + (b ?? 0), 0);
   return need ? 1 - left / need : 1;
 }
+export function remainingConstruction(expansion: Expansion) {
+  const total: ReturnType<typeof remaining> = {};
+  for (const site of activeSites(expansion)) {
+    for (const [id, amount] of Object.entries(remaining(site)) as [MaterialId | 'petals', number][]) {
+      total[id] = (total[id] ?? 0) + amount;
+    }
+  }
+  return total;
+}
 /** Who still has to lay a stone (every member of the garden lays one). */
-export const stonesMissing = (g: Pick<Garden, 'members' | 'expansion'>) => g.expansion.site && siteUsesSharedFoundation(g.expansion.site) ? g.members.filter((m) => !Object.hasOwn(g.expansion.site!.stones, m.id)).map((m) => m.id) : [];
+export const stonesMissing = (g: Pick<Garden, 'members' | 'expansion'>, site = g.expansion.site) =>
+  site && siteUsesSharedFoundation(site) ? g.members.filter(m => !Object.hasOwn(site.stones, m.id)).map(m => m.id) : [];
 /** 0..1 through the building work (0 before it starts). */
 export function buildProgress(site: Site, now: number) {
   if (!site.startedAt || !site.readyAt) return 0;
@@ -185,29 +213,31 @@ export const siteUsesSharedFoundation = (site: Site) =>
 
 /** Record the opening ceremony once, independently of donations and the construction clock. */
 export function recordManorFoundation(g: Pick<Garden, 'expansion' | 'members'>, now: number) {
-  const s = g.expansion.site;
-  if (s?.project !== 'home_final_land' || g.expansion.lv3Foundation || stonesMissing(g).length) return;
+  const s = activeSites(g.expansion).find(site => site.project === 'home_final_land');
+  if (!s || g.expansion.lv3Foundation || stonesMissing(g, s).length) return;
   const members = g.members.filter(m => Object.hasOwn(s.stones, m.id));
   if (members.length) g.expansion.lv3Foundation = { at: now, by: members.map(m => m.id), names: members.map(m => m.nick) };
 }
 
 /** Work starts the moment the last stone is laid and the last delivery is in. */
-function maybeStart(g: Garden, now: number) {
-  const s = g.expansion.site;
-  if (!s || s.startedAt || stonesMissing(g).length || !fullyDelivered(s)) return;
+function maybeStart(g: Garden, s: Site, now: number) {
+  if (s.startedAt || stonesMissing(g, s).length || !fullyDelivered(s)) return;
   s.startedAt = now;
   s.readyAt = now + projectOf(s.project)!.hours * 3600_000;
 }
 
 /** Finishes a site whose work is over: the island appears (or grows) and both names go in the album. */
-export function settleExpansion(g: Garden, now: number) {
-  const s = g.expansion.site;
+export function settleExpansion(g: Garden, now: number, project?: ProjectId) {
+  const s = activeSites(g.expansion)
+    .filter(site => site.readyAt && site.readyAt <= now && (project === undefined || site.project === project))
+    .sort((a, b) => a.readyAt! - b.readyAt!)[0];
   if (!s?.readyAt || s.readyAt > now) return null;
   const p = projectOf(s.project)!;
   const by = Object.keys(s.stones);
   const built: Built = { project: p.id, ...(s.amenityLayout ? { amenityLayout: s.amenityLayout } : {}), at: s.readyAt, by, names: by.map((id) => g.members.find((m) => m.id === id)?.nick ?? '') };
   g.expansion.built.push(built);
-  g.expansion.site = null;
+  if (s === g.expansion.site) g.expansion.site = g.expansion.parallelSite ?? null;
+  delete g.expansion.parallelSite;
   const island = g.islands.find((i) => i.id === p.island);
   if (p.island === HOME) syncHomeProgress(g);
   else if (island) island.level = Math.max(island.level, p.level);
@@ -219,9 +249,10 @@ export function settleExpansion(g: Garden, now: number) {
 export function layStone(g: Garden, who: string, project: ProjectId, now: number) {
   const p = projectOf(project);
   if (!p) throw new GardenError('没有这个扩建项目');
-  const s = g.expansion.site;
-  if (s && s.project !== project) throw new GardenError(`工地上正在盖${projectOf(s.project)!.name}，盖好了再开始下一项`);
-  if (!s) {
+  let site = activeSites(g.expansion).find(site => site.project === project);
+  if (!site) {
+    const occupied = blockingSite(g.expansion, p.island);
+    if (occupied) throw new GardenError(`工地上正在盖${projectOf(occupied.project)!.name}，盖好了再开始下一项`);
     const blocked = projectStartError(g, p);
     if (blocked) throw new GardenError(blocked);
     const amenity = (Object.keys(AMENITIES) as Amenity[]).find(k=>AMENITIES[k].project===project);
@@ -233,22 +264,24 @@ export function layStone(g: Garden, who: string, project: ProjectId, now: number
     }
     if(amenity && amenityOccupied(g, amenity)) throw new GardenError('规划用地上还有摆放物，请先移开再建造');
     if (project === 'home_pond' && [...g.decor, ...g.trees, ...(g.pet?.bed ? [g.pet.bed] : [])].some(o => (o.island ?? HOME) === HOME && inPond(o.x, o.z, 2, .45) && !inPond(o.x, o.z, 1, .45))) throw new GardenError('新水岸上还有摆放的物品，请先移到草地上再扩建池塘');
-    g.expansion.site = { project, ...newAmenityLayout(project), ...(project === 'home_landscape' ? { pairedFoundation: true as const } : {}), openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
+    site = { project, ...newAmenityLayout(project), ...(project === 'home_landscape' ? { pairedFoundation: true as const } : {}), openedAt: now, stones: {}, delivered: {}, startedAt: null, readyAt: null };
+    if (g.expansion.site) g.expansion.parallelSite = site;
+    else g.expansion.site = site;
   }
-  const site = g.expansion.site!;
   if (Object.hasOwn(site.stones, who)) throw new GardenError('你已经放过奠基石了');
   site.stones[who] = now;
   recordManorFoundation(g, now);
-  maybeStart(g, now);
+  maybeStart(g, site, now);
 }
 
 /** Bring petals or materials from the warehouse to the site (as much as is still needed and you have). */
 export function deliver(g: Garden, what: MaterialId | 'petals', n: number, now: number, who: string | null = null, project?: ProjectId) {
-  const s = g.expansion.site;
-  if (!s) throw new GardenError('现在没有在盖的东西');
+  const sites = activeSites(g.expansion);
+  if (!sites.length) throw new GardenError('现在没有在盖的东西');
   // An older client can identify the destination implicitly only before the first site completes.
-  if (project === undefined && g.expansion.built.length) throw new GardenError('无法确认要捐给哪个工地，请刷新页面后再送材料或花瓣');
-  if (project !== undefined && s.project !== project) throw new GardenError('工地已经换了，请查看当前工程再送材料');
+  if (project === undefined && (sites.length !== 1 || g.expansion.built.length)) throw new GardenError('无法确认要捐给哪个工地，请刷新页面后再送材料或花瓣');
+  const s = project === undefined ? sites[0] : sites.find(site => site.project === project);
+  if (!s) throw new GardenError('工地已经换了，请查看当前工程再送材料');
   if (s.startedAt) throw new GardenError('材料都送齐了，正在施工');
   const need = remaining(s)[what] ?? 0;
   if (!need) throw new GardenError('这样已经够了');
@@ -271,7 +304,7 @@ export function deliver(g: Garden, what: MaterialId | 'petals', n: number, now: 
   ledger({ id: `construction:${s.project}:deliver:${what}:${total}`, at: now, kind: 'donate', resource: what,
     amount, from: what === 'petals' ? 'shared:petals' : 'shared:warehouse', to: `sink:construction:${s.project}`,
     actor: who, reason: 'deliver', ref: { project: s.project } });
-  maybeStart(g, now);
+  maybeStart(g, s, now);
 }
 
 /** The construction site's spot: on the island being built (or grown), near its dock. */
@@ -282,7 +315,6 @@ export const siteIsland = (site: Pick<Site, 'project'>) => projectOf(site.projec
  * and the site already stand there, level 0, before it joins `g.islands` on completion).
  */
 export function shownIslands(g: Pick<Garden, 'islands' | 'expansion'>): Island[] {
-  const site = g.expansion.site, id = site ? projectOf(site.project)?.island : undefined;
   const terrainLevel = homeTerrainLevel(g);
   const withPose = (i: Island): Island => i.id === HOME
     ? { ...i, terrainLevel }
@@ -290,6 +322,9 @@ export function shownIslands(g: Pick<Garden, 'islands' | 'expansion'>): Island[]
   const islands = g.islands.map(withPose);
   if (terrainLevel >= 3 && homeLv3Complete(g) && islands.some(i => i.id === FARM)
     && !islands.some(i => i.id === GARDEN_ISLET)) islands.push({ ...ISLAND_DESIGN[GARDEN_ISLET], level: 1 });
-  if (!id || islands.some((i) => i.id === id) || !ISLAND_DESIGN[id]) return islands;
-  return [...islands, withPose({ ...ISLAND_DESIGN[id], level: 0 })];
+  for (const site of activeSites(g.expansion)) {
+    const id = siteIsland(site);
+    if (ISLAND_DESIGN[id] && !islands.some(i => i.id === id)) islands.push(withPose({ ...ISLAND_DESIGN[id], level: 0 }));
+  }
+  return islands;
 }
