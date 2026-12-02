@@ -679,6 +679,7 @@ export class Dog {
     }
     if (!this.visible) return;
     if (this.recoverGrass() && this.path.length) this.goTo(this.target.clone());
+    const previousHeading = this.heading;
     if (this.reducedMotion && this.mode === 'shake') { this.mode = 'idle'; this.timer = 4; }
     this.pointerTime = Math.max(0, this.pointerTime - dt);
     this.movedSpeed = 0;
@@ -814,7 +815,7 @@ export class Dog {
     }
     const look = this.attention();
     if (this.animation) {
-      this.animateAsset(dt, look);
+      this.animateAsset(dt, look, dt > 0 ? dogTurnDelta(previousHeading, this.heading) / dt : 0);
       this.bark = Math.max(0, this.bark - dt);
       return;
     }
@@ -874,7 +875,7 @@ export class Dog {
     return dogLookAngles(dx, target.y + lift - y - eye * DOG_SCALE_FACTOR * this.size, dz, this.heading, this.look);
   }
 
-  private animateAsset(dt: number, look: Vector2 | null) {
+  private animateAsset(dt: number, look: Vector2 | null, turnRate: number) {
     const animation = this.animation!;
     const changed = this.lastMode !== this.mode;
     this.lastMode = this.mode;
@@ -904,7 +905,7 @@ export class Dog {
       this.hungry || this.mopey ? .10 : look || this.mode === 'wait' ? .58 : .32;
     // Keep the bed lift in world units as the dog grows. A daytime nap starts at grass level.
     const cushion = this.mode === 'sleep' ? .13 / (this.size * SCALE) : this.mode === 'rest' ? 0 : undefined;
-    animation.update(dt, this.reverseGait ? -this.movedSpeed : this.movedSpeed, this.size, look, mood, this.reducedMotion, cushion);
+    animation.update(dt, this.reverseGait ? -this.movedSpeed : this.movedSpeed, this.size, look, mood, this.reducedMotion, cushion, turnRate);
   }
 
   private faceToward(p: Vector3) {

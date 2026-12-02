@@ -17,8 +17,9 @@
   <script type="module">
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-    import { loadDog } from './src/scene/dog-animation.ts';
-    const labels={idle:'待机',walk:'走路',run:'跑步',sit:'坐下',sit_idle:'坐着待机',sleep:'蜷睡',happy:'开心跳',bark:'吠叫',sniff:'嗅地面',eat:'吃饭',sad:'委屈',carry:'叼球走',carry_run:'叼球跑',pet:'被摸',shake:'甩毛',roll_over:'翻肚皮'};
+    import { DOG_SLEEP_CYCLE, loadDog } from './src/scene/dog-animation.ts';
+    import { dogGaitRate, isDogGait } from './src/scene/dog-motion.ts';
+    const labels={idle:'待机',walk:'走路',run:'小跑',sprint:'冲刺',turn_run:'转弯跑',sit:'坐下',sit_idle:'坐着待机',sleep:'睡觉 · 换姿势与做梦',happy:'开心跳',bark:'吠叫',sniff:'嗅地面',eat:'吃饭',sad:'委屈',carry:'叼球走',carry_run:'叼球跑',pet:'被摸',shake:'甩毛',roll_over:'翻肚皮'};
     const select=document.querySelector('#clip'),status=document.querySelector('#status'),slider=document.querySelector('#time'),pause=document.querySelector('#pause'),stage=document.querySelector('#stage');
     for(const [name,label] of Object.entries(labels))select.add(new Option(`${name} · ${label}`,name));
     const scene=new THREE.Scene();scene.background=new THREE.Color('#f6efdf');scene.add(new THREE.AmbientLight(0xffffff,1.3));
@@ -29,14 +30,30 @@
     const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,.45,0);controls.update();
     const resize=()=>{renderer.setSize(stage.clientWidth,stage.clientHeight);camera.aspect=stage.clientWidth/stage.clientHeight;camera.updateProjectionMatrix()};new ResizeObserver(resize).observe(stage);resize();
     let models=[],manifest=null,paused=false,elapsed=0;
+    const playback=()=>{
+      const option=select.value;
+      const name=option==='sprint'||option==='turn_run'?'run':option;
+      const clip=manifest.clips[name];
+      const speed=option==='sprint'?2.6:option==='turn_run'?1.9:name==='run'?1.4:name==='carry_run'?2.4:.75;
+      return {name,clip,speed,turn:option==='turn_run'?3.5:0,duration:name==='sleep'?DOG_SLEEP_CYCLE:clip.duration,
+        rate:isDogGait(name)?dogGaitRate(name,speed,1):1};
+    };
     const play=()=>{
-      if(!manifest)return;elapsed=0;slider.value='0';const name=select.value,clip=manifest.clips[name];
-      status.textContent=`${labels[name]} · ${clip.duration.toFixed(2)} 秒 · ${clip.loop?'循环':'单次'}`;
-      for(const model of models){model.play(name,!clip.loop,true);model.socket.children.forEach(ball=>ball.visible=name.startsWith('carry'))}
+      if(!manifest)return;elapsed=0;slider.value='0';const {name,clip,duration,rate}=playback();
+      status.textContent=`${labels[select.value]} · ${(duration/rate).toFixed(2)} 秒 · ${clip.loop?'循环':'单次'}`;
+      for(const model of models){model.seek(name,0,!clip.loop);model.socket.children.forEach(ball=>ball.visible=name.startsWith('carry'))}
     };
     select.addEventListener('change',play);document.querySelector('#play').addEventListener('click',play);
     pause.addEventListener('click',()=>{paused=!paused;pause.textContent=paused?'继续':'暂停'});
-    slider.addEventListener('input',()=>{if(!manifest)return;const clip=manifest.clips[select.value];elapsed=Number(slider.value)*clip.duration;models.forEach(model=>model.seek(select.value,elapsed,!clip.loop))});
+    slider.addEventListener('input',()=>{
+      if(!manifest)return;
+      const {name,clip,speed,turn,duration}=playback();
+      elapsed=Number(slider.value)*duration;
+      for(const model of models){
+        model.seek(name,elapsed,!clip.loop);
+        model.update(0,speed,1,null,name==='sleep'?0:.35,false,undefined,turn);
+      }
+    });
     Promise.all([fetch(`${import.meta.env.BASE_URL}models/dog/manifest.json`).then(r=>{if(!r.ok)throw new Error('manifest load failed');return r.json()}),Promise.all([0,1,2].map(()=>loadDog()))]).then(([data,loaded])=>{
       manifest=data;models=loaded;models.forEach((model,i)=>{
         model.group.position.x=[-1.35,0,1.45][i];model.group.scale.setScalar([.55,.78,1][i]*1.65);
@@ -44,7 +61,13 @@
       });stage.dataset.loaded='true';play()
     }).catch(error=>{status.textContent=`加载失败：${error.message}`;console.error(error)});
     const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{
-      const dt=Math.min(.05,clock.getDelta());if(!paused&&manifest){elapsed+=dt;models.forEach(model=>model.update(dt));const clip=manifest.clips[select.value];slider.value=String(clip.loop?(elapsed%clip.duration)/clip.duration:Math.min(1,elapsed/clip.duration))}
+      const dt=Math.min(.05,clock.getDelta());
+      if(!paused&&manifest){
+        const {name,clip,speed,turn,duration,rate}=playback();
+        elapsed+=dt*rate;
+        for(const model of models)model.update(dt,speed,1,null,name==='sleep'?0:.35,false,undefined,turn);
+        slider.value=String(clip.loop?(elapsed%duration)/duration:Math.min(1,elapsed/duration));
+      }
       renderer.render(scene,camera)
     });
   </script>

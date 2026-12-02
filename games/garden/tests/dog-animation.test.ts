@@ -197,6 +197,39 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
   }
   animation.play('sit',true); animation.update(1.01); assert(animation.finished);
   const body = animation.group.getObjectByName('golden_body')!;
+  {
+    const bounds = new Box3(), pose = new Euler(0, 0, 0, 'YXZ');
+    const paw = animation.group.getObjectByName('golden_pawFL')!;
+    const sleepAt = (time: number, reduced = false) => {
+      animation.seek('sleep', time);
+      animation.update(0, 0, 1, null, 0, reduced);
+      animation.group.updateMatrixWorld(true);
+      near(bounds.setFromObject(animation.group, true).min.y, .003, .005);
+      return pose.setFromQuaternion(body.quaternion).z;
+    };
+    const restingRoll = sleepAt(0);
+    assert(sleepAt(6) < restingRoll - .18, 'the dog settles onto one shoulder');
+    sleepAt(9.38, true);
+    const stillPaw = paw.quaternion.clone();
+    sleepAt(9.38);
+    assert(paw.quaternion.angleTo(stillPaw) > .20, 'a brief dream twitch moves the tucked forepaw');
+    near(sleepAt(24), restingRoll);
+
+    const runAt = (speed: number, turn: number) => {
+      animation.seek('run', 0);
+      for (let frame = 0; frame < 60; frame++) {
+        animation.update(1 / 60, speed, 1, null, .35, false, undefined, turn);
+        animation.group.updateMatrixWorld(true);
+        assert(bounds.setFromObject(animation.group, true).min.y > -.006, 'the running variants clear the ground');
+      }
+      return body.quaternion.clone();
+    };
+    const straight = runAt(1.9, 0);
+    assert(runAt(1.9, 4).angleTo(straight) > .10);
+    assert(runAt(1.9, -4).angleTo(straight) > .10);
+    animation.seek('idle', 0);
+    animation.play('sit', true); animation.update(1.01);
+  }
   const seated = body.position.clone(); animation.play('sit_idle'); animation.update(.2);
   assert(body.position.distanceTo(seated)<.015, 'seated idle must not pop');
   animation.play('walk'); animation.update(.3); animation.play('pet',true); animation.update(.2); animation.play('walk'); animation.update(.2);
