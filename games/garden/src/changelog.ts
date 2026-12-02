@@ -4,6 +4,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-03-dog-fetch-and-bed', date: '2026-12-03', title: '小狗追球和搬狗窝', items: [
+    '追球路线算得更快。常用的还球位置被挡住时，小狗会试着在附近的草地放下球。',
+    '搬好狗窝后，空闲的小狗会走去看看新位置。',
+  ] },
   { id: '2026-12-03-blackboard-day-count', date: '2026-12-03', title: '小黑板优先显示在一起的天数', items: [
     '生日和纪念日的祝福会写在天数下面。',
   ] },
