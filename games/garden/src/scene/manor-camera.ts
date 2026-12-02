@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
-import { HOME, homeOutline, islandDisc, type Island } from '../islands.js';
+import { HOME, homeOutline, islandDisc, linkEnds, linksFor, type Island } from '../islands.js';
+import { COTTAGE_AT } from '../layout.js';
 
 /** Sample the silhouette and roofs so the final ring fits the perspective view at either width. */
 export function manorFramePoints(islands: Island[]) {
@@ -14,7 +15,7 @@ export function manorFramePoints(islands: Island[]) {
       points.push(new Vector3(disc.x + x, disc.y, disc.z + z));
       points.push(new Vector3(disc.x + x * .41, disc.y - (island.id === HOME ? 6.6 : 2), disc.z + z * .41));
     }
-    if (island.id === HOME) points.push(new Vector3(-5.6, 4.4, -3.3));
+    if (island.id === HOME) points.push(new Vector3(COTTAGE_AT.x, 6.2, COTTAGE_AT.z));
     else points.push(new Vector3(disc.x, disc.y + 2.9, disc.z));
   }
   return points;
@@ -23,8 +24,16 @@ export function manorFramePoints(islands: Island[]) {
 export function manorLv3Frame(islands: Island[], aspect: number, fov: number, overview: boolean) {
   const visible = islands.filter(i => overview ? i.region === 'manor' : i.id === HOME);
   const points = manorFramePoints(visible);
-  const angle = Math.atan2(12, 17) + (aspect < 1 ? Math.PI / 12 : 0);
-  const elevation = (overview ? 19 : 28) * Math.PI / 180;
+  // The home composition leaves room on the right for the hanging bridges.
+  // The separate overview includes the entire satellite islands.
+  if (!overview) {
+    for (const link of linksFor(islands, 'bridge')) {
+      const { b } = linkEnds(link);
+      points.push(new Vector3(b.x, b.y, b.z));
+    }
+  }
+  const angle = -8 * Math.PI / 180;
+  const elevation = (overview ? 30 : 28) * Math.PI / 180;
   const right = new Vector3(Math.cos(angle), 0, -Math.sin(angle));
   const direction = new Vector3(Math.sin(angle) * Math.cos(elevation), Math.sin(elevation), Math.cos(angle) * Math.cos(elevation));
   const up = direction.clone().cross(right);

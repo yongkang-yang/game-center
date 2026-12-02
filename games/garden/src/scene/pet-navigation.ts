@@ -1,7 +1,7 @@
 // Shared visibility-graph navigation. Ground pets use the same obstacles and bridge rules.
 import { Vector3 } from 'three';
-import { petPathClear, petWalkable, bridgePaths, islandRing, type Garden } from '../sim';
-import { HOME, ISLAND_DESIGN, reachable } from '../islands';
+import { petRules, bridgePaths, islandRing, ISLET_WIDE_RING, type Garden } from '../sim';
+import { FARM, FARM_GARDEN_WALK, GARDEN_ISLET, HOME, isletScale, reachable, toWorld } from '../islands';
 export type PetObstacles = Pick<Garden, 'decor' | 'trees' | 'cleared' | 'islands'> & Partial<Pick<Garden, 'expansion'>>;
 export class PetNavigation {
   private grid: Vector3[] | null = null;
@@ -10,8 +10,9 @@ export class PetNavigation {
     center: (point: Vector3) => boolean;
     path: (a: Vector3, b: Vector3) => boolean;
   }): Vector3[] {
-    const clear = (a: Vector3, b: Vector3) => body.path(a, b) && petPathClear(g, a, b);
-    const walkable = (x: number, z: number) => petWalkable(g, x, z) && body.center(new Vector3(x, 0, z));
+    const rules = petRules(g);
+    const clear = (a: Vector3, b: Vector3) => body.path(a, b) && rules.pathClear(a, b);
+    const walkable = (x: number, z: number) => rules.walkable(x, z) && body.center(new Vector3(x, 0, z));
     a = a.clone().setY(0); b = b.clone().setY(0);
     if (clear(a, b)) return [b];
     if (!this.grid) {
@@ -26,8 +27,13 @@ export class PetNavigation {
       // the narrow bridge decks and each reachable island's grass ring
       const ok = new Set(reachable(g.islands, HOME, 'bridge'));
       const sats = g.islands.filter((i) => i.id !== HOME && ok.has(i.id));
-      for (const p of [...bridgePaths(g.islands), ...sats.flatMap((i) => islandRing(i.id))]) if (walkable(p.x, p.z)) points.push(new Vector3(p.x, 0, p.z));
-      for (const i of sats) { const at = ISLAND_DESIGN[i.id].at; for (let k = 0; k < 20; k++) { const a = k * Math.PI / 10, x = at.x + Math.cos(a) * 1.45, z = at.z + Math.sin(a) * 1.45; if (walkable(x, z)) points.push(new Vector3(x, 0, z)); } }
+      for (const p of [...bridgePaths(g.islands), ...sats.flatMap((i) => islandRing(i))]) if (walkable(p.x, p.z)) points.push(new Vector3(p.x, 0, p.z));
+      for (const i of sats) { const at = i.at, wide = i.theme === 'flower-islet' && isletScale(i.terrainLevel) > 1; for (const p of islandRing({ ...i, at }, 20, wide ? ISLET_WIDE_RING : 1.45)) if (walkable(p.x, p.z)) points.push(new Vector3(p.x, 0, p.z)); }
+      const farm = sats.find(i => i.id === FARM);
+      if (farm && ok.has(GARDEN_ISLET)) for (const [lx, lz] of FARM_GARDEN_WALK) {
+        const p = toWorld(farm, lx, lz);
+        if (walkable(p.x, p.z)) points.push(new Vector3(p.x, 0, p.z));
+      }
       this.grid = points;
     }
     const nodes = [a, ...this.grid, b];

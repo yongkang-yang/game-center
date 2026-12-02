@@ -109,6 +109,7 @@ export class SeasonFx {
 
   /** Cold or late evening in autumn/winter: smoke from the chimney. */
   setSmoke(on: boolean) { this.smokeOn = on; }
+  setChimney(position: Vector3) { this.chimney.copy(position); }
 
   update(t: number, dt: number, night: boolean, wind: number) {
     // which emitters drop things this season

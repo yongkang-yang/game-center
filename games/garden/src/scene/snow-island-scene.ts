@@ -10,7 +10,7 @@ import { badge } from './props';
 
 const vec = (p: { x: number; y: number; z: number }) => new Vector3(p.x, p.y, p.z);
 export const snowCableYaw = (direction: Vector3) => Math.atan2(-direction.z, direction.x);
-/** The manor's close view does not show industrial proxy islands or their suspended lines. */
+/** The manor's close view does not show the snow island or its suspended cable. */
 export function snowRegionVisible(target: Vector3, camera: Vector3) {
   const snow = ISLAND_DESIGN[SNOW].at, port = ISLAND_DESIGN.factory.at;
   const distance = (a: Vector3, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -94,7 +94,7 @@ export class SnowIslandScene {
   readonly cable = new Group();
   readonly pickables: Object3D[] = [];
   private detail = new Group();
-  private distant = new Group();
+  private fallbackTerrain: Group;
   private connectors = new Group();
   private cableShape = new Group();
   private cargo = new Group();
@@ -118,17 +118,17 @@ export class SnowIslandScene {
     this.group.name = 'snow-island'; this.group.userData.snow = 'show';
     const at = ISLAND_DESIGN[SNOW].at; this.group.position.set(at.x, at.y, at.z);
     this.cable.name = 'snow-cable-car'; this.cable.userData.snow = 'show';
-    this.group.add(this.detail, this.distant, this.handlingStone); this.cable.add(this.cableShape, this.cargo);
+    this.group.add(this.detail, this.handlingStone); this.cable.add(this.cableShape, this.cargo);
     const stone = new Geo(); stone.ell(0, 0, 0, .22, .2, .2, '#b1d6e9', 6, 3);
     this.handlingStone.add(stone.toGroup({ cast: true })); this.handlingStone.visible = false;
     this.drive.name = 'snow-line-drive';
     scene.add(this.group, this.cable, this.connectors);
-    // A small geometry-only distant silhouette is also the failed-model fallback.
+    // Keep a lightweight fallback while the terrain loads or if the model fails.
     const geo = new Geo();
     geo.ell(0, -3.5, 0, 9.7, 4.2, 9.8, '#a5b9c9', 10, 4);
     geo.ell(0, -.1, 0, 9.6, .3, 9.7, '#e0edf1', 12, 3);
     geo.ell(-1, 2, -3, 4.6, 3.7, 4, '#c9dfe9', 8, 4);
-    this.distant.add(geo.toGroup({ cast: false, receive: false }));
+    this.fallbackTerrain = geo.toGroup({ cast: false, receive: false });
     this.group.visible = this.cable.visible = this.connectors.visible = false;
   }
   sync(g: Garden, now: number) {
@@ -176,7 +176,7 @@ export class SnowIslandScene {
   private build(low: boolean) {
     this.clear(this.detail);
     const base = new Group(); base.position.y = -SNOW_DECK;
-    const fallback = this.distant.children[0].clone(); fallback.position.y = SNOW_DECK;
+    const fallback = this.fallbackTerrain.clone(); fallback.position.y = SNOW_DECK;
     fallback.traverse(o => { o.userData.snowModel = true; }); base.add(fallback); this.detail.add(base);
     this.mount('island_base', base, low);
     const mountain = new Group(); mountain.position.set(SNOW_PADS.mountain.x, SNOW_PADS.mountain.y, SNOW_PADS.mountain.z); this.detail.add(mountain);
@@ -206,10 +206,10 @@ export class SnowIslandScene {
     this.connectors.visible = this.cable.visible;
     this.pickables.splice(0, this.pickables.length, ...(this.group.visible ? [this.group] : []), ...(this.cable.visible ? [this.cable] : []));
     const near = this.group.visible && (target.distanceTo(this.group.position) < 24 || camera.distanceTo(this.group.position) < 36);
-    const key = this.group.visible ? JSON.stringify([near, low, FACILITIES.map(id => [g.snowIsland.facilities[id].level, g.snowIsland.facilities[id].construction?.target])]) : '';
-    if (key !== this.key) { this.key = key; if (near) this.build(low); else this.clear(this.detail); }
-    this.detail.visible = near; this.distant.visible = !near;
-    for (const lamp of this.lamps) lamp.intensity = night ? 1.5 : 0;
+    const terrainLow = low || !near;
+    const key = this.group.visible ? JSON.stringify([terrainLow, FACILITIES.map(id => [g.snowIsland.facilities[id].level, g.snowIsland.facilities[id].construction?.target])]) : '';
+    if (key !== this.key) { this.key = key; if (key) this.build(terrainLow); else this.clear(this.detail); }
+    for (const lamp of this.lamps) { lamp.visible = near; lamp.intensity = night ? 1.5 : 0; }
     const line = g.freight.lines?.[SNOW_LINE], voyage = line?.voyage && g.freight.voyages.find(v => v.id === line.voyage);
     const progress = voyage ? Math.max(0, Math.min(1, (Date.now() + this.clock - voyage.departedAt) / (voyage.arrivesAt - voyage.departedAt))) : 0;
     const position = voyage ? voyage.route.from === STATION_DEPOT ? progress : 1 - progress : line?.leg === 1 ? 1 : 0;

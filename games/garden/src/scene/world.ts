@@ -4,12 +4,15 @@ import { TropicalIslandScene } from './tropical-island-scene';
 import { ManorAmenities } from './manor-amenities';
 import { SecondaryCottage } from './secondary-cottage';
 import { secondaryCottageVisible } from '../secondary-cottage';
+import { cottageCanWiden, cottageShift } from '../layout';
+import { GARDEN_Z, PITCH, plotPlace } from '../plot-layout';
+import { flowerDrift, gardenIslet } from './garden-islet';
 import { HOME_MODEL_SLOTS } from '../home-model-slots';
 import { seedBird } from './seed-bird';
 import { AirportScene } from './airport-scene';
 import type { IslandPoint } from '../islands';
 import { RailwayScene } from './railway-scene';
-import { homeTerrainLevel, homePondLevel, homeDone, homeLv3Complete, pondPoint } from '../home-expansion';
+import { homeTerrainLevel, homePondLevel, homePondShape, homeDone, homeLv3Complete, inPond, pondCenter, pondPoint, type PondShape } from '../home-expansion';
 import { projectOf, shownIslands } from '../expansion';
 import { LighthouseScene } from './lighthouse-scene';
 import { IndustryScene } from './industry-scene';
@@ -34,9 +37,9 @@ import { Pond, POND_C } from './pond';
 import { Geo, Rand, P } from './artisan';
 import * as art from './scenery';
 import { TREE_BY_SEASON } from './scenery';
-import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, linksFor, homeOutline, manorGrassOutline, bridgeLanding, linkDeckY, isletOutline, toWorld, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
+import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, linksFor, homeOutline, manorGrassOutline, BRIDGE_BOARD_HEIGHT, bridgeLanding, linkDeckY, isletOutline, manorIslandPose, toWorld, isletScale, ISLET_BEDS_LV3, GARDEN_ISLET, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
 import { Landscape } from './landscape';
-import { landscapeBlocked, LANDSCAPE_GRASS_COUNT } from '../landscape';
+import { landscapeBlocked, landscapeItem, landscapePosition, LANDSCAPE_GRASS_COUNT } from '../landscape';
 import { Dog } from './dog';
 import { DogObservation, type DogObservationSuggestion } from './dog-observation';
 import { safeDogCamera } from './dog-camera-safety';
@@ -62,12 +65,11 @@ import type { WeatherKind } from '../sim';
 import { NoteHints } from './note-hints';
 import { decorModel, problemModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
 
-export const PITCH = 1.23;             // distance between plot centres
+export { GARDEN_Z, PITCH };
 export const PLOT = 1.16;              // plot area in the continuous sand field (not drawn as a square)
 export const PLOT_PICK = 1.16;
 /** Top of the main garden's sand field. */
 const MAIN_SOIL_TOP = 0.1;         // tap area of a main plot, unchanged from the old 1.05 bed plus its border
-export const GARDEN_Z = 0.7;           // garden centre z
 const ISLET_AT_ = ISLAND_DESIGN[FLOWER_ISLET].at;
 export const ISLET_C = new Vector3(ISLET_AT_.x, ISLET_AT_.y, ISLET_AT_.z);
 /** How far the view can be panned from the main island when only it and the flower islet exist. */
@@ -87,11 +89,10 @@ function bounds(list: Island[]) {
   const c = right.clone().multiplyScalar((r0 + r1) / 2).addScaledVector(back, (f0 + f1) / 2);
   return { cx: c.x, cz: c.z, hx: (r1 - r0) / 2, hz: (f1 - f0) / 2 };
 }
-/** The flower islet's four beds, in its own coordinates (2 × 2 around its centre). */
-const isletBedLocal = (k: number) => ({ x: (k % 2 - 0.5) * 0.98, z: (Math.floor(k / 2) - 0.5) * 0.9 });
-export const plotCenter = (i: number) => i < MAIN_PLOTS
-  ? new Vector3(((i % COLS) - (COLS - 1) / 2) * PITCH, 0.2, GARDEN_Z + (Math.floor(i / COLS) - (ROWS - 1) / 2) * PITCH)
-  : (() => { const l = isletBedLocal(i - MAIN_PLOTS), w = toWorld(FLOWER_ISLET, l.x, l.z); return new Vector3(w.x, w.y + 0.2, w.z); })();
+export const plotCenter = (i: number, terrainLevel = 1, finished = false) => {
+  const { x, y, z } = plotPlace(i, terrainLevel, finished);
+  return new Vector3(x, y, z);
+};
 export const plotSize = (i: number) => (i < MAIN_PLOTS ? PLOT : 0.68);
 /** Plants scale with the smaller beds (BD-294). */
 const PLANT_SCALE = 0.82;
@@ -500,6 +501,7 @@ export class World {
   fireworks = new Fireworks();
   private seasonFx!: SeasonFx;
   private grass!: import('three').InstancedMesh;
+  private lawnDetail: Group | null = null;
   readonly landscape = new Landscape(SEASON, LEAVES_NOW);
   private clearedLandscape: readonly string[] = [];
   private regrownLandscape: ReadonlyMap<string, number> = new Map();
@@ -512,7 +514,7 @@ export class World {
     this.landscapeKey = key;
     this.clearedLandscape = [...ids]; this.regrownLandscape = new Map(back);
     this.landscape.setCleared(ids, back, treeKinds);
-    setGrassCleared(this.grass, ids, this.low, back);
+    setGrassCleared(this.grass, ids, this.low, back, this.pond.currentShape);
     this.seasonFx?.setGone(ids.filter((id) => !back.has(id))); // a cleared original tree stops dropping leaves
   }
   private debris!: Debris;
@@ -582,9 +584,14 @@ export class World {
     if (!porch) return;
     this.facade.decorations.visible = false;
     const lv3 = this.home.hasLv3Exterior;
-    this.facade.sign.position.set(porch.door.x, lv3 ? 1.16 : 1.56, porch.door.z + (lv3 ? .12 : .95));
-    const [x, z] = lv3 ? cottagePoint(-.44, 1.75) : cottagePoint(0, 2.3);
-    this.porchLight?.position.set(x, lv3 ? 1.35 : 1.6, z);
+    this.facade.sign.position.copy(this.home.exteriorPoint(porch.door.x, lv3 ? 1.16 : 1.56, porch.door.z + (lv3 ? .12 : .95)));
+    const light = lv3 ? this.home.exteriorPoint(-.44, 1.35, 1.75) : this.home.exteriorPoint(0, 1.6, 2.3);
+    this.porchLight?.position.copy(this.home.group.localToWorld(light));
+    const board = this.home.exteriorPoint(-.92, porch.floorY, 1.98);
+    this.board.group.position.copy(this.home.group.localToWorld(board));
+    this.cup.position.copy(this.home.group.localToWorld(this.home.exteriorPoint(.42, porch.floorY, 2.02)));
+    this.seasonFx.setChimney(this.spotPosition('chimney').p);
+    this.spots.userData.key = '';
     if (this.porchLight) this.applyTime(true);
 
   }
@@ -601,7 +608,7 @@ export class World {
   private islandGroup(id: IslandId) {
     let g = this.islandGroups.get(id);
     if (!g) {
-      const d = ISLAND_DESIGN[id];
+      const d = manorIslandPose(id, this.homeTerrainLevel);
       g = new Group(); g.name = `island:${id}`;
       g.position.set(d.at.x, d.at.y, d.at.z); g.rotation.y = d.rot;
       this.islandGroups.set(id, g); this.scene.add(g);
@@ -610,7 +617,7 @@ export class World {
   }
 
   private homeTerrain!: Mesh;
-  readonly secondaryCottage = new SecondaryCottage();
+  readonly secondaryCottage = new SecondaryCottage(this.lanternMat);
   private homeTerrainLevel = 1;
   private buildIsland() {
     const ar = new Rand(2026);
@@ -634,6 +641,9 @@ export class World {
     // the 16 plots are drawn on it as soft patches that only darken when watered
     art.sandField(g, ar, (COLS * PITCH) / 2 + 0.22, (ROWS * PITCH) / 2 + 0.22, 0, GARDEN_Z);
     for (const [cx, cz] of [[-hx, GARDEN_Z + hz], [hx, GARDEN_Z + hz], [hx, GARDEN_Z - hz], [-hx, GARDEN_Z - hz]] as const) art.shrub(g, ar, cx + Math.sign(cx) * 0.35, cz + Math.sign(cz - GARDEN_Z) * 0.3, 0.75);
+    this.mainGardenGroup.name = 'main-garden-bed';
+    this.addGeo(g, this.lanternMat, this.mainGardenGroup);
+    this.scene.add(this.mainGardenGroup);
     // the cottage, turned to face the garden
     this.home = new CottageHome(this.windowMat);
     const hg = this.home.group;
@@ -666,44 +676,130 @@ export class World {
 
     // Individually removable scenery is batched separately from the island and functional props.
     this.scene.add(this.landscape.group);
-    { const [x, z] = cottagePoint(-2.35, 0.8); art.plantedBarrel(g, ar, x, z); }
-    { const [x, z] = cottagePoint(2.25, -0.4); art.plantedBarrel(g, ar, x, z); }
+    const barrels = new Geo();
+    for (const [lx, lz] of [[-2.35, .8], [2.25, -.4]]) { const [x, z] = cottagePoint(lx, lz); art.plantedBarrel(barrels, ar, x, z); }
+    this.addGeo(barrels, this.lanternMat, this.porchBarrels);
+    this.scene.add(this.porchBarrels);
     // the wheelbarrow, barrel and watering can on the lawn are ordinary decorations now (sim.ts STARTER_DECOR)
     const blocked = landscapeBlocked;
     // swaying grass blades (GPU); fewer on slow devices
     const [g1, g2, g3] = GRASS_BY_SEASON[SEASON];
     this.grass = grassField(R, blocked, LANDSCAPE_GRASS_COUNT, [g2, g3, '#a7bf66', g2, '#86a44f']);
     this.scene.add(this.grass);
-    // lawn detail after the reference: darker grass clumps and little clusters of white clover flowers
-    // (decoration only; kept off the garden, cottage, pond and everything else landscapeBlocked keeps clear)
-    art.lawnDetail(g, new Rand(4242), R, (x, z) => blocked(x, z) || Math.hypot(x - POND_C.x, z - POND_C.z) < 2.3, 0, SEASON);
+    this.rebuildLawnDetail(1);
 
-    this.addGeo(g);
+    // the old main-island garden geometry was already added to this.mainGardenGroup above.
     this.buildLanterns();
     this.buildBridge();
     this.buildPlots();
   }
 
+  private porchBarrels = new Group();
+  private mainGardenGroup = new Group();
   /** Rebuild only terrain geometry; saved objects, cottage and navigation origins are untouched. */
   setHomeExpansion(g: Garden) {
-    const low = this.low || this.camera.aspect < .75;
+    const low = this.low;
     this.amenities.sync(g, low);
     this.manorLandscape.sync(g);
     const level = homeTerrainLevel(g), pondLevel = homePondLevel(g);
+    const lv3Complete = homeLv3Complete(g);
+    this.mainGardenGroup.visible = !lv3Complete;
+    if (this.isletBedsLv3) {
+      this.isletBedsLv3.visible = lv3Complete;
+      if (lv3Complete && this.isletBeds) this.isletBeds.visible = false;
+    }
     this.secondaryCottage.sync(g, low);
     this.landscape.setSecondaryCottage(secondaryCottageVisible(g));
     this.pond.onArtChanged = loaded => {
       this.landscape.setPondArt(loaded);
       this.dog.setPondArt(loaded);
     };
-    this.pond.setLevel(pondLevel, low);
-    this.home.setExteriorLevel(homeLv3Complete(g) ? 3 : homeDone(g, 'home_cottage') ? 2 : 1, low);
-    this.landscape.setHomeLevels(level, pondLevel);
-    if (level === this.homeTerrainLevel) return;
-    this.homeTerrainLevel = level;
-    const ground = new Geo();
-    art.island(ground, level === 3 ? manorGrassOutline : homeOutline(level), 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
-    this.homeTerrain.geometry.dispose(); this.homeTerrain.geometry = ground.geometry('all')!;
+    const pondShape = homePondShape(g);
+    const shapeChanged = pondShape !== this.pond.currentShape;
+    this.pond.setLevel(pondLevel, low, pondShape);
+    const water = pondCenter(pondShape);
+    this.pond.group.position.set(water.x, 0, water.z);
+    if (shapeChanged) {
+      setGrassCleared(this.grass, this.clearedLandscape, this.low, this.regrownLandscape, pondShape);
+      this.rebuildLawnDetail(pondShape);
+    }
+    const cottageLevel = lv3Complete ? 3 : homeDone(g, 'home_cottage') ? 2 : 1;
+    const wideCottage = cottageLevel >= 2 && cottageCanWiden(g);
+    const shift = cottageShift(g), homeX = COTTAGE_AT.x + shift.x, homeZ = COTTAGE_AT.z + shift.z;
+    if (this.home.group.position.x !== homeX || this.home.group.position.z !== homeZ) {
+      this.home.group.position.set(homeX, 0, homeZ);
+      this.home.group.updateMatrixWorld(true);
+      const place = (o: Object3D, lx: number, lz: number) => {
+        const [x, z] = cottagePoint(lx, lz);
+        o.position.set(x + shift.x, o.position.y, z + shift.z);
+      };
+      place(this.mailbox.group, -1.55, 3.65);
+      place(this.giftObj, 1.25, 3.4);
+      place(this.board.group, -.92, 1.98);
+      this.porchBarrels.position.set(shift.x, 0, shift.z);
+      this.fitPorch();
+    }
+    this.home.setExteriorLevel(cottageLevel, low, wideCottage);
+    this.landscape.setWideCottage(wideCottage);
+    this.landscape.setFinished(lv3Complete);
+    this.landscape.setHomeLevels(level, pondShape);
+    if (level !== this.homeTerrainLevel) {
+      this.homeTerrainLevel = level;
+      const ground = new Geo();
+      art.island(ground, level === 3 ? manorGrassOutline : homeOutline(level), 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
+      this.homeTerrain.geometry.dispose(); this.homeTerrain.geometry = ground.geometry('all')!;
+    }
+    const isletK = isletScale(level);
+    if (isletK !== this.isletK) {
+      this.isletK = isletK;
+      const islet = this.isletGround(isletK);
+      this.isletTerrain.geometry.dispose(); this.isletTerrain.geometry = islet;
+    }
+    const plotKey = `${level}:${lv3Complete}`;
+    if (plotKey !== this.plotKey) {
+      this.plotKey = plotKey;
+      this.plotsFinished = lv3Complete;
+      for (let i = 0; i < PLOTS; i++) this.placePlot(i);
+      const { x, y, z } = manorIslandPose(FLOWER_ISLET, level).at;
+      this.isletBadge.position.add(new Vector3(x, y, z).sub(this.isletAt));
+      this.isletAt.set(x, y, z);
+      // marks and problems stand on the beds: rebuild them at the new places (signs are rebuilt on every render)
+      this.plotMarks.userData.key = this.problems.userData.key = '';
+    }
+  }
+
+  private isletK = 1;
+  private isletAt = ISLET_C.clone();
+  private plotKey = '1:false';
+  private plotsFinished = false;
+  /** The only place that positions a plot's soil and plant, so they cannot drift apart. */
+  private placePlot(i: number) {
+    const at = plotPlace(i, this.homeTerrainLevel, this.plotsFinished);
+    const soil = this.soil[i], plant = this.plants[i];
+    if (soil) {
+      soil.position.set(at.x, at.field ? 0.104 : at.y - (i < MAIN_PLOTS ? .02 : 0.1), at.z);
+      // smaller tap targets keep neighbours apart in the shared raised beds
+      soil.scale.setScalar(this.plotsFinished ? (i < MAIN_PLOTS ? .38 : .46) : 1);
+      if (this.plotsFinished && i >= MAIN_PLOTS) soil.scale.y = .9;
+    }
+    if (plant) {
+      plant.position.set(at.x, at.field ? MAIN_SOIL_TOP : at.y, at.z);
+      if (plant.userData.ownScale) plant.scale.setScalar(plant.userData.ownScale * this.plantScale(i));
+    }
+  }
+  /** Plants fit the bed they grow in. */
+  private plantScale(i: number) {
+    return this.plotsFinished ? .5 : i >= MAIN_PLOTS ? 0.8 * PLANT_SCALE : PLANT_SCALE;
+  }
+
+  private rebuildLawnDetail(pondShape: PondShape) {
+    this.lawnDetail?.removeFromParent();
+    this.lawnDetail?.traverse(node => { if (node instanceof Mesh) node.geometry.dispose(); });
+    const details = new Geo();
+    art.lawnDetail(details, new Rand(4242), homeOutline(1), (x, z) =>
+      landscapeBlocked(x, z) || (pondShape === 1 ? Math.hypot(x - POND_C.x, z - POND_C.z) < 2.3 : inPond(x, z, pondShape, .16)),
+    0, SEASON);
+    this.lawnDetail = this.addGeo(details);
   }
 
   /** Base / metal / glow parts of a Geo as shadowed meshes. */
@@ -715,23 +811,28 @@ export class World {
 
   private glowSprites: Sprite[] = [];
   private buildLanterns() {
-    const hx = (COLS * PITCH) / 2 + 0.85, hz = (ROWS * PITCH) / 2 + 0.85;
-    const spots: [number, number][] = [[-hx, GARDEN_Z - hz], [hx, GARDEN_Z - hz], [hx, GARDEN_Z + hz], [-hx, GARDEN_Z + hz]];
+    const hx = (COLS * PITCH) / 2 + 0.48, hz = (ROWS * PITCH) / 2 + 0.48;
+    const spots: [number, number][] = [
+      [-hx + 0.16, GARDEN_Z - hz + 0.12],
+      [hx, GARDEN_Z - hz],
+      [hx, GARDEN_Z + hz],
+      [-hx, GARDEN_Z + hz],
+    ];
     const g = new Geo();
-    for (const [x, z] of spots) art.lantern(g, x, z);
-    this.addGeo(g);
+    for (const [x, z] of spots) art.lantern(g, x, z, 0, 0.86);
+    this.addGeo(g, this.lanternMat, this.mainGardenGroup);
     const tex = glowTexture();
     for (const [x, z] of spots) {
       const sp = new Sprite(new SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0 }));
-      sp.position.set(x, 1.5, z);
-      sp.scale.set(1.3, 1.3, 1);
-      this.scene.add(sp);
+      sp.position.set(x, 1.29, z);
+      sp.scale.set(1.2, 1.2, 1);
+      this.mainGardenGroup.add(sp);
       this.glowSprites.push(sp);
     }
     for (const [x, z] of [spots[2], spots[0]]) {
       const l = new PointLight('#ffc070', 0, 8, 1.5);
-      l.position.set(x, 1.5, z);
-      this.scene.add(l);
+      l.position.set(x, 1.29, z);
+      this.mainGardenGroup.add(l);
       this.lampLights.push(l);
     }
   }
@@ -743,14 +844,15 @@ export class World {
     const existing = [...islands];
     if (building && !existing.some(i => i.id === building)) existing.push({ ...ISLAND_DESIGN[building], level: 0 });
     const links = linksFor(existing, 'bridge');
-    const key = links.map((l) => `${l.id}:${l.a.x}:${l.a.z}`).join(',');
+    const key = links.map((l) => `${l.id}:${l.manorTerrainLevel ?? 1}`).join(',');
     if (key === this.bridgesKey) return;
     this.bridgesKey = key;
     this.clearGroup(this.bridges);
     const g = new Geo();
     for (const link of links) {
       const { a, b } = linkEnds(link);
-      art.ropeBridge(g, [a.x, a.y, a.z], [b.x, b.y, b.z], 8, link.sag,
+      const rows = Math.max(8, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / .55));
+      art.ropeBridge(g, [a.x, a.y, a.z], [b.x, b.y, b.z], rows, link.sag,
         t => linkDeckY(link, t), link.raisedLanding ? bridgeLanding(link) : undefined);
     }
     this.addGeo(g, this.lanternMat, this.bridges);
@@ -761,22 +863,99 @@ export class World {
     this.syncBridges(defaultIslands(), null);
     // the flower islet, built around its own origin inside its group
     const isletGroup = this.islandGroup(FLOWER_ISLET);
-    const islet = new Geo();
     const ir = new Rand(5);
-    art.island(islet, isletOutline, 0, 0, 0, 2.6, 990, SEASON, { vines: 10, pillars: 9, stones: 28 });
-    const m = new Mesh(islet.geometry('all')!, this.groundMat);
+    const m = this.isletTerrain = new Mesh(this.isletGround(1), this.groundMat);
     m.castShadow = true; m.receiveShadow = true;
     isletGroup.add(m);
-    // islet beds: only shown once the islet is opened
+    // islet beds: 2x2 once islet is opened; expanded 5x4 garden grid when Lv3 moves all beds to the flower islet
     const beds = new Geo();
-    for (let i = MAIN_PLOTS; i < PLOTS; i++) { const c = isletBedLocal(i - MAIN_PLOTS); art.bed(beds, ir, c.x, c.z, plotSize(i), 0); }
+    for (let i = MAIN_PLOTS; i < PLOTS; i++) { const at = plotPlace(i), c = { x: at.x - ISLET_C.x, z: at.z - ISLET_C.z }; art.bed(beds, ir, c.x, c.z, plotSize(i), 0); }
     this.isletBeds = this.addGeo(beds, this.lanternMat, isletGroup);
     this.isletBeds.visible = false;
+    // Lv3 flower islet: 4 separate wooden raised beds (each holding 2x2 plots), cross stone walkway,
+    // scarecrow, potting bench, vegetable vine trellis, and stone-post rope rim fence (matching Image 2).
+    const lv3Beds = new Geo(), fRand = new Rand(505);
+    const { centers, half } = ISLET_BEDS_LV3;
+    for (const [bx, bz] of centers) {
+      lv3Beds.box(bx, 0, bz, half * 2 - .06, .17, half * 2 - .06, '#6b4630');
+      for (const side of [-1, 1]) {
+        lv3Beds.box(bx, 0, bz + side * (half - .04), half * 2, .24, .08, fRand.choice([P.woodlight, P.woodmid]));
+        lv3Beds.box(bx + side * (half - .04), 0, bz, .08, .24, half * 2 - .16, fRand.choice([P.woodlight, P.woodmid]));
+        for (const s2 of [-1, 1]) lv3Beds.box(bx + side * (half - .03), 0, bz + s2 * (half - .03), .12, .29, .12, P.wooddark);
+      }
+      for (let k = 0; k < 5; k++) {
+        const fz = bz + (k - 2) * .24;
+        lv3Beds.cyl([bx - half + .14, .175, fz], [bx + half - .14, .175, fz], .025, '#5a3a27', 5);
+      }
+    }
+    // Cross-shaped pale stone walkway between the four beds
+    for (let k = -5; k <= 5; k++) {
+      for (const [sx, sz] of k ? [[0, k * .4], [k * .4, 0]] : [[0, 0]]) {
+        lv3Beds.ell(sx, .022, sz, .165, .026, .15, fRand.choice(['#dcd2be', '#d3c8b2', '#e4dcc9']), 7, 3);
+      }
+    }
+    // Everything else stands on the rim, outside the dog's ring around the beds.
+    const rim = (a: number, inset = .34): [number, number] => {
+      const d = isletOutline(a) * 1.4 - inset;
+      return [Math.cos(a) * d, Math.sin(a) * d];
+    };
+    const [sx, sz] = rim(-1.75);
+    lv3Beds.cyl([sx, 0, sz], [sx, .92, sz], .042, P.wooddark, 6);
+    lv3Beds.cyl([sx - .34, .66, sz], [sx + .34, .66, sz], .032, P.woodmid, 6);
+    lv3Beds.box(sx, .42, sz, .26, .32, .14, '#c89b5e');
+    lv3Beds.ell(sx, .86, sz, .12, .12, .12, '#e8cfa2', 7, 4);
+    lv3Beds.cyl([sx, .93, sz], [sx, .96, sz], .22, '#b98f4c', 9);
+    lv3Beds.cyl([sx, .96, sz], [sx, 1.08, sz], .12, '#c79d58', 8);
+    const [kx, kz] = rim(-2.98, .38);
+    lv3Beds.box(kx, .30, kz, .30, .05, .62, P.woodlight, .16);
+    for (const s of [-.24, .24]) lv3Beds.box(kx, 0, kz + s, .24, .30, .06, P.wooddark);
+    lv3Beds.cyl([kx, .35, kz - .12], [kx, .48, kz - .12], .07, P.terra, 7, .09);
+    // Climbing trellis along the back rim
+    const [tx0, tz0] = rim(-1.42, .30), [tx1, tz1] = rim(-1.02, .30);
+    for (const [x, z] of [[tx0, tz0], [tx1, tz1]]) lv3Beds.cyl([x, 0, z], [x, 1.05, z], .04, P.wooddark, 6);
+    for (const y of [.35, .68, 1.0]) lv3Beds.cyl([tx0, y, tz0], [tx1, y, tz1], .022, P.woodmid, 5);
+    for (let k = 0; k < 9; k++) {
+      const t = (k + .5) / 9, x = tx0 + (tx1 - tx0) * t, z = tz0 + (tz1 - tz0) * t;
+      lv3Beds.ell(x, .28 + (k * 37 % 10) * .07, z, .13, .16, .09, fRand.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
+      lv3Beds.ell(x, .36 + (k * 37 % 10) * .07, z + .11, .05, .05, .04, k % 2 ? P.yellow : '#e8873f', 6, 3);
+    }
+    // Stone bollards, rope and flowers around the open front
+    let last: [number, number] | null = null;
+    for (let i = 0; i < 9; i++) {
+      const a = -.28 + i * .35, [x, z] = rim(a, .30);
+      lv3Beds.box(x, 0, z, .16, .36, .16, '#dfd7c5');
+      lv3Beds.box(x, .36, z, .20, .06, .20, '#ebe4d5');
+      if (last) lv3Beds.cyl([last[0], .30, last[1]], [x, .30, z], .02, P.rope, 5);
+      last = [x, z];
+      const [fx, fz] = rim(a + .17, .36);
+      if (i < 8) flowerDrift(lv3Beds, fRand, fx, fz, 3, .11);
+    }
+    const [lx, lz] = rim(-.52);
+    art.lantern(lv3Beds, lx, lz, 0, .72);
+    this.isletBedsLv3 = this.addGeo(lv3Beds, this.lanternMat, isletGroup);
+    this.isletBedsLv3.visible = false;
+  }
+  private isletTerrain!: Mesh;
+  private isletGround(k: number) {
+    const islet = new Geo();
+    art.island(islet, k === 1 ? isletOutline : a => isletOutline(a) * k, 0, 0, 0, 2.6 * k, 990, SEASON, { vines: 10, pillars: 9, stones: k === 1 ? 28 : 18 });
+    return islet.geometry('all')!;
+  }
+  private buildGardenIslet() {
+    if (this.islandGroups.has(GARDEN_ISLET)) return;
+    const { ground, detail } = gardenIslet(SEASON, TREE_BY_SEASON[SEASON]);
+    const group = this.islandGroup(GARDEN_ISLET);
+    const land = new Mesh(ground.geometry('all')!, this.groundMat);
+    land.castShadow = land.receiveShadow = true;
+    group.add(land);
+    this.addGeo(detail, this.lanternMat, group);
   }
   private isletBeds!: Group;
+  private isletBedsLv3!: Group;
 
 
   private distantScenery = new Group();
+  private farIslet = new Group();
   /** The purely decorative far islets (not the lighthouse): hidden while the port fills the view. */
   private backgroundIslets: Group | null = null;
   private buildDistant() {
@@ -794,9 +973,13 @@ export class World {
     lighthouseIsle.traverse((o) => { o.userData.lighthouse = true; });
     this.lighthouseIsle = lighthouseIsle;
     this.distantScenery.add(lighthouseIsle);
-    isl(31, -6, -33, 0.9, 23);
-    art.tree(g, r, 31, -33, 0.9, leaves, SEASON === 'winter', -6);
-    art.tree(g, r, 33, -32, 0.6, leaves, SEASON === 'winter', -6);
+    // The bare far islet behind the farm, until the finished manor's garden islet takes its place.
+    const far = new Geo();
+    isl(31, -6, -33, 0.9, 23, far);
+    art.tree(far, r, 31, -33, 0.9, leaves, SEASON === 'winter', -6);
+    art.tree(far, r, 33, -32, 0.6, leaves, SEASON === 'winter', -6);
+    this.farIslet.add(far.toGroup({ cast: false, receive: false }));
+    this.distantScenery.add(this.farIslet);
     isl(38, -4, 8, 0.7, 31);
     art.tree(g, r, 38, 8, 0.7, leaves, SEASON === 'winter', -4);
     isl(-38, -8, 16, 0.8, 47);
@@ -836,7 +1019,7 @@ export class World {
       const g = i < MAIN_PLOTS ? new CircleGeometry(0.47, 20).rotateX(-Math.PI / 2) : jitter(new BoxGeometry(sz, 0.2, sz, 2, 1, 2), 0.02, rng(i + 1), true);
       if (i < MAIN_PLOTS) { mat.transparent = true; mat.opacity = 0; mat.depthWrite = false; mat.alphaMap = DAMP_ALPHA; }
       const m = new Mesh(g, mat);
-      const c = plotCenter(i);
+      const c = this.plotCenter(i);
       m.position.set(c.x, i < MAIN_PLOTS ? 0.104 : c.y - 0.1, c.z);
       if (i >= MAIN_PLOTS) m.visible = false;
       m.receiveShadow = true;
@@ -892,9 +1075,10 @@ export class World {
     }
     this.plants[i] = obj;
     if (!obj) return;
-    const c = plotCenter(i);
-    obj.position.set(c.x, i < MAIN_PLOTS ? MAIN_SOIL_TOP : c.y, c.z); // main plots sit level in the sand field
-    obj.scale.multiplyScalar(i >= MAIN_PLOTS ? 0.8 * PLANT_SCALE : PLANT_SCALE);
+    const c = this.plotCenter(i);
+    this.placePlot(i);
+    obj.userData.ownScale = obj.scale.x;
+    obj.scale.multiplyScalar(this.plantScale(i));
     obj.userData.plot = i;
     this.scene.add(obj);
     this.plantSway.push({ obj, phase: i * 1.7, amp: 0.02 + Math.min(0.03, height * 0.02), tilt } as never);
@@ -938,7 +1122,7 @@ export class World {
         heart.userData.bob = true;
         g.add(heart);
       }
-      const c = plotCenter(s.plot), sz = plotSize(s.plot);
+      const c = this.plotCenter(s.plot), sz = plotSize(s.plot);
       g.position.set(c.x + sz * 0.42, c.y, c.z + sz * 0.42);
       g.rotation.y = -0.35;
       g.userData.sign = s.id; g.userData.plot = s.plot;
@@ -948,7 +1132,7 @@ export class World {
   }
 
   splash(i: number) {
-    const c = plotCenter(i);
+    const c = this.plotCenter(i);
     const g = new Group();
     const mat = new MeshStandardMaterial({ color: '#8fd3ff', emissive: '#4aa8e8', emissiveIntensity: 0.5, transparent: true, opacity: 0.9 });
     const vy: number[] = [];
@@ -976,7 +1160,7 @@ export class World {
     this.clearGroup(this.plotMarks);
     for (const m of list) {
       const s = new Sprite(markMaterial(m.kind));
-      const c = m.plot === POND ? POND_C : plotCenter(m.plot);
+      const c = m.plot === POND ? this.pond.group.position : this.plotCenter(m.plot);
       s.position.set(c.x, c.y + (m.plot === POND ? 0.7 : Math.max(0.55, plantHeight(m.plot) + 0.28)), c.z);
       s.scale.setScalar(m.kind === 'thirsty' || m.kind === 'hungry' ? 0.5 : 0.42);
       s.renderOrder = 9;
@@ -1007,10 +1191,10 @@ export class World {
     for (const p of list) {
       const g = new Group();
       let pos: Vector3;
-      if (p.target === POND) pos = POND_C.clone().setY(0.9);
-      else if (p.target === ALL) pos = new Vector3(0, 2.6, GARDEN_Z);
+      if (p.target === POND) pos = this.pond.group.position.clone().setY(0.9);
+      else if (p.target === ALL) pos = this.plotsFinished ? this.isletAt.clone().setY(this.isletAt.y + 2.2) : new Vector3(0, 2.6, GARDEN_Z);
       else {
-        const c = plotCenter(p.target);
+        const c = this.plotCenter(p.target);
         const m = p.kind === 'bird' ? seedBird(p.id) : problemModel(p.kind, p.id.length * 31 + p.target);
         if (p.kind === 'bird') g.userData.birdAt = c.clone();
         m.position.copy(c);
@@ -1023,6 +1207,7 @@ export class World {
       g.add(b);
       g.traverse((o) => { o.userData.problem = p.id; });
       g.userData.pid = p.id;
+      g.userData.plot = p.target;
       this.problems.add(g);
     }
   }
@@ -1065,14 +1250,14 @@ export class World {
   }
 
   setQuestMarks(m: { mound?: IslandPoint; chest?: IslandPoint }) {
-    const key = JSON.stringify(m);
+    const key = JSON.stringify([this.homeTerrainLevel, m]);
     if (key === this.questKey) return;
     this.questKey = key;
     if (!this.questMarks.parent) this.scene.add(this.questMarks);
     this.clearGroup(this.questMarks);
     const at = m.mound ?? m.chest;
     if (!at) return;
-    const { x, z } = pointWorld(at);
+    const { x, y, z } = pointWorld(at, this.homeTerrainLevel);
     if (m.mound) {
       // a little heap of fresh earth with a corner of old wood showing, and a slow glint above it
       const g = new Geo(), r = new Rand(17);
@@ -1081,24 +1266,25 @@ export class World {
       g.box(x + 0.08, 0.04, z - 0.04, 0.22, 0.07, 0.05, P.wooddark, 0.5);
       g.box(x + 0.17, 0.05, z - 0.03, 0.03, 0.06, 0.055, '#b0864a', 0.5);
       const heap = g.toGroup({ glow: this.lanternMat, cast: true, receive: true });
+      heap.position.y = y;
       this.questMarks.add(heap);
       heap.traverse((o) => { o.userData.questMound = true; });
-      const glint = sparkle('#ffe59a'); glint.position.set(x + 0.1, 0.35, z); glint.scale.setScalar(0.55); glint.userData.glint = 0.35;
+      const glint = sparkle('#ffe59a'); glint.position.set(x + 0.1, y + 0.35, z); glint.scale.setScalar(0.55); glint.userData.glint = 0.35;
       this.questMarks.add(glint);
     }
     if (m.chest) {
       const c = decorModel('ancient_chest', 3, this.lanternMat);
-      c.position.set(x, 0, z); c.rotation.y = -0.6;
+      c.position.set(x, y, z); c.rotation.y = -0.6;
       c.traverse((o) => { o.userData.questChest = true; });
       this.questMarks.add(c);
-      const glint = sparkle('#ffe59a'); glint.position.set(x, 0.75, z); glint.scale.setScalar(0.5); glint.userData.glint = 0.75;
+      const glint = sparkle('#ffe59a'); glint.position.set(x, y + 0.75, z); glint.scale.setScalar(0.5); glint.userData.glint = 0.75;
       this.questMarks.add(glint);
     }
   }
 
   private decorList: Parameters<World['setDecor']>[0] = [];
   setDecor(list: { id: string; kind: DecorKind; island?: IslandId; x: number; z: number; rot: number }[]) {
-    const key = list.map((d) => `${d.id}${d.island}${d.x}${d.z}${d.rot}`).join(',');
+    const key = this.homeTerrainLevel + ':' + list.map((d) => `${d.id}${d.island}${d.x}${d.z}${d.rot}`).join(',');
     if (this.decor.userData.key === key) return;
     this.decor.userData.key = key; this.decorList = list;
     this.clearGroup(this.decor);
@@ -1106,7 +1292,7 @@ export class World {
     for (const d of list) {
       const glb = MODEL_DECOR.has(d.kind) ? cachedModel(`decor/${d.kind}`, redo) : null;
       const m = glb ? glb.clone(true) : decorModel(d.kind, d.id.length * 13 + 1, this.lanternMat);
-      const w = toWorld(d.island ?? HOME, d.x, d.z);
+      const w = toWorld(manorIslandPose(d.island ?? HOME, this.homeTerrainLevel), d.x, d.z);
       m.position.set(w.x, w.y, w.z);
       m.rotation.y = d.rot + ISLAND_DESIGN[d.island ?? HOME].rot;
       m.traverse((o) => { o.userData.decor = d.id; });
@@ -1121,11 +1307,11 @@ export class World {
   private petalFx: { m: Mesh; v: Vector3; t: number; spin: number }[] = [];
   private treeList: Parameters<World['setTrees']>[0] = [];
   setTrees(list: { id: string; kind: TreeKind; island?: IslandId; x: number; z: number; stage: 0 | 1 | 2; ready: boolean }[]) {
-    const key = list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}:${t.island ?? HOME}:${t.x}:${t.z}`).join('|');
+    const key = this.homeTerrainLevel + ':' + list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}:${t.island ?? HOME}:${t.x}:${t.z}`).join('|');
     if (this.trees.userData.key === key) return;
     this.trees.userData.key = key; this.treeList = list;
     const redo = () => { this.trees.userData.key = ''; this.setTrees(this.treeList); };
-    const at = (t: { island?: IslandId; x: number; z: number }) => toWorld(t.island ?? HOME, t.x, t.z);
+    const at = (t: { island?: IslandId; x: number; z: number }) => toWorld(manorIslandPose(t.island ?? HOME, this.homeTerrainLevel), t.x, t.z);
     this.seasonFx?.setTrees(list.map((t) => ({ x: at(t).x, z: at(t).z, stage: t.stage, kind: t.kind })));
     this.clearGroup(this.trees);
     for (const t of list) {
@@ -1179,7 +1365,7 @@ export class World {
     const r = this.renderer.domElement.getBoundingClientRect();
     return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
   }
-  plantTop(i: number) { const c = plotCenter(i); return new Vector3(c.x, c.y + 0.7, c.z); }
+  plantTop(i: number) { const c = this.plotCenter(i); return new Vector3(c.x, c.y + 0.7, c.z); }
 
   /** Shake a tree: it wobbles and petals / leaves / oranges tumble out. */
   shakeTree(id: string, kind: TreeKind) {
@@ -1264,16 +1450,37 @@ export class World {
     return holder;
   }
 
-  private spotPosition(id: string) {
+  spotPosition(id: string) {
     const spot = SPOT_POS[id];
+    if (id === 'chimney') {
+      const p = this.home.exteriorPoint(-1.38, 3.72, -.1);
+      return { ...spot, p: this.home.group.localToWorld(p) };
+    }
+    if (id === 'islet') {
+      const { x, z } = landscapePosition(landscapeItem('native-tree:islet')!, this.pond.currentShape, this.homeTerrainLevel);
+      return { ...spot, p: new Vector3(x, spot.p.y, z) };
+    }
+    if (id === 'bridge' && this.homeTerrainLevel > 1) {
+      const bridge = linksFor(this.islands, 'bridge').find(link => link.id === 'home-islet');
+      if (bridge) {
+        const { a, b } = linkEnds(bridge), t = .516;
+        return { ...spot, p: new Vector3(MathUtils.lerp(a.x, b.x, t), linkDeckY(bridge, t) + BRIDGE_BOARD_HEIGHT, MathUtils.lerp(a.z, b.z, t)) };
+      }
+    }
+    if (id === 'bush' && spot) {
+      const item = landscapeItem('native-bush')!;
+      const { x, z } = landscapePosition(item, this.pond.currentShape);
+      return { ...spot, p: new Vector3(x, spot.p.y, z) };
+    }
     if (id !== 'pondstone' || !spot || this.pond.currentLevel < 2) return spot;
-    const rim = pondPoint(this.pond.currentLevel, 5 * Math.PI / 8, .12);
-    return { ...spot, p: new Vector3(POND_C.x + rim.x, .15, POND_C.z + rim.z) };
+    const rim = pondPoint(this.pond.currentShape, 5 * Math.PI / 8, .12);
+    const center = pondCenter(this.pond.currentShape);
+    return { ...spot, p: new Vector3(center.x + rim.x, .15, center.z + rim.z) };
   }
 
   /** Hiding spots: markers to pick from (when hiding), or faint sparkles as hints for notes nobody has found. */
   showSpots(ids: string[], mode: 'pick' | 'hint') {
-    const key = mode + this.pond.currentLevel + ids.join(',');
+    const key = mode + this.pond.currentShape + ids.join(',');
     if (this.spots.userData.key === key) return;
     this.spots.userData.key = key;
     this.clearGroup(this.spots);
@@ -1448,18 +1655,22 @@ export class World {
     const aspect = this.camera.aspect;
     this.trainRide=null;
     let target: Vector3, offset: Vector3;
-    const fitManor = this.homeTerrainLevel === 3 && (view === 'overview' || view === 'island:home');
+    const fitManor = this.homeTerrainLevel >= 2 && (view === 'overview' || view === 'island:home');
     if (fitManor) ({ target, offset } = manorLv3Frame(this.islands, aspect, this.camera.fov, view === 'overview'));
+    else if (view === 'pond' && this.pond.currentLevel > 1) ({ target, offset } = this.pond.frame(aspect, this.camera.fov));
     else if (view === 'pond') { target = POND_C.clone().setY(.22); offset = new Vector3(3.2, 4.9, 6.9); }
     else if (view === 'lighthouse') { target = new Vector3(-34, -.8, -30); offset = new Vector3(-3, 5, 12.5); } // from the open side, clear of the port
+    else if (view === 'garden' && this.plotsFinished) { target = this.isletAt.clone().setY(this.isletAt.y + .4); offset = new Vector3(1.6, 5.2, 7.6); }
     else if (view === 'garden') { target = new Vector3(0.1, 0.5, 1.0); offset = new Vector3(5.2, 7.2, 10.2); }
     else if (view === 'cottage') {
-      const [x, z] = cottagePoint(0, 1.2);
-      target = new Vector3(x, 1.7, z); offset = new Vector3(4.6, 3.8, 9.4);
+      const [cx, cz] = cottagePoint(0, 1.2), x = cx + this.home.group.position.x - COTTAGE_AT.x, z = cz + this.home.group.position.z - COTTAGE_AT.z;
+      const tier = this.homeTerrainLevel;
+      target = new Vector3(x, tier >= 3 ? 2.62 : tier === 2 ? 2.10 : 1.7, z);
+      offset = new Vector3(4.6, 3.8, 9.4).multiplyScalar(tier >= 3 ? 1.24 : tier === 2 ? 1.12 : 1);
     } else if (view.startsWith('island:')) {
       const id = view.slice('island:'.length), d0 = ISLAND_DESIGN[id];
       // an island being built isn't in the list yet: fly to where it will be
-      const i = this.islands.find((x) => x.id === id) ?? (d0 ? { ...d0, level: 1 } : this.islands[0]);
+      const i = this.islands.find((x) => x.id === id) ?? (d0 ? { ...d0, ...manorIslandPose(id, this.homeTerrainLevel), level: 1 } : this.islands[0]);
       const d = islandDisc(i);
       // the main island fills the screen; a small island is seen a little closer, with its bridge in view
       target = i.id === HOME ? OVERVIEW_TARGET.clone() : new Vector3(d.x, d.y + 0.4, d.z);
@@ -1472,8 +1683,6 @@ export class World {
         target = new Vector3((min + max) / 2, centre.y, centre.z);
         const vfov = MathUtils.degToRad(this.camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
         offset = new Vector3(4, 3.5, 6).normalize().multiplyScalar(Math.max(30, ((max - min) / 2 + 9) / Math.sin(Math.min(vfov, hfov) / 2)));
-        // Portrait: sit the runway in the lower half, clear of the left-hand care buttons.
-        if (aspect < 1) target.y += offset.length() * .1;
       }
       if (i.id === 'resource-volcano') target.y -= 3;
       if (i.region === 'industry') {
@@ -1483,18 +1692,17 @@ export class World {
     } else {
       const f = this.overviewFrame(); target = f.target;
       const direction = OVERVIEW_DIR.clone();
-      // Keep the installed lighthouse below the top edge without moving its island. Portrait
-      // framing also turns slightly so its lantern clears the care buttons on the left.
+      // Keep the installed lighthouse below the top edge without moving its island.
       direction.y = Math.hypot(direction.x, direction.z) * Math.tan(MathUtils.degToRad(19));
-      if (aspect < 1) direction.applyAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(15));
       offset = direction.normalize().multiplyScalar(this.overviewDist() * f.scale);
     }
-    if (!fitManor && !view.startsWith('island:runway-') && view !== 'island:factory' && view !== 'island:resource-beach' && view !== 'island:resource-volcano' && view !== 'island:resource-snow' && view !== 'island:resource-tropical' && view !== 'overview' && aspect < 1) offset.multiplyScalar(Math.min(1.9, 1 / Math.pow(aspect, 0.75)));
     const to = target.clone().add(offset);
     this.controls.maxDistance = Math.max(this.controls.maxDistance, offset.length() + 8); // a wider manor: let the overview pull back that far
     if (instant) { this.camera.position.copy(to); this.controls.target.copy(target); this.controls.update(); this.tween = null; return; }
     this.tween = { t: 0, dur: 1.1, from: this.camera.position.clone(), to, fromT: this.controls.target.clone(), toT: target };
   }
+  plotCenter(i: number) { return plotCenter(i, this.homeTerrainLevel, this.plotsFinished); }
+
   /** The islands that exist in this garden (the overview frames the manor's; panning reaches all of them). */
   private islands: Island[] = defaultIslands();
   private islandsKey = '';
@@ -1504,18 +1712,25 @@ export class World {
     if (key === this.islandsKey) return;
     this.islandsKey = key;
     this.islands = list.map((i) => ({ ...i }));
+    for (const island of list) this.islandGroups.get(island.id)?.position.set(island.at.x, island.at.y, island.at.z);
+    const garden = list.some(i => i.id === GARDEN_ISLET);
+    if (garden) this.buildGardenIslet();
+    const gardenGroup = this.islandGroups.get(GARDEN_ISLET);
+    if (gardenGroup) gardenGroup.visible = garden;
+    this.farIslet.visible = !garden; // the real garden takes over from the far islet behind the farm
     if (this.outdoorCamera) this.outdoorCamera.radius = this.panRadius(); // inside the cottage: applies on the way out
     else this.controls.maxTargetRadius = this.view === 'lighthouse' ? Math.max(60, this.panRadius()) : this.panRadius();
     // a new island in the manor widens the overview; follow it unless you've moved the view yourself
     const scale = this.overviewScale();
     const first = !this.framed; this.framed = true;
+    if (first && this.homeTerrainLevel >= 2 && this.view === 'overview' && !this.userMoved) this.view = 'island:home';
     if (scale !== this.frameScale) {
       this.frameScale = scale;
-      if ((this.view === 'overview' || (this.homeTerrainLevel === 3 && this.view === 'island:home')) && !this.userMoved && !this.insideHome) this.flyTo(this.view, first);
+      if ((this.view === 'overview' || (this.homeTerrainLevel >= 2 && this.view === 'island:home')) && !this.userMoved && !this.insideHome) this.flyTo(this.view, first);
     }
   }
   private overviewScale() {
-    if (this.homeTerrainLevel === 3) return manorLv3Frame(this.islands, this.camera.aspect, this.camera.fov, true).offset.length() / this.overviewDist();
+    if (this.homeTerrainLevel >= 2) return manorLv3Frame(this.islands, this.camera.aspect, this.camera.fov, true).offset.length() / this.overviewDist();
     return this.overviewFrame().scale;
   }
   private frameScale = 1;
@@ -1533,13 +1748,7 @@ export class World {
     // more of the manor: move the focus by as much as the islands' extent in the picture moved, and pull back by as much as it grew
     const now = bounds(manor), was = bounds(base);
     const target = OVERVIEW_TARGET.clone().add(new Vector3(now.cx - was.cx, 0, now.cz - was.cz));
-    let scale = Math.max(1, now.hx / was.hx, now.hz / was.hz) * 1.12;
-    if (this.camera.aspect < 1) {
-      // Portrait must fit the whole manor, including an expanded home and the farm.
-      // A fixed distance cap cropped the pond and the far farm edge at 390px.
-      const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * this.camera.aspect);
-      scale = Math.max(scale, now.hx * 1.15 / Math.tan(hfov / 2) / this.overviewDist());
-    }
+    const scale = Math.max(1, now.hx / was.hx, now.hz / was.hz) * 1.12;
     return { target, scale };
   }
   /**
@@ -1552,8 +1761,7 @@ export class World {
   }
   private overviewDist() {
     const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * this.camera.aspect);
-    const portrait = this.camera.aspect < 1;
-    return MathUtils.clamp((portrait ? 6.8 : 10) / Math.tan(hfov / 2), 18, 52);
+    return MathUtils.clamp(10 / Math.tan(hfov / 2), 18, 52);
   }
   /** Slow turn around the island. */
   set spin(on: boolean) { this.controls.autoRotate = on; this.controls.autoRotateSpeed = 0.35; }
@@ -1610,7 +1818,7 @@ export class World {
     this.sun.shadow.map?.dispose();
     (this.sun.shadow as { map: unknown }).map = null;
     this.wfx.set(this.weatherKind, this.wind, low);
-    if (this.grass) setGrassCleared(this.grass, this.clearedLandscape, low, this.regrownLandscape);
+    if (this.grass) setGrassCleared(this.grass, this.clearedLandscape, low, this.regrownLandscape, this.pond.currentShape);
     // only the drawing buffers change size here; a full resize() would reframe the camera mid-session
     const w = this.canvasParent.clientWidth, h = this.canvasParent.clientHeight;
     this.renderer.setSize(w, h);
@@ -1667,9 +1875,10 @@ export class World {
   private buildMilkCup() {
     this.scene.add(this.cup);
     // the glass of milk left for the other one, on the porch step by the door
-    const cg = new Geo(), [gx, gz] = cottagePoint(0.42, 2.02); // on the porch floor, right of the door
-    cg.cyl([gx, PORCH_Y, gz], [gx, PORCH_Y + 0.16, gz], 0.055, '#fbf7ee', 8, 0.06);
-    cg.ell(gx, PORCH_Y + 0.155, gz, 0.05, 0.012, 0.05, P.white, 8, 2);
+    const cg = new Geo(), [x, z] = cottagePoint(.42, 2.02);
+    this.cup.position.set(x, PORCH_Y, z);
+    cg.cyl([0, 0, 0], [0, .16, 0], .055, '#fbf7ee', 8, .06);
+    cg.ell(0, .155, 0, .05, .012, .05, P.white, 8, 2);
     const cup = cg.toGroup({ glow: this.lanternMat, cast: true, receive: true });
     cup.traverse((o) => { o.userData.farm = 'cup'; });
     this.cup.add(cup);
@@ -1693,7 +1902,7 @@ export class World {
     this.cup.visible = cupForMe;
     // floating rocks drift away from where the farm (or its site) now stands
     const farmThere = building || g.islands.some((i) => i.id === FARM);
-    const at = ISLAND_DESIGN[FARM].at;
+    const at = manorIslandPose(FARM, this.homeTerrainLevel).at;
     for (const c of this.debris.group.children) c.visible = !farmThere || Math.hypot(c.position.x - at.x, c.position.z - at.z) > 6.5;
   }
 
@@ -1851,6 +2060,7 @@ export class World {
     this.home.update(dt,this.night);
     this.manorLandscape.setNight(this.night);
     this.amenities.setNight(this.night);
+    this.secondaryCottage.setNight(this.night);
     if (this.leavingHome && !this.tween) { this.leavingHome = false; this.home.shellHeld = false; }
     if (this.tween) {
       const tw = this.tween;
@@ -1879,11 +2089,11 @@ export class World {
       this.controls.target.copy(target);this.camera.position.copy(target).add(new Vector3(4,3.4,6));
       this.controls.update();
     }
-    this.industry.update(dt, t, this.camera, this.controls.target, this.low, this.night, this.camera.aspect < 1);
+    this.industry.update(dt, t, this.camera, this.controls.target, this.low, this.night, false);
     this.resourceIsland.update(t, this.camera.position, this.controls.target, this.low, this.night);
-    this.snowIsland.update(t, this.camera.position, this.controls.target, this.low || this.camera.aspect < .75, this.night);
-    this.tropicalIsland.update(t, this.camera.position, this.controls.target, this.low || this.camera.aspect < .75, this.night);
-    this.volcanoIsland.update(t, this.camera.position, this.controls.target, this.low || this.camera.aspect < .75, this.night);
+    this.snowIsland.update(t, this.camera.position, this.controls.target, this.low, this.night);
+    this.tropicalIsland.update(t, this.camera.position, this.controls.target, this.low, this.night);
+    this.volcanoIsland.update(t, this.camera.position, this.controls.target, this.low, this.night);
     // The manor's decorative background islets can sit between this camera and the port; hide them while the
     // view is centred on the port itself. The port sits next to the manor now (layout D), so only a tight radius
     // counts: panning across the main island's left or toward the lighthouse keeps everything.
@@ -1949,9 +2159,9 @@ export class World {
       const u = o.userData;
       if (u.orbit) { const a = t * 0.12; o.position.set(Math.cos(a) * u.orbit, 7 + Math.sin(t * 0.5), Math.sin(a) * u.orbit); o.rotation.y = -a - Math.PI / 2; o.children.forEach((b) => { b.scale.y = 0.6 + 0.4 * Math.abs(Math.sin(t * 6 + b.userData.flap)); }); }
       if (u.rain) { o.position.y = -((t * 14) % 7); }
-      if (u.bees) o.children.forEach((b, k) => { const c = plotCenter(k % 6); b.position.set(c.x + Math.cos(t * 3 + b.userData.phase) * b.userData.rad, 0.9 + Math.sin(t * 5 + k) * 0.2, c.z + Math.sin(t * 2.4 + b.userData.phase) * b.userData.rad); });
+      if (u.bees) o.children.forEach((b, k) => { const c = this.plotCenter(k % 6); b.position.set(c.x + Math.cos(t * 3 + b.userData.phase) * b.userData.rad, 0.9 + Math.sin(t * 5 + k) * 0.2, c.z + Math.sin(t * 2.4 + b.userData.phase) * b.userData.rad); });
       if (u.flutter !== undefined) {
-        const c = plotCenter(u.flutter);
+        const c = this.plotCenter(u.flutter);
         o.position.set(c.x + Math.sin(t * 0.7 + u.phase) * 0.6, c.y + 1.3 + Math.sin(t * 1.9 + u.phase) * 0.25, c.z + Math.cos(t * 0.5 + u.phase) * 0.5);
         o.rotation.y = t * 0.7 + u.phase;
         o.children.forEach((w) => { if (w.userData.wing) w.rotation.z = w.userData.wing * (0.2 + Math.abs(Math.sin(t * 14 + u.phase)) * 1.0); });

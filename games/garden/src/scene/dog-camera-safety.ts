@@ -1,11 +1,12 @@
 import { BackSide, Mesh, Object3D, Raycaster, Scene, ShaderMaterial, Vector3 } from 'three';
 import { alongLink, linkEnds, linksFor } from '../islands';
-import { petGround, petWalkable, type Garden } from '../sim';
+import { petGround, petWalkable, shownIslands, type Garden } from '../sim';
 
 /** Resolve an outdoor observation camera against the actual visible scene and live navigation. */
 export function safeDogCamera(scene: Scene, dog: Object3D, props: Object3D, sea: Object3D,
   garden: Garden, target: Vector3, desired: Vector3): Vector3 | null {
   scene.updateMatrixWorld(true);
+  const islands = shownIslands(garden);
   // Raycast solid meshes only. Sprites require a camera-based picker and are
   // visual overlays, never camera obstacles (nor are sky/grass shaders).
   const blockers: Object3D[] = [];
@@ -22,7 +23,7 @@ export function safeDogCamera(scene: Scene, dog: Object3D, props: Object3D, sea:
   // fence, trunk, bridge post or cottage obscures the line of sight.
   const safe = (p: Vector3) => {
     for (const [dx, dz] of [[0, 0], [-.1, 0], [.1, 0], [0, -.1], [0, .1]]) {
-      if (!petWalkable(garden, p.x + dx, p.z + dz) || p.y < petGround(p.x + dx, p.z + dz, garden.islands) + .45) return false;
+      if (!petWalkable(garden, p.x + dx, p.z + dz) || p.y < petGround(p.x + dx, p.z + dz, islands) + .45) return false;
     }
     // Clear the body as well as the look target: a ray over a low barrel can
     // otherwise leave only the dog's head visible behind it.
@@ -41,7 +42,7 @@ export function safeDogCamera(scene: Scene, dog: Object3D, props: Object3D, sea:
   // A lateral orbit can leave a narrow deck. Reframe along that same existing
   // bridge before resorting to a vertical view, preserving the low perspective.
   const bridgeViews: Vector3[] = [];
-  const bridge = linksFor(garden.islands, 'bridge').find(link => {
+  const bridge = linksFor(islands, 'bridge').find(link => {
     const at = alongLink(link, target.x, target.z);
     return at.t >= 0 && at.t <= 1 && at.d < .3;
   });
@@ -51,7 +52,7 @@ export function safeDogCamera(scene: Scene, dog: Object3D, props: Object3D, sea:
     const sign = offset.dot(along) < 0 ? -1 : 1;
     for (const distance of [2.4, 1.6]) for (const direction of [sign, -sign]) {
       const at = target.clone().addScaledVector(along, distance * direction);
-      at.y = Math.max(target.y + .7, petGround(at.x, at.z, garden.islands) + .6);
+      at.y = Math.max(target.y + .7, petGround(at.x, at.z, islands) + .6);
       bridgeViews.push(at);
     }
   }

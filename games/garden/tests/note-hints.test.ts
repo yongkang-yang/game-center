@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { newGarden, join, apply, normalize, NOTE_AREA_R, NOTE_DECOYS, MAX_HIDDEN_NOTES, noteAreaCentre, noteAreas, noteInArea, noteCircleAt, noteCircles, type Garden, type Action } from '../src/sim';
 import { inCottage } from '../src/layout';
 import { inPond } from '../src/home-expansion';
-import { FLOWER_ISLET, HOME, toWorld, islandAt, defaultIslands } from '../src/islands';
+import { FLOWER_ISLET, HOME, manorIslandPose, toWorld, islandAt, defaultIslands } from '../src/islands';
 import { memberView } from '../../../lib/garden-mysteries';
 
 const now = Date.UTC(2026, 10, 5, 12);
@@ -146,3 +146,26 @@ assert.equal(saved.notes[0].foundBy, 'b');
 }
 
 console.log('note hints ok');
+
+// A pre-expansion note and its hidden real circle follow the islet on old saves.
+{
+  const garden = make();
+  const original = manorIslandPose(FLOWER_ISLET, 1).at;
+  act(garden, hideAt('shore-note', original.x, original.z));
+  const place = garden.notes[0].place!;
+  delete place.terrainLevel;
+  const oldAreas = structuredClone(place.areas!);
+  garden.islands.find(i => i.id === HOME)!.terrainLevel = 3;
+  normalize(garden, now);
+  const moved = manorIslandPose(FLOWER_ISLET, 3).at;
+  assert.ok(Math.abs(place.x! - moved.x) < .001 && Math.abs(place.z! - moved.z) < .001);
+  for (const [i, circle] of place.areas!.entries()) {
+    const shift = oldAreas[i].y === original.y ? moved.x - original.x : 0;
+    assert.ok(Math.abs(circle.x - oldAreas[i].x - shift) < .001);
+  }
+  const once = structuredClone(place);
+  normalize(garden, now);
+  assert.deepEqual(place, once);
+  act(garden, { op: 'find', id: 'shore-note', x: place.cx!, z: place.cz! }, 'b');
+  assert.ok(garden.notes[0].foundAt);
+}
