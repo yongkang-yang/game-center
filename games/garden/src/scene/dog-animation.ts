@@ -29,6 +29,9 @@ const grounded = new Set(['idle', 'walk', 'carry', 'sit', 'sit_idle', 'sleep', '
 const attentive = new Set(['idle', 'sit_idle', 'pet', 'walk', 'sad']);
 const extended = new Set(['sleep', 'sad', 'roll_over']);
 
+export const DOG_SLEEP_CYCLE = 24;
+const ease = MathUtils.smoothstep;
+
 class BoneOffset {
   private base = new Quaternion();
   private applied = false;
@@ -63,6 +66,8 @@ export class DogAnimation {
   private floorY: number;
   private cushionHeight = 0;
   private head: BoneOffset;
+  private torso: BoneOffset;
+  private forepaw: BoneOffset;
   private leftEar: BoneOffset;
   private rightEar: BoneOffset;
   private tail: BoneOffset;
@@ -70,6 +75,11 @@ export class DogAnimation {
   private gazeTarget = new Vector2();
   private gazeWeight = 0;
   private ears = new DogSpring();
+  private rightEarSpring = new DogSpring();
+  private idleDetailTime = 0;
+  private sleepTime = 0;
+  private runLean = new DogSpring();
+  private runEffort = new DogSpring();
   private wag = new DogSpring();
   private wagPhase = 0;
   private angles = new Euler(0, 0, 0, 'YXZ');
@@ -90,6 +100,8 @@ export class DogAnimation {
     this.socket = socket;
     this.grounding = new DogGrounding(group);
     this.head = new BoneOffset(group.getObjectByName('golden_head'));
+    this.torso = new BoneOffset(group.getObjectByName('golden_body'));
+    this.forepaw = new BoneOffset(group.getObjectByName('golden_pawFL'));
     this.leftEar = new BoneOffset(group.getObjectByName('golden_earL'));
     this.rightEar = new BoneOffset(group.getObjectByName('golden_earR'));
     this.tail = new BoneOffset(group.getObjectByName('golden_tail'));
@@ -103,6 +115,7 @@ export class DogAnimation {
     const next = this.blends.find(entry => entry.name === name);
     if (!next) throw new Error(`Golden retriever clip is missing: ${name}`);
     const previous = this.current;
+    if (name === 'sleep' && (previous?.name !== name || restart)) this.sleepTime = 0;
     const phase = previous && isDogGait(previous.name) && isDogGait(name)
       ? previous.action.time / previous.action.getClip().duration : 0;
     if (previous && previous !== next && previous.weight === 0) previous.action.stop();
@@ -137,12 +150,14 @@ export class DogAnimation {
     this.current = null; this.clip = null;
     this.cushionHeight = 0; this.group.position.y = this.floorY;
     this.gazeWeight = 0; this.gaze.set(0, 0);
-    this.ears.reset(); this.wag.reset(); this.wagPhase = 0;
+    this.ears.reset(); this.rightEarSpring.reset(); this.idleDetailTime = 0; this.wag.reset(); this.wagPhase = 0;
+    this.runLean.reset(); this.runEffort.reset();
     this.play(name, once); this.mixer.setTime(time);
+    if (name === 'sleep') this.sleepTime = time % DOG_SLEEP_CYCLE;
     this.placeOnGround(Number(grounded.has(name)), 0);
   }
 
-  update(dt: number, speed = 0, size = 1, look: Vector2 | null = null, mood = .35, reduced = false, cushionHeight?: number) {
+  update(dt: number, speed = 0, size = 1, look: Vector2 | null = null, mood = .35, reduced = false, cushionHeight?: number, turnRate = 0) {
     this.restorePose();
     if (!this.current) return;
     this.blendTime += dt;
@@ -169,19 +184,42 @@ export class DogAnimation {
     }
     this.mixer.update(dt);
     if (cushionHeight !== undefined) this.cushionHeight = cushionHeight;
-    if (!reduced) this.animateDetails(dt, speed, size, look, mood, attentionWeight, gaitWeight);
+    if (!reduced) {
+      if (sleepWeight > 0) this.sleepTime = (this.sleepTime + dt) % DOG_SLEEP_CYCLE;
+      this.animateDetails(dt, speed, size, look, mood, attentionWeight, gaitWeight, sleepWeight, turnRate);
+    }
     else {
       this.gazeWeight = 0;
-      this.ears.reset(); this.wag.reset();
+      this.ears.reset(); this.rightEarSpring.reset(); this.wag.reset();
+      this.runLean.reset(); this.runEffort.reset();
     }
     this.placeOnGround(groundWeight, sleepWeight * this.cushionHeight);
   }
 
-  private animateDetails(dt: number, speed: number, size: number, look: Vector2 | null, mood: number, attentionWeight: number, gaitWeight: number) {
-    const { name: clip, action } = this.current!;
+  private animateDetails(dt: number, speed: number, size: number, look: Vector2 | null, mood: number, attentionWeight: number, gaitWeight: number, sleepWeight: number, turnRate: number) {
+    const { name: clip, action, weight } = this.current!;
     const moving = isDogGait(clip);
+    const running = clip === 'run' || clip === 'carry_run';
     const locomotion = moving ? Math.min(1, Math.abs(speed) / size) * gaitWeight : 0;
     const phase = action.time / action.getClip().duration * Math.PI * 2;
+    const effort = this.runEffort.update(running ? ease(speed / size, 1.32, 2.45) * weight : 0, 10, dt);
+    const bank = this.runLean.update(running ? MathUtils.clamp(turnRate * .034, -.13, .13) * locomotion : 0, 14, dt);
+    const carrying = clip === 'carry_run' || clip === 'carry';
+    const stridePitch = (.025 + .04 * Math.sin(phase)) * effort * (carrying ? .3 : 1);
+    const sleep = this.sleepTime;
+    // Ease onto one shoulder, stay there for several breaths, then settle back.
+    const tuck = ease(sleep, 3, 5.5) * (1 - ease(sleep, 13, 16)) * sleepWeight;
+    const breath = Math.sin(sleep * Math.PI * 2 / 4) * .014 * sleepWeight;
+    // Two small dream twitches, with a pause between them and a quiet stretch afterward.
+    const dream = (ease(sleep, 9.2, 9.38) * (1 - ease(sleep, 9.38, 9.72))
+      + .65 * ease(sleep, 10.1, 10.26) * (1 - ease(sleep, 10.26, 10.6))) * sleepWeight;
+    if (effort || bank || sleepWeight) {
+      this.torso.apply(this.offset.setFromEuler(this.angles.set(stridePitch + breath, 0, -bank - .23 * tuck)));
+      this.forepaw.apply(this.offset.setFromEuler(this.angles.set(.14 * tuck + .11 * dream, 0, 0)));
+    }
+    this.idleDetailTime += dt;
+    const relaxed = clip === 'idle' || clip === 'sit_idle' ? weight : 0;
+    const t = this.idleDetailTime;
     const focused = !!look && attentive.has(clip);
     this.gazeWeight = MathUtils.damp(this.gazeWeight, focused ? .92 : 0, focused ? 7 : 12, dt);
     if (focused) {
@@ -201,17 +239,30 @@ export class DogAnimation {
       const yaw = MathUtils.clamp(this.angles.y, -.49, .49);
       const keyedRoll = this.angles.setFromQuaternion(this.head.bone!.quaternion, 'YXZ').z;
       this.head.apply(this.offset.setFromEuler(this.angles.set(pitch, yaw, keyedRoll)), this.gazeWeight * attentionWeight);
-    } else if (moving && clip !== 'carry' && clip !== 'carry_run') {
-      this.head.apply(this.offset.setFromEuler(this.angles.set(Math.sin(2 * phase) * .028 * locomotion, 0, 0)));
+    } else if (moving && !carrying) {
+      this.head.apply(this.offset.setFromEuler(this.angles.set(
+        Math.sin(2 * phase) * .028 * locomotion - stridePitch * .7, bank * .6, bank * .75,
+      )));
+    } else if (relaxed) {
+      // Small, slow weight shifts between the keyed poses, independent of the clip loop.
+      this.head.apply(this.offset.setFromEuler(this.angles.set(
+        Math.sin(t * 1.4) * .018 * relaxed, Math.sin(t * .81) * .045 * relaxed, Math.sin(t * 1.05) * .024 * relaxed,
+      )));
+    } else if (sleepWeight) {
+      this.head.apply(this.offset.setFromEuler(this.angles.set(-breath, .09 * tuck + .035 * dream, .10 * tuck)));
     }
 
-    const ear = MathUtils.clamp(this.ears.update(Math.sin(phase * 2) * locomotion * DOG_EAR_SWING, 16, dt),
-      -DOG_EAR_SWING, DOG_EAR_SWING) * gaitWeight;
-    this.leftEar.apply(this.offset.setFromEuler(this.angles.set(ear, 0, ear * .22)));
-    this.rightEar.apply(this.offset.setFromEuler(this.angles.set(ear * .85, 0, -ear * .2)));
+    const earMotion = locomotion * DOG_EAR_SWING;
+    const ear = this.ears.update(Math.sin(phase * 2) * earMotion + Math.sin(t * 1.25) * .026 * relaxed + .05 * dream, 16, dt);
+    const right = this.rightEarSpring.update(Math.sin(phase * 2 - .38) * earMotion * .85
+      + Math.sin(t * 1.6 + .8) * .021 * relaxed, 13, dt);
+    const leftAngle = MathUtils.clamp(ear, -DOG_EAR_SWING, DOG_EAR_SWING);
+    const rightAngle = MathUtils.clamp(right, -DOG_EAR_SWING, DOG_EAR_SWING);
+    this.leftEar.apply(this.offset.setFromEuler(this.angles.set(leftAngle, 0, leftAngle * .22)));
+    this.rightEar.apply(this.offset.setFromEuler(this.angles.set(rightAngle, 0, -rightAngle * .2)));
     const wag = this.wag.update(mood, 6, dt);
     this.wagPhase += dt * (3 + 8 * wag);
-    this.tail.apply(this.offset.setFromEuler(this.angles.set(0, Math.sin(this.wagPhase) * .32 * wag, 0)));
+    this.tail.apply(this.offset.setFromEuler(this.angles.set(0, Math.sin(this.wagPhase) * .32 * wag + .04 * dream - bank, 0)));
   }
 
   private placeOnGround(weight: number, cushion: number) {
@@ -219,6 +270,8 @@ export class DogAnimation {
   }
 
   private restorePose() {
+    this.torso.restore();
+    this.forepaw.restore();
     this.head.restore();
     this.leftEar.restore();
     this.rightEar.restore();
