@@ -4,7 +4,7 @@ import type { Garden } from '../sim';
 import { FACTORY_STATION_NAME, hasIndustry } from '../industry';
 import { Geo, P, Rand, lantern } from './artisan';
 import { drawRailLettering, railPlaque, railPlaqueMaterial } from './rail-plaque';
-import { cachedLodModel, cachedModel } from './model-cache';
+import { cachedLodModel } from './model-cache';
 import * as art from './scenery';
 import { seasonAt } from './seasons';
 
@@ -20,8 +20,9 @@ export class RailwayScene {
   readonly gate: NanTianMenScene;
   readonly root=new Group(); readonly pickables:Object3D[]=[];
   readonly cars=new Group(); private staticRoot=new Group(); private stations=new Group();
-  private g:Garden|null=null;private models:RailModel[]=[];private park=GATE_S;private clock=0;private built=false;private key='';private visited=false;
+  private g:Garden|null=null;private models:RailModel[]=[];private park=GATE_S;private clock=0;private built=false;private key='';
   private previousHead:number|null=null;
+  private trainGeneration=0; private trainPoseKey=''; private leadRotation=new Quaternion();
   private stationPlaque?: MeshStandardMaterial;
   private stationLights:PointLight[]=[];private cargoLights:PointLight[]=[];
   private light=new PointLight('#ffdc9e',0,5,1.5);private smoke=new Group();private travel=0;
@@ -82,25 +83,17 @@ export class RailwayScene {
     for(let i=0;i<6;i++){const puff=this.mesh(smokeGeo);puff.userData.phase=i/6;this.smoke.add(puff);}
   }
   private clear(group:Group) {for(const c of [...group.children]){group.remove(c);c.traverse(o=>{if((o as Mesh).isMesh&&!o.userData.shared)(o as Mesh).geometry.dispose();});}}
-  private rebuild(lod:boolean, stationLod:boolean, load:boolean) {
+  private rebuild(lod:boolean, stationLod:boolean) {
     this.clear(this.cars);this.clear(this.stations);this.cargoLights=[];
     const models:RailModel[]=['locomotive','cargo_wagon','flower_wagon'];
     // Lv3 adds a module to this train, never a second vehicle.
     if(this.g?.railway.level===3)models.push('cargo_wagon');
     for(const name of models) {
       const car=new Group();car.userData.model=name;
-      const model=load?cachedModel(`industry/${name}${lod?'.lod':''}`,()=>this.key=''):null;
-      car.userData.modelReady=!!model;
-      if(model)car.add(model.clone(true));else {
-        // placeholder until the models load: the same dark green and brass as the real train
-        const geo=new Geo();geo.box(0,.38,0,.86,.5,name==='locomotive'?2.2:1.7,name==='locomotive'?'#3d5a3f':P.wood);
-        if(name==='locomotive'){geo.cyl([0,.63,-.2],[0,.63,1.0],.32,'#3d5a3f',10);geo.cyl([0,.9,.75],[0,1.35,.75],.11,'#c9a24a',7);geo.box(0,.8,-.65,.9,.65,.7,'#2f4733');geo.box(0,1.15,-.65,1.0,.08,.85,P.metal);}
-        car.add(this.mesh(geo));
-        for(const side of [-1,1])for(const [i,z] of (name==='locomotive'?[-.64,0,.64]:[-.64,.64]).entries()) {
-          const wheelGeo=new Geo();wheelGeo.cyl([-.035,0,0],[.035,0,0],.19,P.metal,10);
-          const wheel=this.mesh(wheelGeo);wheel.name=`wheel-${side<0?'left':'right'}-${i}`;wheel.position.set(side*.405,.19,z);car.add(wheel);
-        }
-      }
+      const model = cachedLodModel(`industry/${name}`, !lod, () => { this.key = ''; });
+      car.userData.modelReady = !!model;
+      if (!model) { this.cars.add(car); continue; }
+      car.add(model.clone(true));
       if((this.g?.railway.level??1)>=2&&name==='cargo_wagon') {
         const module=new Geo();
         for(const x of [-.44,.44])for(const z of [-.69,.69])module.box(x,.48,z,.055,.5,.055,P.woodmid);
@@ -143,19 +136,22 @@ export class RailwayScene {
         this.stations.add(label);
       }
     }
+    this.cars.visible = this.cars.children.every(car => car.userData.modelReady);
     this.pickables.splice(0,this.pickables.length,this.staticRoot,this.cars,this.stations,this.gate.group);
     this.models=this.cars.children.map(c=>c.userData.model as RailModel);this.park=homePark(this.models);
+    this.trainGeneration++;
   }
   update(dt:number,time:number,camera:PerspectiveCamera,target:Vector3,low:boolean,night:boolean) {
     if(!this.root.visible||!this.g)return;
     this.gate.update(camera,target,low);
-    const close=(camera.position.distanceTo(this.headPosition)<24&&target.distanceTo(this.headPosition)<12)||target.distanceTo(railPoint(RAIL_LENGTH-4))<16;this.visited ||=close;
-    const lod=low||camera.position.distanceTo(this.headPosition)>30;
+    const close = camera.position.distanceTo(this.headPosition) < 24 && target.distanceTo(this.headPosition) < 12 ||
+      target.distanceTo(railPoint(RAIL_LENGTH - 4)) < 16;
+    const lod = low || !close || camera.position.distanceTo(this.headPosition) > 30;
     const station = STATIONS[0];
     const stationLod = low || Math.hypot(camera.position.x - station.x, camera.position.y - station.y, camera.position.z - station.z) >= 24
       || Math.hypot(target.x - station.x, target.y - station.y, target.z - station.z) >= 12;
-    const key = `${this.visited}:${lod}:${stationLod}:${this.g.railway.level}`;
-    if (key !== this.key) { this.key = key; this.rebuild(lod, stationLod, this.visited); }
+    const key = `${lod}:${stationLod}:${this.g.railway.level}`;
+    if (key !== this.key) { this.key = key; this.rebuild(lod, stationLod); }
     const trip=this.g.railway.trip,now=Date.now()+this.clock;
     // The leg's timing stays the sim's (cargo counts on arrivesAt), but the train itself runs the line at a
     // steady visible pace and then waits at the far platform until it unloads, instead of crawling for 30 minutes.
@@ -164,28 +160,35 @@ export class RailwayScene {
     const along=trip?.from==='factory'?1-progress:progress;
     const models=this.models,park=this.park;
     const head=this.previewDistance??(park+(RAIL_LENGTH-2-park)*along);
-    const poses=trainPoses(head,models);
     const moving=(!!trip&&progress<1)||this.previewDistance!==null;
-    if(this.previousHead!==null)this.travel+=head-this.previousHead;this.previousHead=head;
-    for(let i=0;i<poses.length;i++) {
-      const car=this.cars.children[i],pose=poses[i];car.position.copy(pose.position);car.quaternion.copy(pose.rotation);
-      const loadKind=this.previewCargo??(trip?Object.keys(trip.cargo).find(id=>(trip.cargo[id as keyof typeof trip.cargo]??0)>0):null);
-      const loaded=!!loadKind;
-      car.traverse(o=>{
-        if(o.name.startsWith('wheel-')) {
-          const [,side,index]=o.name.split('-');const z=pose.model==='locomotive'?[-.64,0,.64][Number(index)]:[-.64,.64][Number(index)];
-          const wheel=railWheel(pose.s+z,side==='left'?-.405:.405),inverse=pose.rotation.clone().invert();
-          o.position.copy(wheel.position).sub(pose.position).applyQuaternion(inverse);
-          o.quaternion.copy(inverse.multiply(wheel.rotation)).multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),this.travel/.19));
-        }
-        if(o.name==='cargo')o.visible=loaded&&i>0&&pose.model==='flower_wagon';
-        if(o.name.startsWith('load-'))o.visible=loaded&&i>0&&o.name===`load-${loadKind}`&&(pose.model!=='flower_wagon'||!car.userData.modelReady);
-      });
+    const loadKind=this.previewCargo??(trip?Object.keys(trip.cargo).find(id=>(trip.cargo[id as keyof typeof trip.cargo]??0)>0):null);
+    // A parked consist keeps its last solved pose. Re-solve when the head, cargo, or rebuilt cars change.
+    const poseKey=`${this.trainGeneration}\0${head}\0${loadKind??''}`;
+    if(poseKey!==this.trainPoseKey){
+      this.trainPoseKey=poseKey;
+      const poses=trainPoses(head,models);
+      if(this.previousHead!==null)this.travel+=head-this.previousHead;this.previousHead=head;
+      for(let i=0;i<poses.length;i++) {
+        const car=this.cars.children[i],pose=poses[i];car.position.copy(pose.position);car.quaternion.copy(pose.rotation);
+        const loaded=!!loadKind;
+        car.traverse(o=>{
+          if(o.name.startsWith('wheel-')) {
+            const [,side,index]=o.name.split('-');const z=pose.model==='locomotive'?[-.64,0,.64][Number(index)]:[-.64,.64][Number(index)];
+            const wheel=railWheel(pose.s+z,side==='left'?-.405:.405),inverse=pose.rotation.clone().invert();
+            o.position.copy(wheel.position).sub(pose.position).applyQuaternion(inverse);
+            o.quaternion.copy(inverse.multiply(wheel.rotation)).multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),this.travel/.19));
+          }
+          if(o.name==='cargo')o.visible=loaded&&i>0&&pose.model==='flower_wagon';
+          if(o.name.startsWith('load-'))o.visible=loaded&&i>0&&o.name===`load-${loadKind}`&&(pose.model!=='flower_wagon'||!car.userData.modelReady);
+        });
+      }
+      this.leadRotation.copy(poses[0]?.rotation??this.root.quaternion);
+      this.headPosition.copy(poses[0]?.position??railPoint(park));
     }
-    this.headPosition.copy(poses[0]?.position??railPoint(park));this.light.intensity=night?2.8:0;for(const lamp of this.stationLights)lamp.intensity=night?1.8:0;for(const lamp of this.cargoLights)lamp.intensity=night?.7:0;
+    this.light.intensity=night?2.8:0;for(const lamp of this.stationLights)lamp.intensity=night?1.8:0;for(const lamp of this.cargoLights)lamp.intensity=night?.7:0;
     for(const puff of this.smoke.children) {
-      const t=(time*.45+puff.userData.phase)%1;puff.visible=moving;
-      puff.position.copy(new Vector3(0,1.45,.65).applyQuaternion(poses[0]?.rotation??this.root.quaternion).add(this.headPosition));
+      const t=(time*.45+puff.userData.phase)%1;puff.visible=moving && this.cars.visible;
+      puff.position.copy(new Vector3(0,1.45,.65).applyQuaternion(this.leadRotation).add(this.headPosition));
       puff.position.y+=t*1.5;puff.position.x-=t*.7;puff.scale.setScalar(.45+t*1.4);
     }
   }

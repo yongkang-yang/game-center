@@ -5,15 +5,15 @@ import { harborGeometry, disposeHarbor } from './harbor';
 import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, MathUtils, Ray, type Material, type PerspectiveCamera } from 'three';
 import type { Garden } from '../sim';
 import { FACTORY, FACTORY_R, ISLAND_DESIGN, factoryGrassRadius } from '../islands';
-import { FACTORIES, WAREHOUSE_AT, factoryBuilt, factoryClosed, factoryLevel, factoryVisible, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
+import { FACTORIES, REFINERY_FOOTPRINT, WAREHOUSE_AT, factoryBuilt, factoryClosed, factoryLevel, factoryOf, factoryVisible, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
 import { constructionSiteOn, type Site } from '../expansion';
 import { Geo, Rand, P, lantern } from './artisan';
 import * as art from './scenery';
 import type { Season } from './scenery';
 import { badge } from './props';
-import { cachedModel } from './model-cache';
-
 import { inRailCorridor } from './rail-path';
+import { cachedLodModel } from './model-cache';
+
 import { WALKS, WORKSHOP_WALKS, type FactoryPoint as Point } from '../factory-walks';
 export { WALKS } from '../factory-walks';
 export const factoryIslandOutline = (a: number) => factoryGrassRadius(a);
@@ -39,7 +39,7 @@ export class IndustryScene {
   private harbor = new Group();
   private harborKey = '';
   private syncHarbor(g: Garden) {
-    const key = this.resolution === 'none' ? '' : JSON.stringify([g.expansion.built, g.islands.find(i => i.id === FACTORY)?.level]);
+    const key = !this.visited ? '' : JSON.stringify([g.expansion.built, g.islands.find(i => i.id === FACTORY)?.level]);
     if (key === this.harborKey) return;
     this.harborKey = key; disposeHarbor(this.harbor); this.root.remove(this.harbor);
     this.harbor = key ? harborGeometry(g, this.glow) : new Group(); this.root.add(this.harbor);
@@ -48,7 +48,7 @@ export class IndustryScene {
   private marksKey = '';
   private garden: Garden | null = null;
   private clock = 0;
-  private resolution: 'main' | 'lod' | 'none' = 'none';
+  private resolution: 'main' | 'lod' = 'lod';
   private visited = false;
   private showFactoryLabels = true;
   private markWorld = new Vector3();
@@ -113,17 +113,24 @@ export class IndustryScene {
     art.groundCover(planting, r, outline, 150, (x, z) =>
       nearTrack(x, z, .95) || pathDistance(x, z, walks) < .55 ||
       (Math.abs(x - WAREHOUSE_AT.x) < 1.25 && Math.abs(z - WAREHOUSE_AT.z) < 1.2) ||
-      FACTORIES.some((f) => f.id !== 'refinery' && (this.terrainLevel >= 2 || f.id !== 'blacksmith' && f.id !== 'mixer') && Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9));
+      FACTORIES.some(f => {
+        if (f.id === 'refinery') {
+          return this.terrainLevel >= 2 && Math.abs(x - f.x) < REFINERY_FOOTPRINT.halfWidth + .3
+            && Math.abs(z - f.z) < REFINERY_FOOTPRINT.halfDepth + .3;
+        }
+        return (this.terrainLevel >= 2 || f.id !== 'blacksmith' && f.id !== 'mixer')
+          && Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9;
+      }));
     this.terrainRoot.add(this.geometry(planting));
   }
+  private modelReady = () => { this.structuresKey = ''; this.marksKey = ''; };
   private builds = 0;
   private buildStructures(g: Garden, site: Site | null) {
     this.builds++; // a model arriving rebuilds with the same key: measure the buildings again
     this.clear(this.structures); this.lights = [];
     if (hasIndustry(g)) {
       const { x, z } = WAREHOUSE_AT;
-      const path = `industry/warehouse${this.resolution === 'lod' ? '.lod' : ''}`;
-      const model = this.resolution === 'none' ? null : cachedModel(path, () => { this.structuresKey = ''; this.marksKey = ''; });
+      const model = cachedLodModel('industry/warehouse', this.resolution === 'main', this.modelReady);
       if (model) {
         const bounds = new Box3().setFromObject(model);
         const floor = .02 - bounds.min.y;
@@ -137,22 +144,10 @@ export class IndustryScene {
         lamp.position.set(x, floor + .76, z + 1.18); lamp.userData.nightIntensity = 1.6;
         this.structures.add(lamp); this.lights.push(lamp);
       } else {
-        // Keep the existing warehouse interactive while loading or after a failed download.
         HEIGHTS.set('warehouse', 2.02);
-        const geo = new Geo();
-        geo.box(x, .02, z, 2.0, .18, 1.65, P.stone);
-        geo.box(x, .2, z, 1.8, 1.25, 1.5, P.woodlight);
-        geo.box(x, .22, z + .76, .82, 1.1, .05, '#886344');
-        geo.box(x - .72, .2, z + .9, .08, 1.4, .08, P.wood);
-        geo.box(x + .72, .2, z + .9, .08, 1.4, .08, P.wood);
-        geo.tri([x-1,1.4,z+.78], [x+1,1.4,z+.78], [x,1.95,z+.78], P.woodlight);
-        geo.tri([x+1,1.4,z-.78], [x-1,1.4,z-.78], [x,1.95,z-.78], P.woodlight);
-        geo.quad([x-1.1,1.42,z-.95], [x-1.1,1.42,z+.95], [x,2.02,z+.95], [x,2.02,z-.95], P.roof2);
-        geo.quad([x,2.02,z-.95], [x,2.02,z+.95], [x+1.1,1.42,z+.95], [x+1.1,1.42,z-.95], P.roof4);
-        geo.cyl([x+.7,.2,z+1.0], [x+.7,.64,z+1.0], .22, P.woodmid, 8);
-        for (const dx of [-.55, .55]) geo.box(x + dx, .5, z + .8, .32, .45, .05, P.window);
-        for (let k = 0; k < 3; k++) geo.box(x - .9 + k * .38, .2, z + 1.0, .32, .32, .32, P.woodmid);
-        this.structures.add(this.geometry(geo, 'warehouse'));
+        const marker = badge('仓', '#aa795d', .55);
+        marker.position.set(x, 1.3, z); marker.userData.industry = 'warehouse';
+        this.structures.add(marker);
       }
     }
     for (const f of FACTORIES) {
@@ -166,9 +161,8 @@ export class IndustryScene {
       }
       const light = new Geo(); lantern(light, f.x - 1.3, f.z + 1.2, 0, .9); this.structures.add(this.geometry(light, `factory:${f.id}`));
       const lamp = new PointLight('#ffca86', 0, 5.5, 1.5); lamp.position.set(f.x, 1.15, f.z + 1.65); this.structures.add(lamp); this.lights.push(lamp);
-      const path = `industry/${f.id}${this.resolution === 'lod' ? '.lod' : ''}`;
       const workshop = f.id === 'blacksmith' || f.id === 'mixer';
-      const model = this.resolution === 'none' ? null : cachedModel(path, () => { this.structuresKey = ''; this.marksKey = ''; }, workshop ? object => {
+      const model = cachedLodModel(`industry/${f.id}`, this.resolution === 'main', this.modelReady, workshop ? object => {
         object.traverse(node => {
           if (!(node instanceof Mesh)) return;
           if (!node.geometry.getAttribute('normal')) node.geometry.computeVertexNormals();
@@ -183,12 +177,7 @@ export class IndustryScene {
         if (f.id === 'sawmill') o.rotation.y = SAWMILL_TURN;
         o.traverse((x) => { x.userData.industry = `factory:${f.id}`; }); this.structures.add(o);
       } else {
-        // A labelled simple stand-in also keeps interaction available after a failed download.
-        const geo = new Geo(); geo.box(f.x, .08, f.z, 1.8, 1, 1.6, P.walls);
-        geo.box(f.x, 1.08, f.z, 2.0, .15, 1.8, P.roof);
-        geo.box(f.x - .55, 1.2, f.z - .4, .26, .9, .26, P.terra);
         HEIGHTS.set(f.id, f.height);
-        this.structures.add(this.geometry(geo, `factory:${f.id}`));
       }
       const level = factoryLevel(g, f.id);
       if (workshop && level > 1) {
@@ -206,19 +195,21 @@ export class IndustryScene {
       }
     }
     if (factoryBuilt(g, 'refinery')) {
-      const geo = new Geo(); geo.cyl([3.4, .15, -1.6], [3.4, 1.1, -1.6], .24, P.tin2, 8);
-      geo.cyl([3.4, .35, -1.6], [2.9, .35, -1.6], .07, P.woodmid, 6);
+      const { x, z } = factoryOf('refinery')!;
+      const geo = new Geo(); geo.cyl([x, .15, z], [x, 1.1, z], .24, P.tin2, 8);
+      geo.cyl([x, .35, z], [x - .5, .35, z], .07, P.woodmid, 6);
       this.structures.add(this.geometry(geo, 'factory:refinery'));
-      const sign = badge('油', '#aa795d', .5); sign.position.set(3.4, 1.55, -1.6); sign.userData.industry = 'factory:refinery'; this.structures.add(sign);
+      const sign = badge('油', '#aa795d', .5); sign.position.set(x, 1.55, z); sign.userData.industry = 'factory:refinery'; this.structures.add(sign);
     }
-    if (site && !site.project.startsWith('refinery_')) {
+    if (site) {
       const f = FACTORIES.find(f => f.id === site.project || site.project === `${f.id}_2` || site.project === `${f.id}_3`);
       const upgrade = f && f.id !== site.project;
       const x = f?.x ?? 0, z = f?.z ?? 0;
       if (!upgrade) {
         const geo = new Geo();
-        for (const dx of [-1.2, 1.2]) for (const dz of [-1, 1]) geo.box(x + dx, .08, z + dz, .09, 2, .09, P.wood);
-        for (const y of [.8, 1.7]) geo.box(x, y, z - 1, 2.6, .12, .12, P.woodlight);
+        const { halfWidth, halfDepth } = f?.id === 'refinery' ? REFINERY_FOOTPRINT : { halfWidth: 1.2, halfDepth: 1 };
+        for (const dx of [-halfWidth, halfWidth]) for (const dz of [-halfDepth, halfDepth]) geo.box(x + dx, .08, z + dz, .09, 2, .09, P.wood);
+        for (const y of [.8, 1.7]) geo.box(x, y, z - halfDepth, halfWidth * 2 + .2, .12, .12, P.woodlight);
         this.structures.add(this.geometry(geo, 'plan'));
       }
       const mark = badge(site.startedAt ? '工' : '建', '#bc8653', .65);
@@ -328,11 +319,11 @@ export class IndustryScene {
     // Rebuild without redundant ground signs (and their hit targets); close-ups retain names.
     const showLabels = !portrait || distance < 35;
     if (showLabels !== this.showFactoryLabels) { this.showFactoryLabels = showLabels; this.marksKey = ''; }
-    const resolution = !this.visited ? 'none' : !low && nearRegion && distance < 45 ? 'main' : 'lod';
+    const resolution = !low && nearRegion && distance < 45 ? 'main' : 'lod';
     if (resolution !== this.resolution) { this.resolution = resolution; this.structuresKey = ''; }
     // Order completion, including after tab suspension, needs no server timer.
     this.sync(this.garden, Date.now() + this.clock);
-    for (const o of this.marks.children) {
+    for (const o of nearRegion ? this.marks.children : []) {
       if (o.userData.bob) o.position.y = o.userData.bob + Math.sin(time * 2.4 + o.position.x * 1.7) * .05;
       if ((o as Sprite).isSprite) {
         // Keep scene targets touchable when the portrait camera pulls back.
@@ -343,8 +334,12 @@ export class IndustryScene {
         else o.scale.setScalar(.95 * scale);
       }
     }
-    this.declutter(view);
-    this.hideSignsBehindBuildings(camera);
+    // Distant views keep the island silhouette and hide these marks. Overlap and occlusion tests
+    // only pay off while that UI is on screen; adjacent gates stay outside nearRegion.
+    if (nearRegion) {
+      this.declutter(view);
+      this.hideSignsBehindBuildings(camera);
+    }
     for (const f of [...this.flights]) {
       f.t += dt; const t = Math.min(1, f.t / 1.15);
       f.object.position.lerpVectors(f.from, new Vector3(WAREHOUSE_AT.x, 1.1, WAREHOUSE_AT.z), t);

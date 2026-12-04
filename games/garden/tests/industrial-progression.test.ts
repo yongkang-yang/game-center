@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { newGarden, join, applyAll, tick, normalize, HOUR, type Garden } from '../src/sim';
 import { availableRecipes, factoryLevel, ordersFor, FACTORIES, recipeFor } from '../src/industry';
-import { availableProjects, projectOf, type ProjectId } from '../src/expansion';
+import { availableProjects, constructionBlockers, layStone, projectOf, type ProjectId } from '../src/expansion';
+import { ISLAND_DESIGN } from '../src/islands';
 import { SELL_PRICE, EMERGENCY_CATALOG } from '../src/market';
 import { applyRequest } from '../src/mysteries';
 import { withLedger, type LedgerEvent } from '../src/economy';
@@ -20,6 +21,21 @@ function build(g: Garden, ...ids: ProjectId[]) {
     g.expansion.built.push({ project, at: now, by: ['a', 'b'], names: ['A', 'B'] });
 }
 const act = (g: Garden, actions: Parameters<typeof applyAll>[1], t = now) => applyAll(g, actions, 'a', t);
+
+// Show the next actionable gates without exposing projects whose prerequisites are still locked.
+{
+  const g = make();
+  assert.deepEqual(constructionBlockers(g), []);
+  build(g, 'farm', 'barn', 'factory', 'sawmill', 'brick_kiln', 'factory_2', 'blacksmith', 'blacksmith_2', 'mixer_2');
+  g.islands.push({ ...ISLAND_DESIGN.farm, level: 3 }, { ...ISLAND_DESIGN.factory, level: 2 });
+  g.warehouse.stock.cement = 1;
+  assert(constructionBlockers(g).some(message => /仓库.*钢梁.*沥青/.test(message) && !message.includes('水泥')));
+  assert(constructionBlockers(g).some(message => /飞艇.*卸货/.test(message)));
+  assert.throws(() => layStone(g, 'a', 'cable_platform_1', now), /飞艇.*卸货/);
+  g.freight.deliveredRoutes = { fixture: 'lava-airship' };
+  assert(availableProjects(g).some(p => p.id === 'cable_platform_1'));
+  assert(!constructionBlockers(g).some(message => /飞艇.*卸货/.test(message)));
+}
 
 // The metal prerequisite for the cable station has a legal, acyclic production source.
 {

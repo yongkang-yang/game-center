@@ -966,11 +966,10 @@ export class World {
       const R = (a: number) => (4 * s) * (1 + 0.08 * Math.sin(a * 3 + seed)) * Math.hypot(Math.cos(a), 0.85 * Math.sin(a));
       art.island(into, R, x, z, y, 3.6 * s, seed, SEASON, { vines: 8, pillars: 10, stones: 22 });
     };
-    // the lighthouse island, its keeper's hut and tree: a separate, tappable group (tap to fly over and look)
+    // the lighthouse island and its tree: the keeper's cottage belongs to LighthouseScene
     const lighthouseSite = ISLAND_DESIGN.lighthouse.at;
     art.island(lg, lighthouseGrassRadius, lighthouseSite.x, lighthouseSite.z, lighthouseSite.y, 3.96, 11, SEASON,
       { vines: 8, pillars: 10, stones: 22 });
-    art.keeperHut(lg, -35.4, -3, -29.2, 0.55);
     art.tree(lg, r, -36.4, -31.2, 0.6, leaves, SEASON === 'winter', -3);
     const lighthouseIsle = lg.toGroup({ glow: this.windowMat, cast: false, receive: false });
     lighthouseIsle.traverse((o) => { o.userData.lighthouse = true; });
@@ -1714,9 +1713,13 @@ export class World {
         offset = new Vector3(4, 3.5, 6).normalize().multiplyScalar(Math.max(30, ((max - min) / 2 + 9) / Math.sin(Math.min(vfov, hfov) / 2)));
       }
       if (i.id === 'resource-volcano') target.y -= 3;
+      if (i.id === 'resource-beach') target.y -= .4; // Keep the seaward loading ramp above the toolbar.
       if (i.region === 'industry') {
         const hfov = 2 * Math.atan(Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * aspect);
-        offset = (i.id === 'resource-volcano' ? new Vector3(-.65, .65, .8).normalize() : OVERVIEW_DIR.clone()).multiplyScalar(Math.max(24, d.r * 1.1 / Math.sin(hfov / 2)));
+        const resource = i.theme.startsWith('resource-');
+        const minimum = i.id === 'resource-beach' ? 21.5 : resource ? 18 : 24;
+        const distance = Math.max(minimum, d.r * (resource ? 1.2 : 1.1) / Math.sin(hfov / 2));
+        offset = (i.id === 'resource-volcano' ? new Vector3(-.65, .65, .8).normalize() : OVERVIEW_DIR.clone()).multiplyScalar(distance);
       }
     } else {
       const f = this.overviewFrame(); target = f.target;
@@ -1962,7 +1965,14 @@ export class World {
       ...this.airport.pickables, ...this.resourceIsland.pickables, ...this.volcanoIsland.pickables, ...this.snowIsland.pickables, ...this.tropicalIsland.pickables, ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
       ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, this.mailbox.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
-    const hits = this.ray.intersectObjects(targets.filter((t) => t.visible), true);
+    // Raycaster does not honor Object3D.visible during recursive intersection.
+    const visible: Object3D[] = [];
+    for (const target of targets) {
+      let ancestor = target.parent;
+      while (ancestor?.visible) ancestor = ancestor.parent;
+      if (!ancestor) target.traverseVisible((object) => visible.push(object));
+    }
+    const hits = this.ray.intersectObjects(visible, false);
     if (home && (!hits.length || home.distance < hits[0].distance)) return {kind:'home',plot:-1,id:home.id};
     for (const h of hits) {
       const landscapeId = this.landscape.idForHit(h.object, h.instanceId);

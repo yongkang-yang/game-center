@@ -9,7 +9,7 @@ export const SNOW_PADS = {
 export const SNOW_DECK = 6.8712;
 /** World height of the snow surface around the station and the island cable landing. */
 export const SNOW_GROUND_Y = -.505;
-// The island end of the cable stands on open snow past the station, along the line to the port, with
-// room for its landing deck; it is low so a docked gondola rests on that deck instead of hanging mid-air.
-export const SNOW_CABLE_FROM = { x: WORLD_PLAN.ice.x + 2.78, y: 1.52, z: WORLD_PLAN.ice.z + 6.05 };
+// The island end of the cable stands on the open eastern snow shelf past the station, along the line
+// to the port's west dock; it is low so a docked gondola rests on that deck instead of hanging mid-air.
+export const SNOW_CABLE_FROM = { x: WORLD_PLAN.ice.x + 5.5, y: 1.52, z: WORLD_PLAN.ice.z - .9 };
 export const SNOW_CABLE_TO = { x: WORLD_PLAN.ice.dock.x, y: 4.4, z: WORLD_PLAN.ice.dock.z };

@@ -38,8 +38,8 @@ export async function loadManorModel(slot: ManorModelSlot, low: boolean, step?: 
   if (!path) return null;
   try {
     const model = await loadModel(`./${path}`, step);
-    if (slot === 'manor-woodshop' || slot === 'manor-observatory') model.scene.traverse(node => {
-      if (node instanceof Mesh) finishManorFacade(node, slot === 'manor-observatory');
+    if (slot === 'manor-woodshop') model.scene.traverse(node => {
+      if (node instanceof Mesh) finishManorFacade(node, false);
     });
     return model;
   } catch (error) {

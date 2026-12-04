@@ -29,48 +29,28 @@ function placeholder(kind: Amenity) {
   return geo.toGroup({ receive: true });
 }
 
-const OBSERVATORY_BASE = 1.02;
-/** A stone tower under the dome: door, windows, steps, a low fence and planting, all inside the plot. */
+const OBSERVATORY_BASE = .12;
+/** Low circular stone courtyard, garden rail, flowers and lantern framing the full-tower observatory. */
 function observatoryTerrace() {
   const geo = new Geo(), r = new Rand(347), TAU = Math.PI * 2;
-  geo.cyl([0, 0, 0], [0, .14, 0], 2.08, '#d4cab4', 24);
-  geo.cyl([0, .14, 0], [0, .24, 0], 1.86, '#e4dcc8', 24);
-  geo.cyl([0, .24, 0], [0, 1.02, 0], 1.46, '#e8dcc2', 20, 1.40);
-  // A moulded ring hides the model's uneven underside.
-  geo.cyl([0, .93, 0], [0, 1.12, 0], 1.74, '#cfc3a8', 24);
-  geo.cyl([0, 1.12, 0], [0, 1.19, 0], 1.80, P.woodlight, 24);
-  for (let i = 0; i < 22; i++) {
-    const a = i * TAU / 22 + r.uniform(-.05, .05), y = .34 + (i % 3) * .2;
-    geo.box(Math.cos(a) * 1.43, y, Math.sin(a) * 1.43, .10, .13, .30, r.choice(['#d6c9ab', '#cbbd9f', '#dfd3b8']), -a);
-  }
-  const door = 1.92; // faces the lawn
+  geo.cyl([0, 0, 0], [0, .12, 0], 2.08, '#d4cab4', 24);
+  geo.cyl([0, .12, 0], [0, .16, 0], 1.88, '#e4dcc8', 24);
+  const door = 1.98; // faces the front steps toward the lawn
   const out = (a: number, d: number): [number, number] => [Math.cos(a) * d, Math.sin(a) * d];
-  const [dx, dz] = out(door, 1.45), turn = Math.PI / 2 - door;
-  geo.box(dx, .24, dz, .56, .62, .12, '#cdbf9f', turn);
-  geo.box(dx + Math.cos(door) * .05, .24, dz + Math.sin(door) * .05, .40, .52, .10, P.wooddark, turn);
-  for (const a of [door - .72, door + .72]) {
-    const [x, z] = out(a, 1.46);
-    geo.box(x, .45, z, .30, .36, .08, '#cdbf9f', Math.PI / 2 - a);
-    geo.box(x + Math.cos(a) * .03, .49, z + Math.sin(a) * .03, .20, .28, .08, '#ffd98a', Math.PI / 2 - a);
-  }
-  for (let k = 0; k < 2; k++) {
-    const [x, z] = out(door, 1.90 + k * .11);
-    geo.box(x, 0, z, .80, .16 - k * .08, .20, '#ded5c0', turn);
-  }
   for (let i = 0; i < 18; i++) {
-    const a = door + .5 + i * (TAU - 1) / 17, [x, z] = out(a, 1.99);
-    geo.cyl([x, .12, z], [x, .46, z], .032, P.wooddark, 6);
+    const a = door + .58 + i * (TAU - 1.16) / 17, [x, z] = out(a, 1.99);
+    geo.cyl([x, .10, z], [x, .44, z], .032, P.wooddark, 6);
     if (i) {
-      const [px, pz] = out(a - (TAU - 1) / 17, 1.99);
-      for (const y of [.25, .38]) geo.cyl([px, y, pz], [x, y, z], .02, P.woodmid, 5);
+      const [px, pz] = out(a - (TAU - 1.16) / 17, 1.99);
+      for (const y of [.24, .37]) geo.cyl([px, y, pz], [x, y, z], .02, P.woodmid, 5);
     }
     if (i % 2) continue;
     const [fx, fz] = out(a + .08, 1.80);
-    geo.ell(fx, .31, fz, .13, .10, .13, r.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-    for (let k = 0; k < 3; k++) geo.ell(fx + r.uniform(-.08, .08), .42, fz + r.uniform(-.08, .08), .045, .035, .045, r.choice([P.pink, P.white, P.yellow, P.purple]), 5, 3);
+    geo.ell(fx, .24, fz, .13, .10, .13, r.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
+    for (let k = 0; k < 3; k++) geo.ell(fx + r.uniform(-.08, .08), .35, fz + r.uniform(-.08, .08), .045, .035, .045, r.choice([P.pink, P.white, P.yellow, P.purple]), 5, 3);
   }
-  const [lx, lz] = out(door + 1.15, 1.78);
-  lantern(geo, lx, lz, .22, .72);
+  const [lx, lz] = out(door + .78, 1.72);
+  lantern(geo, lx, lz, .14, .52);
   return geo;
 }
 
@@ -126,10 +106,10 @@ export class ManorAmenities {
         const k = a.radius / AMENITIES.observatory.radius;
         root.scale.setScalar(k);
         anchor.position.y = OBSERVATORY_BASE;
-        anchor.rotation.y = -.35;
+        anchor.rotation.y = -.42;
         const light = new PointLight('#ffd08a', 0, 5.2, 1.5);
         light.name = 'amenity-light';
-        light.position.set(-.55, 1.1, 2.0);
+        light.position.set(-.65, 1.35, 1.65);
         root.add(observatoryTerrace().toGroup({ glow: this.glow, receive: true }), light);
       }
       if (kind === 'fountain' || kind === 'woodshop') {
@@ -201,7 +181,7 @@ export class ManorAmenities {
         if (!model) return;
         if (this.active.get(kind) !== root) { model.scene.traverse(disposeManorMesh); return; }
         mountManorModel(anchor, model.scene);
-        if (kind === 'observatory') anchor.scale.set(1.5, 1.6, 1.5);
+        if (kind === 'observatory') anchor.scale.setScalar(1);
         if (kind === 'woodshop') {
           const scale = a === AMENITIES.woodshop ? 1.04 : .96;
           anchor.scale.set(scale, scale * 1.04, scale);

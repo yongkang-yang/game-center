@@ -149,7 +149,8 @@ for (const level of [1, 2, 3] as const) {
 }
 {
   assert(!snowRegionVisible(new Vector3(0, 0, 0), new Vector3(12, 9, 17)), 'snow proxies stay out of the manor close view');
-  assert(snowRegionVisible(new Vector3(-20, -.5, -52), new Vector3(0, 15, -35)));
+  const snowAt = ISLAND_DESIGN[SNOW].at;
+  assert(snowRegionVisible(new Vector3(snowAt.x, snowAt.y, snowAt.z), new Vector3(snowAt.x + 15, 15, snowAt.z + 15)));
   const curve = snowCableCurve(), a = curve.getPointAt(0), b = curve.getPointAt(1);
   const direction = curve.getTangentAt(.5).setY(0).normalize();
   const rail = new Vector3(1, 0, 0).applyAxisAngle(new Vector3(0, 1, 0), snowCableYaw(direction));

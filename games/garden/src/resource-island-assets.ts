@@ -8,6 +8,7 @@ export const RESOURCE_ASSETS: Record<string, ResourceAsset> = {
   ...Object.fromEntries(['logging', 'quarry', 'sand', 'port', 'sailboat'].flatMap((id) => [1, 2, 3].map((level) =>
     [`${id}-${level}`, { file: `BD226_${id}_Lv${level}.glb` }]))),
 };
+export const BEACH_PORT_LV3_MODEL = 'beach/port-lv3';
 /** Metres, Y-up, +Z forward, bottom-centred; pads remain level and separate from the mountain. */
 export const RESOURCE_PADS = {
   logging: { x: -3.2, y: .08, z: -.3 }, quarry: { x: 2.6, y: .08, z: -.4 },

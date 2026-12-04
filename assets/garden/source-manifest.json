@@ -900,6 +900,24 @@
       "linear": "BD-347",
       "drive_file_id": "private-id",
       "source": "Split archive BD347_observatory_50k_v4.part00 (1QPBwd6sXdPtMpPAbLk7-3nShehBUs5mp) + part01 (1HeA93v3rTsktvDG2BYUXDN2iFO96BdjV)"
+    },
+    {
+      "path": "work/observatory/observatory_v5.glb",
+      "sha256": "32c6047d6509f411c7fc4821bce58efa7b9e5aea1b527216f28268f6af36e7ef",
+      "bytes": 36377272,
+      "used_by": "games/garden/scripts/blender/observatory_from_ai.py",
+      "linear": "BD-347",
+      "drive_file_id": "private-id",
+      "source": "User-supplied full-tower observatory v5 GLB (1b4e65694cf0653805d9f196bcbff33b.glb)."
+    },
+    {
+      "path": "work/beach-port-lv3/BD226_port_Lv3.glb",
+      "sha256": "2ba2c1a0e9fc888f248ade2dae86debe5e47b41b1fc841b08db127383911a7cd",
+      "bytes": 34686392,
+      "used_by": "games/garden/scripts/blender/beach_port_from_ai.py",
+      "linear": "BD-226",
+      "drive_file_id": "private-id",
+      "source": "Reassembled from archived BD226_port_Lv3.glb.part00 and part01."
     }
   ],
   "storage": {

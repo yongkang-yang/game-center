@@ -1,7 +1,7 @@
 import { runwayGrassRadius } from '../island-placement';
-import { Group, Mesh, MeshStandardMaterial, Vector3, type Object3D, type PerspectiveCamera, type Scene } from 'three';
+import { CatmullRomCurve3, Group, Mesh, MeshStandardMaterial, TubeGeometry, Vector3, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import type { Garden } from '../sim';
-import { RUNWAYS, RUNWAY_LENGTH, ISLAND_DESIGN, WORLD_PLAN } from '../islands';
+import { HOME, RUNWAYS, RUNWAY_LENGTH, ISLAND_DESIGN, homeOutline, manorGrassOutline } from '../islands';
 import { airportOpened, isBuilt, projectOf } from '../expansion';
 import { inauguralFlight, FLIGHT_SECONDS } from '../airport-flight';
 import { Geo, P, BASE_MAT, METAL_MAT, GLOW_MAT } from './artisan';
@@ -13,9 +13,27 @@ import { hasFreighter } from '../tropical-island';
 import { CARGO_APRON } from '../tropical-island-assets';
 
 const CENTRE = ISLAND_DESIGN['runway-2'].at;
-/** The cargo end of the third segment and the port-rim berth it bridges to (WORLD_PLAN.airport), airport-local. */
-const CARGO_END = { x: WORLD_PLAN.airport.cargoEnd.x - CENTRE.x, y: .02, z: WORLD_PLAN.airport.cargoEnd.z - CENTRE.z };
-const PORT_BERTH = { x: WORLD_PLAN.airport.dock.x - CENTRE.x, y: ISLAND_DESIGN.factory.at.y - .05, z: WORLD_PLAN.airport.dock.z - CENTRE.z };
+/** Airport-local south-rim boarding dock directly in front of the terminal (x = -1.4, world x = 0.6). */
+const TERMINAL_DOCK = { x: -1.4, y: .04, z: 7.75 };
+const SHUTTLE_CABLE_Y = 1.85;
+const SHUTTLE_CYCLE_S = 24;
+/** Airport-local north-rim boarding dock on the main island, following Lv1–Lv3 lawn expansion. */
+function manorShuttleDock(terrainLevel: number) {
+  const worldX = CENTRE.x + TERMINAL_DOCK.x;
+  const approxR = terrainLevel >= 3 ? 11 : terrainLevel === 2 ? 9.5 : 8;
+  const angle = Math.atan2(-approxR, worldX);
+  const rim = terrainLevel >= 3 ? manorGrassOutline(angle) : homeOutline(terrainLevel)(angle);
+  const worldZ = Math.sin(angle) * (rim + .35);
+  return { x: worldX - CENTRE.x, y: -CENTRE.y + .02, z: worldZ - CENTRE.z };
+}
+function shuttleCurveFor(terrainLevel: number) {
+  const manor = manorShuttleDock(terrainLevel);
+  const a = new Vector3(TERMINAL_DOCK.x, TERMINAL_DOCK.y + SHUTTLE_CABLE_Y, TERMINAL_DOCK.z);
+  const b = new Vector3(manor.x, manor.y + SHUTTLE_CABLE_Y, manor.z);
+  const mid = a.clone().lerp(b, .5);
+  mid.y -= .30;
+  return new CatmullRomCurve3([a, mid, b]);
+}
 /** Target distance from the middle segment that counts as visiting; stays short of the port and the beach island. */
 const VISIT_RADIUS = 22;
 /**
@@ -25,7 +43,7 @@ const VISIT_RADIUS = 22;
 export const underDeck = (x: number, z: number) => z > -2.7 && z < 4 || Math.abs(x) < 5.2 && z > 0 && z < 7.4;
 /** A runway segment's footprint: a rounded rectangle under its 12 m deck, wider to the south (+z) under the apron. */
 /** Island bodies for the present segments, airport-local. */
-export function runwayGround(present: boolean[], season: Season, cargo = false) {
+export function runwayGround(present: boolean[], season: Season, cargo = false, distant = false) {
   const geo = new Geo();
   const keepOut = (x: number, z: number) => underDeck(x, z) || cargo &&
     Math.abs(x - CARGO_APRON.x) <= CARGO_APRON.width / 2 + .7 &&
@@ -33,7 +51,9 @@ export function runwayGround(present: boolean[], season: Season, cargo = false) 
   present.forEach((here, i) => {
     if (!here) return;
     // No rim stones, and no rim cushions under the deck, which overhangs each segment's ends.
-    island(geo, angle => runwayGrassRadius(angle, i === 1), (i - 1) * RUNWAY_LENGTH, 0, 0, 4.2, 2190 + i * 17, season, { vines: 6, pillars: 6, stones: 0, rim: 1.8, keepOut });
+    island(geo, angle => runwayGrassRadius(angle, i === 1), (i - 1) * RUNWAY_LENGTH, 0, 0, 4.2, 2190 + i * 17, season, {
+      vines: distant ? 0 : 6, pillars: distant ? 0 : 6, stones: 0, rim: distant ? false : 1.8, coarseCap: distant, keepOut,
+    });
   });
   return geo;
 }
@@ -42,11 +62,21 @@ export class AirportScene {
   readonly root = new Group();
   readonly distant = new Group();
   readonly detailed = new Group();
-  /** Island bodies (grass lip, rock tiers, vines) shared by both detail levels. */
+  /** Detailed island bodies are created for a visit and released with the runway accessories. */
   private ground = new Group();
+  private distantGround = new Group();
+  private groundSegment = 0;
   readonly aircraft = new Group();
   readonly buildings: AirportBuildings;
   readonly arrival = new Group();
+  readonly shuttle = new Group();
+  /** Mount point for an underslung shuttle model (y = 0 at overhead cable clamp; hangs down along -Y). */
+  readonly shuttleMount = new Group();
+  private manorTerrainLevel = 1;
+  private shuttleCurve = shuttleCurveFor(1);
+  private shuttleLineMat = new MeshStandardMaterial({ color: '#7e9098', roughness: .85, fog: false });
+  private shuttleGlowMat = new MeshStandardMaterial({ color: '#a8dbe4', emissive: '#78c5d6', emissiveIntensity: .35, roughness: .5, fog: false });
+  private shuttleWindowMat = new MeshStandardMaterial({ color: '#6b8e9c', emissive: '#ffd596', emissiveIntensity: .08, roughness: .4, fog: false });
   readonly pickables: Object3D[] = [this.root];
   private g: Garden | null = null;
   private key = '';
@@ -67,22 +97,37 @@ export class AirportScene {
   constructor(scene: Scene, private season: Season) {
     scene.add(this.root, this.aircraft);
     this.root.position.set(CENTRE.x, CENTRE.y, CENTRE.z);
-    this.root.add(this.ground, this.distant, this.detailed);
-    this.buildings = new AirportBuildings(this.root); this.root.add(this.arrival);
+    this.root.add(this.distantGround, this.ground, this.distant, this.detailed);
+    this.buildings = new AirportBuildings(this.root); this.root.add(this.arrival, this.shuttle);
+    this.buildShuttle();
     this.root.userData.industry = 'airport';
     this.aircraft.userData.industry = 'airport';
     this.root.visible = false;
     this.aircraft.visible = false;
+    this.shuttle.visible = false;
     this.detailed.visible = false;
   }
   sync(g: Garden, now = Date.now()) {
     this.g = g; this.clock = now - Date.now();
+    const home = g.islands.find(i => i.id === HOME);
+    const terrainLevel = home?.terrainLevel ?? home?.level ?? 1;
+    if (terrainLevel !== this.manorTerrainLevel) {
+      this.manorTerrainLevel = terrainLevel;
+      this.shuttleCurve = shuttleCurveFor(terrainLevel);
+    }
     const site = g.expansion.site && projectOf(g.expansion.site.project)?.island;
     const built = RUNWAYS.map((_, i) => isBuilt(g, `runway_${i + 1}` as 'runway_1'));
-    const key = JSON.stringify([built, site, hasFreighter(g)]);
+    const buildings = (['terminal', 'tower', 'hangar'] as const).map(id => isBuilt(g, `airport_${id}`));
+    const key = JSON.stringify([built, site, hasFreighter(g), buildings, terrainLevel]);
     this.root.visible = built.some(Boolean) || RUNWAYS.some(id => id === site);
     if (!this.root.visible) { this.aircraft.visible = false; this.near = false; this.seconds = FLIGHT_SECONDS; this.played = ''; }
-    if (key !== this.key) { this.key = key; this.clear(this.ground); this.clear(this.distant); this.clear(this.detailed); this.ready = false; this.socks = []; this.buildGround(); this.buildDistant(); }
+    if (key !== this.key) {
+      this.key = key;
+      this.releaseDetailed();
+      this.clear(this.distantGround);
+      this.clear(this.distant);
+      this.buildDistant();
+    }
   }
   private clear(group: Group) {
     for (const child of [...group.children]) {
@@ -91,7 +136,8 @@ export class AirportScene {
         if ((o as Mesh).isMesh && !o.userData.shared) {
           const mesh = o as Mesh;
           mesh.geometry.dispose();
-          for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (![this.lights, BASE_MAT, METAL_MAT, GLOW_MAT].includes(mat as MeshStandardMaterial)) mat.dispose();
+          for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material])
+            if (![this.lights, this.shuttleLineMat, this.shuttleGlowMat, this.shuttleWindowMat, BASE_MAT, METAL_MAT, GLOW_MAT].includes(mat as MeshStandardMaterial)) mat.dispose();
         }
       });
     }
@@ -110,10 +156,19 @@ export class AirportScene {
     });
     return group;
   }
-  private buildGround() {
-    this.ground.add(this.mesh(runwayGround(RUNWAYS.map((_, i) => this.present(i)), this.season, hasFreighter(this.g ?? {}))));
+  private distantMesh(geo: Geo) {
+    const object = this.mesh(geo);
+    object.traverse(o => {
+      if (!(o as Mesh).isMesh) return;
+      o.castShadow = false;
+      o.receiveShadow = false;
+      o.userData.noAO = true;
+    });
+    return object;
   }
   private buildDistant() {
+    if (!this.root.visible) return;
+    this.distantGround.add(this.distantMesh(runwayGround(RUNWAYS.map((_, i) => this.present(i)), this.season, hasFreighter(this.g ?? {}), true)));
     const geo = new Geo(), bulbs = new Geo();
     RUNWAYS.forEach((_, i) => {
       if (!this.present(i)) return;
@@ -127,10 +182,27 @@ export class AirportScene {
         }
       }
     });
-    if (this.built(2)) this.bridge(geo, bulbs, false);
-    const object = geo.toGroup();
-    object.traverse(o => { if ((o as Mesh).isMesh) { const mesh = o as Mesh; const mat = (mesh.material as MeshStandardMaterial).clone(); mat.fog = false; mesh.material = mat; mesh.castShadow = false; mesh.receiveShadow = false; mesh.userData.noAO = true; } });
-    this.distant.add(object);
+    // Lightweight procedural building silhouettes keep the distant airport readable from the manor without GLB loads.
+    if (this.g && this.built(1)) {
+      if (isBuilt(this.g, 'airport_terminal')) {
+        geo.box(-1.4, .08, 5.95, 4.4, 1.3, 2.0, P.walls);
+        geo.box(-1.4, 1.38, 5.95, 4.7, .24, 2.3, P.roof2);
+        for (const wx of [-2.4, -1.4, -.4]) bulbs.box(wx, .58, 7.0, .48, .34, .06, '#ffe3af');
+      }
+      if (isBuilt(this.g, 'airport_tower')) {
+        geo.box(2.2, .08, 6.25, 1.05, 2.3, 1.05, P.walls);
+        geo.box(2.2, 2.38, 6.25, 1.55, .7, 1.55, '#89a3ae');
+        geo.box(2.2, 3.08, 6.25, 1.75, .2, 1.75, P.roof2);
+        bulbs.box(2.2, 2.55, 7.06, 1.15, .36, .06, '#ffe3af');
+      }
+      if (isBuilt(this.g, 'airport_hangar')) {
+        geo.box(5.85, -.04, 5.8, 3.6, .16, 3.2, '#b6baa5');
+        geo.box(5.85, .08, 5.8, 3.0, 1.25, 2.6, P.walls);
+        geo.box(5.85, 1.33, 5.8, 3.2, .35, 2.8, P.tin2);
+      }
+    }
+    if (this.built(2)) this.shuttleLine(geo, bulbs, this.distant, false);
+    this.distant.add(this.distantMesh(geo));
     const geometry = bulbs.geometry();
     if (geometry) this.distant.add(new Mesh(geometry, this.lights));
   }
@@ -152,60 +224,120 @@ export class AirportScene {
       geo.box(x, .04, 3, 12, .12, 1.1, '#85928a');
       for (const z of [-1.7, 1.7]) geo.box(x, .165, z, 12, .015, .065, '#f2e9d3');
       for (let dx = -5; dx <= 5; dx += 2) geo.box(x + dx, .166, 0, .95, .018, .12, '#f2e9d3');
+      const freighter = hasFreighter(this.g ?? {});
       for (const z of [-2.08, 2.08]) for (const dx of [-5, -2.5, 0, 2.5, 5]) {
-        geo.cyl([x + dx, .12, z], [x + dx, .29, z], .06, P.metal, 6);
-        bulbs.ell(x + dx, .32, z, .095, .07, .095, '#ffe3af', 6, 3);
+        const wx = x + dx;
+        if (freighter && z < 0 && wx >= CARGO_APRON.x - CARGO_APRON.width / 2 - .5 && wx <= CARGO_APRON.x + CARGO_APRON.width / 2 + .5) continue;
+        geo.cyl([wx, .12, z], [wx, .29, z], .06, P.metal, 6);
+        bulbs.ell(wx, .32, z, .095, .07, .095, '#ffe3af', 6, 3);
       }
       // Each segment joins its predecessor with a short, level paved bridge.
       if (i && this.built(i - 1)) { geo.box(x - 6, -.1, 0, .45, .26, 4.4, '#74817c'); geo.box(x - 6, -.1, 3, .45, .26, 1.1, '#85928a'); }
-      const sock = new Group(), fabric = new Geo();
-      geo.cyl([x + 3.8, 0, -3], [x + 3.8, 1.8, -3], .04, P.woodlight, 6);
-      for (let k = 0; k < 5; k++) fabric.cyl([k * .17, 0, 0], [(k + 1) * .17, -.02, 0], .15 - k * .018, k % 2 ? '#f2e9d3' : '#d89a79', 8, .132 - k * .018);
-      sock.add(this.mesh(fabric)); sock.position.set(x + 3.8, 1.72, -3); this.socks.push(sock); this.detailed.add(sock);
+      // Keep the north-west cargo apron clear of poles; segments 2 and 3 carry the runway windsocks.
+      if (i > 0) {
+        const sock = new Group(), fabric = new Geo();
+        geo.cyl([x + 3.8, 0, -3], [x + 3.8, 1.8, -3], .04, P.woodlight, 6);
+        for (let k = 0; k < 5; k++) fabric.cyl([k * .17, 0, 0], [(k + 1) * .17, -.02, 0], .15 - k * .018, k % 2 ? '#f2e9d3' : '#d89a79', 8, .132 - k * .018);
+        sock.add(this.mesh(fabric)); sock.position.set(x + 3.8, 1.72, -3); this.socks.push(sock); this.detailed.add(sock);
+      }
     });
     if (this.built(0)) for (const dx of [-.55, -.25, .25, .55]) geo.box(-17, .17, dx, .8, .02, .12, '#f2e9d3');
     if (this.built(2)) for (const dz of [-.55, -.25, .25, .55]) geo.box(17, .17, dz, .8, .02, .12, '#f2e9d3');
     // Keep a clear apron for BD-220 terminal/tower/hangar and the future cargo handoff.
     if (this.built(1)) { geo.box(0, -.1, 5.2, 8.6, .22, 4, '#b6baa5'); geo.box(0, .12, 4.6, 7.4, .03, 2.6, '#85928a'); }
-    if (this.built(2)) this.bridge(geo, bulbs, true);
+    if (this.built(2)) this.shuttleLine(geo, bulbs, this.detailed, true);
     this.detailed.add(this.mesh(geo));
     const geometry = bulbs.geometry();
     if (geometry) this.detailed.add(new Mesh(geometry, this.lights));
   }
-  /** The cargo sky bridge from the runway's east end to the industrial port's rim berth (layout D). */
-  private bridge(geo: Geo, bulbs: Geo, detailed: boolean) {
-    const a = CARGO_END, b = PORT_BERTH, dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
-    const ux = dx / len, uz = dz / len, nx = -uz, nz = ux, ang = Math.atan2(-uz, ux);
-    const at = (t: number) => ({ x: a.x + dx * t, y: a.y + (b.y - a.y) * t, z: a.z + dz * t });
-    const rows = detailed ? Math.round(len / 1.1) : 4;
-    for (let i = 0; i < rows; i++) {
-      const p = at((i + .5) / rows);
-      geo.box(p.x, p.y - .12, p.z, len / rows * (detailed ? .94 : 1.01), .14, 1.7, detailed ? [P.woodmid, P.woodlight, P.wood][i % 3] : P.woodmid, ang);
-      if (detailed) geo.box(p.x, p.y - .3, p.z, .16, .18, 1.9, P.wood, ang);
+  private releaseDetailed() {
+    this.clear(this.ground);
+    this.clear(this.detailed);
+    this.groundSegment = 0;
+    this.ready = false;
+    this.socks = [];
+  }
+  /** Compact futuristic underslung sky-shuttle pod hanging below the overhead guide-line (fallback until GLB arrives). */
+  private buildShuttle() {
+    this.shuttleMount.name = 'airport-shuttle-mount';
+    this.shuttle.add(this.shuttleMount);
+    const hull = new Geo(), windows = new Geo(), glow = new Geo();
+    // Overhead magnetic cable-glider clamp at y = 0 and twin sculpted suspension struts descending to the cabin roof.
+    hull.box(0, -.05, 0, .24, .12, .96, '#5d6b72');
+    glow.box(0, -.08, 0, .30, .04, .76, '#a8dbe4');
+    for (const end of [-.24, .24]) {
+      hull.cyl([0, -.05, end], [0, -.40, end * 1.35], .045, '#6f7f85', 6);
     }
+    // Streamlined double-ended futuristic teardrop cabin hanging cleanly below the cable (y ∈ [-1.18, -0.38]).
+    hull.box(0, -.47, 0, .64, .09, 1.18, '#789c94');
+    hull.box(0, -.79, 0, .78, .32, 1.36, '#f2ede2');
+    hull.box(0, -1.03, 0, .84, .24, 1.54, '#5b8c85');
+    for (const end of [-1, 1]) {
+      hull.ell(0, -.63, end * .66, .35, .17, .26, '#f2ede2', 8, 4);
+      hull.ell(0, -.91, end * .76, .40, .15, .30, '#5b8c85', 8, 4);
+      glow.ell(0, -.86, end * .98, .13, .06, .06, '#ffe3af', 6, 3);
+    }
+    // Subtle pastel ice-cyan underbelly maglev trim + compact lower stabilizing fins.
+    glow.box(0, -1.07, 0, .44, .05, 1.16, '#a8dbe4');
     for (const side of [-1, 1]) {
-      const r0 = { x: a.x + nx * side * .8, z: a.z + nz * side * .8 }, r1 = { x: b.x + nx * side * .8, z: b.z + nz * side * .8 };
-      geo.cyl([r0.x, a.y + .55, r0.z], [r1.x, b.y + .55, r1.z], detailed ? .035 : .05, P.woodlight, 5);
-      if (!detailed) continue;
-      for (let k = 0; k <= 5; k++) {
-        const p = at(k / 5), x = p.x + nx * side * .8, z = p.z + nz * side * .8;
-        geo.cyl([x, p.y - .08, z], [x, p.y + .62, z], .06, P.wooddark, 6);
-        if (k % 2 === 0) bulbs.ell(x, p.y + .7, z, .08, .06, .08, '#ffe3af', 6, 3);
-      }
+      hull.box(side * .43, -.96, 0, .06, .08, .72, '#6f7f85');
+      windows.box(side * .40, -.73, 0, .04, .18, 1.04, '#6b8e9c');
     }
-    // The berth on the port's rim: a short landing where cargo hands over to the port.
-    geo.box(b.x + ux * .5, b.y - .14, b.z + uz * .5, 2, .18, 2.2, '#9a9f92', ang);
-    if (detailed) for (const side of [-1, 1]) bulbs.ell(b.x + nx * side * 1.05, b.y + .2, b.z + nz * side * 1.05, .1, .07, .1, '#ffe3af', 6, 3);
+    for (const end of [-1, 1]) windows.box(0, -.73, end * .80, .50, .16, .05, '#6b8e9c');
+    this.shuttleMount.add(this.mesh(hull));
+    const winGeo = windows.geometry();
+    if (winGeo) this.shuttleMount.add(new Mesh(winGeo, this.shuttleWindowMat));
+    const glowGeo = glow.geometry();
+    if (glowGeo) this.shuttleMount.add(new Mesh(glowGeo, this.shuttleGlowMat));
+  }
+  /** Slender overhead aerial guide-line between the manor's north rim and the airport terminal dock. */
+  private shuttleLine(geo: Geo, bulbs: Geo, container: Group, detailed: boolean) {
+    const a = TERMINAL_DOCK, b = manorShuttleDock(this.manorTerrainLevel);
+    const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+    const ux = dx / len, uz = dz / len, nx = -uz, nz = ux, ang = Math.atan2(-uz, ux);
+    // Whisper-thin overhead rope-like guide-line (similar visual lightness to the snow island cable).
+    const wire = new Mesh(new TubeGeometry(this.shuttleCurve, detailed ? 40 : 20, detailed ? .032 : .038, 5, false), this.shuttleLineMat);
+    wire.castShadow = false; wire.receiveShadow = false; wire.userData.noAO = true;
+    container.add(wire);
+    // Compact end-docks with overhead cable portals at the airport terminal and the manor's north rim.
+    const buildDock = (end: typeof a, inward: number) => {
+      const cx = end.x + ux * inward * .26, cz = end.z + uz * inward * .26;
+      geo.box(cx, end.y - .12, cz, 1.35, .18, 1.85, '#9a9f92', ang);
+      geo.box(cx, end.y + .01, cz, 1.12, .05, 1.60, '#bcb8a6', ang);
+      const top = end.y + SHUTTLE_CABLE_Y + .18;
+      for (const side of [-1, 1]) {
+        const px = end.x + nx * side * .84, pz = end.z + nz * side * .84;
+        geo.cyl([px, end.y - .05, pz], [px, top, pz], detailed ? .055 : .065, '#6f7f85', 6);
+        bulbs.ell(px, top + .06, pz, .08, .06, .08, '#ffe3af', 5, 3);
+      }
+      // Overhead suspension portal beam and short hanger meeting the overhead cable cleanly.
+      geo.cyl([end.x - nx * .88, top - .04, end.z - nz * .88], [end.x + nx * .88, top - .04, end.z + nz * .88], detailed ? .05 : .06, '#5b8c85', 6);
+      geo.cyl([end.x, top - .04, end.z], [end.x, end.y + SHUTTLE_CABLE_Y, end.z], .035, '#5d6b72', 5);
+      for (const side of [-.65, .65]) {
+        const sx = cx + nx * side, sz = cz + nz * side;
+        geo.cyl([sx, end.y - .85, sz], [sx, end.y - .12, sz], .07, P.wood, 6);
+      }
+    };
+    buildDock(a, -1);
+    buildDock(b, 1);
   }
   /** Replay is always available after completion, including for the member who was absent. */
   replay() { if (this.g && airportOpened(this.g)) { this.seconds = 0; this.replaying = true; } }
   update(dt: number, time: number, camera: PerspectiveCamera, target: Vector3, low: boolean, night: boolean) {
     if (!this.g) return;
     if (!this.root.visible) { this.buildings.update(this.g, false, low, night); this.clear(this.arrival); this.arrivalKey = ''; return; }
-    const close = target.distanceTo(this.root.position) < VISIT_RADIUS && camera.position.distanceTo(this.root.position) < 200;
+    const close = target.distanceTo(this.root.position) < VISIT_RADIUS + (this.near ? 3 : 0) && camera.position.distanceTo(this.root.position) < 200;
     this.near = close;
     if (close && !this.ready) this.buildDetailed();
-    if (!close && this.ready) { this.clear(this.detailed); this.socks = []; this.ready = false; }
+    else if (close && this.groundSegment < RUNWAYS.length) {
+      // Keep the coarse ground until all detailed segments are ready, building at most one per frame.
+      const segment = this.groundSegment++;
+      if (this.present(segment)) {
+        this.ground.add(this.mesh(runwayGround(RUNWAYS.map((_, i) => i === segment), this.season, hasFreighter(this.g))));
+      }
+    } else if (!close && this.ready) this.releaseDetailed();
+    this.ground.visible = close && this.groundSegment === RUNWAYS.length;
+    this.distantGround.visible = !this.ground.visible;
     this.detailed.visible = close; this.distant.visible = !close;
     this.buildings.update(this.g, close, low, night);
     const now = this.previewNow ?? Date.now() + this.clock, received = this.g.airport?.reception;
@@ -221,10 +353,27 @@ export class AirportScene {
     }
     if (receptionVisible) {
       const p = Math.min(1, (now - received!.at) / 20_000);
-      this.arrival.position.set(-11 + p * 28, .2 + Math.abs(Math.sin(p * Math.PI * 18)) * .14, 3.7 - p * 2.7);
-      this.arrival.rotation.y = Math.PI / 2;
+      this.arrival.position.set(11 - p * 28, .2 + Math.abs(Math.sin(p * Math.PI * 18)) * .14, 3.7 - p * 2.7);
+      this.arrival.rotation.y = -Math.PI / 2;
     }
     this.lights.emissiveIntensity = night ? 1.1 : .1;
+    this.shuttleWindowMat.emissiveIntensity = night ? .85 : .05;
+    this.shuttleGlowMat.emissiveIntensity = night ? .75 : .25;
+    const shuttleOn = this.built(2);
+    this.shuttle.visible = shuttleOn;
+    if (shuttleOn) {
+      let t = .42;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const c = ((this.previewNow ?? time * 1000) / 1000) % SHUTTLE_CYCLE_S;
+        const smooth = (u: number) => u * u * (3 - 2 * u);
+        t = c < 4 ? 0 : c < 12 ? smooth((c - 4) / 8) : c < 16 ? 1 : 1 - smooth((c - 16) / 8);
+      }
+      const pos = this.shuttleCurve.getPointAt(t);
+      const tan = this.shuttleCurve.getTangentAt(t);
+      this.shuttle.position.copy(pos);
+      // Keep an underslung gondola level horizontally (yaw along the cable) instead of pitching into the wire.
+      this.shuttle.lookAt(CENTRE.x + pos.x + tan.x, CENTRE.y + pos.y, CENTRE.z + pos.z + tan.z);
+    }
     for (const [i, sock] of this.socks.entries()) { sock.rotation.y = -.3 + Math.sin(time * .9 + i) * .16; sock.rotation.z = Math.sin(time * 2 + i) * .06; }
     const opening = airportOpened(this.g);
     if (close && opening && this.played !== `${this.g.createdAt}:${opening.at}`) {
@@ -238,12 +387,14 @@ export class AirportScene {
     const operational = !!mission || !!latest;
     const active = (!operational || this.replaying) && !!opening && seconds < FLIGHT_SECONDS;
     const passenger = operational && !active ? passengerFlight(mission, latest, now) : undefined;
+    const passengerMoving = !!passenger && passenger.visible && passenger.phase !== 'parked';
     const showParked = !!opening && close && !active && (!passenger || passenger.phase === 'parked');
-    this.aircraft.visible = active || close && (showParked || !!passenger?.visible);
+    // Keep active takeoffs and landings visible from the main island using the lightweight distant LOD.
+    this.aircraft.visible = active || passengerMoving || showParked;
     if (!this.aircraft.visible) return;
-    const lod = low || camera.position.distanceTo(this.aircraft.position) > 65;
+    const lod = low || !close || camera.position.distanceTo(this.aircraft.position) > 65;
     const resolution = lod ? 'lod' : 'main';
-    // Start requests only after the region is visited (or an explicit replay starts).
+    // Start requests only when visited, replaying, or actively taking off / landing in view.
     if (resolution !== this.resolution || !this.body) {
       const model = cachedModel(`airport/passenger${lod ? '.lod' : ''}`, () => { this.resolution = ''; }, object => {
         object.traverse(o => { if ((o as Mesh).isMesh) for (const mat of Array.isArray((o as Mesh).material) ? (o as Mesh).material as MeshStandardMaterial[] : [(o as Mesh).material as MeshStandardMaterial]) mat.fog = false; });
@@ -251,7 +402,7 @@ export class AirportScene {
       if (model) { this.aircraft.clear(); this.body = model.clone(true); this.aircraft.add(this.body); this.resolution = resolution; }
     }
     if (!this.body) { this.aircraft.visible = false; return; } // model failure omits the decoration; garden still works
-    if (showParked) { this.aircraft.position.set(CENTRE.x + PASSENGER_STAND.x, CENTRE.y + PASSENGER_STAND.y, CENTRE.z + PASSENGER_STAND.z); this.aircraft.rotation.set(0, Math.PI / 2, 0); return; }
+    if (showParked) { this.aircraft.position.set(CENTRE.x + PASSENGER_STAND.x, CENTRE.y + PASSENGER_STAND.y, CENTRE.z + PASSENGER_STAND.z); this.aircraft.rotation.set(0, -Math.PI / 2, 0); return; }
     if (passenger) { this.aircraft.position.copy(passenger.at); this.aircraft.lookAt(passenger.ahead); return; }
     const flight = inauguralFlight(seconds);
     this.aircraft.position.set(flight.at.x, flight.at.y, flight.at.z);

@@ -7,7 +7,7 @@ import {
   ANIMALS, animalState, canMilk, hensOut, farmHas, hasFarm, farmNight, HOUR,
 } from './sim';
 import { homeProject, homeLv3Milestones, homeTierLabel, homeDone, manorLv3Project } from './home-expansion';
-import { activeSites, homeSubproject, siteUsesSharedFoundation, type Site } from './expansion';
+import { activeSites, constructionBlockers, homeSubproject, siteUsesSharedFoundation, type Site } from './expansion';
 import { addNeeds, type Need } from './needs';
 
 export interface ManorContext {
@@ -72,9 +72,11 @@ export function setupManor(ctx: ManorContext) {
     const sites = activeSites(g.expansion);
     for (const site of sites) parts.push(siteHtml(g, site, t));
     const next = availableProjects(g);
+    const blockers = constructionBlockers(g);
     parts.push(next.length ? next.map((p) => `<div class="item"><div class="item-t"><b>${esc(p.name)}</b><small>${esc(p.blurb)}<br>需要 ${costLine(p)} · 工期约 ${p.hours} 小时</small></div>
       <button class="primary small" data-manor="stone:${p.id}">${homeSubproject(p.id) ? '开始子工程' : '放奠基石开工'}</button></div>`).join('')
-      : sites.length ? '' : '<p class="muted">目前没有可开始的建设，先享受花园吧 ✿</p>');
+      : blockers.length || sites.length ? '' : '<p class="muted">目前没有可开始的建设，先享受花园吧 ✿</p>');
+    if (blockers.length) parts.push(`<h3>开工前还要准备</h3><ul>${blockers.map(hint => `<li>${esc(hint)}</li>`).join('')}</ul>`);
     if (next.length) parts.push('<p class="muted small-print">需要奠基的工程由每位成员各放一块奠基石，子工程可以由一人发起。材料谁都可以分批送。</p>');
     // finished projects are kept in 纪念册 › 扩建; here just a count
     if (g.expansion.built.length) parts.push(`<p class="muted small-print">已经建成 ${g.expansion.built.length} 处，在「纪念册 · 扩建」里回看。</p>`);

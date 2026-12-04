@@ -58,8 +58,9 @@
     "status": "in-game",
     "license": "own-work",
     "file": "games/garden/public/models/manor/observatory.glb",
+    "lod": "games/garden/public/models/manor/observatory.lod.glb",
     "plane": "DUET-1",
-    "source": "User-supplied BD-347 v4 model, recorded in assets/garden/source-manifest.json. The user accepted its 818 KB compressed size.",
+    "source": "User-supplied full-tower observatory v5 model, recorded in assets/garden/source-manifest.json.",
     "source_file": "assets/garden/blender/manor/observatory.blend",
     "preview_url": "https://private-link.invalid"
   },

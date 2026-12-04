@@ -1,7 +1,7 @@
 // Additive procedural attachments, built only when the industry camera has been visited.
 import { Group, Mesh, type MeshStandardMaterial } from 'three';
 import type { Garden } from '../sim';
-import { ISLAND_DESIGN, WORLD_PLAN, factoryRadius } from '../islands';
+import { AIRPORT_AT, ISLAND_DESIGN, WORLD_PLAN, factoryRadius } from '../islands';
 import { platformLevel } from '../harbor';
 import { HARBOR_ROUTES } from '../harbor-routes';
 import { isBuilt } from '../expansion';
@@ -27,8 +27,8 @@ export function harborGeometry(g: Garden, glow: MeshStandardMaterial) {
       geo.box(x, -.12, z, 1.6, .24, 1.6, P.woodmid);
       for (const dx of [-.65, .65]) geo.cyl([x + dx, -1.1, z], [x + dx, .05, z], .12, P.wood, 7);
       if (id === 'cable') {
-        for (const dx of [-.6, .6]) geo.box(x + dx, .1, z, .14, 1.6, .16, P.wood);
-        geo.box(x, 1.65, z, 1.6, .18, .35, P.roof2);
+        for (const dz of [-.6, .6]) geo.box(x, .1, z + dz, .16, 1.6, .14, P.wood);
+        geo.box(x, 1.65, z, .35, .18, 1.6, P.roof2);
       }
     }
     if (n >= 2) {
@@ -43,15 +43,17 @@ export function harborGeometry(g: Garden, glow: MeshStandardMaterial) {
     }
   }
   const bridge = new Group(); bridge.name = 'airport-bridge-mount';
-  if (isBuilt(g, 'airport_platform_1')) {
+  // AirportScene owns the sloped sky bridge once runway_3 exists; only build a fallback before then.
+  if (isBuilt(g, 'airport_platform_1') && !isBuilt(g, 'runway_3')) {
     const [a, b] = HARBOR_ROUTES.bridge, length = Math.hypot(a.x - b.x, a.z - b.z);
-    const deck = new Geo();
-    for (let i = 0; i <= Math.ceil(length / .45); i++) {
-      const x = i / Math.ceil(length / .45) * length;
-      deck.box(x, -.08, 0, .46, .16, 1.1, P.woodmid);
-      if (i % 4 === 0) for (const side of [-.5, .5]) deck.box(x, -.12, side, .07, .8, .07, P.wood);
+    const y0 = AIRPORT_AT.y - origin.y + .02, y1 = -.05;
+    const deck = new Geo(), steps = Math.ceil(length / .45);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, x = t * length, y = y0 + (y1 - y0) * t;
+      deck.box(x, y - .08, 0, .46, .16, 1.1, P.woodmid);
+      if (i % 4 === 0) for (const side of [-.5, .5]) deck.box(x, y - .12, side, .07, .8, .07, P.wood);
     }
-    for (const side of [-.5, .5]) deck.cyl([0, .7, side], [length, .7, side], .045, P.wood, 6);
+    for (const side of [-.5, .5]) deck.cyl([0, y0 + .7, side], [length, y1 + .7, side], .045, P.wood, 6);
     bridge.add(deck.toGroup({ glow, cast: true, receive: true }));
     bridge.position.set(a.x - origin.x, 0, a.z - origin.z);
     bridge.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);

@@ -67,15 +67,15 @@ for (const who of ['a', 'b']) {
 }
 const saved = JSON.stringify(g); normalize(g, now); assert.equal(airportOpened(g)!.at, opened.at);
 assert.deepEqual(JSON.parse(saved).expansion, g.expansion, 'normalization preserves paid sites and dates');
-assert.deepEqual(RUNWAYS.map(id => [ISLAND_DESIGN[id].at.x, ISLAND_DESIGN[id].at.z]), [[-82, -19], [-70, -19], [-58, -19]], 'layout D: three east-west segments 12 m apart');
+assert.deepEqual(RUNWAYS.map(id => [ISLAND_DESIGN[id].at.x, ISLAND_DESIGN[id].at.z]), [[-10, -36], [2, -36], [14, -36]], 'three east-west segments 12 m apart north of the manor');
 assert.deepEqual([AIRPORT_AT.x, AIRPORT_AT.z], [WORLD_PLAN.airport.x, WORLD_PLAN.airport.z]);
-assert.equal(ISLAND_DESIGN['runway-3'].at.x + WORLD_PLAN.airport.segment / 2, WORLD_PLAN.airport.cargoEnd.x, 'the third segment ends at the cargo end');
+assert.equal(ISLAND_DESIGN['runway-1'].at.x - WORLD_PLAN.airport.segment / 2, WORLD_PLAN.airport.cargoEnd.x, 'the first segment ends at the west cargo end');
 assert(RUNWAYS.every(id => ISLAND_DESIGN[id].region === 'airport'));
 {
   const legacy = structuredClone(g);
   for (const i of legacy.islands.filter(i => i.theme === 'runway')) i.at = { x: i.at.x - 5, y: 0, z: -85 };
   normalize(legacy, now);
-  assert.deepEqual(legacy.islands.filter(i => i.theme === 'runway').map(i => i.at.x), [-82, -70, -58], 'saved runway poses follow the design');
+  assert.deepEqual(legacy.islands.filter(i => i.theme === 'runway').map(i => i.at.x), [-10, 2, 14], 'saved runway poses follow the design');
   assert.equal(airportOpened(legacy)!.at, opened.at, 'moving the airport keeps the opening date');
 }
 const at = (s: number) => inauguralFlight(s).at;
@@ -97,10 +97,10 @@ for (let s = 12; s <= 36; s += .5) {
   const f = at(s);
   assert(Math.abs(f.x - AIRPORT_AT.x) <= 18 && Math.abs(f.z - AIRPORT_AT.z) <= 3.1, 'ground operations stay on the airport');
 }
-for (let s = 0; s < 46; s += .5) assert(at(s).x <= WORLD_PLAN.airport.cargoEnd.x, 'approach, landing and takeoff stay on the far side of the cargo end');
-assert(at(0).x < ISLAND_DESIGN['runway-1'].at.x - 6, 'the plane arrives from the far west');
-for (let s = 12; s < 22; s += .5) assert(at(s + .5).x > at(s).x, 'landing rolls east, toward the cargo end');
-for (let s = 33; s < 45.5; s += .5) assert(at(s + .5).x < at(s).x, 'takeoff heads west, away from the manor');
+for (let s = 0; s < 46; s += .5) assert(at(s).x >= WORLD_PLAN.airport.cargoEnd.x, 'approach, landing and takeoff stay on the open side of the west cargo end');
+assert(at(0).x > ISLAND_DESIGN['runway-3'].at.x + 6, 'the plane arrives from the far east');
+for (let s = 12; s < 22; s += .5) assert(at(s + .5).x < at(s).x, 'landing rolls west, toward the cargo end');
+for (let s = 33; s < 45.5; s += .5) assert(at(s + .5).x > at(s).x, 'takeoff heads east into open sky');
 for (const s of [66, 73.5, 81, 88.5, 95.9]) {
   const p = at(s);
   assert(Math.abs(Math.hypot(p.x - CIRCUIT.x, p.z - CIRCUIT.z) - CIRCUIT.radius) < .01, 'the circuit rounds the main island');
@@ -114,13 +114,18 @@ console.log('airport: gates, three paid milestones, offline completion, two-memb
   // Rim dressing stays below the deck: runway shoulders, taxiway and the middle segment's apron.
   const { runwayGround } = await import('../src/scene/airport-scene');
   const ground = runwayGround([true, true, true], 'summer');
+  const distant = runwayGround([true, true, true], 'summer', false, true);
+  const vertexCount = (terrain: typeof ground) => [...terrain.g.values()].reduce((sum, positions) => sum + positions.length / 3, 0);
+  assert(vertexCount(distant) < vertexCount(ground) / 3, 'distant runways use substantially simpler island bodies');
   const covered = (x: number, z: number) => Math.abs(x) < 18 && (Math.abs(z) < 2.2 || z > 2.45 && z < 3.55) || Math.abs(x) < 4.3 && z > 3.2 && z < 7.2;
-  let checked = 0;
-  for (const tris of ground.g.values()) for (let k = 0; k < tris.length; k += 3) {
-    if (!covered(tris[k], tris[k + 2])) continue;
-    checked++;
-    assert(tris[k + 1] < .04, 'no island dressing pokes through the runway deck or apron');
+  for (const terrain of [ground, distant]) {
+    let checked = 0;
+    for (const tris of terrain.g.values()) for (let k = 0; k < tris.length; k += 3) {
+      if (!covered(tris[k], tris[k + 2])) continue;
+      checked++;
+      assert(tris[k + 1] < .04, 'no island dressing pokes through the runway deck or apron');
+    }
+    assert(checked > 1000, 'the deck footprint sits on island ground');
   }
-  assert(checked > 1000, 'the deck footprint sits on island ground');
 }
 console.log('airport: runway island bodies stay under the deck');
