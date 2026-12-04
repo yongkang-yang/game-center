@@ -1488,8 +1488,9 @@ function repairMovedTransportPlacements(g: Garden) {
         && !g.trees.some(t => { const p = wxz(t, terrain); return Math.hypot(p.x - x, p.z - z) < .9; });
     };
     const runways = island.theme === 'runway' ? islands.filter(i => i.theme === 'runway' && i.id !== island.id && i.level > 0) : [];
-    // The apron leaves runway 1 with no placeable turf. Try the other built runway segments before the manor.
-    for (const target of [island, ...runways, ...islands.filter(i => i.id === HOME)]) {
+    // Runway 1 has no turf left beside the apron, so skip straight to the other segments.
+    const own = island.id === 'runway-1' ? [] : [island];
+    for (const target of [...own, ...runways, ...islands.filter(i => i.id === HOME)]) {
       const local = target.id === island.id ? item : toLocal(target, old.x, old.z);
       const extent = target.theme === 'runway' ? 8 : target.id === HOME ? 14 : 12;
       const best = nearbyTransportSpot(local, extent, (x, z) => {
@@ -1503,16 +1504,19 @@ function repairMovedTransportPlacements(g: Garden) {
   }
 }
 
-/** Search a 10 cm grid within the target island's bounds, retaining the closest valid point. */
+/**
+ * Search a 25 cm grid within the target island's bounds, retaining the closest valid point. The coarse grid
+ * keeps normalize() cheap when an item has nowhere to go and is searched again on every load.
+ */
 function nearbyTransportSpot(origin: { x: number; z: number }, extent: number, clear: (x: number, z: number) => boolean) {
   const clamp = (n: number) => Math.max(-extent, Math.min(extent, n));
   const ox = clamp(origin.x), oz = clamp(origin.z);
   let best: { x: number; z: number } | undefined, distanceSq = Infinity;
-  for (let ring = 0; ring <= extent * 20 && ring ** 2 <= distanceSq; ring++) {
+  for (let ring = 0; ring <= extent * 8 && ring ** 2 <= distanceSq; ring++) {
     for (let dz = -ring; dz <= ring; dz++) {
       const step = Math.abs(dz) === ring ? 1 : 2 * ring;
       for (let dx = -ring; dx <= ring; dx += step) {
-        const x = ox + dx / 10, z = oz + dz / 10, d = dx ** 2 + dz ** 2;
+        const x = ox + dx / 4, z = oz + dz / 4, d = dx ** 2 + dz ** 2;
         if (d >= distanceSq || Math.abs(x) > extent || Math.abs(z) > extent || !clear(x, z)) continue;
         best = { x, z }; distanceSq = d;
       }
