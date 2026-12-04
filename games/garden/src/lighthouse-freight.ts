@@ -53,13 +53,15 @@ export function normalizeFreight(g: Garden) {
     g.freight.version = 2;
   }
 }
+export function isHarborDeliveryDestination(location: string) {
+  return [PORT_PIER, 'volcano-anchor', 'harbor-sailboat', 'harbor-cable', 'harbor-airport'].includes(location);
+}
+export function isInboundDelivery(freight: Freight, v: Voyage) {
+  return !!freight.lines?.[v.route.id] && (intoWarehouse(v.route.to) || isHarborDeliveryDestination(v.route.to))
+    && v.settledAt !== undefined && Object.values(v.unloaded).some((n) => (n ?? 0) > 0);
+}
 function rememberDelivery(freight: Freight, v: Voyage) {
-  // Delivery evidence accepts the pre-port 'home' account and the industrial port alike;
-  // intoWarehouse itself stays narrow (BD-231): port cargo now buffers at the railway depot.
-  if (freight.lines?.[v.route.id] && (intoWarehouse(v.route.to) || v.route.to === PORT_PIER) && v.settledAt !== undefined &&
-      Object.values(v.unloaded).some((n) => (n ?? 0) > 0)) {
-    (freight.deliveredRoutes ??= {})[v.route.id] = v.route.vehicle;
-  }
+  if (isInboundDelivery(freight, v)) (freight.deliveredRoutes ??= {})[v.route.id] = v.route.vehicle;
 }
 export const airFreight = (v: FreightVehicle) => v === 'flying-sailboat' || v === 'lava-airship' || v === 'cargo-plane';
 const managed = (r: FreightRoute) => airFreight(r.vehicle) && r.lighthouseManaged;

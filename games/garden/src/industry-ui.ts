@@ -1,9 +1,12 @@
 import { TRAIN_SP, stockSP, DEPOT_SP } from './railway';
 import type { ManorContext } from './manor-ui';
-import { FACTORIES, QUEUE_CAP, factoryOf, factoryBuilt, factoryClosed, hasIndustry, ordersFor, readyOrders,
+import { FACTORIES, FACTORY_STATION_NAME, QUEUE_CAP, factoryOf, factoryBuilt, factoryClosed, hasIndustry, ordersFor, readyOrders,
   orderFits, orderProgress, factoryVisible, factoryLevel, availableRecipes, advancedFactory, type FactoryId } from './industry';
 import { have, materialOf, stockText, reservedSP, freeSP } from './materials';
 import { harborMilestones } from './harbor-progress';
+import { nanTianMenLevel } from './nantianmen';
+import { hasResourceIsland } from './resource-island';
+import { hasSnow } from './snow-island';
 import type { Garden } from './sim';
 import { addNeeds, type Need } from './needs';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -37,9 +40,15 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
   }
   function railwayHtml(g: Garden) {
     const r=g.railway,t=r.trip,enabled=r.enabled;
-    const status=t?`${t.from==='home'?'前往工业港':'返回主岛'} · ${Object.keys(t.cargo).length?stockText(t.cargo):'空车调位'} · ${t.arrivesAt<=ctx.now()?'到站待卸货，目的地空间不足':`${duration(t.arrivesAt-ctx.now())} 后到站`}`:r.at==='home'?'南天门候车':'工业港候车';
+    const gateLevel = nanTianMenLevel(g);
+    const gateHint = gateLevel === 3 ? '已达到最高等级。'
+      : gateLevel === 1 && hasResourceIsland(g) ? '海滩飞行帆船首次载货到港并卸货后，自动升至 Lv2。'
+      : gateLevel === 2 && hasSnow(g) ? '冰雪岛缆车首次载货到港并卸货后，自动升至 Lv3。'
+      : '随着港区运输的发展自动升级。';
+    const status=t?`${t.from==='home'?'前往工业港':'返回主岛'} · ${Object.keys(t.cargo).length?stockText(t.cargo):'空车调位'} · ${t.arrivesAt<=ctx.now()?'到站待卸货，目的地空间不足':`${duration(t.arrivesAt-ctx.now())} 后到站`}`:r.at==='home'?'南天门候车':`${FACTORY_STATION_NAME}候车`;
     return `<h3>云间小火车 <small>Lv${r.level} · ${TRAIN_SP[r.level-1]} SP / 趟</small></h3>
       <p>${enabled?status:'车站准备好了。开启后，按订单和安全库存自动备料，成品和建设需要的原料自动运回。'}</p>
+      <p><b>南天门 Lv${gateLevel} / 3</b> · ${gateHint}</p>
       <div class="btns"><button class="pill" data-industry="ride">跟着火车</button><button class="pill" data-industry="visit">去工厂岛</button></div>
       ${!enabled?'<button class="primary" data-industry="rail-enable">开启铁路运输</button>':`
       <p>工业港货场：${stockText(r.depot.stock)||'空'}<br>主岛待运：${stockText(r.outgoing)||'空'}<br>货场占用 ${stockSP(r.depot.stock)} + 预留 ${reservedSP(r.depot)} / ${DEPOT_SP} SP</p>
@@ -60,7 +69,7 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
   const shopHtml = () => {
     const g = ctx.garden(); if (!g || !hasIndustry(g)) return '';
     return `<h3 class="sec">工厂岛</h3><p>港区进度：${harborMilestones(g).filter((m, i, all) => m.done || i === all.findIndex(x => !x.done)).map(m => `${m.done ? "✓" : "下一步"} ${m.name}`).join(" · ")}</p><p class="muted">每间一次做一单，最多排 ${QUEUE_CAP} 单。先建哪间由你们选。</p>
-      <div class="btns"><button class="pill" data-industry="railway">查看车站</button><button class="pill" data-industry="visit">去工厂岛</button></div>
+      <div class="btns"><button class="pill" data-industry="railway">查看${FACTORY_STATION_NAME}</button><button class="pill" data-industry="visit">去工厂岛</button></div>
       ${FACTORIES.filter(f => factoryVisible(g, f.id)).map((f) => `<div class="item"><div class="item-t"><b>${f.name}</b><small>${factoryBuilt(g, f.id) ? `Lv${factoryLevel(g, f.id)} · ${readyOrders(g, f.id, ctx.now()).length} 单可收 · 队列 ${ordersFor(g, f.id).length}/${QUEUE_CAP}` : factoryClosed(f.id) ? '暂时还不能开工' : '到小黑板的「建设」栏建造'}</small></div>
         ${factoryBuilt(g, f.id) ? `<button class="primary small" data-industry="factory:${f.id}">查看订单</button>` : ''}</div>`).join('')}`;
   };

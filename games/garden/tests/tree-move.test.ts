@@ -1,6 +1,6 @@
 // #124: a planted tree can be moved to another spot on the grass and keeps its kind, growth and shakes.
 import assert from 'node:assert/strict';
-import { apply, applyAll, Garden, HOUR, join, newGarden, normalize, treeAge, treeMoveOk, treeSpotOk, wxz, dayOf } from '../src/sim';
+import { ISLAND_DESIGN, toWorld, decorSpotOk, apply, applyAll, Garden, HOUR, join, newGarden, normalize, treeAge, treeMoveOk, treeSpotOk, wxz, dayOf } from '../src/sim';
 
 const t0 = Date.UTC(2026, 10, 4, 8);
 const g = newGarden('搬树', { id: 'a', nick: 'A' }, t0, 0);
@@ -67,3 +67,69 @@ assert.equal(reloaded.trees.length, 1);
 assert.equal(reloaded.saplings.maple, 1);
 
 console.log('tree-move ok');
+
+
+// Factory planting and decor use island-local positions and preserve shared rail and lot clearance.
+const industry = newGarden('Factory grass', { id: 'a', nick: 'A' }, t0);
+industry.decor = [];
+industry.saplings.maple = 2;
+industry.inventory.barrel = 2;
+const factory = { ...ISLAND_DESIGN.factory, level: 1 };
+const treePoint = toWorld(factory, -1.5, -5);
+const decorPoint = toWorld(factory, -2, 4);
+assert(!treeSpotOk(industry, treePoint.x, treePoint.z), 'An unbuilt factory island cannot accept trees');
+industry.islands.push(factory);
+industry.expansion.built.push({ project: 'factory', at: t0, by: ['a'], names: ['A'] });
+apply(industry, { op: 'plantTree', id: 'factory-maple', kind: 'maple', ...treePoint }, 'a', t0);
+apply(industry, { op: 'place', id: 'factory-barrel', kind: 'barrel', ...decorPoint, rot: 0 }, 'a', t0);
+assert.deepEqual(industry.trees[0] && [industry.trees[0].island, industry.trees[0].x, industry.trees[0].z], ['factory', -1.5, -5]);
+assert.deepEqual(industry.decor[0] && [industry.decor[0].island, industry.decor[0].x, industry.decor[0].z], ['factory', -2, 4]);
+for (const [lx, lz] of [[0, 0], [0, 5.5], [2, -2.5], [-4.5, 1.65], [-.8, .1]]) {
+  const { x, z } = toWorld(factory, lx, lz);
+  assert(!decorSpotOk(x, z, industry, .71), `rail, workshop lot, warehouse or path at ${lx},${lz}`);
+  assert(!treeSpotOk(industry, x, z), `no tree at ${lx},${lz}`);
+  assert.throws(() => apply(industry, { op: 'place', kind: 'barrel', id: 'blocked', x, z, rot: 0 }, 'a', t0), /放不下/);
+}
+assert.equal(industry.inventory.barrel, 1, 'Rejected placements keep the item in inventory');
+const expanded = toWorld(factory, 6, 0);
+assert(!treeSpotOk(industry, expanded.x, expanded.z), 'Expanded turf is unavailable at level 1');
+factory.level = 2;
+assert(treeSpotOk(industry, expanded.x, expanded.z), 'Expanded turf is plantable');
+apply(industry, { op: 'relocateTree', id: 'factory-maple', ...expanded }, 'a', t0);
+const restored = normalize(JSON.parse(JSON.stringify(industry)) as Garden, t0);
+assert.equal(restored.trees[0].island, 'factory');
+assert.deepEqual(wxz(restored.trees[0]), { x: expanded.x, y: expanded.y, z: expanded.z });
+
+// Both actions work on the other built islands and keep their positions relative to the owning island.
+for (const [id, lx, lz, blockedX, blockedZ] of [
+  ['garden-islet', 1, 2, .2, .62], ['farm', -3.5, -1, .9, -1.75],
+  ['resource-beach', 5, -.5, -.2, 3.1], ['resource-snow', 6, -1, -4, 2],
+  ['resource-volcano', 4, -5, -2, -3], ['resource-tropical', 3, -1, 3.15, 1.35],
+  ['runway-1', -3, -3, 0, 0], ['runway-2', -3, -3, 0, 0],
+] as const) {
+  const local = newGarden('Placement surfaces', { id: 'a', nick: 'A' }, t0);
+  const island = { ...ISLAND_DESIGN[id], level: 1 };
+  local.islands = local.islands.filter(row => row.id !== id).concat(island);
+  local.saplings.maple = 1;
+  local.inventory.pot = 1;
+  const point = toWorld(island, lx, lz);
+  const reserved = toWorld(island, blockedX, blockedZ);
+  assert(!decorSpotOk(reserved.x, reserved.z, local), `${id} reserves existing facilities and water`);
+  assert(decorSpotOk(point.x, point.z, local, .71), `${id} has usable open ground`);
+  apply(local, { op: 'place', kind: 'pot', id: 'trial-pot', ...point, rot: 0 }, 'a', t0);
+  assert.equal(local.decor.at(-1)?.island, id);
+  apply(local, { op: 'pickup', id: 'trial-pot' }, 'a', t0);
+  apply(local, { op: 'plantTree', kind: 'maple', id: 'trial-maple', ...point }, 'a', t0);
+  assert.deepEqual([local.trees[0].island, local.trees[0].x, local.trees[0].z], [id, lx, lz]);
+}
+
+for (const [id, lx, lz] of [
+  ['flower-islet', 1.5, .5], ['lighthouse', 2.75, 0], ['runway-3', 0, -2.8],
+] as const) {
+  const local = newGarden('Reserved ground', { id: 'a', nick: 'A' }, t0);
+  const island = { ...ISLAND_DESIGN[id], level: 1 };
+  if (!local.islands.some(row => row.id === id)) local.islands.push(island);
+  const { x, z } = toWorld(island, lx, lz);
+  assert(!decorSpotOk(x, z, local, .71), `${id} reserves the structure for decorations`);
+  assert(!treeSpotOk(local, x, z), `${id} reserves the structure for trees`);
+}

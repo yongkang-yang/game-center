@@ -1,3 +1,4 @@
+import { RAIL_CONTROL_POINTS } from '../rail-layout';
 // Metres, rail contact plane; the same arc-length curve drives track, axles and coupling tests.
 import { CatmullRomCurve3, Vector3, Quaternion, Matrix4 } from 'three';
 export const GAUGE=.72, WHEEL_RADIUS=.19, AXLE_Z=.64, COUPLER_Y=.32;
@@ -8,10 +9,7 @@ export const COUPLER_Z={locomotive:1.22,cargo_wagon:.95,flower_wagon:1.04};
 export const BODY_Z={locomotive:[1.11,1.14],cargo_wagon:[.87,.87],flower_wagon:[.89,.99]} as const;
 export type RailModel=keyof typeof CAR_LENGTH;
 // From the 南天门 islet off the main island's left rim, out over the clouds along the industrial port's front edge.
-export const RAIL_CURVE=new CatmullRomCurve3([
-  new Vector3(-10.1,.13,-3.9),new Vector3(-12.4,.15,-4.0),new Vector3(-15.2,.35,-3.8),
-  new Vector3(-18.5,.5,-3.6),new Vector3(-21,.53,-3.5),new Vector3(-32,.53,-3.5),
-],false,'centripetal');
+export const RAIL_CURVE = new CatmullRomCurve3(RAIL_CONTROL_POINTS.map(([x, y, z]) => new Vector3(x, y, z)), false, 'centripetal');
 /** Where the gate stands on the line, just off the rim. */
 export const GATE_S=1.3;
 /** The head's arc length when a consist waits at the main island: its last car stands under the gate. */
@@ -24,6 +22,12 @@ export function homePark(models:RailModel[]) {
 }
 RAIL_CURVE.arcLengthDivisions=1200;export const RAIL_LENGTH=RAIL_CURVE.getLength();
 export function railPoint(s:number) { return RAIL_CURVE.getPointAt(Math.max(0,Math.min(1,s/RAIL_LENGTH))); }
+// Sample the actual rail rather than assuming a straight, constant-Z alignment.
+const railScenerySamples = RAIL_CURVE.getSpacedPoints(Math.ceil(RAIL_LENGTH / .25));
+export function inRailCorridor(x: number, z: number, halfWidth: number) {
+  return railScenerySamples.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < halfWidth ** 2);
+}
+
 export function railPose(s:number, axle=AXLE_Z) {
   const rear=railPoint(s-axle),front=railPoint(s+axle),forward=front.clone().sub(rear).normalize();
   const right=new Vector3(0,1,0).cross(forward).normalize(),up=forward.clone().cross(right);

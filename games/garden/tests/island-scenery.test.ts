@@ -1,3 +1,4 @@
+import { inRailCorridor } from '../src/scene/rail-path';
 // The generated satellite-island scenery must stay clear of buildings, paths, the creek and each other,
 // and every row must reach the world landscape with a stable, unique id.
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ import { ISLAND_SCENERY } from '../src/island-scenery';
 import { LANDSCAPE } from '../src/landscape';
 import { FARM_BUILDINGS, inCreek, FOOTBRIDGE } from '../src/farm';
 import { FACTORIES, WAREHOUSE_AT } from '../src/industry';
-import { farmOutline } from '../src/islands';
+import { farmOutline, toWorld } from '../src/islands';
 import { WALKS, factoryIslandOutline } from '../src/scene/industry-scene';
 
 const segs = WALKS.flatMap((p) => p.slice(1).map((b, i) => [p[i], b] as const));
@@ -27,6 +28,8 @@ for (const r of ISLAND_SCENERY) {
       assert.ok(Math.hypot(r.lx - FOOTBRIDGE.x, r.lz - FOOTBRIDGE.z) > 0.6, `${r.id} on the footbridge`);
     }
   } else {
+    const world = toWorld(r.island, r.lx, r.lz);
+    assert.ok(!inRailCorridor(world.x, world.z, .78 + r.radius), `${r.id} obstructs the railway`);
     assert.ok(d <= factoryIslandOutline(a) * 0.98, `${r.id} off the factory island`);
     if (r.kind !== 'tree') {
       assert.ok(pathDistance(r.lx, r.lz) > 0.55, `${r.id} on a walk`);
@@ -51,5 +54,5 @@ for (const r of ISLAND_SCENERY) assert.equal(LANDSCAPE.filter((o) => o.id === r.
 assert.equal(new Set(LANDSCAPE.map((o) => o.id)).size, LANDSCAPE.length, 'landscape ids unique');
 // Frozen: saves keep cleared/regrow state by these ids. Append new rows instead of regenerating (see the script).
 assert.equal(createHash('sha256').update(JSON.stringify(ISLAND_SCENERY)).digest('hex'),
-  'da1f19c6f5ffecaddf070b7d139b8f38c560c2bb4726c5e96be5d7e4d62aede2', 'released island scenery rows changed');
+  '0171a6f05bea681f8d4eb5162880ace8ba385b6e3e05d507c06cfada5b0437ee', 'released island scenery rows changed');
 console.log(`island scenery: ${ISLAND_SCENERY.length} rows clear of buildings, walks, creek and each other`);

@@ -1,11 +1,11 @@
 import type { Garden } from './sim.js';
-import type { FreightVehicle } from './lighthouse-freight.js';
+import { isHarborDeliveryDestination, type FreightVehicle } from './lighthouse-freight.js';
 /** Read the persistent receipts owned by BD-232, with a legacy voyage fallback. */
 export function deliveredToHarbor(g: Partial<Pick<Garden, 'freight'>>, vehicle: FreightVehicle) {
   if (!g.freight) return false;
   const receipts = g.freight.deliveredRoutes;
   return Object.values(receipts ?? {}).includes(vehicle) || g.freight.voyages.some(v => v.route.vehicle === vehicle
-    && ['industrial-port', 'volcano-anchor', 'harbor-sailboat', 'harbor-cable', 'harbor-airport'].includes(v.route.to)
+    && isHarborDeliveryDestination(v.route.to)
     && v.settledAt !== undefined && Object.values(v.unloaded).some(n => (n ?? 0) > 0));
 }
 export function harborMilestones(g: Pick<Garden, 'expansion' | 'freight'>) {
@@ -18,13 +18,4 @@ export function harborMilestones(g: Pick<Garden, 'expansion' | 'freight'>) {
     { name: '缆车线路首次到港', done: deliveredToHarbor(g, 'cable-car') },
     { name: '完整港区与机场接驳', done: built('factory_3') && built('airport_platform_1') },
   ];
-}
-
-/** New port buffers must count as actual deliveries when BD-232 is merged. Empty/failed trips never count. */
-export function rememberHarborDeliveries(g: Pick<Garden, 'freight'>) {
-  for (const v of g.freight.voyages) if (g.freight.lines?.[v.route.id]
-    && ['industrial-port', 'volcano-anchor', 'harbor-sailboat', 'harbor-cable', 'harbor-airport'].includes(v.route.to)
-    && v.settledAt !== undefined && Object.values(v.unloaded).some(n => (n ?? 0) > 0)) {
-    (g.freight.deliveredRoutes ??= {})[v.route.id] = v.route.vehicle;
-  }
 }
