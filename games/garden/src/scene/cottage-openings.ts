@@ -33,7 +33,7 @@ const ROT: Record<Facade, number> = { front: 0, back: Math.PI, right: Math.PI / 
 const OUT: Record<Facade, number> = { front: 1, back: -1, right: 1, left: -1 };
 
 const STONE = '#eadfca', STONE_SHADE = '#ddd0b8', KEYSTONE = '#f2eadb';
-const FRAME = P.woodmid, MUNTIN = P.wooddark;
+const FRAME = '#b07a48', MUNTIN = P.woodlight;
 const DOOR = '#8b5532', DOOR_PANEL = '#704022', DOOR_SEAM = '#542e17', IRON = '#3e3a38', BRASS = '#e0b552';
 
 /** Measured from cottage-lv2.glb (glTF space, before the runtime uniform scale). */
@@ -142,13 +142,6 @@ function addWindow(o: Opening, put: (g: BufferGeometry, color: string) => void, 
   const r = rise(o), spring = o.top === 'flat' ? o.h * .55 : o.h - r;
   put(bar(0, o.h / 2, ng + .011, bw, o.h, .018), MUNTIN);
   put(bar(0, spring, ng + .011, o.w, bw, .018), MUNTIN);
-  if (spring > .2) put(bar(0, spring / 2, ng + .011, o.w, bw * .85, .018), MUNTIN);
-  if (o.top === 'arch' && o.w >= .2) {
-    for (const a of [-.62, .62]) {
-      const len = r * .92;
-      put(bar(Math.sin(a) * len / 2 * (o.w / 2 / r), spring + Math.cos(a) * len / 2, ng + .011, bw * .75, len, .018, -a), MUNTIN);
-    }
-  }
   // Sill and keystone
   const sw = o.w + 2 * (frame + stone) + .04;
   put(bar(0, -frame - stone + .012, face + .02, sw, .026, .07), STONE_SHADE);
