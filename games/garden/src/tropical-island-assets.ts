@@ -1,4 +1,4 @@
-import { AIRPORT_AT, ISLAND_DESIGN } from './islands';
+import { AIRPORT_AT, ISLAND_DESIGN } from './islands.js';
 export const TROPICAL_DECK = 4.0871429443359375;
 export const TROPICAL_STRIP_Z = 6.35;
 export const TROPICAL_PADS = {
