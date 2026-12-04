@@ -128,25 +128,25 @@ const glassDepth = (o: Opening) => OUT[o.facade] * (o.paint - o.wall) + .004;
 
 function addWindow(o: Opening, put: (g: BufferGeometry, color: string) => void, glass: (g: BufferGeometry) => void) {
   const ng = glassDepth(o), face = Math.max(0, ng);
-  const frame = o.w < .13 ? .016 : .022, stone = o.w < .13 ? .026 : .036, bw = o.w < .13 ? .011 : .014;
+  const frame = o.w < .13 ? .024 : .034, stone = o.w < .13 ? .028 : .038, bw = o.w < .13 ? .018 : .026;
   glass(new ShapeGeometry(outline(o, 0), 8).translate(0, 0, ng));
   put(ring(o, frame + stone, frame - .002, -.02, face + .024), STONE);
-  put(ring(o, frame, 0, ng - .006, ng + .014), FRAME);
+  put(ring(o, frame, 0, ng - .006, ng + .024), FRAME);
   if (o.top === 'round') {
     const d = Math.min(o.w, o.h);
-    put(bar(0, o.h / 2, ng + .008, bw, d, .01), MUNTIN);
-    put(bar(0, o.h / 2, ng + .008, d, bw, .01), MUNTIN);
+    put(bar(0, o.h / 2, ng + .011, bw, d, .018), MUNTIN);
+    put(bar(0, o.h / 2, ng + .011, d, bw, .018), MUNTIN);
     put(bar(0, -frame - stone * .5, face + .03, stone * 1.6, stone * .8, .02), KEYSTONE);
     return;
   }
   const r = rise(o), spring = o.top === 'flat' ? o.h * .55 : o.h - r;
-  put(bar(0, o.h / 2, ng + .008, bw, o.h, .01), MUNTIN);
-  put(bar(0, spring, ng + .008, o.w, bw, .01), MUNTIN);
-  if (spring > .2) put(bar(0, spring / 2, ng + .008, o.w, bw * .85, .01), MUNTIN);
+  put(bar(0, o.h / 2, ng + .011, bw, o.h, .018), MUNTIN);
+  put(bar(0, spring, ng + .011, o.w, bw, .018), MUNTIN);
+  if (spring > .2) put(bar(0, spring / 2, ng + .011, o.w, bw * .85, .018), MUNTIN);
   if (o.top === 'arch' && o.w >= .2) {
     for (const a of [-.62, .62]) {
       const len = r * .92;
-      put(bar(Math.sin(a) * len / 2 * (o.w / 2 / r), spring + Math.cos(a) * len / 2, ng + .008, bw * .8, len, .01, -a), MUNTIN);
+      put(bar(Math.sin(a) * len / 2 * (o.w / 2 / r), spring + Math.cos(a) * len / 2, ng + .011, bw * .75, len, .018, -a), MUNTIN);
     }
   }
   // Sill and keystone
@@ -183,9 +183,9 @@ function addDoor(o: Opening, put: (g: BufferGeometry, color: string) => void, gl
   head.absellipse(0, leafH, hw, r, 0, Math.PI, false);
   head.closePath();
   glass(new ShapeGeometry(head, 8).translate(0, 0, ng + .002));
-  put(bar(0, leafH, ng + .012, o.w, .02, .026), FRAME);
+  put(bar(0, leafH, ng + .012, o.w, .032, .03), FRAME);
   for (const a of [-.75, 0, .75]) {
-    put(bar(Math.sin(a) * hw * .46, leafH + Math.cos(a) * r * .46, ng + .008, .01, r * .92, .01, -a), MUNTIN);
+    put(bar(Math.sin(a) * hw * .46, leafH + Math.cos(a) * r * .46, ng + .011, .018, r * .92, .018, -a), MUNTIN);
   }
 }
 
