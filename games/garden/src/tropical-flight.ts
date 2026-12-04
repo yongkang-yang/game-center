@@ -28,10 +28,10 @@ export function tropicalFlight(voyage: Voyage | undefined, now: number, atAirpor
       const k = (t - 40_000) / (duration - 100_000);
       return arrivingAirport
         ? bezier(island(5, 7.2), island(18, 12), airport(24, 12), airport(16, 6), k)
-        : bezier(airport(20, 8.06), airport(28, 13, -8), island(12, 12), island(5, 6), k);
+        : bezier(airport(20, 8.06), airport(28, 13, -8), island(-12, 12), island(-5, 6), k);
     }
     const k = (t - duration + 60_000) / 60_000;
-    if (!arrivingAirport) return mix(island(5, 6), island(0, 0), k);
+    if (!arrivingAirport) return mix(island(-5, 6), island(0, 0), k);
     if (k < .36) return mix(airport(16, 6), airport(4, .22), k / .36);
     if (k < .72) {
       const r = (k - .36) / .36;

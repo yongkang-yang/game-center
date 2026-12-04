@@ -1,10 +1,9 @@
 // Additive procedural attachments, built only when the industry camera has been visited.
 import { Group, Mesh, type MeshStandardMaterial } from 'three';
 import type { Garden } from '../sim';
-import { AIRPORT_AT, ISLAND_DESIGN, WORLD_PLAN, factoryRadius } from '../islands';
+import { ISLAND_DESIGN, WORLD_PLAN, factoryRadius } from '../islands';
 import { platformLevel } from '../harbor';
-import { HARBOR_ROUTES } from '../harbor-routes';
-import { isBuilt } from '../expansion';
+import { AIRPORT_FREIGHT_BRIDGE, HARBOR_ROUTES } from '../harbor-routes';
 import { Geo, P, lantern } from './artisan';
 export function harborGeometry(g: Garden, glow: MeshStandardMaterial) {
   const geo = new Geo(), origin = ISLAND_DESIGN.factory.at;
@@ -42,30 +41,25 @@ export function harborGeometry(g: Garden, glow: MeshStandardMaterial) {
       lantern(geo, x - .6, z + .5, .1, .7);
     }
   }
-  const bridge = new Group(); bridge.name = 'airport-bridge-mount';
-  // AirportScene owns the sloped sky bridge once runway_3 exists; only build a fallback before then.
-  if (isBuilt(g, 'airport_platform_1') && !isBuilt(g, 'runway_3')) {
-    const [a, b] = HARBOR_ROUTES.bridge, length = Math.hypot(a.x - b.x, a.z - b.z);
-    const y0 = AIRPORT_AT.y - origin.y + .02, y1 = -.05;
-    const deck = new Geo(), steps = Math.ceil(length / .45);
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps, x = t * length, y = y0 + (y1 - y0) * t;
-      deck.box(x, y - .08, 0, .46, .16, 1.1, P.woodmid);
-      if (i % 4 === 0) for (const side of [-.5, .5]) deck.box(x, y - .12, side, .07, .8, .07, P.wood);
-    }
-    for (const side of [-.5, .5]) deck.cyl([0, y0 + .7, side], [length, y1 + .7, side], .045, P.wood, 6);
-    bridge.add(deck.toGroup({ glow, cast: true, receive: true }));
-    bridge.position.set(a.x - origin.x, 0, a.z - origin.z);
-    bridge.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
-  }
   if (level >= 3) {
     for (const x of [-5, 0, 5]) lantern(geo, x, 5.5, .05, .8);
     geo.box(-5, .1, -3, .5, 1.8, .5, P.wood);
     geo.cyl([-5, 1.9, -3], [-3.5, 1.9, -3], .1, P.wood, 7);
     geo.cyl([-3.5, 1.9, -3], [-3.5, .8, -3], .025, P.stone, 5);
   }
-  const root = new Group(); root.name = 'harbor-additive-mounts'; root.add(geo.toGroup({ glow, cast: true, receive: true }), bridge);
+  const root = new Group(); root.name = 'harbor-additive-mounts'; root.add(geo.toGroup({ glow, cast: true, receive: true }));
   root.userData.industry = 'plan';
   return root;
+}
+export function airportFreightBridge() {
+  const [a, b] = AIRPORT_FREIGHT_BRIDGE, length = Math.hypot(a.x - b.x, a.z - b.z);
+  const rise = b.y - a.y, deck = new Geo(), steps = Math.ceil(length / .45);
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, x = t * length, y = t * rise;
+    deck.box(x, y - .16, 0, .46, .16, 1.1, P.woodmid);
+    if (i % 4 === 0) for (const side of [-.5, .5]) deck.box(x, y - .12, side, .07, .8, .07, P.wood);
+  }
+  for (const side of [-.5, .5]) deck.cyl([0, .7, side], [length, rise + .7, side], .045, P.wood, 6);
+  return deck;
 }
 export function disposeHarbor(root: Group) { root.traverse(o => { if (o instanceof Mesh) o.geometry.dispose(); }); }

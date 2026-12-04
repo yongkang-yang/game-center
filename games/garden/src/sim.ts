@@ -1,4 +1,4 @@
-import { islandPlacementClear, placementIslandAt } from './island-placement.js';
+import { islandPlacementClear, movedTransportBlocks, placementIslandAt } from './island-placement.js';
 import { railPlacementBlocked } from './rail-layout.js';
 import { AMENITIES, amenityOccupied, amenityPlot, builtAmenities, amenityClear, type Amenity } from './manor-amenities.js';
 import { groundCandidates, groundPropDistance, manorGroundProps, type GroundProp } from './manor-grounds.js';
@@ -911,6 +911,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   normalizeSnowIsland(g, now);
   normalizeAirport(g);
   normalizeTropicalIsland(g, now);
+  repairMovedTransportPlacements(g);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   for (const kind of builtAmenities(g)) {
     const record = g.expansion.built.find(b => b.project === AMENITIES[kind].project)!;
@@ -1463,6 +1464,63 @@ function pathClearIn(c: PetContext, a: PathPoint, b: PathPoint): boolean {
   return true;
 }
 export const petDecorRadius = (kind: DecorKind) => ['bench', 'swing', 'arch'].includes(kind) ? 0.85 : 0.55;
+
+/** Shift only objects inside the relocated transport footprints, keeping every other saved field. */
+function repairMovedTransportPlacements(g: Garden) {
+  const items = [...g.trees, ...g.decor].filter(item => item.island === 'resource-snow' || item.island?.startsWith('runway-'));
+  if (!items.length) return;
+  const islands = islandsOf(g);
+  const terrain = terrainOf(g);
+  for (const item of items) {
+    const island = islands.find(i => i.id === item.island && i.level > 0);
+    if (!island || !Number.isFinite(item.x) || !Number.isFinite(item.z)) continue;
+    const tree = 'plantedAt' in item, radius = tree ? .6 : petDecorRadius(item.kind);
+    const clearance = radius + .16, margin = tree ? .48 : clearance > .9 ? .55 : .4;
+    const old = wxz(item);
+    if (!movedTransportBlocks(island, old.x, old.z, margin)) continue;
+    const clear = (target: Island, x: number, z: number) => {
+      if (target.id === HOME
+        ? placementIslandAt(islands, x, z) || !insideIsland(target, x, z)
+        : !islandPlacementClear(target, x, z, margin) || placementIslandAt(islands, x, z)?.id !== target.id) return false;
+      if (tree) return treeSpotOk(g, x, z, item.id);
+      return decorSpotOk(x, z, g, clearance) && petPropsClear(g, x, z, radius)
+        && !g.decor.some(d => { const p = wxz(d, terrain); return d !== item && Math.hypot(p.x - x, p.z - z) < .7; })
+        && !g.trees.some(t => { const p = wxz(t, terrain); return Math.hypot(p.x - x, p.z - z) < .9; });
+    };
+    const runways = island.theme === 'runway' ? islands.filter(i => i.theme === 'runway' && i.id !== island.id && i.level > 0) : [];
+    // The apron leaves runway 1 with no placeable turf. Try the other built runway segments before the manor.
+    for (const target of [island, ...runways, ...islands.filter(i => i.id === HOME)]) {
+      const local = target.id === island.id ? item : toLocal(target, old.x, old.z);
+      const extent = target.theme === 'runway' ? 8 : target.id === HOME ? 14 : 12;
+      const best = nearbyTransportSpot(local, extent, (x, z) => {
+        const world = toWorld(target, x, z);
+        return clear(target, world.x, world.z);
+      });
+      if (!best) continue;
+      Object.assign(item, best, { island: target.id });
+      break;
+    }
+  }
+}
+
+/** Search a 10 cm grid within the target island's bounds, retaining the closest valid point. */
+function nearbyTransportSpot(origin: { x: number; z: number }, extent: number, clear: (x: number, z: number) => boolean) {
+  const clamp = (n: number) => Math.max(-extent, Math.min(extent, n));
+  const ox = clamp(origin.x), oz = clamp(origin.z);
+  let best: { x: number; z: number } | undefined, distanceSq = Infinity;
+  for (let ring = 0; ring <= extent * 20 && ring ** 2 <= distanceSq; ring++) {
+    for (let dz = -ring; dz <= ring; dz++) {
+      const step = Math.abs(dz) === ring ? 1 : 2 * ring;
+      for (let dx = -ring; dx <= ring; dx += step) {
+        const x = ox + dx / 10, z = oz + dz / 10, d = dx ** 2 + dz ** 2;
+        if (d >= distanceSq || Math.abs(x) > extent || Math.abs(z) > extent || !clear(x, z)) continue;
+        best = { x, z }; distanceSq = d;
+      }
+    }
+  }
+  return best;
+}
+
 const PET_SCENERY: [number, number, number][] = [
   [-6.9, 1.7, 0.65],
   [4.4, 2.9, 0.4], [1.15, 4.55, 0.2],
