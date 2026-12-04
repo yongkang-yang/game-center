@@ -1,7 +1,9 @@
 import { Group, Mesh, MeshStandardMaterial, PointLight, Texture, Vector3, type Object3D, type Scene } from 'three';
 import type { Garden } from '../sim';
 import { AIRPORT_AT, ISLAND_DESIGN } from '../islands';
-import { TROPICAL, TROPICAL_LINE, AIRPORT_CARGO, STATION_DEPOT, hasTropical, hasFreighter } from '../tropical-island';
+import { TROPICAL, TROPICAL_LINE, AIRPORT_CARGO, STATION_DEPOT, BRIDGE_MS, hasTropical, hasFreighter } from '../tropical-island';
+import { AIRPORT_FREIGHT_BRIDGE } from '../harbor-routes';
+import { isBuilt } from '../expansion';
 import { TROPICAL_DECK, TROPICAL_PADS, TROPICAL_STRIP_Z, CARGO_APRON, CARGO_CONNECTOR, CARGO_DOCK, CARGO_STAND, TROPICAL_STAND } from '../tropical-island-assets';
 import { tropicalFlight } from '../tropical-flight';
 import { loadModel } from '../loading';
@@ -147,8 +149,15 @@ export class TropicalIslandScene {
       if (dockKey) this.buildCargoDock(low);
     }
     if (this.dockLamp) { this.dockLamp.visible = !!dockKey; this.dockLamp.intensity = night ? 1.5 : 0; }
-    // AirportScene's maglev shuttle carries bridge cargo once the airport is open.
-    this.bridgeCrate.visible = false;
+    const job = g.tropicalIsland.bridge;
+    this.bridgeCrate.visible = !!job && isBuilt(g, 'airport_platform_1');
+    if (this.bridgeCrate.visible && job) {
+      const k = Math.max(0, Math.min(1, (now - job.readyAt + BRIDGE_MS) / BRIDGE_MS));
+      const [from, to] = AIRPORT_FREIGHT_BRIDGE;
+      const a = point(from);
+      // The first leg crosses from the cargo apron to the west end of the runway.
+      this.bridgeCrate.position.copy(k < .15 ? point(CARGO_DOCK).lerp(a, k / .15) : a.lerp(point(to), (k - .15) / .85));
+    }
     let arrival;
     for (let n = g.freight.voyages.length - 1; n >= 0; n--) {
       const v = g.freight.voyages[n];

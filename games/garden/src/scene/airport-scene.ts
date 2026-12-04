@@ -7,14 +7,19 @@ import { inauguralFlight, FLIGHT_SECONDS } from '../airport-flight';
 import { Geo, P, BASE_MAT, METAL_MAT, GLOW_MAT } from './artisan';
 import { cachedModel } from './model-cache';
 import { island, type Season } from './scenery';
-import { AirportBuildings } from './airport-buildings';
+import { AIRPORT_BUILDING_PADS, AirportBuildings } from './airport-buildings';
+import { AIRPORT_FREIGHT_BRIDGE } from '../harbor-routes';
+import { airportFreightBridge } from './harbor';
 import { passengerFlight, PASSENGER_STAND } from '../airport-passenger-flight';
 import { hasFreighter } from '../tropical-island';
 import { CARGO_APRON } from '../tropical-island-assets';
 
 const CENTRE = ISLAND_DESIGN['runway-2'].at;
-/** Airport-local south-rim boarding dock directly in front of the terminal (x = -1.4, world x = 0.6). */
-const TERMINAL_DOCK = { x: -1.4, y: .04, z: 7.75 };
+const TERMINAL = AIRPORT_BUILDING_PADS.terminal;
+// Leave space past the terminal pad for the gondola's 1.06 m half-length and a 14 cm gap.
+const TERMINAL_DOCK: { x: number; y: number; z: number } = {
+  x: TERMINAL.x, y: .04, z: TERMINAL.z + TERMINAL.depth / 2 + 1.06 + .14,
+};
 const SHUTTLE_CABLE_Y = 1.85;
 const SHUTTLE_CYCLE_S = 24;
 /** Airport-local north-rim boarding dock on the main island, following Lv1–Lv3 lawn expansion. */
@@ -45,9 +50,10 @@ export const underDeck = (x: number, z: number) => z > -2.7 && z < 4 || Math.abs
 /** Island bodies for the present segments, airport-local. */
 export function runwayGround(present: boolean[], season: Season, cargo = false, distant = false) {
   const geo = new Geo();
-  const keepOut = (x: number, z: number) => underDeck(x, z) || cargo &&
-    Math.abs(x - CARGO_APRON.x) <= CARGO_APRON.width / 2 + .7 &&
-    z > CARGO_APRON.z - CARGO_APRON.depth / 2 - .7 && z <= -1.9;
+  const keepOut = (x: number, z: number) => underDeck(x, z)
+    || Math.abs(x - TERMINAL_DOCK.x) < 1.5 && Math.abs(z - TERMINAL_DOCK.z + .26) < 1.25
+    || cargo && Math.abs(x - CARGO_APRON.x) <= CARGO_APRON.width / 2 + .7
+      && z > CARGO_APRON.z - CARGO_APRON.depth / 2 - .7 && z <= -1.9;
   present.forEach((here, i) => {
     if (!here) return;
     // No rim stones, and no rim cushions under the deck, which overhangs each segment's ends.
@@ -70,6 +76,7 @@ export class AirportScene {
   readonly buildings: AirportBuildings;
   readonly arrival = new Group();
   readonly shuttle = new Group();
+  private freightBridge?: Group;
   /** Mount point for an underslung shuttle model (y = 0 at overhead cable clamp; hangs down along -Y). */
   readonly shuttleMount = new Group();
   private manorTerrainLevel = 1;
@@ -120,6 +127,16 @@ export class AirportScene {
     const buildings = (['terminal', 'tower', 'hangar'] as const).map(id => isBuilt(g, `airport_${id}`));
     const key = JSON.stringify([built, site, hasFreighter(g), buildings, terrainLevel]);
     this.root.visible = built.some(Boolean) || RUNWAYS.some(id => id === site);
+    const freightOpen = isBuilt(g, 'airport_platform_1');
+    if (freightOpen && !this.freightBridge) {
+      const [a, b] = AIRPORT_FREIGHT_BRIDGE;
+      this.freightBridge = this.mesh(airportFreightBridge());
+      this.freightBridge.name = 'airport-bridge-mount';
+      this.freightBridge.position.set(a.x - CENTRE.x, a.y - CENTRE.y, a.z - CENTRE.z);
+      this.freightBridge.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+      this.root.add(this.freightBridge);
+    }
+    if (this.freightBridge) this.freightBridge.visible = freightOpen;
     if (!this.root.visible) { this.aircraft.visible = false; this.near = false; this.seconds = FLIGHT_SECONDS; this.played = ''; }
     if (key !== this.key) {
       this.key = key;

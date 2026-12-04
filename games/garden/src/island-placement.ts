@@ -81,9 +81,20 @@ export const GARDEN_ISLET_WALK = [[-1.0, 2.55], [-.72, 2.1], [-.38, 1.62], [.02,
 const nearWalk = (p: XZ, walk: readonly (readonly [number, number])[], clearance: number) =>
   walk.some(([x, z], i) => i > 0 && distanceToSegment(p, { x: walk[i - 1][0], z: walk[i - 1][1] }, { x, z }) < clearance);
 
+/** Footprints relocated with the airport and snow island, shared by placement and save repair. */
+export function movedTransportBlocks(island: Island, x: number, z: number, margin: number) {
+  if (island.theme === 'resource-snow') {
+    const p = toLocal(island, x, z), cable = toLocal(island, SNOW_CABLE_FROM.x + .7, SNOW_CABLE_FROM.z);
+    return Math.abs(p.x - cable.x) < 1.65 + margin && Math.abs(p.z - cable.z) < 1.45 + margin;
+  }
+  return island.theme === 'runway' && Math.abs(x - AIRPORT_AT.x - CARGO_APRON.x) < CARGO_APRON.width / 2 + margin
+    && (Math.abs(z - AIRPORT_AT.z - CARGO_APRON.z) < CARGO_APRON.depth / 2 + margin
+      || Math.abs(z - AIRPORT_AT.z - CARGO_APRON.z - CARGO_CONNECTOR.zOffset) < CARGO_CONNECTOR.depth / 2 + margin);
+}
+
 export function islandPlacementClear(island: Island, x: number, z: number, margin: number) {
   if (island.theme === 'factory') return factoryPlacementClear(island, x, z, margin);
-  if (!islandPlacementSurface(island, x, z, margin)) return false;
+  if (!islandPlacementSurface(island, x, z, margin) || movedTransportBlocks(island, x, z, margin)) return false;
   const p = toLocal(island, x, z);
   const box = (at: XZ, hx: number, hz: number) =>
     Math.abs(p.x - at.x) < hx + margin && Math.abs(p.z - at.z) < hz + margin;
@@ -121,8 +132,7 @@ export function islandPlacementClear(island: Island, x: number, z: number, margi
         && !box({ x: -1, z: 7.2 }, .75, .5) && !box({ x: 5, z: 4.2 }, .75, .5);
     case 'resource-snow':
       return !box(SNOW_PADS.mine, 1.8, 1.8) && !box(SNOW_PADS.station, 2.4, 2.25)
-        && !box(SNOW_PADS.mountain, 5.35, 4.35)
-        && !box(toLocal(island, SNOW_CABLE_FROM.x + .7, SNOW_CABLE_FROM.z), 1.65, 1.45);
+        && !box(SNOW_PADS.mountain, 5.35, 4.35);
     case 'resource-tropical':
       return !pad(TROPICAL_PADS.seed) && !pad(TROPICAL_PADS.herb) && !pad(TROPICAL_PADS.depot)
         && !box(TROPICAL_PADS.jungle, 2.9, 2.4) && p.z < 4.8 - margin;
@@ -137,10 +147,7 @@ export function islandPlacementClear(island: Island, x: number, z: number, margi
     case 'runway':
       return !box({ x: 0, z: 0 }, 6, 2.3) && !box({ x: 0, z: 3 }, 6, .65)
         && (island.id === 'runway-1' || !circle({ x: 3.8, z: -3 }, .2))
-        && !((island.id === 'runway-2' || island.id === 'runway-3') && box({ x: island.id === 'runway-2' ? 0 : -6.15, z: 5.7 }, 4.45, 1.95))
-        && !(Math.abs(x - AIRPORT_AT.x - CARGO_APRON.x) < CARGO_APRON.width / 2 + margin
-          && (Math.abs(z - AIRPORT_AT.z - CARGO_APRON.z) < CARGO_APRON.depth / 2 + margin
-            || Math.abs(z - AIRPORT_AT.z - CARGO_APRON.z - CARGO_CONNECTOR.zOffset) < CARGO_CONNECTOR.depth / 2 + margin));
+        && !((island.id === 'runway-2' || island.id === 'runway-3') && box({ x: island.id === 'runway-2' ? 0 : -6.15, z: 5.7 }, 4.45, 1.95));
     default: return false;
   }
 }
