@@ -7,7 +7,7 @@ import { loadModel, loadProgress } from '../loading';
 import { COTTAGE_UPGRADE_WIDTH_SCALE, COTTAGE_WIDE_LEFT_SCALE } from '../layout';
 import { Geo, P, Rand } from './artisan';
 import { cottage, cypress } from './scenery';
-import { addCottageOpenings, LV2_OPENINGS, LV3_OPENINGS } from './cottage-openings';
+import { addCottageOpenings, frontDoor, LV2_OPENINGS, LV3_OPENINGS } from './cottage-openings';
 import { InteriorInteractions, type InteriorInteraction } from './interior-interactions';
 import { HomeNavigation, type WalkRoom } from './indoor-walk';
 
@@ -348,11 +348,19 @@ export class CottageHome {
       const floor = info?.porch?.floorY ?? .19;
       shell.traverse(object => { if (object instanceof Mesh) object.raycast = () => {}; });
       const ghost = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
-      const body = new Mesh(new BoxGeometry(box.max.x - box.min.x - .2, box.max.y - .2, d.z - box.min.z), ghost);
-      body.position.set((box.min.x + box.max.x) / 2, (box.max.y - .2) / 2, (box.min.z + d.z) / 2);
+      // With the opening kits the visible door sits on the facade behind the porch line: the house collider
+      // stops at that wall and the entry box runs from the door leaves out past the porch, so taps on the
+      // leaves or knobs reach it from any angle. The porch coordinates stay unchanged for walking and fixtures.
+      const kitDoor = upgraded && !(preferred && low) ? frontDoor(preferred ? LV3_OPENINGS : LV2_OPENINGS) : null;
+      const bodyFront = kitDoor ? Math.min(d.z, kitDoor.wall - .02) : d.z;
+      const body = new Mesh(new BoxGeometry(box.max.x - box.min.x - .2, box.max.y - .2, bodyFront - box.min.z), ghost);
+      body.position.set((box.min.x + box.max.x) / 2, (box.max.y - .2) / 2, (box.min.z + bodyFront) / 2);
       body.visible = true; body.userData.homeShell = true;
-      const door = new Mesh(new BoxGeometry(d.width, d.height, .16), ghost);
-      door.position.set(d.x, floor + d.height / 2, d.z + .09);
+      const entry = kitDoor
+        ? { x: kitDoor.u, y0: kitDoor.y0, width: kitDoor.w + .16, height: kitDoor.h + .1, z0: kitDoor.wall - .02, z1: d.z + .17 }
+        : { x: d.x, y0: floor, width: d.width, height: d.height, z0: d.z + .01, z1: d.z + .17 };
+      const door = new Mesh(new BoxGeometry(entry.width, entry.height, entry.z1 - entry.z0), ghost);
+      door.position.set(entry.x, entry.y0 + entry.height / 2, (entry.z0 + entry.z1) / 2);
       door.userData.homeEntry = true;
       shell.add(body, door);
       if (upgraded) {
