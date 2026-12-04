@@ -330,9 +330,11 @@ export class AirportScene {
       // Overhead suspension portal beam and short hanger meeting the overhead cable cleanly.
       geo.cyl([end.x - nx * .88, top - .04, end.z - nz * .88], [end.x + nx * .88, top - .04, end.z + nz * .88], detailed ? .05 : .06, '#5b8c85', 6);
       geo.cyl([end.x, top - .04, end.z], [end.x, end.y + SHUTTLE_CABLE_Y, end.z], .035, '#5d6b72', 5);
+      // Raked struts: the platform overhangs the rim, so the posts lean back into the island rock.
+      const ix = ux * inward, iz = uz * inward;
       for (const side of [-.65, .65]) {
         const sx = cx + nx * side, sz = cz + nz * side;
-        geo.cyl([sx, end.y - .85, sz], [sx, end.y - .12, sz], .07, P.wood, 6);
+        geo.cyl([sx + ix * .75, end.y - .85, sz + iz * .75], [sx, end.y - .12, sz], .07, P.wood, 6);
       }
     };
     buildDock(a, -1);
