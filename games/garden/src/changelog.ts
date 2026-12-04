@@ -4,6 +4,14 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-04-factory-grass-and-signs', date: '2026-12-04', title: '更多岛屿的空地可以布置了', items: [
+    '已开放岛屿的空地可以种树和摆放装饰。花圃、水面、步道和交通设施各自留出了空间。',
+    '工厂站更名为「天空之城」，两端的牌匾都换上了行楷。',
+  ] },
+  { id: '2026-12-04-railway-signs', date: '2026-12-04', title: '南天门和工厂站更好辨认了', items: [
+    '两处招牌的字更清楚了。工厂站清出了铁轨，长椅也转向了站台的进站一侧。',
+    '点开小火车面板，就能查看南天门的当前等级。浏览器标签页也有了花园图标。',
+  ] },
   { id: '2026-12-03-dog-fetch-and-bed', date: '2026-12-03', title: '小狗追球和搬狗窝', items: [
     '追球路线算得更快。常用的还球位置被挡住时，小狗会试着在附近的草地放下球。',
     '搬好狗窝后，空闲的小狗会走去看看新位置。',

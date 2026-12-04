@@ -2,7 +2,7 @@ import { Group, Mesh, MeshStandardMaterial, PointLight, Texture, Vector3, type O
 import type { Garden } from '../sim';
 import { AIRPORT_AT, ISLAND_DESIGN, WORLD_PLAN } from '../islands';
 import { TROPICAL, TROPICAL_LINE, AIRPORT_CARGO, STATION_DEPOT, BRIDGE_MS, hasTropical, hasFreighter } from '../tropical-island';
-import { TROPICAL_DECK, TROPICAL_PADS, TROPICAL_STRIP_Z, CARGO_APRON, CARGO_DOCK, CARGO_STAND, TROPICAL_STAND } from '../tropical-island-assets';
+import { TROPICAL_DECK, TROPICAL_PADS, TROPICAL_STRIP_Z, CARGO_APRON, CARGO_CONNECTOR, CARGO_DOCK, CARGO_STAND, TROPICAL_STAND } from '../tropical-island-assets';
 import { tropicalFlight } from '../tropical-flight';
 import { loadModel } from '../loading';
 import { Geo } from './artisan';
@@ -104,7 +104,7 @@ export class TropicalIslandScene {
     apron.box(x, -.24, 0, CARGO_APRON.width, .18, CARGO_APRON.depth, '#bcb8a6');
     apron.box(x, -.06, 0, CARGO_APRON.width, .06, CARGO_APRON.depth, '#85928a');
     // The connector meets the runway edge without overlapping the marked pavement.
-    apron.box(x, -.12, 1.8, CARGO_APRON.width, .12, 1.4, '#85928a');
+    apron.box(x, -.12, CARGO_CONNECTOR.zOffset, CARGO_APRON.width, .12, CARGO_CONNECTOR.depth, '#85928a');
     for (const brace of [-8, -1]) apron.cyl([brace, -1.1, 2.1], [brace, -.24, -.8], .1, '#a8a392', 6);
     root.add(ownedGeo(apron));
   }
