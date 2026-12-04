@@ -1,6 +1,6 @@
 // #124: a planted tree can be moved to another spot on the grass and keeps its kind, growth and shakes.
 import assert from 'node:assert/strict';
-import { ISLAND_DESIGN, toWorld, decorSpotOk, apply, applyAll, Garden, HOUR, join, newGarden, normalize, treeAge, treeMoveOk, treeSpotOk, wxz, dayOf } from '../src/sim';
+import { ISLAND_DESIGN, toWorld, decorSpotOk, apply, applyAll, Garden, HOUR, join, newGarden, normalize, petDecorRadius, treeAge, treeMoveOk, treeSpotOk, wxz, dayOf } from '../src/sim';
 
 const t0 = Date.UTC(2026, 10, 4, 8);
 const g = newGarden('搬树', { id: 'a', nick: 'A' }, t0, 0);
@@ -103,9 +103,9 @@ assert.deepEqual(wxz(restored.trees[0]), { x: expanded.x, y: expanded.y, z: expa
 // Both actions work on the other built islands and keep their positions relative to the owning island.
 for (const [id, lx, lz, blockedX, blockedZ] of [
   ['garden-islet', 1, 2, .2, .62], ['farm', -3.5, -1, .9, -1.75],
-  ['resource-beach', 5, -.5, -.2, 3.1], ['resource-snow', 6, -1, -4, 2],
+  ['resource-beach', 5, -.5, -.2, 3.1], ['resource-snow', 0, 4, -4, 2],
   ['resource-volcano', 4, -5, -2, -3], ['resource-tropical', 3, -1, 3.15, 1.35],
-  ['runway-1', -3, -3, 0, 0], ['runway-2', -3, -3, 0, 0],
+  ['runway-2', -3, -3, 0, 0], ['runway-3', -3, -3, 0, 0],
 ] as const) {
   const local = newGarden('Placement surfaces', { id: 'a', nick: 'A' }, t0);
   const island = { ...ISLAND_DESIGN[id], level: 1 };
@@ -124,7 +124,7 @@ for (const [id, lx, lz, blockedX, blockedZ] of [
 }
 
 for (const [id, lx, lz] of [
-  ['flower-islet', 1.5, .5], ['lighthouse', 2.75, 0], ['runway-3', 0, -2.8],
+  ['flower-islet', 1.5, .5], ['lighthouse', 2.75, 0], ['runway-1', 0, -2.8],
 ] as const) {
   const local = newGarden('Reserved ground', { id: 'a', nick: 'A' }, t0);
   const island = { ...ISLAND_DESIGN[id], level: 1 };
@@ -132,4 +132,38 @@ for (const [id, lx, lz] of [
   const { x, z } = toWorld(island, lx, lz);
   assert(!decorSpotOk(x, z, local, .71), `${id} reserves the structure for decorations`);
   assert(!treeSpotOk(local, x, z), `${id} reserves the structure for trees`);
+}
+
+// These island-local spots were legal on the old layout. Preserve item identity and growth on reload.
+for (const [id, x, z, destination] of [
+  ['resource-snow', 5.5, -.9, 'resource-snow'], ['runway-1', 1, -3.4, 'runway-2'], ['runway-1', 1, -3.4, 'home'],
+] as const) {
+  for (const kind of ['tree', 'decor'] as const) {
+    const save = newGarden('Old transport layout', { id: 'a', nick: 'A' }, t0);
+    const island = { ...ISLAND_DESIGN[id], level: 1 };
+    save.islands.push(island);
+    if (destination === 'runway-2') save.islands.push({ ...ISLAND_DESIGN['runway-2'], level: 1 });
+    const old = { island: id, x, z, id: 'placed', by: 'a' };
+    const spot = toWorld(island, x, z);
+    if (kind === 'tree') {
+      save.trees.push({ ...old, kind: 'maple', plantedAt: t0 - 72 * HOUR, shaken: { a: 10 } });
+      assert(!treeSpotOk(save, spot.x, spot.z, old.id));
+    } else {
+      save.decor.push({ ...old, kind: 'pot', rot: .8, at: t0 - HOUR });
+      assert(!decorSpotOk(spot.x, spot.z, save, petDecorRadius('pot') + .16));
+    }
+    const before = structuredClone(save[kind === 'tree' ? 'trees' : 'decor']);
+    const after = normalize(structuredClone(save), t0);
+    const items = after[kind === 'tree' ? 'trees' : 'decor'], moved = items.at(-1)!;
+    assert.deepEqual(items.slice(0, -1), before.slice(0, -1));
+    assert.deepEqual({ ...moved, island: id, x, z }, before.at(-1));
+    assert.equal(moved.island, destination);
+    const world = wxz(moved);
+    if (destination !== 'home') assert(Math.hypot(world.x - spot.x, world.z - spot.z) < 10, 'repair stays near the old placement');
+    assert(kind === 'tree' ? treeSpotOk(after, world.x, world.z, moved.id)
+      : decorSpotOk(world.x, world.z, after, petDecorRadius('pot') + .16));
+    assert.deepEqual(normalize(structuredClone(after), t0)[kind === 'tree' ? 'trees' : 'decor'], items);
+    assert.deepEqual(after.saplings, save.saplings);
+    assert.deepEqual(after.inventory, save.inventory);
+  }
 }

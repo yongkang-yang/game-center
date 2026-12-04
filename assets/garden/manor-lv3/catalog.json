@@ -58,10 +58,11 @@
     "status": "in-game",
     "license": "own-work",
     "file": "games/garden/public/models/manor/observatory.glb",
+    "lod": "games/garden/public/models/manor/observatory.lod.glb",
     "plane": "DUET-1",
-    "source": "User-supplied BD-347 v4 model, recorded in assets/garden/source-manifest.json. The user accepted its 818 KB compressed size.",
+    "source": "User-supplied full-tower observatory v5 model, recorded in assets/garden/source-manifest.json.",
     "source_file": "assets/garden/blender/manor/observatory.blend",
-    "preview_url": "https://drive.google.com/file/d/1WwPMaY9wtru9jm8LgEZvkN9e5PBBa5oD/view"
+    "preview_url": "https://drive.google.com/file/d/17N2lNasWG4_L4Orr1I62JbFdBat7gEXK/view"
   },
   {
     "id": "manor-woodshop",

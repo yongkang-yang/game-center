@@ -39,20 +39,21 @@ export const RUNWAYS = ['runway-1', 'runway-2', 'runway-3'] as const;
 export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, 'garden-islet': 1, farm: 3, factory: 3, mine: 1, runway: 1, 'resource-beach': 1, 'resource-volcano': 1, 'resource-snow': 1, 'resource-tropical': 1, lighthouse: 1, 'rail-platform': 1 };
 
 /**
- * Planned anchors for islands that later work will add (layout D, BD-224 / BD-330 / BD-219), world metres.
+ * Planned anchors for islands that later work will add (BD-224 / BD-330 / BD-219), world metres.
  * The resource islands fan out from the industrial port so their routes never cross the main island or the
- * lighthouse; each docks at a platform on the port's rim. The airport's three runway segments lie east-west far
- * out on the left (planes take off away from the manor); a long sky bridge joins its cargo end to the port.
+ * lighthouse; each docks at a platform on the port's rim. The airport's three east-west runway segments sit
+ * north of the manor so aircraft takeoffs and landings stay visible from the main island; planes take off
+ * heading east into open sky, and a sky bridge joins the west cargo end to the port's north dock.
  */
 export const WORLD_PLAN = {
   beach: { x: -58, z: 2, dock: { x: -33.3, z: -6.8 } },       // flying sailboat → sailboat pier
   volcano: { x: -58, z: -40, dock: { x: -31.7, z: -13.7 } },  // lava airship → airship mooring
-  ice: { x: -20, z: -52, dock: { x: -25.9, z: -15.6 } },      // cable car → cable-car station
-  tropical: { x: -76, z: -44 },                                // cargo plane → the airport
-  airport: { x: -70, z: -19, segment: 12, cargoEnd: { x: -52, z: -19 }, dock: { x: -33.2, z: -11.5 } },
+  ice: { x: -72, z: -14, dock: { x: -33.2, z: -11.5 } },      // cable car → west port cable-car station
+  tropical: { x: -6, z: -62 },                                 // cargo plane → the airport
+  airport: { x: 2, z: -36, segment: 12, cargoEnd: { x: -16, z: -36 }, dock: { x: -25.9, z: -15.6 } },
 } as const;
 /** Centre of the middle runway segment; segments sit WORLD_PLAN.airport.segment apart along x. */
-export const AIRPORT_AT = { x: WORLD_PLAN.airport.x, y: 0, z: WORLD_PLAN.airport.z } as const;
+export const AIRPORT_AT = { x: WORLD_PLAN.airport.x, y: -2.5, z: WORLD_PLAN.airport.z } as const;
 export const RUNWAY_LENGTH = WORLD_PLAN.airport.segment;
 
 /** The design: where each island sits. A save lists the ones that exist (see `normalizeIslands`). */

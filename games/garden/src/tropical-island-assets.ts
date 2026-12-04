@@ -11,8 +11,8 @@ export const TROPICAL_PADS = {
 } as const;
 /** Reused runway-style flight deck keeps the model's wheels on a clear surface, outside the planted pads. */
 export const TROPICAL_STAND = { x: ISLAND_DESIGN['resource-tropical'].at.x, y: ISLAND_DESIGN['resource-tropical'].at.y + .15, z: ISLAND_DESIGN['resource-tropical'].at.z + TROPICAL_STRIP_Z };
-// The north apron keeps parked freight aircraft clear of the passenger taxiway to the south.
-export const CARGO_APRON = { x: 11.5, z: -4.4, y: .16, width: 13, depth: 2.2 } as const;
+// The north-west apron keeps parked freight aircraft beside the west cargo end and clear of the south passenger taxiway.
+export const CARGO_APRON = { x: -11.5, z: -4.4, y: .16, width: 13, depth: 2.2 } as const;
 export const CARGO_CONNECTOR = { zOffset: 1.8, depth: 1.4 } as const;
-export const CARGO_STAND = { x: AIRPORT_AT.x + 9, y: AIRPORT_AT.y + CARGO_APRON.y, z: AIRPORT_AT.z + CARGO_APRON.z };
-export const CARGO_DOCK = { x: AIRPORT_AT.x + 16, y: CARGO_STAND.y, z: CARGO_STAND.z };
+export const CARGO_STAND = { x: AIRPORT_AT.x - 9, y: AIRPORT_AT.y + CARGO_APRON.y, z: AIRPORT_AT.z + CARGO_APRON.z };
+export const CARGO_DOCK = { x: AIRPORT_AT.x - 16, y: CARGO_STAND.y, z: CARGO_STAND.z };

@@ -1,7 +1,9 @@
 import { Group, Mesh, MeshStandardMaterial, PointLight, Texture, Vector3, type Object3D, type Scene } from 'three';
 import type { Garden } from '../sim';
-import { AIRPORT_AT, ISLAND_DESIGN, WORLD_PLAN } from '../islands';
+import { AIRPORT_AT, ISLAND_DESIGN } from '../islands';
 import { TROPICAL, TROPICAL_LINE, AIRPORT_CARGO, STATION_DEPOT, BRIDGE_MS, hasTropical, hasFreighter } from '../tropical-island';
+import { AIRPORT_FREIGHT_BRIDGE } from '../harbor-routes';
+import { isBuilt } from '../expansion';
 import { TROPICAL_DECK, TROPICAL_PADS, TROPICAL_STRIP_Z, CARGO_APRON, CARGO_CONNECTOR, CARGO_DOCK, CARGO_STAND, TROPICAL_STAND } from '../tropical-island-assets';
 import { tropicalFlight } from '../tropical-flight';
 import { loadModel } from '../loading';
@@ -39,6 +41,7 @@ export class TropicalIslandScene {
   private dock = region();
   readonly detail = this.terrain.root;
   private lamps: PointLight[] = [];
+  private dockLamp?: PointLight;
   private garden?: Garden;
   private clock = 0;
   /** Frozen visual-clock acceptance only; it never changes server state. */
@@ -105,8 +108,12 @@ export class TropicalIslandScene {
     apron.box(x, -.06, 0, CARGO_APRON.width, .06, CARGO_APRON.depth, '#85928a');
     // The connector meets the runway edge without overlapping the marked pavement.
     apron.box(x, -.12, CARGO_CONNECTOR.zOffset, CARGO_APRON.width, .12, CARGO_CONNECTOR.depth, '#85928a');
-    for (const brace of [-8, -1]) apron.cyl([brace, -1.1, 2.1], [brace, -.24, -.8], .1, '#a8a392', 6);
+    for (const brace of [x - 3.5, x + 3.5]) apron.cyl([brace, -1.1, 2.1], [brace, -.24, -.8], .1, '#a8a392', 6);
     root.add(ownedGeo(apron));
+    const lamp = new PointLight('#ffe0ad', 0, 9, 1.8);
+    lamp.position.set(x, 2.4, 0.2);
+    root.add(lamp);
+    this.dockLamp = lamp;
   }
   update(_time: number, camera: Vector3, target: Vector3, low: boolean, night: boolean) {
     const g = this.garden; if (!g) return;
@@ -121,34 +128,35 @@ export class TropicalIslandScene {
     const line = g.freight.lines?.[TROPICAL_LINE], voyage = line?.voyage && g.freight.voyages.find(v => v.id === line.voyage);
     const atAirport = !line || line.leg === 1;
     const flight = tropicalFlight(voyage || undefined, now, atAirport); this.plane.position.copy(flight.at); this.plane.lookAt(flight.ahead);
-    const planeNear = hasFreighter(g) && (islandNear || airportNear || camera.distanceTo(this.plane.position) < 22 || target.distanceTo(this.plane.position) < 18);
+    const planeMoving = flight.phase !== 'parked';
+    const planeNear = hasFreighter(g) && (planeMoving || islandNear || airportNear || camera.distanceTo(this.plane.position) < 22 || target.distanceTo(this.plane.position) < 18);
     this.plane.visible = planeNear;
-    const planeKey = planeNear ? `${low}:${g.tropicalIsland.facilities.plane.level}` : '';
+    const planeLow = low || (!islandNear && !airportNear);
+    const planeKey = planeNear ? `${planeLow}:${g.tropicalIsland.facilities.plane.level}` : '';
     if (planeKey !== this.aircraft.key) {
       this.aircraft.key = planeKey; this.clear(this.aircraft);
       if (planeKey) {
-        const base = new Group(); this.aircraft.root.add(base); this.mount('plane_base', base, this.aircraft, low);
+        const base = new Group(); this.aircraft.root.add(base); this.mount('plane_base', base, this.aircraft, planeLow);
         const level = g.tropicalIsland.facilities.plane.level;
-        if (level >= 2) { const pod = new Group(); pod.position.set(0, .12, -.15); this.aircraft.root.add(pod); this.mount('plane_cargopod', pod, this.aircraft, low); }
-        if (level >= 3) { const engines = new Group(); engines.position.set(0, .15, .05); this.aircraft.root.add(engines); this.mount('plane_engine', engines, this.aircraft, low); }
+        if (level >= 2) { const pod = new Group(); pod.position.set(0, .12, -.15); this.aircraft.root.add(pod); this.mount('plane_cargopod', pod, this.aircraft, planeLow); }
+        if (level >= 3) { const engines = new Group(); engines.position.set(0, .15, .05); this.aircraft.root.add(engines); this.mount('plane_engine', engines, this.aircraft, planeLow); }
       }
     }
     const dockKey = hasFreighter(g) && airportNear ? String(low) : '';
     this.cargoDock.visible = !!dockKey;
     if (dockKey !== this.dock.key) {
-      this.dock.key = dockKey; this.clear(this.dock);
+      this.dock.key = dockKey; this.clear(this.dock); this.dockLamp = undefined;
       if (dockKey) this.buildCargoDock(low);
     }
-    const job = g.tropicalIsland.bridge, portNear = target.distanceTo(point(ISLAND_DESIGN.factory.at)) < 18;
-    this.bridgeCrate.visible = false;
-    if (job) {
+    if (this.dockLamp) { this.dockLamp.visible = !!dockKey; this.dockLamp.intensity = night ? 1.5 : 0; }
+    const job = g.tropicalIsland.bridge;
+    this.bridgeCrate.visible = !!job && isBuilt(g, 'airport_platform_1');
+    if (this.bridgeCrate.visible && job) {
       const k = Math.max(0, Math.min(1, (now - job.readyAt + BRIDGE_MS) / BRIDGE_MS));
-      const a = point(CARGO_DOCK);
-      // Follow the tops of the bridge boards and stop at the port landing.
-      const b = new Vector3(WORLD_PLAN.airport.cargoEnd.x, .04, WORLD_PLAN.airport.cargoEnd.z);
-      const c = new Vector3(WORLD_PLAN.airport.dock.x, ISLAND_DESIGN.factory.at.y - .03, WORLD_PLAN.airport.dock.z);
-      this.bridgeCrate.position.copy(k < .15 ? a.lerp(b, k / .15) : b.lerp(c, (k - .15) / .85));
-      this.bridgeCrate.visible = airportNear || portNear || target.distanceTo(this.bridgeCrate.position) < 12 || camera.distanceTo(this.bridgeCrate.position) < 18;
+      const [from, to] = AIRPORT_FREIGHT_BRIDGE;
+      const a = point(from);
+      // The first leg crosses from the cargo apron to the west end of the runway.
+      this.bridgeCrate.position.copy(k < .15 ? point(CARGO_DOCK).lerp(a, k / .15) : a.lerp(point(to), (k - .15) / .85));
     }
     let arrival;
     for (let n = g.freight.voyages.length - 1; n >= 0; n--) {

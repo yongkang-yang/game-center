@@ -346,9 +346,10 @@ for (const [aspect, fov] of [[1280 / 900, 32], [1672 / 941, 32]]) {
     }
   }
 }
-const models: Record<Exclude<ManorModelSlot, 'manor-observatory'>, string> = {
+const models: Record<ManorModelSlot, string> = {
   'home-cottage-lv3': 'cottage-lv3', 'home-pond-lv3': 'pond-lv3', 'home-boardwalk-lv3': 'pond-boardwalk',
   'home-pond-boat': 'pond-boat', 'manor-fountain': 'fountain', 'manor-woodshop': 'woodshop',
+  'manor-observatory': 'observatory',
 };
 for (const [slot, file] of Object.entries(models)) {
   for (const low of [false, true]) {
@@ -357,9 +358,6 @@ for (const [slot, file] of Object.entries(models)) {
     assert.ok(existsSync(new URL(`../public/${path}`, import.meta.url)));
   }
 }
-// The observatory's only model serves both detail levels.
-for (const low of [false, true]) assert.equal(manorModelPath('manor-observatory', low), 'models/manor/observatory.glb');
-assert.ok(existsSync(new URL('../public/models/manor/observatory.glb', import.meta.url)));
 
 // Read the actual GLBs through the scene loader and simulate an isolated download failure.
 const loadAsync = GLTFLoader.prototype.loadAsync;
@@ -416,11 +414,10 @@ try {
   const boardwalk = pond.group.getObjectByName('home-boardwalk-lv3')!;
   assert.ok(boardwalk.children.some(node => node instanceof Mesh), 'the curved deck is present at low detail');
   assert.equal(boardwalk.children[0].userData.modelUrl, undefined);
-  for (const kind of ['fountain', 'woodshop']) {
+  for (const kind of ['fountain', 'woodshop', 'observatory']) {
     const anchor = amenities.group.getObjectByName(`manor-${kind}`)!;
     assert.equal(anchor.children[0].userData.modelUrl, `./models/manor/${kind}.lod.glb`);
   }
-  assert.equal(amenities.group.getObjectByName('manor-observatory')?.children[0].userData.modelUrl, './models/manor/observatory.glb');
   const fountain = amenities.group.getObjectByName('manor-fountain')!.parent!;
   const waters = fountain.children.filter(o => o.name === 'fountain-water');
   assert.equal(waters.length, 4);

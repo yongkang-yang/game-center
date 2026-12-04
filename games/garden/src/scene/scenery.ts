@@ -25,10 +25,16 @@ export type Outline = (a: number) => number;
 /**
  * A floating island: grass cap with a lip, layered rock walls narrowing to a point, rim stones,
  * rock pillars hanging under the rim and vines trailing down. Top surface at y = top.
- * `rim` stretches the spacing of the rim's moss cushions and rocks (1 = the usual density); `keepOut(x, z)`
+ * `rim` stretches the spacing of the rim's moss cushions and rocks (1 = the usual density, false = omit); `keepOut(x, z)`
  * leaves bare turf wherever something sits on the rim (a deck), so no cushion or pillar top pokes through it.
  */
-export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, height: number, seed: number, season: Season, opts: { vines?: number; pillars?: number; stones?: number; rim?: number; keepOut?: (x: number, z: number) => boolean } = {}) {
+export function island(...args: Parameters<typeof islandSteps>) {
+  const steps = islandSteps(...args);
+  while (!steps.next().done) { /* Synchronous callers build the complete island. */ }
+}
+
+/** Allows a scene to retain its distant silhouette while building the same detailed geometry over several frames. */
+export function* islandSteps(g: Geo, R: Outline, cx: number, cz: number, top: number, height: number, seed: number, season: Season, opts: { vines?: number; pillars?: number; stones?: number; rim?: number | false; coarseCap?: boolean; keepOut?: (x: number, z: number) => boolean } = {}): Generator<void> {
   const r = new Rand(seed);
   const [G1, G2, G3, LIP] = GRASS_BY_SEASON[season];
   const n = 40;
@@ -47,7 +53,8 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
   // coarse 0.9 ring exactly (points on its straight segments), so it meets the rim band without cracks.
   // A separate RNG keeps the main one, and everything placed with it, unchanged.
   {
-    const mr = new Rand(seed * 7 + 3), edge = bands[bands.length - 1]!, sub = 4, M = n * sub, B = 14;
+    const mr = new Rand(seed * 7 + 3), edge = bands[bands.length - 1]!;
+    const sub = opts.coarseCap ? 1 : 4, M = n * sub, B = opts.coarseCap ? 3 : 14;
     const tones = [G3, mixHex(G3, G1, 0.5), G1, mixHex(G1, G2, 0.5), G2];
     const ph = [mr.uniform(0, 6.28), mr.uniform(0, 6.28), mr.uniform(0, 6.28)];
     const noise = (x: number, z: number) => 0.5 + 0.36 * Math.sin(x * 0.55 + ph[0]) * Math.cos(z * 0.62 + ph[1])
@@ -61,10 +68,13 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
       const v = noise((a[0] + b[0] + c[0]) / 3 - cx, (a[2] + b[2] + c[2]) / 3 - cz) + mr.uniform(-0.09, 0.09); // island-local, so moving an island never changes it
       return tones[Math.max(0, Math.min(4, Math.floor(v * 5)))];
     };
-    for (let b = 0; b < B; b++) for (let k = 0; k < M; k++) {
-      const a0 = pt(k, b), a1 = pt(k + 1, b), b0 = pt(k, b + 1), b1 = pt(k + 1, b + 1);
-      if (b === 0) { g.tri(a0, b1, b0, tone(a0, b1, b0)); continue; }
-      g.tri(a0, a1, b1, tone(a0, a1, b1)); g.tri(a0, b1, b0, tone(a0, b1, b0));
+    for (let b = 0; b < B; b++) {
+      if (b && b % 4 === 0) yield;
+      for (let k = 0; k < M; k++) {
+        const a0 = pt(k, b), a1 = pt(k + 1, b), b0 = pt(k, b + 1), b1 = pt(k + 1, b + 1);
+        if (b === 0) { g.tri(a0, b1, b0, tone(a0, b1, b0)); continue; }
+        g.tri(a0, a1, b1, tone(a0, a1, b1)); g.tri(a0, b1, b0, tone(a0, b1, b0));
+      }
     }
     for (let k = 0; k < 5 * n; k++) r.random(); // the old inner bands' colour draws, so later scenery keeps its place
     for (let i = 0; i < n; i++) {
@@ -106,6 +116,7 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
   // vines trailing down the cliff
   const vines = opts.vines ?? 30;
   for (let k = 0; k < vines; k++) {
+    if (k && k % 6 === 0) yield;
     const a = (k * Math.PI * 2) / vines + 0.03, rad = R(a) * 0.985;
     const x0 = cx + rad * Math.cos(a), z0 = cz + rad * Math.sin(a);
     const len = r.uniform(1.3, 3.55) * (height / 4.7), steps = Math.max(3, Math.trunc(len / 0.2));
@@ -125,10 +136,13 @@ export function island(g: Geo, R: Outline, cx: number, cz: number, top: number, 
   // A natural rim: walking around the edge with uneven steps, each stretch is a moss cushion (one to three
   // lumps of mixed size, some slumping lower), a weathered rock breaking through the turf, or bare turf.
   // Some cushions trail a short leafy vine. Nothing here is walkable or placeable; it only dresses the cliff.
+  if (opts.rim === false) return;
   const mossRamps = [leafRamp(G3), leafRamp(LIP), leafRamp(P.leaf3)];
   const rockRamp: Ramp = ['#8d8379', '#a19588', '#b4a899', '#c5baab', '#d4cabb'];
   const s0 = Math.min(1, height / 4.7 + 0.35), spacing = opts.rim ?? 1;
+  let rimSteps = 0;
   for (let a = r.uniform(0, 0.2); a < Math.PI * 2; ) {
+    if (rimSteps++ % 8 === 0) yield;
     const rad = R(a), ca = Math.cos(a), sa = Math.sin(a);
     const at = (out: number, y: number, side = 0): V3 => [cx + (rad * out) * ca - side * sa, y, cz + (rad * out) * sa + side * ca];
     if (opts.keepOut?.(cx + rad * ca, cz + rad * sa)) { a += r.uniform(0.04, 0.16) * spacing; continue; }
