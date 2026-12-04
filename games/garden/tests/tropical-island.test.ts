@@ -158,6 +158,13 @@ for (const offset of [-MIN, -1, 0, 1, MIN]) {
     assert(a.at.distanceTo(b.at) < .01, 'flight phases meet continuously');
   }
   assert(tropicalFlight(v, v.departedAt + 600_000, false).at.toArray().every(Number.isFinite));
+  const outbound = g.freight.voyages.find(v => v.route.to === STATION_DEPOT)!;
+  assert(outbound);
+  for (const flight of [tropicalFlight(outbound, outbound.arrivesAt - 100, false),
+    tropicalFlight(outbound, outbound.arrivesAt, false), tropicalFlight(undefined, outbound.arrivesAt, false)]) {
+    assert(flight.ahead.x > flight.at.x, 'the tropical approach and parked freighter both face east');
+  }
+  assert(tropicalFlight(outbound, outbound.arrivesAt, false).at.equals(tropicalFlight(undefined, outbound.arrivesAt, false).at));
   assert(stockSP(v.loaded) <= PLANE_SP[0]); assert(FACILITIES.length === 4);
 }
 console.log('tropical: purchase gates, three-tier seven-day ledger parity, bridge reservations, real repositioning, storage/fuel pause, runway interlock, upgrades and CAS passed');

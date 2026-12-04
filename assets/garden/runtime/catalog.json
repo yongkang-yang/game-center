@@ -1847,5 +1847,33 @@
     "preview": null,
     "preview_url": "https://private-link.invalid",
     "review": "Integrated and independently reviewed on desktop and at 390px, by day and by night. Production meshopt budgets and lazy regional loading passed. The preview link records the supplied source model."
+  },
+  {
+    "id": "beach/port-lv3",
+    "name": "Beach cargo port Lv3",
+    "category": "beach",
+    "file": "games/garden/public/models/beach/port-lv3.glb",
+    "game_path": "games/garden/public/models/beach/port-lv3.glb",
+    "status": "candidate",
+    "license": "own-work",
+    "bytes": 283444,
+    "triangles": 16000,
+    "lod": false,
+    "source": "User-supplied BD-226 model archived in Google Drive; vertex-colour cleanup and decimation by beach_port_from_ai.py.",
+    "preview": null
+  },
+  {
+    "id": "beach/port-lv3.lod",
+    "name": "Beach cargo port Lv3 (LOD)",
+    "category": "beach",
+    "file": "games/garden/public/models/beach/port-lv3.lod.glb",
+    "game_path": "games/garden/public/models/beach/port-lv3.lod.glb",
+    "status": "candidate",
+    "license": "own-work",
+    "bytes": 67440,
+    "triangles": 4000,
+    "lod": true,
+    "source": "User-supplied BD-226 model archived in Google Drive; vertex-colour cleanup and decimation by beach_port_from_ai.py.",
+    "preview": null
   }
 ]

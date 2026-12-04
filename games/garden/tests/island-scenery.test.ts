@@ -1,4 +1,3 @@
-import { inRailCorridor } from '../src/scene/rail-path';
 // The generated satellite-island scenery must stay clear of buildings, paths, the creek and each other,
 // and every row must reach the world landscape with a stable, unique id.
 import assert from 'node:assert/strict';
@@ -6,9 +5,10 @@ import { createHash } from 'node:crypto';
 import { ISLAND_SCENERY } from '../src/island-scenery';
 import { LANDSCAPE } from '../src/landscape';
 import { FARM_BUILDINGS, inCreek, FOOTBRIDGE } from '../src/farm';
-import { FACTORIES, WAREHOUSE_AT } from '../src/industry';
+import { FACTORIES, REFINERY_FOOTPRINT, WAREHOUSE_AT, factoryOf } from '../src/industry';
 import { farmOutline, toWorld } from '../src/islands';
 import { WALKS, factoryIslandOutline } from '../src/scene/industry-scene';
+import { inRailCorridor } from '../src/scene/rail-path';
 
 const segs = WALKS.flatMap((p) => p.slice(1).map((b, i) => [p[i], b] as const));
 const pathDistance = (x: number, z: number) => Math.min(...segs.map(([a, b]) => {
@@ -17,6 +17,7 @@ const pathDistance = (x: number, z: number) => Math.min(...segs.map(([a, b]) => 
 }));
 
 const ids = new Set<string>();
+const refinery = factoryOf('refinery')!;
 for (const r of ISLAND_SCENERY) {
   assert.ok(!ids.has(r.id), `duplicate ${r.id}`); ids.add(r.id);
   const a = Math.atan2(r.lz, r.lx), d = Math.hypot(r.lx, r.lz);
@@ -31,10 +32,13 @@ for (const r of ISLAND_SCENERY) {
     const world = toWorld(r.island, r.lx, r.lz);
     assert.ok(!inRailCorridor(world.x, world.z, .78 + r.radius), `${r.id} obstructs the railway`);
     assert.ok(d <= factoryIslandOutline(a) * 0.98, `${r.id} off the factory island`);
+    assert.ok(Math.abs(r.lx - refinery.x) >= REFINERY_FOOTPRINT.halfWidth + r.radius ||
+      Math.abs(r.lz - refinery.z) >= REFINERY_FOOTPRINT.halfDepth + r.radius, `${r.id} in the refinery lot`);
     if (r.kind !== 'tree') {
       assert.ok(pathDistance(r.lx, r.lz) > 0.55, `${r.id} on a walk`);
       assert.ok(!(Math.abs(r.lx - WAREHOUSE_AT.x) < 1.4 && Math.abs(r.lz - WAREHOUSE_AT.z) < 1.35), `${r.id} in the warehouse`);
       assert.ok(!FACTORIES.some(f => {
+        if (f.id === 'refinery') return false; // Its smaller lot is checked for trees as well as props.
         const [w, d] = f.id === 'blacksmith' ? [1.29, 1.26] : f.id === 'mixer' ? [1.41, 1] : [1.75, 1.8];
         return Math.abs(r.lx - f.x) < w + r.radius && Math.abs(r.lz - f.z) < d + r.radius;
       }), `${r.id} inside a factory`);

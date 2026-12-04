@@ -1,17 +1,21 @@
-import { Group, Mesh, PointLight } from 'three';
+import { Box3, Group, Mesh, MeshStandardMaterial, PointLight, Vector3, type Object3D } from 'three';
 import { Geo, GLOW_MAT, P, Rand, lantern } from './artisan';
 import { cypress } from './scenery';
+import { glassMask } from './home';
 import { finishManorFacade } from './manor-model';
-import { loadModel } from '../loading';
+import { cachedModel } from './model-cache';
 import { SECONDARY_COTTAGE, secondaryCottageVisible, type SecondaryCottageState } from '../secondary-cottage';
 
-/** Exterior only; the existing main cottage remains the interactive home. */
+/** Exterior only; the low tier reuses the original guest-cottage LOD. */
 export class SecondaryCottage {
  readonly group = new Group();
- private key = '';
- private revision = 0;
+ private low?: boolean;
+ private mountedLow?: boolean;
+ private model?: Object3D;
  private night = false;
  private porchLight: PointLight | null = null;
+ private windowMats: MeshStandardMaterial[] = [];
+ private shellMats: MeshStandardMaterial[] = [];
  constructor(private glow = GLOW_MAT) {
   this.group.name = 'secondary-cottage';
   this.group.position.set(SECONDARY_COTTAGE.x, 0, SECONDARY_COTTAGE.z);
@@ -22,23 +26,58 @@ export class SecondaryCottage {
  setNight(night: boolean) {
   this.night = night;
   if (this.porchLight) this.porchLight.intensity = night ? 2.2 : 0;
+  for (const m of this.windowMats) m.emissiveIntensity = night ? 1.05 : 0;
  }
  sync(g: SecondaryCottageState, low: boolean) {
   this.group.visible = secondaryCottageVisible(g);
-  if (!this.group.visible) return;
-  const key = low ? 'cottage-guest.lod' : 'cottage-guest';
-  if (key === this.key) return;
-  this.key = key;
-  const revision = ++this.revision;
-  void loadModel(`./models/manor/${key}.glb`).then(({scene}) => {
-   if (revision !== this.revision) return;
+  this.low = low;
+  this.mountModel();
+ }
+ private mountModel = () => {
+   const low = this.low;
+   if (!this.group.visible || low === this.mountedLow) return;
+   const scene = cachedModel(low ? 'manor/cottage-guest.lod' : 'interior/cottage-shell', this.mountModel,
+    low ? model => model.traverse(o => { if (o instanceof Mesh) finishManorFacade(o, true); }) : undefined);
+   if (!scene) return;
+   this.mountedLow = low;
    const model = scene.clone(true);
-   model.traverse(o => { if (o instanceof Mesh) { finishManorFacade(o, true); o.castShadow = true; o.receiveShadow = true; } });
+   for (const mat of this.windowMats) mat.emissiveMap?.dispose();
+   for (const mat of this.shellMats) mat.dispose();
+   this.windowMats = [];
+   this.shellMats = [];
+   model.traverse(o => {
+    if (!(o instanceof Mesh)) return;
+    if (low) return;
+    const cloned = (o.material as MeshStandardMaterial).clone();
+    this.shellMats.push(cloned);
+    const mask = cloned.map && glassMask(cloned.map.image as CanvasImageSource & { width: number; height: number });
+    if (mask) {
+      cloned.emissiveMap = mask;
+      cloned.emissive.set('#ffc56e');
+      cloned.emissiveIntensity = this.night ? 1.05 : 0;
+      this.windowMats.push(cloned);
+    }
+    o.material = cloned;
+   });
+   if (!low) {
+    // Fit the original Lv1 cottage inside the secondary yard fence.
+    model.scale.setScalar(.50);
+    model.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(model);
+    const center = box.getCenter(new Vector3());
+    model.position.set(-center.x, -box.min.y, -center.z - .14);
+   }
+   this.model?.removeFromParent();
+   this.model = model;
+   this.group.add(model);
+   if (!this.porchLight) this.buildYard();
+ };
+ private buildYard() {
    const detailGeo = new Geo(), rand = new Rand(309);
-   lantern(detailGeo, .82, .92, 0, .54);
+   lantern(detailGeo, 1.12, .90, 0, .42);
    // Rear framing cypresses
-   cypress(detailGeo, rand, -1.18, -.55, .52, false);
-   cypress(detailGeo, rand, 1.15, -.50, .46, false);
+   cypress(detailGeo, rand, -1.20, -.55, .52, false);
+   cypress(detailGeo, rand, 1.16, -.50, .46, false);
 
    // Low wooden rail fence + stone curb enclosing the front yard (matching Lv3 reference)
    const fenceSegments: readonly [number, number, number, number][] = [
@@ -56,37 +95,17 @@ export class SecondaryCottage {
      detailGeo.cyl([x0, .25, z0], [x1, .25, z1], .022, P.woodmid, 5);
      detailGeo.cyl([x0, .13, z0], [x1, .13, z1], .020, P.woodmid, 5);
    }
-   // Left-side wooden pergola draped with purple wisteria & green vines (Lv3 reference)
-   const px0 = -1.28, px1 = -.58, pz0 = .22, pz1 = .86, ph = .96;
-   for (const [px, pz] of [[px0, pz0], [px0, pz1], [px1, pz0], [px1, pz1]] as const) {
-     detailGeo.cyl([px, 0, pz], [px, ph, pz], .034, P.wooddark, 6);
-   }
-   detailGeo.cyl([px0, ph, pz0], [px1, ph, pz0], .028, P.woodmid, 5);
-   detailGeo.cyl([px0, ph, pz1], [px1, ph, pz1], .028, P.woodmid, 5);
-   for (let k = 0; k <= 4; k++) {
-     const x = px0 + (px1 - px0) * k / 4;
-     detailGeo.cyl([x, ph + .02, pz0], [x, ph + .02, pz1], .022, P.woodlight, 5);
-     detailGeo.ell(x, ph + .06, (pz0 + pz1) / 2, .12, .06, .34, rand.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-     // Hanging purple wisteria clusters
-     for (let w = 0; w < 2; w++) {
-       const wz = pz0 + .14 + w * .42 + rand.uniform(-.06, .06);
-       detailGeo.ell(x, ph - .05, wz, .048, .10, .048, rand.choice(['#b888e0', '#9f6bd4', '#cfa8f0']), 5, 3);
-     }
-   }
-   // Colorful front flowerbeds & planters along the fence
+   // Colorful front & side flowerbeds framing the cottage's built-in vine porch
    for (const [fx, fz] of [
-     [-1.12, .96], [-.76, .98], [-.48, .98], [.52, .98], [.86, .98], [1.16, .92], [1.24, .52],
+     [-1.24, .54], [-1.18, .88], [-.82, .98], [-.50, .98], [.50, .98], [.84, .98], [1.22, .52],
    ] as const) {
      detailGeo.ell(fx, .09, fz, .12, .085, .11, rand.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
      detailGeo.ell(fx, .16, fz, .052, .042, .052, rand.choice([P.pink, P.purple, P.white, P.yellow]), 5, 3);
    }
-   model.add(detailGeo.toGroup({ glow: this.glow, receive: true }));
+   this.group.add(detailGeo.toGroup({ glow: this.glow, receive: true }));
    const light = new PointLight('#ffd08a', this.night ? 2.2 : 0, 5.2, 1.4);
    light.position.set(.12, .78, .92);
-   model.add(light);
+   this.group.add(light);
    this.porchLight = light;
-   // Geometry/materials are owned by loadModel's cache, including both quality tiers.
-   this.group.clear(); this.group.add(model);
-  }).catch(() => { /* An optional exterior must not prevent opening the garden. */ });
  }
 }

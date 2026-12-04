@@ -1506,6 +1506,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if(world.insideHome) { indoorDrag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);return; }
   if (painting) { world.controls.enabled = false; world.highlight(hit!.plot); }
 });
+let hover: Pick<PointerEvent, 'clientX' | 'clientY'> | null = null;
+canvas.addEventListener('pointerleave', () => { hover = null; });
 canvas.addEventListener('pointermove', (e) => {
   if(world.insideHome) {
     if(indoorDrag && down?.id===e.pointerId) {
@@ -1534,9 +1536,7 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
   if (!down && e.pointerType === 'mouse') {
-    const hit = world.pick(e.clientX, e.clientY);
-    world.highlight(hit?.kind === 'plot' && (tool !== 'look' || hit) ? hit.plot : -1);
-    canvas.style.cursor = hit ? 'pointer' : '';
+    hover = e;
   }
 });
 const up = (e: PointerEvent) => {
@@ -3058,6 +3058,14 @@ function frame(t: number) {
   const dt = Math.max(0, (t - last) / 1000);
   last = t;
   world.fireworks.active = !!garden && (calendarFireworks || manorCelebration.active(t));
+  if (hover) {
+    if (!down && !world.insideHome && !petInteraction && !(tool === 'decor' && decorKind)) {
+      const hit = world.pick(hover.clientX, hover.clientY);
+      world.highlight(hit?.kind === 'plot' ? hit.plot : -1);
+      canvas.style.cursor = hit ? 'pointer' : '';
+    }
+    hover = null;
+  }
   world.update(Math.min(0.1, dt));
   positionBoardAccess();
   if(world.insideHome)updateHomeTarget();
