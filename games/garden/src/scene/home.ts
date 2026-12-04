@@ -7,6 +7,7 @@ import { loadModel, loadProgress } from '../loading';
 import { COTTAGE_UPGRADE_WIDTH_SCALE, COTTAGE_WIDE_LEFT_SCALE } from '../layout';
 import { Geo, P, Rand } from './artisan';
 import { cottage, cypress } from './scenery';
+import { addCottageOpenings, LV2_OPENINGS, LV3_OPENINGS } from './cottage-openings';
 import { InteriorInteractions, type InteriorInteraction } from './interior-interactions';
 import { HomeNavigation, type WalkRoom } from './indoor-walk';
 
@@ -62,73 +63,7 @@ const widerX = (x: number, pivot: number) => pivot + (x - pivot) * (x < pivot ? 
 
 /** Crisp low-poly windows, handcrafted arched double door, 3D ivy/blossoms, and rear cypresses for Lv2 cottage. */
 function addLv2ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[], lv3 = false) {
-  const paneMat = new MeshStandardMaterial({
-    color: '#ffe699',
-    emissive: '#ffbe55',
-    emissiveIntensity: .42,
-    roughness: .28,
-    flatShading: true,
-  });
-  glow.push(paneMat);
-  const frameGeo = new Geo();
-  const windows: readonly [number, number, number, number, number][] = [
-    [0.02, 1.35, 0.80, 0.25, 0.31],   // upper center gable arched window
-    [-1.24, 0.56, 0.85, 0.26, 0.24],  // left wing arched window
-    [1.24, 0.58, 0.81, 0.24, 0.24],   // right wing arched window
-    [-0.55, 1.98, 0.17, 0.15, 0.17],  // tower window
-  ];
-  for (const [x, y, z, w, h] of windows) {
-    const pane = new Mesh(new BoxGeometry(w, h, .016), paneMat);
-    pane.position.set(x, y, z);
-    pane.name = 'lv2-window-pane';
-    shell.add(pane);
-    const bar = .016, fz = z + .010;
-    frameGeo.box(x, y - h / 2, fz, w + bar, bar, .016, P.wooddark);
-    frameGeo.box(x, y, fz, bar * .8, h, .014, P.woodmid);
-    frameGeo.box(x, y + h * .04, fz, w, bar * .8, .014, P.woodmid);
-  }
-
-  // Refined low-poly arched oak double door with stone voussoirs, glowing transom fanlight, hinges & brass rings
-  const dz = 1.18, doorBase = .17, doorH = .64, doorW = .46, archY = doorBase + doorH - .10;
-  // Curved stone arch surround with keystone
-  frameGeo.box(-doorW / 2 - .042, doorBase + (doorH - .10) / 2, dz - .005, .072, doorH - .08, .065, '#e5dccb');
-  frameGeo.box(doorW / 2 + .042, doorBase + (doorH - .10) / 2, dz - .005, .072, doorH - .08, .065, '#e5dccb');
-  for (let i = 0; i <= 8; i++) {
-    const a = Math.PI * i / 8, rx = doorW / 2 + .035, ry = .19;
-    const vx = Math.cos(a) * rx, vy = archY + Math.sin(a) * ry;
-    const keystone = i === 4;
-    frameGeo.box(vx, vy, dz - .002 + (keystone ? .012 : 0), keystone ? .085 : .065, keystone ? .095 : .065, .072,
-      keystone ? '#efe7d8' : (i % 2 ? '#e5dccb' : '#ddd3c0'), a - Math.PI / 2);
-  }
-  // Warm oak door leaves + beveled outer stiles/rails + recessed lower panels
-  frameGeo.box(-.112, doorBase + (doorH - .12) / 2, dz + .018, .212, doorH - .12, .034, '#8b5532');
-  frameGeo.box(.112, doorBase + (doorH - .12) / 2, dz + .018, .212, doorH - .12, .034, '#8b5532');
-  for (const sx of [-.112, .112]) {
-    frameGeo.box(sx, doorBase + .15, dz + .038, .135, .16, .012, '#704022');
-    frameGeo.box(sx, doorBase + .36, dz + .038, .135, .15, .012, '#704022');
-    frameGeo.box(sx, doorBase + .15, dz + .044, .095, .11, .008, '#834e2c');
-    frameGeo.box(sx, doorBase + .36, dz + .044, .095, .10, .008, '#834e2c');
-  }
-  frameGeo.box(0, doorBase + (doorH - .12) / 2, dz + .039, .013, doorH - .12, .014, '#542e17');
-  frameGeo.box(0, archY, dz + .034, doorW + .01, .026, .028, '#6b3d20');
-  // Wrought-iron hinge straps
-  for (const hy of [doorBase + .13, doorBase + .41]) {
-    frameGeo.box(-.185, hy, dz + .040, .062, .016, .010, '#3e3a38');
-    frameGeo.box(.185, hy, dz + .040, .062, .016, .010, '#3e3a38');
-  }
-  // Brass escutcheons & ring handles
-  for (const sx of [-.036, .036]) {
-    frameGeo.box(sx, doorBase + .30, dz + .042, .018, .052, .008, '#c99c3e');
-    frameGeo.ell(sx, doorBase + .29, dz + .052, .017, .017, .012, '#f0cc6e', 6, 4);
-  }
-  // Glowing arched transom fanlight above the oak leaves + radial wooden muntins
-  const fanlight = new Mesh(new BoxGeometry(doorW - .05, .14, .018), paneMat);
-  fanlight.position.set(0, archY + .075, dz + .018);
-  fanlight.name = 'lv2-door-fanlight';
-  shell.add(fanlight);
-  for (const angle of [-.65, 0, .65]) {
-    frameGeo.cyl([0, archY + .01, dz + .034], [Math.sin(angle) * .17, archY + .01 + Math.cos(angle) * .14, dz + .034], .008, P.wooddark, 5);
-  }
+  addCottageOpenings(shell, glow, LV2_OPENINGS, 'lv2');
 
   // Slender twining climbing vines tightly hugging the porch columns and arching over the porch eaves
   const foliageGeo = new Geo(), rand = new Rand(208);
@@ -184,80 +119,26 @@ function addLv2ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[], 
       foliageGeo.ell(fx, fy + .07, fz, .055, .045, .055, rand.choice([P.pink, P.white, P.yellow, P.purple]), 5, 3);
     }
   }
-  const frames = frameGeo.toGroup({ receive: true });
-  frames.name = 'lv2-window-frames';
   const foliage = foliageGeo.toGroup({ receive: true });
   foliage.name = 'lv2-cottage-foliage';
-  shell.add(frames, foliage);
+  shell.add(foliage);
 }
 
 /** Crisp windows, handcrafted oak double door, twining flowering vines, and rear cypresses for cottage-lv3.glb. */
 function addLv3ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[]) {
-  const paneMat = new MeshStandardMaterial({
-    color: '#ffe699',
-    emissive: '#ffbe55',
-    emissiveIntensity: .42,
-    roughness: .28,
-    flatShading: true,
-  });
-  glow.push(paneMat);
-  const frameGeo = new Geo();
-  const windows: readonly [number, number, number, number, number][] = [
-    [-.08, 1.37, .96, .24, .30],   // upper center gable arched window
-    [-.77, .55, .92, .22, .26],    // left wing window
-    [1.39, .54, .84, .19, .24],    // right wing window
-    [-.72, 1.66, .79, .15, .17],   // left dormer window
-    [.55, 1.66, .81, .15, .17],    // right dormer window
-  ];
-  for (const [x, y, z, w, h] of windows) {
-    const pane = new Mesh(new BoxGeometry(w, h, .016), paneMat);
-    pane.position.set(x, y, z);
-    pane.name = 'lv3-window-pane';
-    shell.add(pane);
-    const bar = .015, fz = z + .010;
-    frameGeo.box(x, y - h / 2, fz, w + bar, bar, .016, P.wooddark);
-    frameGeo.box(x, y, fz, bar * .8, h, .014, P.woodmid);
-    frameGeo.box(x, y + h * .04, fz, w, bar * .8, .014, P.woodmid);
-  }
-
-  // Handcrafted arched oak double door at cottage-lv3 doorway (x = 0.07, z = 0.98)
-  const dx = .07, dz = .98, doorBase = .17, doorH = .64, doorW = .44, archY = doorBase + doorH - .10;
-  frameGeo.box(dx - doorW / 2 - .038, doorBase + (doorH - .10) / 2, dz - .004, .064, doorH - .08, .06, '#e5dccb');
-  frameGeo.box(dx + doorW / 2 + .038, doorBase + (doorH - .10) / 2, dz - .004, .064, doorH - .08, .06, '#e5dccb');
-  for (let i = 0; i <= 8; i++) {
-    const a = Math.PI * i / 8, rx = doorW / 2 + .032, ry = .18;
-    const vx = dx + Math.cos(a) * rx, vy = archY + Math.sin(a) * ry;
-    const keystone = i === 4;
-    frameGeo.box(vx, vy, dz + (keystone ? .012 : 0), keystone ? .08 : .06, keystone ? .09 : .06, .066,
-      keystone ? '#efe7d8' : (i % 2 ? '#e5dccb' : '#ddd3c0'), a - Math.PI / 2);
-  }
-  frameGeo.box(dx - .106, doorBase + (doorH - .12) / 2, dz + .018, .202, doorH - .12, .032, '#8b5532');
-  frameGeo.box(dx + .106, doorBase + (doorH - .12) / 2, dz + .018, .202, doorH - .12, .032, '#8b5532');
-  for (const sx of [dx - .106, dx + .106]) {
-    frameGeo.box(sx, doorBase + .15, dz + .036, .128, .15, .012, '#704022');
-    frameGeo.box(sx, doorBase + .35, dz + .036, .128, .14, .012, '#704022');
-  }
-  frameGeo.box(dx, doorBase + (doorH - .12) / 2, dz + .038, .013, doorH - .12, .014, '#542e17');
-  frameGeo.box(dx, archY, dz + .034, doorW + .01, .024, .026, '#6b3d20');
-  for (const sx of [dx - .034, dx + .034]) {
-    frameGeo.box(sx, doorBase + .29, dz + .040, .016, .048, .008, '#c99c3e');
-    frameGeo.ell(sx, doorBase + .28, dz + .050, .016, .016, .012, '#f0cc6e', 6, 4);
-  }
-  const fanlight = new Mesh(new BoxGeometry(doorW - .05, .13, .016), paneMat);
-  fanlight.position.set(dx, archY + .07, dz + .018);
-  fanlight.name = 'lv3-door-fanlight';
-  shell.add(fanlight);
+  addCottageOpenings(shell, glow, LV3_OPENINGS, 'lv3');
+  const dx = -.081, vz = .06;
 
   // Twining flowering vines framing the front gable and doorway + terrace flowerbeds + rear cypresses
   const foliageGeo = new Geo(), rand = new Rand(312);
   const vinePaths: Vector3[][] = [
     [
-      new Vector3(dx - .42, .22, 1.04), new Vector3(dx - .46, .48, 1.01), new Vector3(dx - .42, .74, 1.03),
-      new Vector3(dx - .34, .96, 1.02), new Vector3(dx - .16, 1.06, 1.00), new Vector3(dx + .04, 1.05, 1.00),
+      new Vector3(dx - .42, .22, 1.04 + vz), new Vector3(dx - .46, .48, 1.01 + vz), new Vector3(dx - .42, .74, 1.03 + vz),
+      new Vector3(dx - .34, .96, 1.02 + vz), new Vector3(dx - .16, 1.06, 1.00 + vz), new Vector3(dx + .04, 1.05, 1.00 + vz),
     ],
     [
-      new Vector3(dx + .42, .22, 1.04), new Vector3(dx + .46, .48, 1.01), new Vector3(dx + .42, .74, 1.03),
-      new Vector3(dx + .34, .96, 1.02), new Vector3(dx + .16, 1.06, 1.00),
+      new Vector3(dx + .42, .22, 1.04 + vz), new Vector3(dx + .46, .48, 1.01 + vz), new Vector3(dx + .42, .74, 1.03 + vz),
+      new Vector3(dx + .34, .96, 1.02 + vz), new Vector3(dx + .16, 1.06, 1.00 + vz),
     ],
   ];
   for (const control of vinePaths) {
@@ -293,11 +174,9 @@ function addLv3ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[]) 
   ] as const) {
     cypress(foliageGeo, rand, x, z, s, false);
   }
-  const frames = frameGeo.toGroup({ receive: true });
-  frames.name = 'lv3-window-frames';
   const foliage = foliageGeo.toGroup({ receive: true });
   foliage.name = 'lv3-cottage-foliage';
-  shell.add(frames, foliage);
+  shell.add(foliage);
 }
 
 /** Stretch the rear-left wing around the fixed door coordinate in cottage space. */
@@ -444,9 +323,12 @@ export class CottageHome {
         object.material = (object.material as MeshStandardMaterial).clone();
         const material = object.material as MeshStandardMaterial;
         if (preferred) {
-          if (low) material.flatShading = true;
-          lightLv3Panes(object, material, wide && low ? doorX : undefined);
-          glow.push(material);
+          // Up close the opening kits carry the glass; only the distant LOD keeps the painted-pane glow.
+          if (low) {
+            material.flatShading = true;
+            lightLv3Panes(object, material, wide ? doorX : undefined);
+            glow.push(material);
+          }
           return;
         }
         const mask = material.map && glassMask(material.map.image as CanvasImageSource & { width: number; height: number });
@@ -645,7 +527,7 @@ export class CottageHome {
     if (this.litNight===night) return;
     this.litNight = night;
     // the detailed exterior's window glass glows warm at night, like the walk-in model's windows did
-    for (const material of this.shellGlow) material.emissiveIntensity = night ? 1.6 : (this.displayedShell === 'lv2' || this.displayedShell === 'lv3' ? .42 : 0);
+    for (const material of this.shellGlow) material.emissiveIntensity = night ? 1.6 : (material.userData.dayGlow ?? (this.displayedShell === 'lv2' || this.displayedShell === 'lv3' ? .42 : 0));
     for (const light of this.lights) light.intensity = night ? 1.3 : .22;
     if (this.asset) this.asset.traverse(object=>{
       if (!(object instanceof Mesh)) return;
