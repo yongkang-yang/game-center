@@ -34,6 +34,7 @@ export const FACTORIES: FactoryInfo[] = [
     recipes: [{ id: 'glass', name: '熔一片玻璃', inputs: { sand: 3 }, output: 'glass', amount: 1, minutes: 120 }] },
 ];
 export const QUEUE_CAP = 4;
+export const FACTORY_STATION_NAME = '天空之城';
 export const WAREHOUSE_AT = { x: -4.5, z: 1.65 };
 export interface FactoryOrder {
   id: string; recipe: string; output: MaterialId; amount: number;

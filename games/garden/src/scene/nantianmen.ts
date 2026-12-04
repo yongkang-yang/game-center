@@ -1,8 +1,9 @@
 // Nantianmen (BD-232): three authored tiers share the fixed railway frame.
 // The procedural builder remains available while a model loads or after a network failure.
 // Opening along +Z, origin at the ground centre; only the body is replaced.
-import { CanvasTexture, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector3, type Object3D, type PerspectiveCamera } from 'three';
+import { Group, Mesh, Vector3, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
 import { Geo, P, type V3 } from './artisan';
+import { railPlaque, railPlaqueMaterial, type PlaqueMount } from './rail-plaque';
 import { cachedModel } from './model-cache';
 import { loadProgress } from '../loading';
 import { nanTianMenLevel, type GateLevel } from '../nantianmen';
@@ -91,27 +92,14 @@ export function buildNanTianMen(g: Geo, level = 1) {
   }
 }
 
-let plaqueMaterial: MeshStandardMaterial | null = null;
-/** The gold name on the plaque (both faces), in the gate's frame; level is unused for now. */
-export function nanTianMenPlaque(): Group {
-  if (!plaqueMaterial) {
-    const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 88;
-    const c = canvas.getContext('2d')!;
-    c.fillStyle = PLAQUE; c.fillRect(0, 0, 256, 88);
-    c.strokeStyle = GOLD; c.lineWidth = 6; c.strokeRect(6, 6, 244, 76);
-    c.fillStyle = '#f1d27a'; c.font = '700 54px "Noto Serif SC", "Songti SC", serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText('南天门', 128, 47);
-    const texture = new CanvasTexture(canvas); texture.colorSpace = SRGBColorSpace; texture.anisotropy = 4;
-    plaqueMaterial = new MeshStandardMaterial({ map: texture, roughness: 0.6, emissive: '#5a4a20', emissiveIntensity: 0.25, side: DoubleSide });
-  }
-  const H = 2.55, group = new Group();
-  for (const side of [1, -1]) {
-    const m = new Mesh(new PlaneGeometry(0.84, 0.29), plaqueMaterial);
-    m.position.set(0, H - 0.34, side * 0.047); if (side < 0) m.rotation.y = Math.PI;
-    group.add(m);
-  }
-  return group;
-}
+let plaqueMaterial: MeshStandardMaterial | undefined;
+// Inset dimensions measured from each supplied model in the shared rail frame.
+const GATE_PLAQUES: Record<GateLevel, { full: PlaqueMount; lod: PlaqueMount }> = {
+  1: { full: [.016, 2.069, .92, .29, .225, -.04], lod: [.016, 2.069, .92, .29, .274, -.057] },
+  2: { full: [.029, 2.04, .84, .29, .032, -.145], lod: [.029, 2.04, .84, .29, .213, -.158] },
+  3: { full: [-.018, 2.068, .86, .29, .085, -.143], lod: [-.018, 2.068, .86, .29, .107, -.183] },
+};
+const FALLBACK_PLAQUE: PlaqueMount = [0, 2.21, .84, .29, .053, -.043];
 
 /** Only the body changes: its parent remains at the fixed railway opening for every tier and LOD. */
 export class NanTianMenScene {
@@ -120,6 +108,7 @@ export class NanTianMenScene {
   previewLevel: GateLevel | null = null;
   private key = '';
   private fallback?: Group;
+  private plaque?: Group;
   private model?: Object3D;
   private sceneReady = false;
   private level: GateLevel = 1;
@@ -152,6 +141,10 @@ export class NanTianMenScene {
     if (key === this.key) return;
     this.key = key;
     if (this.model) this.group.remove(this.model);
+    if (this.plaque) {
+      this.group.remove(this.plaque);
+      this.plaque.children.forEach((face) => (face as Mesh).geometry.dispose());
+    }
     if (this.fallback) {
       this.group.remove(this.fallback);
       this.fallback.traverse((x) => { if (x instanceof Mesh) x.geometry.dispose(); });
@@ -162,9 +155,11 @@ export class NanTianMenScene {
     else {
       const geo = new Geo(); buildNanTianMen(geo, level);
       this.fallback = geo.toGroup({ glow: this.glow, cast: true, receive: true });
-      this.fallback.add(nanTianMenPlaque());
       this.group.add(this.fallback);
     }
+    plaqueMaterial ??= railPlaqueMaterial('南天門', PLAQUE, '#ffe3a2', .88 / .29);
+    this.plaque = railPlaque(plaqueMaterial, source ? GATE_PLAQUES[level][full ? 'full' : 'lod'] : FALLBACK_PLAQUE);
+    this.group.add(this.plaque);
     this.group.traverse((x) => { x.userData.industry = 'railway'; });
     this.group.userData.level = level;
     this.group.userData.detail = full ? 'full' : lod ? 'lod' : 'fallback';

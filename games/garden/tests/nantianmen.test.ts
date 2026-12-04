@@ -43,4 +43,16 @@ settleFreight(real, now + 1);
 assert.equal(real.freight.deliveredRoutes?.[route.id], 'flying-sailboat', 'Trusted unloading persists the milestone immediately');
 real.freight.voyages = [];
 assert.equal(nanTianMenLevel(real), 2, 'A settled real shipment survives removal from the visual cache');
+const modernBoat = { ...boat, to: 'harbor-sailboat' };
+const modernCable = { ...cable, id: 'snow-cable', from: 'snow-station', to: 'harbor-cable' };
+install(modernBoat); install(modernCable);
+g.freight.deliveredRoutes = {};
+g.freight.voyages = [
+  { ...voyage(modernBoat, { wood: 1 }), settledAt: 1 },
+  { ...voyage(modernCable, { ice: 1 }), settledAt: 1 },
+];
+assert.equal(nanTianMenLevel(g), 3, 'Retained voyages recognize the current harbor depots');
+normalizeFreight(g as import('../src/sim').Garden);
+g.freight.voyages = [];
+assert.equal(nanTianMenLevel(g), 3, 'Normalization preserves successful deliveries to current harbor depots');
 console.log('✓ Nantianmen visual tiers require real inbound unloading on installed routes');

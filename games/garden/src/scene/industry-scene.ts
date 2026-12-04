@@ -4,7 +4,7 @@
 import { harborGeometry, disposeHarbor } from './harbor';
 import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, MathUtils, Ray, type Material, type PerspectiveCamera } from 'three';
 import type { Garden } from '../sim';
-import { FACTORY, FACTORY_R, ISLAND_DESIGN } from '../islands';
+import { FACTORY, FACTORY_R, ISLAND_DESIGN, factoryGrassRadius } from '../islands';
 import { FACTORIES, WAREHOUSE_AT, factoryBuilt, factoryClosed, factoryLevel, factoryVisible, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
 import { constructionSiteOn, type Site } from '../expansion';
 import { Geo, Rand, P, lantern } from './artisan';
@@ -13,23 +13,14 @@ import type { Season } from './scenery';
 import { badge } from './props';
 import { cachedModel } from './model-cache';
 
-export const factoryIslandOutline = (a: number) => FACTORY_R + .22 * Math.sin(a * 3 + .8) + .14 * Math.sin(a * 5);
+import { inRailCorridor } from './rail-path';
+import { WALKS, WORKSHOP_WALKS, type FactoryPoint as Point } from '../factory-walks';
+export { WALKS } from '../factory-walks';
+export const factoryIslandOutline = (a: number) => factoryGrassRadius(a);
 const outline = factoryIslandOutline;
 const HEIGHTS = new Map<string, number>();
 // The sawmill faces front like the other workshops (waterwheel at its side); scale and base as supplied.
 const SAWMILL_TURN = 0;
-type Point = readonly [number, number];
-// Branches meet on open ground, reaching each entrance without crossing another workshop.
-export const WALKS: readonly (readonly Point[])[] = [
-  [[-.8, 1.8], [-2.6, 2.6], [-4.5, 2.6]],
-  [[-.8, 1.8], [-.8, .1], [-1.55, -1.15]],
-  [[-.8, .1], [-.55, -.7], [2, -.8]],
-  [[-.8, 1.8], [.4, 3.3], [2.6, 3.15]],
-];
-const WORKSHOP_WALKS: readonly (readonly Point[])[] = [
-  [[-1.55, -1.15], [-.65, -2.8], [-.85, -3.55], [-2.7, -3.45], [-4.20, -3.04]],
-  [[2.6, 3.15], [3.08, 4.78], [4.1, 5.05], [4.95, 4.85]],
-];
 function pathDistance(x: number, z: number, walks: readonly (readonly [Point, Point])[]) {
   return Math.min(...walks.map(([a, b]) => {
     const dx = b[0] - a[0], dz = b[1] - a[1];
@@ -93,9 +84,13 @@ export class IndustryScene {
   private buildTerrain() {
     this.terrain = true; this.island().add(this.root); this.root.add(this.structures, this.marks, this.terrainRoot);
     this.clear(this.terrainRoot);
-    const outline = this.terrainLevel >= 2 ? (a: number) => 7.8 + .2 * Math.sin(a * 3) : factoryIslandOutline;
+    const outline = (a: number) => factoryGrassRadius(a, this.terrainLevel);
     const geo = new Geo();
-    art.island(geo, outline, 0, 0, 0, 4.6, 216, this.season, { vines: 32, pillars: 12, stones: 25 });
+    const at = ISLAND_DESIGN[FACTORY].at;
+    const nearTrack = (x: number, z: number, width: number) => inRailCorridor(x + at.x, z + at.z, width);
+    art.island(geo, outline, 0, 0, 0, 4.6, 216, this.season, {
+      vines: 32, pillars: 12, stones: 25, keepOut: (x, z) => nearTrack(x, z, 1.6),
+    });
     const mesh = new Mesh(geo.geometry('all')!, this.ground); mesh.receiveShadow = true; mesh.castShadow = true; this.terrainRoot.add(mesh);
     const paths = this.terrainLevel >= 2 ? [...WALKS, ...WORKSHOP_WALKS] : WALKS;
     const walks = paths.flatMap(points => points.slice(1).map((b, i) => [points[i], b] as const));
@@ -113,10 +108,10 @@ export class IndustryScene {
     // Low borders separate workshops without screening their entrances or waterwheel.
     for (const [x, z] of [[-.2, -2.3], [.1, -3.1], [4.5, -.6], [4.5, .2], [-4.4, -3.9], [-1, 4.7], [.1, 4.7], [3.8, 4.2]]) {
       const workshopLot = (x === -4.4 && z === -3.9) || (x === 3.8 && z === 4.2);
-      if (this.terrainLevel < 2 || !workshopLot) art.shrub(planting, r, x, z, .85);
+      if ((this.terrainLevel < 2 || !workshopLot) && !nearTrack(x, z, 1.2)) art.shrub(planting, r, x, z, .85);
     }
     art.groundCover(planting, r, outline, 150, (x, z) =>
-      pathDistance(x, z, walks) < .55 ||
+      nearTrack(x, z, .95) || pathDistance(x, z, walks) < .55 ||
       (Math.abs(x - WAREHOUSE_AT.x) < 1.25 && Math.abs(z - WAREHOUSE_AT.z) < 1.2) ||
       FACTORIES.some((f) => f.id !== 'refinery' && (this.terrainLevel >= 2 || f.id !== 'blacksmith' && f.id !== 'mixer') && Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9));
     this.terrainRoot.add(this.geometry(planting));
