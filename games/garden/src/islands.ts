@@ -3,10 +3,11 @@
 // sits at the world origin without rotation, so its local coordinates are the world coordinates.
 //
 // Island poses and docks follow the built manor terrain tier. Saves keep island-local points and levels.
+import { FACTORY_STATION_ISLET } from './rail-layout.js';
 import { islandRadius } from './layout.js';
 
 export type IslandId = string;
-export type IslandTheme = 'home' | 'flower-islet' | 'garden-islet' | 'farm' | 'factory' | 'mine' | 'runway' | 'resource-beach' | 'resource-volcano' | 'resource-snow' | 'resource-tropical';
+export type IslandTheme = 'home' | 'flower-islet' | 'garden-islet' | 'farm' | 'factory' | 'mine' | 'runway' | 'resource-beach' | 'resource-volcano' | 'resource-snow' | 'resource-tropical' | 'lighthouse' | 'rail-platform';
 /** The manor (home and its satellites, close together) and the far-away industry district. */
 export type Region = 'manor' | 'industry' | 'airport';
 export interface Vec3 { x: number; y: number; z: number }
@@ -35,7 +36,7 @@ export const FARM: IslandId = 'farm';
 export const GARDEN_ISLET: IslandId = 'garden-islet';
 export const RUNWAYS = ['runway-1', 'runway-2', 'runway-3'] as const;
 /** The farm grows by projects: 1 the chicken coop, 2 the pig pen, 3 the cow barn. */
-export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, 'garden-islet': 1, farm: 3, factory: 3, mine: 1, runway: 1, 'resource-beach': 1, 'resource-volcano': 1, 'resource-snow': 1, 'resource-tropical': 1 };
+export const MAX_LEVEL: Record<IslandTheme, number> = { home: 3, 'flower-islet': 1, 'garden-islet': 1, farm: 3, factory: 3, mine: 1, runway: 1, 'resource-beach': 1, 'resource-volcano': 1, 'resource-snow': 1, 'resource-tropical': 1, lighthouse: 1, 'rail-platform': 1 };
 
 /**
  * Planned anchors for islands that later work will add (layout D, BD-224 / BD-330 / BD-219), world metres.
@@ -65,6 +66,8 @@ export const ISLAND_DESIGN: Record<IslandId, Omit<Island, 'level'>> = {
   'resource-beach': { id: 'resource-beach', theme: 'resource-beach', region: 'industry', at: { x: -58, y: -.5, z: 2 }, rot: 0 },
   /** The industrial port (layout D, BD-224 / BD-330): off the main island's left, in front of the lighthouse (clear of the cottage in the default view); the resource
    *  islands dock here and one railway runs to the main island's 南天门. */
+  lighthouse: { id: 'lighthouse', theme: 'lighthouse', region: 'industry', at: { x: -34, y: -3, z: -30 }, rot: 0 },
+  'factory-station': { id: 'factory-station', theme: 'rail-platform', region: 'industry', at: FACTORY_STATION_ISLET, rot: 0 },
   [FACTORY]: { id: FACTORY, theme: 'factory', region: 'industry', at: { x: -27, y: 0.4, z: -9 }, rot: 0 },
   [HOME]: { id: HOME, theme: 'home', region: 'manor', at: { x: 0, y: 0, z: 0 }, rot: 0 },
   [FLOWER_ISLET]: { id: FLOWER_ISLET, theme: 'flower-islet', region: 'manor', at: { x: 11.7, y: -0.75, z: 7.2 }, rot: 0 },
@@ -180,6 +183,17 @@ export const ISLET_BEDS_LV3 = { centers: [[-.9, -.9], [.9, -.9], [-.9, .9], [.9,
 /** Radius of the factory island's grass, shared with its scene and camera framing. */
 export const FACTORY_R = 6.3;
 export const factoryRadius = (level: number) => level >= 2 ? 7.6 : FACTORY_R;
+export function factoryGrassRadius(angle: number, level = 1) {
+  return level >= 2 ? 7.8 + .2 * Math.sin(angle * 3)
+    : FACTORY_R + .22 * Math.sin(angle * 3 + .8) + .14 * Math.sin(angle * 5);
+}
+
+export function factoryGrassContains(island: Island, x: number, z: number, margin = 0) {
+  const local = toLocal(island, x, z);
+  // Match the rendered cap's seeded rim variation conservatively when reserving object space.
+  return Math.hypot(local.x, local.z) + margin < .96 * factoryGrassRadius(Math.atan2(local.z, local.x), island.level);
+}
+
 /** The farm island's grass radius (its outline wobbles a little outside this). */
 export const FARM_R = 4.6;
 export const farmOutline = (a: number) => FARM_R + 0.22 * Math.sin(a * 3 + 0.7) + 0.14 * Math.sin(a * 5 + 2);

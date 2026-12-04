@@ -1,6 +1,5 @@
 // Trusted automatic shuttle scheduling. Region modules install lines after unlocking real depots.
 // No region/production is fabricated here, and there is deliberately no client dispatch action.
-import { rememberHarborDeliveries } from './harbor-progress.js';
 import { AIRPORT_CARGO, cargoRunwayReadyAt } from './airport-runway.js';
 import { settleHarbor, nextHarborEvent } from './harbor.js';
 import { GardenError, type Garden } from './sim.js';
@@ -82,7 +81,6 @@ export function advanceFreight(g: Garden, now: number) {
     do {
       changed = false;
       settleFreight(g, at);
-      rememberHarborDeliveries(g);
       settleResourceIsland(g, at);
       settleHarbor(g, at);
       settleVolcano(g, at);

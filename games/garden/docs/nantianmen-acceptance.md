@@ -12,10 +12,10 @@ without recentering or scaling any tier. The island and stone apron are retained
 - Distant and low-quality views use `.lod.glb`. Full detail loads only within 24 m
   of the camera and 12 m of its target. Failure keeps the procedural gate or an
   already loaded LOD. Gate switching never rebuilds the railway or moves cargo.
-- Visual tiers are independent of island/railway levels. A registered beach sailboat
-  route must actually unload into the warehouse to reach tier 2; a real registered
-  cable-car delivery is also required for tier 3. No cable route exists yet, so the
-  third model is integrated and reviewed through a local-only scene fixture.
+- Visual tiers are independent of island and train levels. The first loaded beach
+  sailboat arrival unlocks tier 2. A loaded cable-car arrival from the snow island
+  unlocks tier 3 once the sailboat milestone is met. The railway panel shows the
+  current tier and explains the next delivery after the corresponding island opens.
 - `freight.deliveredRoutes` retains a small successful-route milestone independently
   of the scheduler's bounded voyage history. It adds no inventory, price, ledger
   event or client operation. Existing retained voyages seed the milestone.

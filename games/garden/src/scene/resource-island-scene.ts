@@ -1,3 +1,4 @@
+import { beachGrassRadius } from '../island-placement';
 // Temporary, reusable artisan geometry. All terrain, facilities, upgrade pieces and cargo have
 // independent named mounts; no production state depends on a model or on the active camera.
 import { platformLevel } from '../harbor';
@@ -139,7 +140,7 @@ export class ResourceIslandScene {
   }
   private buildDetail() {
     this.clearDetail(); const g = this.garden!, r = new Rand(226);
-    const base = new Geo(); art.island(base, (a) => 6.2 + .35 * Math.sin(a * 3), 0, 0, 0, 4.8, 226, 'summer', { vines: 12, pillars: 9, stones: 12 });
+    const base = new Geo(); art.island(base, beachGrassRadius, 0, 0, 0, 4.8, 226, 'summer', { vines: 12, pillars: 9, stones: 12 });
     base.ell(-.2, .01, 3.1, 5.2, .13, 2.5, '#d8c49a', 18, 3);
     this.mount('base', geometry(base), this.detail);
     const mountain = new Geo();

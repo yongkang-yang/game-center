@@ -1,3 +1,4 @@
+import { VOLCANO_PADS } from '../island-placement';
 // BD-227 GLBs replace their independent facility mounts at the current level.
 import { Box3, Group, Mesh, MeshStandardMaterial, PointLight, Texture, Vector3, type Object3D } from 'three';
 import type { Garden } from '../sim';
@@ -7,7 +8,7 @@ import { loadModel } from '../loading';
 import { Geo, P, barrel } from './artisan';
 import { badge } from './props';
 
-export const VOLCANO_PADS = { volcano: [-2, -3], mine: [-6, 3], oil: [0, 5], mooring: [6, 2], airship: [8, 6] } as const;
+export { VOLCANO_PADS } from '../island-placement';
 export const PORT_AIR_BERTH = new Vector3(WORLD_PLAN.volcano.dock.x - 1.4, 1.8, WORLD_PLAN.volcano.dock.z - 1.4);
 function disposeModel(root: Object3D) {
   root.traverse(o => { if (o instanceof Mesh) {

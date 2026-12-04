@@ -1,3 +1,4 @@
+import { islandPlacementSurface, lighthouseGrassRadius, placementElevation, placementIslandAt, placementIslands } from '../island-placement';
 import { ManorLandscape } from './manor-landscape';
 import { manorLv3Frame } from './manor-camera';
 import { TropicalIslandScene } from './tropical-island-scene';
@@ -37,7 +38,7 @@ import { Pond, POND_C } from './pond';
 import { Geo, Rand, P } from './artisan';
 import * as art from './scenery';
 import { TREE_BY_SEASON } from './scenery';
-import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, linksFor, homeOutline, manorGrassOutline, BRIDGE_BOARD_HEIGHT, bridgeLanding, linkDeckY, isletOutline, manorIslandPose, toWorld, isletScale, ISLET_BEDS_LV3, GARDEN_ISLET, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
+import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, linksFor, homeOutline, manorGrassOutline, BRIDGE_BOARD_HEIGHT, bridgeLanding, linkDeckY, isletOutline, manorIslandPose, toLocal, toWorld, isletScale, ISLET_BEDS_LV3, GARDEN_ISLET, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
 import { Landscape } from './landscape';
 import { landscapeBlocked, landscapeItem, landscapePosition, LANDSCAPE_GRASS_COUNT } from '../landscape';
 import { Dog } from './dog';
@@ -966,7 +967,9 @@ export class World {
       art.island(into, R, x, z, y, 3.6 * s, seed, SEASON, { vines: 8, pillars: 10, stones: 22 });
     };
     // the lighthouse island, its keeper's hut and tree: a separate, tappable group (tap to fly over and look)
-    isl(-34, -3, -30, 1.1, 11, lg);
+    const lighthouseSite = ISLAND_DESIGN.lighthouse.at;
+    art.island(lg, lighthouseGrassRadius, lighthouseSite.x, lighthouseSite.z, lighthouseSite.y, 3.96, 11, SEASON,
+      { vines: 8, pillars: 10, stones: 22 });
     art.keeperHut(lg, -35.4, -3, -29.2, 0.55);
     art.tree(lg, r, -36.4, -31.2, 0.6, leaves, SEASON === 'winter', -3);
     const lighthouseIsle = lg.toGroup({ glow: this.windowMat, cast: false, receive: false });
@@ -1293,7 +1296,7 @@ export class World {
       const glb = MODEL_DECOR.has(d.kind) ? cachedModel(`decor/${d.kind}`, redo) : null;
       const m = glb ? glb.clone(true) : decorModel(d.kind, d.id.length * 13 + 1, this.lanternMat);
       const w = toWorld(manorIslandPose(d.island ?? HOME, this.homeTerrainLevel), d.x, d.z);
-      m.position.set(w.x, w.y, w.z);
+      m.position.set(w.x, w.y + placementElevation(d.island ?? HOME, d.x, d.z), w.z);
       m.rotation.y = d.rot + ISLAND_DESIGN[d.island ?? HOME].rot;
       m.traverse((o) => { o.userData.decor = d.id; });
       this.decor.add(m);
@@ -1304,7 +1307,7 @@ export class World {
   private trees = new Group();
   private problemsReady = false;
   private treeShake = new Map<string, number>();
-  private petalFx: { m: Mesh; v: Vector3; t: number; spin: number }[] = [];
+  private petalFx: { m: Mesh; v: Vector3; t: number; spin: number; ground?: number }[] = [];
   private treeList: Parameters<World['setTrees']>[0] = [];
   setTrees(list: { id: string; kind: TreeKind; island?: IslandId; x: number; z: number; stage: 0 | 1 | 2; ready: boolean }[]) {
     const key = this.homeTerrainLevel + ':' + list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}:${t.island ?? HOME}:${t.x}:${t.z}`).join('|');
@@ -1316,7 +1319,8 @@ export class World {
     this.clearGroup(this.trees);
     for (const t of list) {
       const holder = new Group();
-      holder.position.set(at(t).x, at(t).y, at(t).z);
+      const point = at(t);
+      holder.position.set(point.x, point.y + placementElevation(t.island ?? HOME, t.x, t.z), point.z);
       // grown and young trees use the models (not in winter: the code-built ones lose their leaves); saplings stay code-built
       const glb = t.stage && SEASON !== 'winter' ? cachedModel(`trees/${t.kind}`, redo, t.kind === 'maple' ? (o) => seasonMaple(o, SEASON) : undefined) : null;
       const m = glb ? glb.clone(true) : treeModel(t.kind, t.stage, t.id.length * 31 + t.id.charCodeAt(0), SEASON);
@@ -1377,10 +1381,10 @@ export class World {
       const mat = new MeshStandardMaterial({ color: cols[k % cols.length], flatShading: true, side: DoubleSide, transparent: true });
       const m = new Mesh(new PlaneGeometry(0.09, 0.06), mat);
       const a = Math.random() * Math.PI * 2, d = Math.random() * 0.9;
-      m.position.set(holder.position.x + Math.cos(a) * d, 1.4 + Math.random() * 1.0, holder.position.z + Math.sin(a) * d);
+      m.position.set(holder.position.x + Math.cos(a) * d, holder.position.y + 1.4 + Math.random() * 1.0, holder.position.z + Math.sin(a) * d);
       m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
       this.scene.add(m);
-      this.petalFx.push({ m, v: new Vector3(Math.cos(a) * 0.4, 0.5 + Math.random() * 0.6, Math.sin(a) * 0.4), t: 0, spin: 2 + Math.random() * 4 });
+      this.petalFx.push({ m, v: new Vector3(Math.cos(a) * 0.4, 0.5 + Math.random() * 0.6, Math.sin(a) * 0.4), t: 0, spin: 2 + Math.random() * 4, ground: holder.position.y });
     }
   }
   private animateTrees(t: number, dt: number) {
@@ -1414,7 +1418,8 @@ export class World {
       f.v.y -= 1.2 * dt;
       f.v.multiplyScalar(1 - 0.9 * dt);
       f.m.position.addScaledVector(f.v, dt);
-      if (f.m.position.y < 0.02) { f.m.position.y = 0.02; f.v.set(0, 0, 0); }
+      const ground = (f.ground ?? 0) + .02;
+      if (f.m.position.y < ground) { f.m.position.y = ground; f.v.set(0, 0, 0); }
       f.m.rotation.x += f.spin * dt * (f.m.position.y > 0.03 ? 1 : 0);
       (f.m.material as MeshStandardMaterial).opacity = Math.min(1, Math.max(0, 3.5 - f.t));
     }
@@ -1434,7 +1439,9 @@ export class World {
       this.ghost.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.material = (m.material as MeshStandardMaterial).clone(); (m.material as MeshStandardMaterial).transparent = true; (m.material as MeshStandardMaterial).opacity = 0.6; m.castShadow = false; } });
       this.scene.add(this.ghost);
     }
-    this.ghost.position.set(x, 0, z);
+    const island = placementIslandAt(this.islands, x, z);
+    const local = island && toLocal(island, x, z);
+    this.ghost.position.set(x, island && local ? island.at.y + placementElevation(island.id, local.x, local.z) : 0, z);
     this.ghost.rotation.y = rot;
     this.ghost.traverse((o) => { const m = o as Mesh; if (m.isMesh) (m.material as MeshStandardMaterial).emissive?.set(ok ? '#1a4010' : '#601010'); });
   }
@@ -1605,6 +1612,28 @@ export class World {
     if (Math.abs(d.y) < 1e-4) return null;
     const t = (y - o.y) / d.y;
     return t > 0 ? o.clone().addScaledVector(d, t) : null;
+  }
+
+  pickDecorGround(clientX: number, clientY: number): Vector3 | null {
+    let nearest: Vector3 | null = null;
+    this.setRay(clientX, clientY);
+    const { origin, direction } = this.ray.ray;
+    if (Math.abs(direction.y) < 1e-4) return null;
+    for (const island of placementIslands(this.islands)) {
+      if (island.id === HOME || !island.level) continue;
+      const t = (island.at.y - origin.y) / direction.y;
+      if (t <= 0) continue;
+      const point = origin.clone().addScaledVector(direction, t);
+      for (let n = 0; n < 3; n++) {
+        const local = toLocal(island, point.x, point.z);
+        const height = island.at.y + placementElevation(island.id, local.x, local.z);
+        point.copy(origin).addScaledVector(direction, (height - origin.y) / direction.y);
+      }
+      if (islandPlacementSurface(island, point.x, point.z)
+        && (!nearest || point.distanceToSquared(origin) < nearest.distanceToSquared(origin))) nearest = point;
+    }
+    if (nearest) return nearest;
+    return this.pickGround(clientX, clientY);
   }
 
   /** Where the pointer meets the island's grass level. */

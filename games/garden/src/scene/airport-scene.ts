@@ -1,3 +1,4 @@
+import { runwayGrassRadius } from '../island-placement';
 import { Group, Mesh, MeshStandardMaterial, Vector3, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import type { Garden } from '../sim';
 import { RUNWAYS, RUNWAY_LENGTH, ISLAND_DESIGN, WORLD_PLAN } from '../islands';
@@ -23,10 +24,6 @@ const VISIT_RADIUS = 22;
  */
 export const underDeck = (x: number, z: number) => z > -2.7 && z < 4 || Math.abs(x) < 5.2 && z > 0 && z < 7.4;
 /** A runway segment's footprint: a rounded rectangle under its 12 m deck, wider to the south (+z) under the apron. */
-const segmentOutline = (south: number) => (a: number) => {
-  const c = Math.cos(a) / 5.7, s = Math.sin(a) / (Math.sin(a) > 0 ? south : 4.1);
-  return (c ** 4 + s ** 4) ** -.25;
-};
 /** Island bodies for the present segments, airport-local. */
 export function runwayGround(present: boolean[], season: Season, cargo = false) {
   const geo = new Geo();
@@ -36,7 +33,7 @@ export function runwayGround(present: boolean[], season: Season, cargo = false) 
   present.forEach((here, i) => {
     if (!here) return;
     // No rim stones, and no rim cushions under the deck, which overhangs each segment's ends.
-    island(geo, segmentOutline(i === 1 ? 8 : 4.1), (i - 1) * RUNWAY_LENGTH, 0, 0, 4.2, 2190 + i * 17, season, { vines: 6, pillars: 6, stones: 0, rim: 1.8, keepOut });
+    island(geo, angle => runwayGrassRadius(angle, i === 1), (i - 1) * RUNWAY_LENGTH, 0, 0, 4.2, 2190 + i * 17, season, { vines: 6, pillars: 6, stones: 0, rim: 1.8, keepOut });
   });
   return geo;
 }

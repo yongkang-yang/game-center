@@ -1,3 +1,4 @@
+import { GARDEN_ISLET_WALK } from '../island-placement';
 // The finished Lv3 manor's flower garden: rose arch, cherry tree, bench, winding path and deep flower beds.
 // Built around its own origin; the props the dog walks around come from the shared island rules.
 import { GARDEN_ISLET_PROPS as AT, gardenIsletOutline } from '../islands';
@@ -37,7 +38,7 @@ export function gardenIslet(season: Season, leaves: string[]) {
   for (const s of [-.36, .36]) detail.box(bx, 0, bz + s, .28, .26, .07, P.wooddark);
 
   // From the bridge landing, through the middle and under the arch.
-  for (const [x, z] of [[-1.0, 2.55], [-.72, 2.1], [-.38, 1.62], [.02, 1.15], [.2, .62], [.1, .08], [-.06, -.46], [-.1, -1.0], [-.08, -1.5], [-.08, -2.05]] as const) {
+  for (const [x, z] of GARDEN_ISLET_WALK) {
     detail.ell(x, .022, z, .27, .03, .21, r.choice(['#dfd5c0', '#d5cab4', '#e7dec9']), 7, 3);
     detail.ell(x + r.uniform(.28, .36), .02, z + r.uniform(-.1, .1), .15, .026, .13, r.choice(['#dfd5c0', '#d5cab4']), 6, 3);
   }

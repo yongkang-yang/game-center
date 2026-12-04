@@ -1529,7 +1529,7 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
   if (tool === 'decor' && decorKind && e.pointerType === 'mouse' && !down) {
-    const g = world.pickGround(e.clientX, e.clientY);
+    const g = world.pickDecorGround(e.clientX, e.clientY);
     if (g) { ghostAt = { x: g.x, z: g.z }; world.previewDecor(decorKind, g.x, g.z, decorRot, decorOk(g.x, g.z)); }
     return;
   }
@@ -1578,7 +1578,7 @@ function tap(x: number, y: number, pointer: string) {
       else toast('先在下面选一件装饰');
       return;
     }
-    const g = world.pickGround(x, y);
+    const g = world.pickDecorGround(x, y);
     if (!g) return;
     const near = ghostAt && Math.hypot(ghostAt.x - g.x, ghostAt.z - g.z) < 0.6;
     if (pointer !== 'mouse' && !near) { ghostAt = { x: g.x, z: g.z }; world.previewDecor(decorKind, g.x, g.z, decorRot, decorOk(g.x, g.z)); return; }
@@ -1899,7 +1899,7 @@ function openExpand() {
 // ---------- moving the dog's bed or a tree, aiming the ball (the same select / confirm flow for touch and mouse) ----------
 let petInteraction: { kind: 'bed' | 'ball' | 'tree'; at: Vector3 | null; pending: boolean; treeId?: string } | null = null;
 /** Moving a tree only goes on the main island's grass; the dog's things can also go to the other islands. */
-const pickInteractionGround = (x: number, y: number) => petInteraction?.kind === 'tree' ? world.pickGround(x, y) : world.pickPetGround(x, y);
+const pickInteractionGround = (x: number, y: number) => petInteraction?.kind === 'tree' ? world.pickDecorGround(x, y) : world.pickPetGround(x, y);
 
 function cancelPetInteraction() {
   if (!petInteraction) return;
