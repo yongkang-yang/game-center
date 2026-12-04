@@ -116,6 +116,13 @@ export const emptyExpansion = (): Expansion => ({ site: null, built: [] });
 export const isBuilt = (g: Pick<Garden, 'expansion'>, id: ProjectId) => g.expansion.built.some((b) => b.project === id);
 const FARM_PRODUCERS: Partial<Record<MaterialId, ProjectId>> = { egg: 'farm', fertilizer: 'pigsty', milk: 'barn' };
 type ProjectGarden = Pick<Garden, 'expansion'> & Partial<Pick<Garden, 'islands' | 'warehouse' | 'freight' | 'tropicalIsland' | 'test'>>;
+const RUNWAY_SAMPLES = ['cement', 'steel', 'asphalt'] as const;
+const airportSupplyIslands = (g: ProjectGarden['islands']) => (g?.filter(i => ['farm', 'factory', 'mine'].includes(i.theme)).length ?? 0) >= 2;
+const missingRunwaySamples = (w: ProjectGarden['warehouse']) => RUNWAY_SAMPLES.filter(id => !w || have(w, id) <= 0);
+const freightVehicleName: Record<NonNullable<ProjectInfo['harborDelivery']>, string> = {
+  'flying-sailboat': '帆船', 'lava-airship': '飞艇', 'cargo-plane': '货机', train: '火车', 'cable-car': '缆车',
+};
+
 /** A project must have a source for every material before it takes the shared site. */
 function missingMaterialSource(g: Pick<Garden, 'expansion'>, p: ProjectInfo) {
   return (Object.entries(p.materials) as [MaterialId, number][]).find(([id, n]) => {
@@ -136,11 +143,19 @@ function projectStartError(g: ProjectGarden, p: ProjectInfo) {
   // Name the missing buildings only when they sit on islands the garden already shows (no spoilers for unseen islands).
   if (waiting.length) return waiting.every(r => g.islands?.some(i => i.id === projectOf(r)!.island))
     ? `还要先建成${waiting.map(r => projectOf(r)!.name).join('、')}` : '还要先完成前面的扩建';
-  if ((manorLv3Project(p.id) && p.id !== 'home_final_land' && !isBuilt(g, 'home_final_land'))
-    || (p.airportStart && !airportSupplyReady(g))
-    || (p.harborDelivery && !deliveredToHarbor(g, p.harborDelivery))
-    || (p.freighter && (g.tropicalIsland?.purchasedAt === undefined || g.tropicalIsland.facilities.plane.level <= 0))) {
-    return '还要先完成前面的扩建';
+  if (manorLv3Project(p.id) && p.id !== 'home_final_land' && !isBuilt(g, 'home_final_land')) {
+    return '请先完成最后一圈地皮';
+  }
+  if (p.airportStart) {
+    if (!airportSupplyIslands(g.islands)) return '请先建成两座提供材料的外围岛屿';
+    const samples = missingRunwaySamples(g.warehouse);
+    if (samples.length) return `中央仓库还需各备至少 1 份：${samples.map(id => materialOf(id)!.name).join('、')}`;
+  }
+  if (p.harborDelivery && !deliveredToHarbor(g, p.harborDelivery)) {
+    return `请先让${freightVehicleName[p.harborDelivery]}运货到工业港，并完成至少一次卸货`;
+  }
+  if (p.freighter && (g.tropicalIsland?.purchasedAt === undefined || g.tropicalIsland.facilities.plane.level <= 0)) {
+    return '请先在机场的航空货运面板购买货机';
   }
   const missing = missingMaterialSource(g, p);
   if (missing) return `请先解锁${materialOf(missing)!.name}的来源再开工`;
@@ -162,10 +177,19 @@ function blockingSite(expansion: Expansion, island: IslandId) {
 export function availableProjects(g: ProjectGarden) {
   return PROJECTS.filter(p => !blockingSite(g.expansion, p.island) && !projectStartError(g, p));
 }
+/** Surface actionable logistics gates only once the visible construction prerequisites are met. */
+export function constructionBlockers(g: ProjectGarden): string[] {
+  const hints = new Set<string>();
+  for (const p of PROJECTS) {
+    if (blockingSite(g.expansion, p.island) || isBuilt(g, p.id) || projectClosed(g, p) || !p.requires.every(id => isBuilt(g, id))) continue;
+    const reason = projectStartError(g, p);
+    if (reason) hints.add(reason);
+  }
+  return [...hints];
+}
 /** Two working satellites and a real first delivery from the tier-three economy. */
 export function airportSupplyReady(g: Partial<Pick<Garden, 'islands' | 'warehouse' | 'freight' | 'tropicalIsland'>>) {
-  return (g.islands?.filter(i => ['farm', 'factory', 'mine'].includes(i.theme)).length ?? 0) >= 2
-    && !!g.warehouse && (['cement', 'steel', 'asphalt'] as const).every(id => have(g.warehouse!, id) > 0);
+  return airportSupplyIslands(g.islands) && !missingRunwaySamples(g.warehouse).length;
 }
 /** Completion is the only authority for the inaugural flight and its durable date. */
 export function airportOpened(g: Pick<Garden, 'expansion'>): Built | undefined {

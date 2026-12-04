@@ -1,14 +1,21 @@
-import { AdditiveBlending, ConeGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry } from 'three';
+import { AdditiveBlending, ConeGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight, SphereGeometry } from 'three';
 import { loadModel, loadProgress } from '../loading';
 import { lighthouseStatus, type Lighthouse } from '../lighthouse';
 import { Geo, P } from './artisan';
+import { finishManorFacade } from './manor-model';
+import { keeperHut } from './scenery';
 
-/** Tower only: the island, cottage and trees continue to belong to World.buildDistant(). */
+/** Tower and keeper's cottage: the island and tree continue to belong to World.buildDistant(). */
 export class LighthouseScene {
   readonly group = new Group();
   readonly lighthouseLamp = new Mesh(new SphereGeometry(.28, 8, 6), new MeshBasicMaterial({ color: P.window2, fog: false }));
   private fallback: Group;
   private tower?: Group;
+  private keeper = new Group();
+  private keeperFallback: Group;
+  private keeperLod?: Group;
+  private keeperFull?: Group;
+  private keeperLight = new PointLight('#ffd08a', 0, 4.5, 1.6);
   private tank = new Group();
   private lenses = new Group();
   private beam = new Mesh(new ConeGeometry(2, 1, 12, 1, true).translate(0, -.5, 0).rotateX(Math.PI / 2),
@@ -33,8 +40,17 @@ export class LighthouseScene {
     this.fallback = g.toGroup({ cast: false, receive: false });
     this.lighthouseLamp.position.set(0, 4.55, 0);
     this.beam.position.copy(this.lighthouseLamp.position);
-    this.group.add(this.fallback, this.lighthouseLamp, this.tank, this.lenses, this.beam);
-    // Never add the distant tower to startup's required model set.
+    // Keeper's cottage at world (-35.4, -3, -29.2), using the guest cottage model with procedural fallback.
+    this.keeper.name = 'lighthouse-keeper-cottage';
+    this.keeper.position.set(-2.4, 0, 1.3);
+    this.keeper.rotation.y = .42;
+    const kg = new Geo();
+    keeperHut(kg, 0, 0, 0, .55);
+    this.keeperFallback = kg.toGroup({ cast: false, receive: false });
+    this.keeperLight.position.set(0, .9, 1.15);
+    this.keeper.add(this.keeperFallback, this.keeperLight);
+    this.group.add(this.fallback, this.keeper, this.lighthouseLamp, this.tank, this.lenses, this.beam);
+    // Never add the distant tower or keeper's cottage to startup's required model set.
     void loadProgress.when('scene').then(async () => {
       try {
         const gltf = await loadModel(`${import.meta.env.BASE_URL}models/lighthouse/lighthouse-lod.glb`);
@@ -42,7 +58,22 @@ export class LighthouseScene {
         this.showTower();
         this.anchor(gltf.scene);
       } catch { /* Keep the existing silhouette if download/decode fails. */ }
+      try {
+        const gltf = await loadModel(`${import.meta.env.BASE_URL}models/manor/cottage-guest.lod.glb`);
+        this.keeperLod = this.prepareKeeper(gltf.scene);
+        this.keeper.add(this.keeperLod);
+        this.showTower();
+      } catch { /* Keep the fallback keeper hut if download/decode fails. */ }
     });
+  }
+  private prepareKeeper(scene: Group) {
+    const model = scene.clone(true);
+    model.scale.setScalar(.96);
+    model.traverse(o => {
+      o.userData.lighthouse = true;
+      if (o instanceof Mesh) { finishManorFacade(o, true); o.castShadow = true; o.receiveShadow = true; }
+    });
+    return model;
   }
   private prepareTower(model: Group) {
     model.traverse((o) => {
@@ -62,6 +93,10 @@ export class LighthouseScene {
     if (this.tower) this.tower.visible = full;
     if (this.lod) this.lod.visible = !full;
     this.fallback.visible = !full && !this.lod;
+    const fullKeeper = !!this.keeperFull && this.detailed;
+    if (this.keeperFull) this.keeperFull.visible = fullKeeper;
+    if (this.keeperLod) this.keeperLod.visible = !fullKeeper;
+    this.keeperFallback.visible = !fullKeeper && !this.keeperLod;
   }
   private anchor(model: Group) {
     const marker = model.getObjectByName('lighthouse-lamp-anchor');
@@ -78,6 +113,11 @@ export class LighthouseScene {
       this.tower = gltf.scene; this.prepareTower(gltf.scene); this.group.add(gltf.scene);
       this.showTower(); this.anchor(gltf.scene);
     }).catch(() => { /* LOD or procedural silhouette stays available. */ });
+    void loadModel(`${import.meta.env.BASE_URL}models/manor/cottage-guest.glb`).then((gltf) => {
+      this.keeperFull = this.prepareKeeper(gltf.scene);
+      this.keeper.add(this.keeperFull);
+      this.showTower();
+    }).catch(() => { /* LOD or fallback keeper hut stays available. */ });
   }
   sync(l: Lighthouse, now: number) {
     this.state = l; this.offset = now - Date.now();
@@ -122,5 +162,6 @@ export class LighthouseScene {
     this.beam.scale.set(1 + (this.state?.power ?? 1) * .3, 1, s?.range ?? 45);
     this.beam.rotation.y = t * .32;
     (this.beam.material as MeshBasicMaterial).opacity = .045 * weak;
+    this.keeperLight.intensity = night ? 1.4 : 0;
   }
 }

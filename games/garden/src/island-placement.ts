@@ -122,7 +122,7 @@ export function islandPlacementClear(island: Island, x: number, z: number, margi
     case 'resource-snow':
       return !box(SNOW_PADS.mine, 1.8, 1.8) && !box(SNOW_PADS.station, 2.4, 2.25)
         && !box(SNOW_PADS.mountain, 5.35, 4.35)
-        && !box(toLocal(island, SNOW_CABLE_FROM.x, SNOW_CABLE_FROM.z + .7), 1.45, 1.65);
+        && !box(toLocal(island, SNOW_CABLE_FROM.x + .7, SNOW_CABLE_FROM.z), 1.65, 1.45);
     case 'resource-tropical':
       return !pad(TROPICAL_PADS.seed) && !pad(TROPICAL_PADS.herb) && !pad(TROPICAL_PADS.depot)
         && !box(TROPICAL_PADS.jungle, 2.9, 2.4) && p.z < 4.8 - margin;
@@ -136,7 +136,7 @@ export function islandPlacementClear(island: Island, x: number, z: number, margi
         && !railPlacementBlocked(x, z, .62 + margin);
     case 'runway':
       return !box({ x: 0, z: 0 }, 6, 2.3) && !box({ x: 0, z: 3 }, 6, .65)
-        && !circle({ x: 3.8, z: -3 }, .2)
+        && (island.id === 'runway-1' || !circle({ x: 3.8, z: -3 }, .2))
         && !((island.id === 'runway-2' || island.id === 'runway-3') && box({ x: island.id === 'runway-2' ? 0 : -6.15, z: 5.7 }, 4.45, 1.95))
         && !(Math.abs(x - AIRPORT_AT.x - CARGO_APRON.x) < CARGO_APRON.width / 2 + margin
           && (Math.abs(z - AIRPORT_AT.z - CARGO_APRON.z) < CARGO_APRON.depth / 2 + margin

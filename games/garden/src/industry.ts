@@ -8,6 +8,7 @@ import { ledgerTransfer } from './warehouse.js';
 
 export type AdvancedFactory = 'blacksmith' | 'mixer' | 'refinery';
 export type FactoryId = 'sawmill' | 'brick_kiln' | 'glass_workshop' | AdvancedFactory;
+export const REFINERY_FOOTPRINT = { halfWidth: .6, halfDepth: .65 };
 export interface FactoryInfo {
   id: FactoryId; name: string; x: number; z: number; height: number;
   recipes: Recipe[];
@@ -24,7 +25,7 @@ export const FACTORIES: FactoryInfo[] = [
       { id: 'cement', name: '拌制水泥', inputs: { brick: 2, stone: 2 }, output: 'cement', amount: 2, minutes: 720 },
       { id: 'asphalt', name: '拌制跑道沥青', inputs: { cement: 2, stone: 2 }, output: 'asphalt', amount: 2, minutes: 720, level: 2 },
     ] },
-  { id: 'refinery', name: '炼油设施', x: 2, z: -2.5, height: 2.4,
+  { id: 'refinery', name: '炼油设施', x: 5.45, z: -3.65, height: 2.4,
     recipes: [{ id: 'fuel', name: '精炼燃油', inputs: { crude: 2 }, output: 'fuel', amount: 1, minutes: 30 }] },
   { id: 'sawmill', name: '锯木坊', x: -2.6, z: -1.8, height: 2.8,
     recipes: [{ id: 'plank', name: '锯一块木板', inputs: { wood: 2 }, output: 'plank', amount: 1, minutes: 5 }] },

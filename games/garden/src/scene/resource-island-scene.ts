@@ -7,8 +7,9 @@ import type { Garden } from '../sim';
 import { FACTORY, ISLAND_DESIGN } from '../islands';
 import { FACILITIES, POINTS, RESOURCE_ISLAND, RESOURCE_LINE, PORT_DEPOT, pointDepot, hasResourceIsland } from '../resource-island';
 import { stockSP, type Stock } from '../materials';
-import { PORT_SAILBOAT_BERTH, PORT_SAILBOAT_PIER, RESOURCE_ASSETS, RESOURCE_PADS } from '../resource-island-assets';
+import { BEACH_PORT_LV3_MODEL, PORT_SAILBOAT_BERTH, PORT_SAILBOAT_PIER, RESOURCE_ASSETS, RESOURCE_PADS } from '../resource-island-assets';
 import { loadModel } from '../loading';
+import { cachedLodModel } from './model-cache';
 import { Geo, P, Rand, barrel, lantern } from './artisan';
 import * as art from './scenery';
 import { badge } from './props';
@@ -50,6 +51,8 @@ export class ResourceIslandScene {
   readonly boat = new Group();
   private detail = new Group();
   private distant = new Group();
+  private portBuilding = new Group();
+  private portModel: Object3D | null = null;
   private pier = new Group();
   private boatCargo = new Group();
   private garden?: Garden;
@@ -58,6 +61,8 @@ export class ResourceIslandScene {
   private detailed = false;
   private low = false;
   private revision = 0;
+  private pendingDetail: Generator<void> | null = null;
+  private terrainReady = false;
   private loaded: Object3D[] = [];
   private boatLoaded: Object3D[] = [];
   private boatRevision = 0;
@@ -75,7 +80,13 @@ export class ResourceIslandScene {
     silhouette.ell(0, -1.7, 0, 6.1, 2.8, 5.7, P.rock1, 10, 4);
     silhouette.ell(0, -.02, 0, 6.15, .22, 5.7, P.grass, 12, 3);
     silhouette.ell(.4, 1.25, -2.7, 3.6, 2.1, 2.4, '#a9b3a1', 9, 4);
-    this.distant.add(geometry(silhouette));
+    const distant = silhouette.toGroup({ cast: false, receive: false });
+    distant.traverse((object) => { object.userData.noAO = true; });
+    this.distant.add(distant);
+    const port = RESOURCE_PADS.port;
+    this.portBuilding.position.set(port.x, port.y, port.z);
+    this.portBuilding.userData.resource = 'show';
+    this.group.add(this.portBuilding);
     // Built along local +x (outward from the port), then turned to face the beach island.
     const dock = new Geo();
     dock.box(1.1, -.08, 0, 2.6, .16, 1.4, P.woodmid);
@@ -96,11 +107,29 @@ export class ResourceIslandScene {
   sync(g: Garden, now: number) {
     this.garden = g; this.clock = now - Date.now();
     this.group.visible = hasResourceIsland(g) || g.expansion.site?.project === RESOURCE_ISLAND;
+    if (!this.group.visible && this.detailed) {
+      this.clearDetail();
+      this.detailed = false;
+    }
     this.pier.visible = !!platformLevel(g, 'sailboat') || (hasResourceIsland(g) && !!g.resourceIsland.facilities.port.level);
     this.boat.visible = hasResourceIsland(g) && !!g.resourceIsland.facilities.sailboat.level;
     this.pickables.splice(0, this.pickables.length, ...(this.group.visible ? [this.group] : []), ...(this.boat.visible ? [this.boat] : []), ...(this.pier.visible ? [this.pier] : []));
+    this.updatePortModel();
   }
+  private updatePortModel = () => {
+    const g = this.garden;
+    this.portBuilding.visible = !!g && hasResourceIsland(g) && g.resourceIsland.facilities.port.level === 3;
+    if (!this.portBuilding.visible) return;
+    const model = cachedLodModel(BEACH_PORT_LV3_MODEL, this.detailed && !this.low, this.updatePortModel);
+    if (model && model !== this.portModel) {
+      this.portModel = model;
+      this.portBuilding.clear();
+      this.portBuilding.add(model.clone(true));
+    }
+  };
   private clearDetail() {
+    this.pendingDetail = null;
+    this.terrainReady = false;
     // Artisan palette/glow materials are shared by the world; only dispose owned geometries here.
     this.detail.traverse((o) => {
       if (o instanceof Mesh && !o.userData.resourceModel) { o.geometry.dispose(); if (o.userData.ownedMaterial) (o.material as MeshStandardMaterial).dispose(); }
@@ -138,9 +167,20 @@ export class ResourceIslandScene {
     }).catch(() => { /* Missing GLBs retain the independent placeholder. */ });
     return node;
   }
-  private buildDetail() {
-    this.clearDetail(); const g = this.garden!, r = new Rand(226);
-    const base = new Geo(); art.island(base, beachGrassRadius, 0, 0, 0, 4.8, 226, 'summer', { vines: 12, pillars: 9, stones: 12 });
+  private *buildDetail(g: Garden): Generator<void> {
+    // Pads are available for picking throughout construction, while the distant terrain stays visible.
+    const pads = FACILITIES.filter(id => id !== 'sailboat').map(id => {
+      const pad = RESOURCE_PADS[id], root = new Group();
+      root.position.set(pad.x, pad.y, pad.z); root.userData.resource = 'show'; root.name = `${id}-pad`;
+      const ground = new Geo(); ground.box(0, 0, 0, 1.8, .08, 1.6, id === 'sand' ? '#e5d2aa' : P.stone2);
+      root.add(geometry(ground));
+      this.detail.add(root);
+      return [id, root] as const;
+    });
+    yield;
+    const r = new Rand(226);
+    const base = new Geo();
+    yield* art.islandSteps(base, beachGrassRadius, 0, 0, 0, 4.8, 226, 'summer', { vines: 12, pillars: 9, stones: 12 });
     base.ell(-.2, .01, 3.1, 5.2, .13, 2.5, '#d8c49a', 18, 3);
     this.mount('base', geometry(base), this.detail);
     const mountain = new Geo();
@@ -149,25 +189,26 @@ export class ResourceIslandScene {
       mountain.ell(x, 2.5 * scale, z, 1.4 * scale, 1.4 * scale, 1.1 * scale, P.stone2, 8, 4);
     }
     this.mount('mountain', geometry(mountain), this.detail);
-    const forest = new Geo();
-    for (let k = 0; k < (this.low ? 6 : 16); k++) {
-      const x = r.uniform(-4.8, 3.8), z = r.uniform(-4.2, -1.4);
-      art.tree(forest, r, x, z, r.uniform(.3, .5), [P.leaf, P.leaf2, P.leaf3], false);
-    }
-    this.mount('forest', geometry(forest), this.detail);
     const water = new Mesh(new PlaneGeometry(13.8, 4.2, 1, 1), new MeshStandardMaterial({ color: '#82b9bd', roughness: .35, transparent: true, opacity: .82 }));
     water.userData.ownedMaterial = true;
     water.name = 'coastal-water-plane'; water.rotation.x = -Math.PI / 2; water.position.set(0, -.16, 5.2); water.raycast = () => {};
     this.detail.add(water);
-    for (const id of FACILITIES) {
-      if (id === 'sailboat') continue;
-      const f = g.resourceIsland.facilities[id], pad = RESOURCE_PADS[id], root = new Group();
-      root.position.set(pad.x, pad.y, pad.z); root.userData.resource = 'show'; root.name = `${id}-pad`; this.detail.add(root);
+    this.terrainReady = true;
+    yield;
+    const forest = new Geo();
+    for (let k = 0; k < (this.low ? 6 : 16); k++) {
+      if (k && k % 4 === 0) yield;
+      const x = r.uniform(-4.8, 3.8), z = r.uniform(-4.2, -1.4);
+      art.tree(forest, r, x, z, r.uniform(.3, .5), [P.leaf, P.leaf2, P.leaf3], false);
+    }
+    this.mount('forest', geometry(forest), this.detail);
+    for (const [id, root] of pads) {
+      yield;
+      const f = g.resourceIsland.facilities[id];
       const level = Math.max(f.level, f.construction ? 1 : 0);
-      const ground = new Geo(); ground.box(0, 0, 0, 1.8, .08, 1.6, id === 'sand' ? '#e5d2aa' : P.stone2);
-      root.add(geometry(ground));
       if (!level) { const marker = badge('建', '#bc8653', .5); marker.position.y = .7; root.add(marker); continue; }
-      for (let lv = 1; lv <= f.level; lv++) {
+      const proceduralLevels = id === 'port' && f.level === 3 ? 0 : f.level;
+      for (let lv = 1; lv <= proceduralLevels; lv++) {
         const part = new Geo();
         if (id === 'port') {
           part.box(0, .12 + (lv - 1) * .08, (lv - 1) * .45, 1.6 + lv * .35, .12, 2, P.woodmid);
@@ -185,7 +226,10 @@ export class ResourceIslandScene {
         }
         this.mount(`${id}-${lv}`, geometry(part), root, lv > 1);
       }
-      const label = badge(f.construction ? '工' : { logging: '木', quarry: '石', sand: '沙', port: '港' }[id], '#78936a', .45); label.position.set(0, f.construction ? 1.8 : 1.65, .2); root.add(label);
+      const label = badge(f.construction ? '工' : { logging: '木', quarry: '石', sand: '沙', port: '港' }[id], '#78936a', .45);
+      const labelHeight = id === 'port' && f.level === 3 ? 1.94 : f.construction ? 1.8 : 1.65;
+      label.position.set(0, labelHeight, .2);
+      root.add(label);
       if (f.construction) {
         const scaffolding = new Geo(); for (const x of [-.9, .9]) scaffolding.box(x, .1, .65, .09, 1.7, .09, P.woodlight);
         root.add(geometry(scaffolding));
@@ -223,13 +267,24 @@ export class ResourceIslandScene {
   update(t: number, camera: Vector3, target: Vector3, low: boolean, night: boolean) {
     if (!this.garden || !this.group.visible) return;
     const detailed = target.distanceTo(this.group.position) < 22 || camera.distanceTo(this.group.position) < 28;
-    const wasDetailed = this.detailed; this.detailed = detailed;
-    const present = (stock?: Stock) => Object.entries(stock ?? {}).filter(([, n]) => n! > 0).map(([id]) => id).sort();
-    const g = this.garden, key = JSON.stringify([FACILITIES.map((id) => [g.resourceIsland.facilities[id].level, g.resourceIsland.facilities[id].construction?.target]),
-      POINTS.map((id) => present(g.freight.depots[pointDepot(id)]?.stock)), present(g.freight.depots[PORT_DEPOT]?.stock), low]);
-    if (detailed && (!wasDetailed || key !== this.key)) { this.low = low; this.key = key; this.buildDetail(); }
+    const wasDetailed = this.detailed, wasLow = this.low;
+    this.detailed = detailed;
+    const g = this.garden;
+    if (detailed) {
+      const present = (stock?: Stock) => Object.entries(stock ?? {}).filter(([, n]) => n! > 0).map(([id]) => id).sort();
+      const key = JSON.stringify([FACILITIES.map((id) => [g.resourceIsland.facilities[id].level, g.resourceIsland.facilities[id].construction?.target]),
+        POINTS.map((id) => present(g.freight.depots[pointDepot(id)]?.stock)), present(g.freight.depots[PORT_DEPOT]?.stock), low]);
+      if (!wasDetailed || key !== this.key) {
+        this.clearDetail();
+        this.low = low;
+        this.key = key;
+        this.pendingDetail = this.buildDetail(g);
+      }
+      if (this.pendingDetail?.next().done) this.pendingDetail = null;
+    }
     if (!detailed && wasDetailed) this.clearDetail();
-    this.detailed = detailed; this.detail.visible = detailed; this.distant.visible = !detailed;
+    if (wasDetailed !== detailed || wasLow !== this.low) this.updatePortModel();
+    this.detail.visible = detailed; this.distant.visible = !this.terrainReady;
     const water = this.detail.getObjectByName('coastal-water-plane');
     if (water) water.position.y = -.16 + Math.sin(t * .4) * .012;
     if (!this.boat.visible) return;

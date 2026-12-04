@@ -103,9 +103,9 @@ assert.deepEqual(wxz(restored.trees[0]), { x: expanded.x, y: expanded.y, z: expa
 // Both actions work on the other built islands and keep their positions relative to the owning island.
 for (const [id, lx, lz, blockedX, blockedZ] of [
   ['garden-islet', 1, 2, .2, .62], ['farm', -3.5, -1, .9, -1.75],
-  ['resource-beach', 5, -.5, -.2, 3.1], ['resource-snow', 6, -1, -4, 2],
+  ['resource-beach', 5, -.5, -.2, 3.1], ['resource-snow', 0, 4, -4, 2],
   ['resource-volcano', 4, -5, -2, -3], ['resource-tropical', 3, -1, 3.15, 1.35],
-  ['runway-1', -3, -3, 0, 0], ['runway-2', -3, -3, 0, 0],
+  ['runway-2', -3, -3, 0, 0], ['runway-3', -3, -3, 0, 0],
 ] as const) {
   const local = newGarden('Placement surfaces', { id: 'a', nick: 'A' }, t0);
   const island = { ...ISLAND_DESIGN[id], level: 1 };
@@ -124,7 +124,7 @@ for (const [id, lx, lz, blockedX, blockedZ] of [
 }
 
 for (const [id, lx, lz] of [
-  ['flower-islet', 1.5, .5], ['lighthouse', 2.75, 0], ['runway-3', 0, -2.8],
+  ['flower-islet', 1.5, .5], ['lighthouse', 2.75, 0], ['runway-1', 0, -2.8],
 ] as const) {
   const local = newGarden('Reserved ground', { id: 'a', nick: 'A' }, t0);
   const island = { ...ISLAND_DESIGN[id], level: 1 };

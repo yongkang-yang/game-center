@@ -15,25 +15,30 @@ import type { Object3D, Material } from 'three';
  * cottage meets the grass). Rendered at half resolution; sprites, transparent things, the sky dome
  * and the sea are left out of the normal/depth pass so they never cast AO halos.
  */
-type Vis = { _overrideVisibility(): void; _restoreVisibility(): void };
-const base = GTAOPass.prototype as unknown as Vis;
 class SoftAO extends GTAOPass {
   private hidden: Object3D[] = [];
   setSize(w: number, h: number) { super.setSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2))); }
+  override render(...args: Parameters<GTAOPass['render']>) {
+    // The preceding beauty pass already rendered shadows. AO reads normals and depth only.
+    const shadow = args[0].shadowMap;
+    const { autoUpdate, needsUpdate } = shadow;
+    shadow.autoUpdate = shadow.needsUpdate = false;
+    try { super.render(...args); }
+    finally { Object.assign(shadow, { autoUpdate, needsUpdate }); }
+  }
   _overrideVisibility() {
-    base._overrideVisibility.call(this);
-    this.scene.traverse((o) => {
-      if (!o.visible) return;
+    this.scene.traverseVisible((o) => {
       const m = (o as unknown as { material?: Material | Material[] }).material;
       const mat = Array.isArray(m) ? m[0] : m;
-      if ((o as { isSprite?: boolean }).isSprite || o.userData.noAO || (mat && (mat.transparent || (mat as { isShaderMaterial?: boolean }).isShaderMaterial))) {
+      const primitive = o as Object3D & { isPoints?: boolean; isLine?: boolean; isLine2?: boolean; isSprite?: boolean };
+      if (primitive.isPoints || primitive.isLine || primitive.isLine2 || primitive.isSprite || o.userData.noAO ||
+        (mat && (mat.transparent || (mat as { isShaderMaterial?: boolean }).isShaderMaterial))) {
         o.visible = false;
         this.hidden.push(o);
       }
     });
   }
   _restoreVisibility() {
-    base._restoreVisibility.call(this);
     for (const o of this.hidden) o.visible = true;
     this.hidden.length = 0;
   }

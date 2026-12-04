@@ -31,7 +31,7 @@ export interface HomeManifest {
  * A night-glow mask for the shell's painted texture: the pale, slightly blue window glass lights up,
  * the cream walls, white blossoms and everything else stay dark. Returns null without a DOM (tests).
  */
-function glassMask(image: CanvasImageSource & { width: number; height: number }): CanvasTexture | null {
+export function glassMask(image: CanvasImageSource & { width: number; height: number }): CanvasTexture | null {
   if (typeof document === 'undefined' || !image?.width) return null;
   const size = Math.min(1024, image.width), canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;

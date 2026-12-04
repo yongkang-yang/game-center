@@ -1,17 +1,18 @@
-import { Group, Mesh, PointLight } from 'three';
+import { Box3, Group, Mesh, MeshStandardMaterial, PointLight, Vector3 } from 'three';
 import { Geo, GLOW_MAT, P, Rand, lantern } from './artisan';
 import { cypress } from './scenery';
-import { finishManorFacade } from './manor-model';
+import { glassMask } from './home';
 import { loadModel } from '../loading';
 import { SECONDARY_COTTAGE, secondaryCottageVisible, type SecondaryCottageState } from '../secondary-cottage';
 
-/** Exterior only; the existing main cottage remains the interactive home. */
+/** Exterior only; displays the original Lv1 cottage beside the upgraded Lv3 manor. */
 export class SecondaryCottage {
  readonly group = new Group();
- private key = '';
+ private loaded = false;
  private revision = 0;
  private night = false;
  private porchLight: PointLight | null = null;
+ private windowMats: MeshStandardMaterial[] = [];
  constructor(private glow = GLOW_MAT) {
   this.group.name = 'secondary-cottage';
   this.group.position.set(SECONDARY_COTTAGE.x, 0, SECONDARY_COTTAGE.z);
@@ -22,23 +23,43 @@ export class SecondaryCottage {
  setNight(night: boolean) {
   this.night = night;
   if (this.porchLight) this.porchLight.intensity = night ? 2.2 : 0;
+  for (const m of this.windowMats) m.emissiveIntensity = night ? 1.05 : 0;
  }
- sync(g: SecondaryCottageState, low: boolean) {
+ sync(g: SecondaryCottageState, _low: boolean) {
   this.group.visible = secondaryCottageVisible(g);
-  if (!this.group.visible) return;
-  const key = low ? 'cottage-guest.lod' : 'cottage-guest';
-  if (key === this.key) return;
-  this.key = key;
+  if (!this.group.visible || this.loaded) return;
+  this.loaded = true;
   const revision = ++this.revision;
-  void loadModel(`./models/manor/${key}.glb`).then(({scene}) => {
+  void loadModel('./models/interior/cottage-shell.glb').then(({ scene }) => {
    if (revision !== this.revision) return;
+   const holder = new Group();
    const model = scene.clone(true);
-   model.traverse(o => { if (o instanceof Mesh) { finishManorFacade(o, true); o.castShadow = true; o.receiveShadow = true; } });
+   const glowMats: MeshStandardMaterial[] = [];
+   model.traverse(o => {
+    if (!(o instanceof Mesh)) return;
+    o.castShadow = true; o.receiveShadow = true;
+    const cloned = (o.material as MeshStandardMaterial).clone();
+    const mask = cloned.map && glassMask(cloned.map.image as CanvasImageSource & { width: number; height: number });
+    if (mask) {
+      cloned.emissiveMap = mask;
+      cloned.emissive.set('#ffc56e');
+      cloned.emissiveIntensity = this.night ? 1.05 : 0;
+      glowMats.push(cloned);
+    }
+    o.material = cloned;
+   });
+   // Fit the original Lv1 cottage cleanly inside the secondary yard fence with generous breathing room.
+   model.scale.setScalar(.50);
+   model.updateMatrixWorld(true);
+   const box = new Box3().setFromObject(model);
+   const center = box.getCenter(new Vector3());
+   model.position.set(-center.x, -box.min.y, -center.z - .14);
+   holder.add(model);
    const detailGeo = new Geo(), rand = new Rand(309);
-   lantern(detailGeo, .82, .92, 0, .54);
+   lantern(detailGeo, 1.12, .90, 0, .42);
    // Rear framing cypresses
-   cypress(detailGeo, rand, -1.18, -.55, .52, false);
-   cypress(detailGeo, rand, 1.15, -.50, .46, false);
+   cypress(detailGeo, rand, -1.20, -.55, .52, false);
+   cypress(detailGeo, rand, 1.16, -.50, .46, false);
 
    // Low wooden rail fence + stone curb enclosing the front yard (matching Lv3 reference)
    const fenceSegments: readonly [number, number, number, number][] = [
@@ -56,37 +77,20 @@ export class SecondaryCottage {
      detailGeo.cyl([x0, .25, z0], [x1, .25, z1], .022, P.woodmid, 5);
      detailGeo.cyl([x0, .13, z0], [x1, .13, z1], .020, P.woodmid, 5);
    }
-   // Left-side wooden pergola draped with purple wisteria & green vines (Lv3 reference)
-   const px0 = -1.28, px1 = -.58, pz0 = .22, pz1 = .86, ph = .96;
-   for (const [px, pz] of [[px0, pz0], [px0, pz1], [px1, pz0], [px1, pz1]] as const) {
-     detailGeo.cyl([px, 0, pz], [px, ph, pz], .034, P.wooddark, 6);
-   }
-   detailGeo.cyl([px0, ph, pz0], [px1, ph, pz0], .028, P.woodmid, 5);
-   detailGeo.cyl([px0, ph, pz1], [px1, ph, pz1], .028, P.woodmid, 5);
-   for (let k = 0; k <= 4; k++) {
-     const x = px0 + (px1 - px0) * k / 4;
-     detailGeo.cyl([x, ph + .02, pz0], [x, ph + .02, pz1], .022, P.woodlight, 5);
-     detailGeo.ell(x, ph + .06, (pz0 + pz1) / 2, .12, .06, .34, rand.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-     // Hanging purple wisteria clusters
-     for (let w = 0; w < 2; w++) {
-       const wz = pz0 + .14 + w * .42 + rand.uniform(-.06, .06);
-       detailGeo.ell(x, ph - .05, wz, .048, .10, .048, rand.choice(['#b888e0', '#9f6bd4', '#cfa8f0']), 5, 3);
-     }
-   }
-   // Colorful front flowerbeds & planters along the fence
+   // Colorful front & side flowerbeds framing the cottage's built-in vine porch
    for (const [fx, fz] of [
-     [-1.12, .96], [-.76, .98], [-.48, .98], [.52, .98], [.86, .98], [1.16, .92], [1.24, .52],
+     [-1.24, .54], [-1.18, .88], [-.82, .98], [-.50, .98], [.50, .98], [.84, .98], [1.22, .52],
    ] as const) {
      detailGeo.ell(fx, .09, fz, .12, .085, .11, rand.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
      detailGeo.ell(fx, .16, fz, .052, .042, .052, rand.choice([P.pink, P.purple, P.white, P.yellow]), 5, 3);
    }
-   model.add(detailGeo.toGroup({ glow: this.glow, receive: true }));
+   holder.add(detailGeo.toGroup({ glow: this.glow, receive: true }));
    const light = new PointLight('#ffd08a', this.night ? 2.2 : 0, 5.2, 1.4);
    light.position.set(.12, .78, .92);
-   model.add(light);
+   holder.add(light);
    this.porchLight = light;
-   // Geometry/materials are owned by loadModel's cache, including both quality tiers.
-   this.group.clear(); this.group.add(model);
-  }).catch(() => { /* An optional exterior must not prevent opening the garden. */ });
+   this.windowMats = glowMats;
+   this.group.clear(); this.group.add(holder);
+  }).catch(() => { this.loaded = false; /* An optional exterior must not prevent opening the garden. */ });
  }
 }
