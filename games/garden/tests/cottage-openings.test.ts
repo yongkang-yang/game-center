@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Box3, Group, Mesh, MeshStandardMaterial } from 'three';
-import { addCottageOpenings, LV2_OPENINGS, LV3_OPENINGS, type Opening } from '../src/scene/cottage-openings';
+import { addCottageOpenings, frontDoor, LV2_OPENINGS, LV3_OPENINGS, type Opening } from '../src/scene/cottage-openings';
 
 
 for (const [label, openings] of [['lv2', LV2_OPENINGS], ['lv3', LV3_OPENINGS]] as const) {
@@ -33,6 +33,7 @@ for (const [label, openings] of [['lv2', LV2_OPENINGS], ['lv3', LV3_OPENINGS]] a
 }
 
 // The Lv3 front door kit is centred on the painted doorway, not the porch hit box.
-const lv3Door = LV3_OPENINGS.find(o => o.name === 'front-door')!;
+const lv3Door = frontDoor(LV3_OPENINGS);
+assert.equal(frontDoor(LV2_OPENINGS).name, 'front-door');
 assert.ok(Math.abs(lv3Door.u + .081) < .01);
 console.log('cottage openings: measured kits, glass in front of paint, budget passed');

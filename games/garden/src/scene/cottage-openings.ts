@@ -25,7 +25,7 @@ export interface Opening {
   top: 'arch' | 'flat' | 'round';
   /** Facade plane: z for front/back, x for left/right. */
   wall: number;
-  /** Outermost point of the painted opening, along the same axis as `wall`. */
+  /** Outermost shell point inside the full glass outline (ignoring porch railings), along the `wall` axis. */
   paint: number;
 }
 
@@ -38,38 +38,38 @@ const DOOR = '#8b5532', DOOR_PANEL = '#704022', DOOR_SEAM = '#542e17', IRON = '#
 
 /** Measured from cottage-lv2.glb (glTF space, before the runtime uniform scale). */
 export const LV2_OPENINGS: readonly Opening[] = [
-  { name: 'front-gable', facade: 'front', kind: 'window', u: .02, y0: 1.249, w: .30, h: .40, top: 'arch', wall: .859, paint: .835 },
-  { name: 'front-gable-left', facade: 'front', kind: 'window', u: -1.196, y0: 1.009, w: .11, h: .15, top: 'arch', wall: .860, paint: .839 },
-  { name: 'front-gable-right', facade: 'front', kind: 'window', u: 1.255, y0: 1.009, w: .11, h: .15, top: 'arch', wall: .861, paint: .838 },
-  { name: 'front-wing-left', facade: 'front', kind: 'window', u: -1.188, y0: .504, w: .22, h: .28, top: 'arch', wall: .886, paint: .861 },
-  { name: 'front-wing-right', facade: 'front', kind: 'window', u: 1.243, y0: .504, w: .23, h: .28, top: 'arch', wall: .886, paint: .860 },
+  { name: 'front-gable', facade: 'front', kind: 'window', u: .02, y0: 1.249, w: .30, h: .40, top: 'arch', wall: .859, paint: .838 },
+  { name: 'front-gable-left', facade: 'front', kind: 'window', u: -1.196, y0: 1.009, w: .11, h: .15, top: 'arch', wall: .860, paint: .864 },
+  { name: 'front-gable-right', facade: 'front', kind: 'window', u: 1.255, y0: 1.009, w: .11, h: .15, top: 'arch', wall: .861, paint: .865 },
+  { name: 'front-wing-left', facade: 'front', kind: 'window', u: -1.188, y0: .504, w: .22, h: .28, top: 'arch', wall: .886, paint: .865 },
+  { name: 'front-wing-right', facade: 'front', kind: 'window', u: 1.243, y0: .504, w: .23, h: .28, top: 'arch', wall: .886, paint: .864 },
   { name: 'front-tower', facade: 'front', kind: 'window', u: -.46, y0: 2.088, w: .15, h: .15, top: 'round', wall: .267, paint: .284 },
   { name: 'front-door', facade: 'front', kind: 'door', u: .037, y0: .17, w: .35, h: .63, top: 'arch', wall: .920, paint: .936 },
-  { name: 'back-tower', facade: 'back', kind: 'window', u: -.47, y0: 2.096, w: .14, h: .14, top: 'round', wall: -.204, paint: -.218 },
-  { name: 'back-gable', facade: 'back', kind: 'window', u: .02, y0: 1.616, w: .15, h: .27, top: 'flat', wall: -.429, paint: -.421 },
-  { name: 'back-centre', facade: 'back', kind: 'window', u: .04, y0: .501, w: .27, h: .31, top: 'arch', wall: -.452, paint: -.421 },
+  { name: 'back-tower', facade: 'back', kind: 'window', u: -.47, y0: 2.096, w: .14, h: .14, top: 'round', wall: -.204, paint: -.219 },
+  { name: 'back-gable', facade: 'back', kind: 'window', u: .02, y0: 1.616, w: .15, h: .27, top: 'flat', wall: -.429, paint: -.430 },
+  { name: 'back-centre', facade: 'back', kind: 'window', u: .04, y0: .501, w: .27, h: .31, top: 'arch', wall: -.452, paint: -.425 },
   { name: 'back-gable-left', facade: 'back', kind: 'window', u: -1.18, y0: 1.009, w: .11, h: .15, top: 'arch', wall: -.424, paint: -.427 },
-  { name: 'back-gable-right', facade: 'back', kind: 'window', u: 1.26, y0: 1.009, w: .10, h: .15, top: 'arch', wall: -.424, paint: -.402 },
+  { name: 'back-gable-right', facade: 'back', kind: 'window', u: 1.26, y0: 1.009, w: .10, h: .15, top: 'arch', wall: -.424, paint: -.427 },
   { name: 'left-tower', facade: 'left', kind: 'window', u: .03, y0: 2.096, w: .13, h: .13, top: 'round', wall: -.683, paint: -.701 },
-  { name: 'left-gable', facade: 'left', kind: 'window', u: .145, y0: 1.021, w: .13, h: .18, top: 'arch', wall: -1.560, paint: -1.558 },
-  { name: 'right-gable', facade: 'right', kind: 'window', u: .153, y0: 1.021, w: .12, h: .16, top: 'arch', wall: 1.610, paint: 1.591 },
+  { name: 'left-gable', facade: 'left', kind: 'window', u: .145, y0: 1.021, w: .13, h: .18, top: 'arch', wall: -1.560, paint: -1.563 },
+  { name: 'right-gable', facade: 'right', kind: 'window', u: .153, y0: 1.021, w: .12, h: .16, top: 'arch', wall: 1.610, paint: 1.609 },
 ];
 
 /** Measured from cottage-lv3.glb (glTF space, before the runtime uniform scale). */
 export const LV3_OPENINGS: readonly Opening[] = [
-  { name: 'front-gable', facade: 'front', kind: 'window', u: -.073, y0: 1.203, w: .22, h: .32, top: 'arch', wall: 1.059, paint: 1.022 },
-  { name: 'front-dormer-left', facade: 'front', kind: 'window', u: -.708, y0: 1.562, w: .11, h: .18, top: 'arch', wall: .929, paint: .894 },
-  { name: 'front-dormer-right', facade: 'front', kind: 'window', u: .567, y0: 1.565, w: .11, h: .18, top: 'arch', wall: .926, paint: .906 },
+  { name: 'front-gable', facade: 'front', kind: 'window', u: -.073, y0: 1.203, w: .22, h: .32, top: 'arch', wall: 1.059, paint: 1.025 },
+  { name: 'front-dormer-left', facade: 'front', kind: 'window', u: -.708, y0: 1.562, w: .11, h: .18, top: 'arch', wall: .929, paint: .919 },
+  { name: 'front-dormer-right', facade: 'front', kind: 'window', u: .567, y0: 1.565, w: .11, h: .18, top: 'arch', wall: .926, paint: .927 },
   { name: 'front-wing-left', facade: 'front', kind: 'window', u: -.758, y0: .395, w: .14, h: .25, top: 'arch', wall: .949, paint: .930 },
   { name: 'front-wing-right', facade: 'front', kind: 'window', u: 1.396, y0: .395, w: .13, h: .25, top: 'arch', wall: .889, paint: .868 },
   { name: 'front-door', facade: 'front', kind: 'door', u: -.081, y0: .17, w: .30, h: .66, top: 'arch', wall: 1.054, paint: 1.025 },
-  { name: 'back-gable', facade: 'back', kind: 'window', u: -.057, y0: 1.17, w: .22, h: .31, top: 'arch', wall: -.559, paint: -.528 },
-  { name: 'back-door', facade: 'back', kind: 'door', u: -.068, y0: .31, w: .27, h: .46, top: 'arch', wall: -.551, paint: -.519 },
+  { name: 'back-gable', facade: 'back', kind: 'window', u: -.057, y0: 1.17, w: .22, h: .31, top: 'arch', wall: -.559, paint: -.575 },
+  { name: 'back-door', facade: 'back', kind: 'door', u: -.068, y0: .31, w: .27, h: .46, top: 'arch', wall: -.551, paint: -.553 },
   { name: 'back-wing-left', facade: 'back', kind: 'window', u: -.766, y0: .395, w: .16, h: .25, top: 'arch', wall: -.554, paint: -.535 },
-  { name: 'back-dormer-left', facade: 'back', kind: 'window', u: -.71, y0: 1.565, w: .11, h: .175, top: 'arch', wall: -.329, paint: -.298 },
-  { name: 'back-dormer-right', facade: 'back', kind: 'window', u: .565, y0: 1.565, w: .11, h: .175, top: 'arch', wall: -.329, paint: -.298 },
-  { name: 'left-wing', facade: 'left', kind: 'window', u: .486, y0: .395, w: .17, h: .27, top: 'arch', wall: -1.568, paint: -1.547 },
-  { name: 'right-wing', facade: 'right', kind: 'window', u: .489, y0: .395, w: .16, h: .25, top: 'arch', wall: 1.782, paint: 1.762 },
+  { name: 'back-dormer-left', facade: 'back', kind: 'window', u: -.71, y0: 1.565, w: .11, h: .175, top: 'arch', wall: -.329, paint: -.327 },
+  { name: 'back-dormer-right', facade: 'back', kind: 'window', u: .565, y0: 1.565, w: .11, h: .175, top: 'arch', wall: -.329, paint: -.329 },
+  { name: 'left-wing', facade: 'left', kind: 'window', u: .486, y0: .395, w: .17, h: .27, top: 'arch', wall: -1.568, paint: -1.554 },
+  { name: 'right-wing', facade: 'right', kind: 'window', u: .489, y0: .395, w: .16, h: .25, top: 'arch', wall: 1.782, paint: 1.770 },
 ];
 
 const rise = (o: Opening) => o.top === 'arch' ? Math.min(o.w / 2, o.h * .5) : 0;
@@ -124,13 +124,13 @@ function facadeMatrix(o: Opening): Matrix4 {
 }
 
 /** Glass sits just proud of the painted recess, so no blurred paint shows through. */
-const glassDepth = (o: Opening) => OUT[o.facade] * (o.paint - o.wall) + .004;
+const glassDepth = (o: Opening) => OUT[o.facade] * (o.paint - o.wall) + .006;
 
 function addWindow(o: Opening, put: (g: BufferGeometry, color: string) => void, glass: (g: BufferGeometry) => void) {
   const ng = glassDepth(o), face = Math.max(0, ng);
   const frame = o.w < .13 ? .024 : .034, stone = o.w < .13 ? .028 : .038, bw = o.w < .13 ? .018 : .026;
   glass(new ShapeGeometry(outline(o, 0), 8).translate(0, 0, ng));
-  put(ring(o, frame + stone, frame - .002, -.02, face + .024), STONE);
+  put(ring(o, frame + stone, frame, -.02, face + .03), STONE);
   put(ring(o, frame, 0, ng - .006, ng + .024), FRAME);
   if (o.top === 'round') {
     const d = Math.min(o.w, o.h);
@@ -180,6 +180,13 @@ function addDoor(o: Opening, put: (g: BufferGeometry, color: string) => void, gl
   for (const a of [-.75, 0, .75]) {
     put(bar(Math.sin(a) * hw * .46, leafH + Math.cos(a) * r * .46, ng + .011, .018, r * .92, .018, -a), MUNTIN);
   }
+}
+
+/** The front door kit, which also places the cottage's tap target. */
+export function frontDoor(openings: readonly Opening[]): Opening {
+  const door = openings.find(o => o.kind === 'door' && o.facade === 'front');
+  if (!door) throw new Error('cottage openings need a front door');
+  return door;
 }
 
 /** Night-glowing glass for the kits. `dayGlow` keeps the panes from reading as daytime lamps. */
