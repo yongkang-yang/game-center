@@ -4,6 +4,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-04-cottage-crisp-openings', date: '2026-12-04', title: '主屋的门窗更精致了', items: [
+    '二级和三级主屋换上了带石砌拱框、木窗棂和窗台的门窗，近看也很清晰。',
+    '入夜后每扇窗都会透出整齐的暖光，正门上方的扇形气窗也会亮起来。',
+  ] },
   { id: '2026-12-04-factory-grass-and-signs', date: '2026-12-04', title: '更多岛屿的空地可以布置了', items: [
     '已开放岛屿的空地可以种树和摆放装饰。花圃、水面、步道和交通设施各自留出了空间。',
     '工厂站更名为「天空之城」，两端的牌匾都换上了行楷。',
