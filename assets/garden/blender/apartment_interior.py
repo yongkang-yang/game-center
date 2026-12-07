@@ -1,7 +1,7 @@
-"""BD-178: real-plan interior only. Run in Blender with DUET_INTERIOR_ROOT.
+"""Fictional cottage interior. Run in Blender with DUET_INTERIOR_ROOT.
 
 The existing island cottage exterior is intentionally outside this asset.
-Coordinates in helpers follow the drawing: x right, y down, z height (metres).
+Coordinates in helpers use: x right, y down, z height (metres).
 """
 import bpy
 import bmesh
@@ -16,7 +16,7 @@ SOURCE = REPO/'assets/garden/blender'
 OUTPUT = REPO/'games/garden/public/models/interior'
 OUTPUT.mkdir(parents=True,exist_ok=True)
 LAYOUT = json.loads((SOURCE/'apartment-layout.json').read_text())
-SCENE_NAME = 'Duet Garden - Apartment Interior BD178'
+SCENE_NAME = 'Duet Garden - Cottage Interior'
 old = bpy.data.scenes.get(SCENE_NAME)
 scene = bpy.data.scenes.new(SCENE_NAME+' - building')
 bpy.context.window.scene = scene
@@ -31,7 +31,7 @@ scene.unit_settings.scale_length = 1
 
 
 def material(name,color,roughness=.75,alpha=1,metallic=0,emission=0):
-    mat = bpy.data.materials.new('BD178_'+name)
+    mat = bpy.data.materials.new('Interior_'+name)
     rgb = [int(color[i:i+2],16)/255 for i in (0,2,4)]
     rgb = [v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in rgb]
     mat.diffuse_color = (*rgb,alpha)
@@ -77,7 +77,7 @@ def empty(name,parent=None,at=(0,0,0),**extras):
     return o
 
 
-root = empty('apartment_interior',asset='BD-178',units='metres',exterior_included=False)
+root = empty('apartment_interior',units='metres',exterior_included=False)
 origin = empty('floorplan_origin',root,(-3.98,-3.10,0))
 floors = empty('floors',origin)
 walls_lower = empty('walls_lower',origin)
@@ -85,7 +85,6 @@ walls_upper = empty('walls_upper',origin)
 ceilings = empty('ceilings',origin,cutaway_hide=True)
 openings = empty('doors_and_windows',origin)
 rooms = {key:empty('room_'+key,origin,room=key,label=data['label']) for key,data in LAYOUT['rooms'].items()}
-rooms['equipment'] = empty('room_equipment',origin,room='equipment',label='设备柜')
 FIXTURES = []
 INTERACTIONS = []
 WINDOWS = []
@@ -142,17 +141,16 @@ def polygon_slab(name,parent,points,mat='floor',bottom=-.12,top=0):
 
 
 for room,data in LAYOUT['rooms'].items():
-    polygon_slab('floor_'+room,floors,data['polygon'],'tile' if room=='bathroom' else 'floor')['room'] = room
+    polygon_slab('floor_'+room,floors,data['polygon'],'floor')['room'] = room
 
-# Continuous white slabs cover the room boundaries and door thresholds. The
-# balcony stays outdoors; the underside is a real face visible when looking up.
-polygon_slab('ceiling_main',ceilings,[[-.18,-.18],[8.14,-.18],[8.14,4.65],[7.70,4.65],[7.70,6.70],[5.0,6.70],[5.0,6.36],[-.18,6.36]],
+# Continuous white slabs cover the room boundaries and door thresholds. The underside is visible from within.
+polygon_slab('ceiling_main',ceilings,[[.36,.36],[7.64,.36],[7.64,6.36],[.36,6.36]],
              'ceiling',bottom=LAYOUT['wall_height'],top=LAYOUT['wall_height']+.10)
 
 DOORS = []
 
 
-def wall(name,a,b,thickness=.10,holes=(),cutaway=True):
+def wall(name,a,b,thickness=.10,holes=(),cutaway=True,room=None):
     length = math.hypot(b[0]-a[0],b[1]-a[1])
     direction = ((b[0]-a[0])/length,(b[1]-a[1])/length)
     angle = math.atan2(direction[1],direction[0])
@@ -180,7 +178,6 @@ def wall(name,a,b,thickness=.10,holes=(),cutaway=True):
         if kind=='window':
             box('window_sill',frame,(0,0,low-.015),(w+.08,thickness+.16,.05),'white',.01)
             box('window_mullion',frame,(0,0,(low+high)/2),(.04,.05,high-low),'trim')
-            room = 'kitchen' if name=='west' else ('bedroom' if c<4 else 'living')
             WINDOWS.append({'frame':frame.name,'room':room,'position':[x,y,(low+high)/2],
                             'width':w,'height':high-low,'wall_angle':angle})
             for side,label in [(1,'左窗扇'),(-1,'右窗扇')]:
@@ -196,43 +193,25 @@ def wall(name,a,b,thickness=.10,holes=(),cutaway=True):
                     box('sash_horizontal',hinge,(centre,0,z),(leaf_w,.045,.035),'trim',.004)
                 box('window_handle',hinge,(side*(leaf_w-.07),-.042,(low+high)/2),(.018,.035,.13),'black',.005)
         else:
-            side = -1 if name=='bedroom_south' else 1
-            swing = 1 if name in ('entry_front','living_entry','entry_bathroom') else -1
-            room = {'bedroom_south':'bedroom','entry_bathroom':'bathroom','kitchen_entry':'kitchen','living_entry':'living','north':'balcony','storage_north':'storage','entry_front':'entry'}[name]
+            side = -1 if name=='bedroom_entry' else 1
+            swing = 1
             hinge = interactive(name+'_hinge',frame,(-side*(w/2-.035),0,0),room,LAYOUT['rooms'][room]['label']+'门',90*swing,kind='door',default_open=True)
             hinge['opening_width'],hinge['default_open_degrees'] = w,90*swing
-            if kind=='balcony_door':
-                for xx in [side*.025,side*(w-.10)]:
-                    box('balcony_door_stile',hinge,(xx,0,high/2),(.05,.045,high-.03),'white',.008)
-                for z in [.07,high-.04]:
-                    box('balcony_door_rail',hinge,(side*(w-.08)/2,0,z),(w-.08,.045,.10),'white',.008)
-                box('balcony_door_glass',hinge,(side*(w-.08)/2,0,high/2),(w-.17,.015,high-.20),'glass')
-            else:
-                box('door_leaf',hinge,(side*(w-.08)/2,0,(high+.03)/2),(w-.08,.045,high-.03),'white',.012)
-                box('door_panel',hinge,(side*(w-.08)/2,-.027,1.30),(w-.19,.012,.95),'trim',.008)
+            box('door_leaf',hinge,(side*(w-.08)/2,0,(high+.03)/2),(w-.08,.045,high-.03),'white',.012)
+            box('door_panel',hinge,(side*(w-.08)/2,-.027,1.30),(w-.19,.012,.95),'trim',.008)
             box('door_handle',hinge,(side*(w-.17),-.055,1.02),(.12,.028,.022),'black',.009)
             hinge.rotation_euler.z = math.radians(90*swing)
             DOORS.append(hinge.name)
 
 
-wall('north',(-.18,-.09),(8.14,-.09),.18,[(2.73,1.30,.90,2.20,'window'),(5.18,1.30,.90,2.20,'window'),(7.13,1.20,0,2.22,'balcony_door')],False)
-wall('west',(-.09,0),(-.09,6.36),.18,[(4.78,1.45,1.02,2.23,'window')],False)
-wall('east',(8.05,0),(8.05,4.65),.18)
-wall('south_left',(-.18,6.27),(3.84,6.27),.18)
-wall('entry_front',(3.84,6.27),(5.19,6.27),.18,[(.62,.86,0,2.10,'entry_door')])
-wall('bathroom_front',(5.00,6.61),(7.70,6.61),.18)
-wall('bathroom_east',(7.61,4.65),(7.61,6.70),.18)
-wall('living_step',(7.52,4.56),(8.14,4.56),.18)
-wall('bedroom_living',(3.75,0),(3.75,4.05))
-wall('bedroom_south',(0,3.39),(3.70,3.39),.10,[(3.24,.82,0,2.08,'bedroom_door')])
-wall('kitchen_entry',(2.55,3.44),(2.55,6.18),.10,[(1.11,.82,0,2.08,'kitchen_door')])
-wall('living_entry',(3.80,4.10),(5.19,4.10),.10,[(.60,.86,0,2.08,'living_door')])
-wall('entry_bathroom',(5.14,4.15),(5.14,6.52),.10,[(1.62,.78,0,2.08,'bathroom_door')])
-wall('living_bathroom',(5.19,4.52),(7.52,4.52))
-wall('storage_north',(2.60,4.99),(3.84,4.99),.10,[(.56,.82,0,2.08,'storage_door')])
-wall('storage_east',(3.79,4.99),(3.79,6.18))
-wall('equipment_side',(5.64,4.57),(5.64,5.32))
-wall('equipment_front',(5.19,5.37),(5.69,5.37),.10)
+wall('north',(.36,.46),(7.64,.46),.18,
+     [(1.8,1.2,.95,2.15,'window'),(5.4,1.2,.95,2.15,'window')],False,room='living')
+wall('west',(.46,.46),(.46,6.27),.18,[(4.6,1.15,.95,2.15,'window')],room='bedroom')
+wall('east',(7.54,.46),(7.54,6.27),.18,[(4.6,1.15,.95,2.15,'window')],room='kitchen')
+wall('entry_front',(.36,6.27),(7.64,6.27),.18,[(4.10,.86,0,2.10,'entry_door')],room='entry')
+wall('living_entry',(.55,3.80),(7.45,3.80),.10,[(3.91,.90,0,2.12,'living_door')],room='living')
+wall('bedroom_entry',(3.60,3.85),(3.60,6.17),.10,[(1.07,.84,0,2.12,'bedroom_door')],room='bedroom')
+wall('kitchen_entry',(5.30,3.85),(5.30,6.17),.10,[(1.07,.84,0,2.12,'kitchen_door')],room='kitchen')
 
 
 if globals().get('DUET_INTERIOR_FURNISHED',True):
@@ -253,29 +232,16 @@ for room,data in LAYOUT['rooms'].items():
     poly = data['polygon']
     xmin,xmax = min(p[0] for p in poly),max(p[0] for p in poly)
     ymin,ymax = min(p[1] for p in poly),max(p[1] for p in poly)
-    if room=='bathroom':
-        y = ymin+.012
-        while y<ymax-.02:
-            x = xmin+.012
-            h = min(.47,ymax-y-.012)
-            while x<xmax-.02:
-                w = min(.47,xmax-x-.012)
-                box('bathroom_floor_tile',group,(x+w/2,y+h/2,.010),(w-.007,h-.007,.014),'tile',.003)
-                x += .47
-            y += .47
-    else:
-        y = ymin+.006
-        row = 0
-        while y<ymax-.01:
-            h = min(.19,ymax-y-.006)
-            x = xmin+.006
-            while x<xmax-.01:
-                w = min(random.uniform(.72,1.20),xmax-x-.006)
-                if all(inside_polygon(px,py,poly) for px,py in [(x+.002,y+.002),(x+w-.002,y+.002),(x+.002,y+h-.002),(x+w-.002,y+h-.002)]):
-                    box('oak_floorboard',group,(x+w/2,y+h/2,.009),(w-.003,h-.003,.012),random.choice(['floor','floor','floor2','floor3']))
-                x += w
-            y += .19
-            row += 1
+    y = ymin+.006
+    while y<ymax-.01:
+        h = min(.19,ymax-y-.006)
+        x = xmin+.006
+        while x<xmax-.01:
+            w = min(random.uniform(.72,1.20),xmax-x-.006)
+            if all(inside_polygon(px,py,poly) for px,py in [(x+.002,y+.002),(x+w-.002,y+.002),(x+.002,y+h-.002),(x+w-.002,y+h-.002)]):
+                box('oak_floorboard',group,(x+w/2,y+h/2,.009),(w-.003,h-.003,.012),random.choice(['floor','floor','floor2','floor3']))
+            x += w
+        y += .19
 
 
 def join_direct_meshes(parent):
@@ -311,26 +277,23 @@ architecture = [root,origin,*[o for parent in [floors,walls_lower,walls_upper,ce
 export_asset('apartment-structure.glb',architecture)
 mesh_objects = [o for o in root.children_recursive if o.type=='MESH']
 manifest = {
-    'issue':'BD-178','units':'metres','up':'+Y','forward':'+Z','root':'apartment_interior',
+    'units':'metres','up':'+Y','forward':'+Z','root':'apartment_interior',
     'exterior_included':False,'model':'apartment-interior.glb','structure_model':'apartment-structure.glb',
     'source':'assets/garden/blender/apartment-interior.blend',
     'rooms':{k:{**v,'node':'room_'+k,'floor':'floor_'+k} for k,v in LAYOUT['rooms'].items()},
-    'equipment':{'node':'room_equipment','polygon':[[5.19,4.57],[5.64,4.57],[5.64,5.32],[5.19,5.32]]},
     'doors':DOORS,'fixtures':FIXTURES,'palette':COLORS,
     'interactions':INTERACTIONS,
     'windows':WINDOWS,
-    'photos':[{'node':'bedroom_photo_frame','room':'bedroom','embedded':True,'label':'我和小鱼的合照'}],
     'ceilings':[ceilings.name], 'wall_height':LAYOUT['wall_height'],
     'cutaway_hide':[ceilings.name,*[o.name for o in walls_upper.children if o.get('cutaway_hide')]],
     'triangles':sum(sum(len(p.vertices)-2 for p in o.data.polygons) for o in mesh_objects),
     'mesh_objects':len(mesh_objects),'furniture_groups':[o.name for o in root.children_recursive if o.get('furniture')],
-    'assumptions':LAYOUT['assumptions'],
 }
 (OUTPUT/'manifest.json').write_bytes((json.dumps(manifest,ensure_ascii=False,indent=2)+'\n').encode('utf-8'))
 
 
-camera_data = bpy.data.cameras.new('BD178 Interior Preview Camera')
-camera = bpy.data.objects.new('BD178 Interior Preview Camera',camera_data)
+camera_data = bpy.data.cameras.new('Cottage Interior Preview Camera')
+camera = bpy.data.objects.new('Cottage Interior Preview Camera',camera_data)
 scene.collection.objects.link(camera)
 camera.location = (11,-14,14)
 camera.rotation_euler = (Vector((0,0,.5))-camera.location).to_track_quat('-Z','Y').to_euler()
@@ -346,18 +309,18 @@ scene.display.shading.light = 'STUDIO'
 scene.display.shading.show_shadows = True
 scene.display.shading.show_cavity = True
 scene.display.shading.background_type = 'WORLD'
-scene.world = bpy.data.worlds.new('BD178 Interior World')
+scene.world = bpy.data.worlds.new('Cottage Interior World')
 scene.world.color = (.85,.82,.76)
 scene.world.use_nodes = True
 background = next(n for n in scene.world.node_tree.nodes if n.type=='BACKGROUND')
 background.inputs['Color'].default_value = (.85,.88,.95,1)
 background.inputs['Strength'].default_value = .35
 for name,at,energy,size in [('Key',(4,-6,11),1450,7),('Fill',(-5,-2,7),1000,6),('Window',(0,7,7),1500,7)]:
-    data = bpy.data.lights.new('BD178 '+name,'AREA')
+    data = bpy.data.lights.new('Cottage '+name,'AREA')
     data.energy = energy
     data.shape = 'DISK'
     data.size = size
-    obj = bpy.data.objects.new('BD178 '+name,data)
+    obj = bpy.data.objects.new('Cottage '+name,data)
     scene.collection.objects.link(obj)
     obj.location = at
     obj.rotation_euler = (Vector((0,0,0))-obj.location).to_track_quat('-Z','Y').to_euler()

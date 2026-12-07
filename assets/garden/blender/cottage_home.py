@@ -1,4 +1,4 @@
-"""Merge the apartment with the existing game's tiled roof and porch.
+"""Merge the fictional interior with the existing tiled roof and porch.
 
 Run after apartment_interior.py. The same door/window meshes serve both sides.
 """
@@ -14,9 +14,9 @@ SOURCE = REPO/'assets/garden/blender'
 OUTPUT = REPO/'games/garden/public/models/interior'
 manifest = json.loads((OUTPUT/'manifest.json').read_text())
 parts = json.loads((SOURCE/'cottage-exterior-parts.json').read_text())
-source_scene = bpy.data.scenes['Duet Garden - Apartment Interior BD178']
+source_scene = bpy.data.scenes['Duet Garden - Cottage Interior']
 source_root = source_scene.objects['apartment_interior']
-name = 'Duet Garden - Cottage Home BD178'
+name = 'Duet Garden - Cottage Home'
 old = bpy.data.scenes.get(name)
 scene = bpy.data.scenes.new(name+' - building')
 bpy.context.window.scene = scene
@@ -32,8 +32,8 @@ scene.unit_settings.system = 'METRIC'
 tree = ast.parse((SOURCE/'apartment_interior.py').read_text(encoding='utf-8'))
 defs = [node for node in tree.body if isinstance(node,(ast.Import,ast.ImportFrom,ast.FunctionDef))]
 exec(compile(ast.Module(body=defs,type_ignores=[]),'home_helpers','exec'))
-MATS = {m.name.removeprefix('BD178_').split('.')[0]:m for m in bpy.data.materials if m.name.startswith('BD178_')}
-root = empty('cottage_home',asset='BD-178',units='island_units',interior_scale=parts['interior_scale'])
+MATS = {m.name.removeprefix('Interior_').split('.')[0]:m for m in bpy.data.materials if m.name.startswith('Interior_')}
+root = empty('cottage_home',units='island_units',interior_scale=parts['interior_scale'])
 mapping = {}
 for original in [source_root,*source_root.children_recursive]:
     obj = original.copy()
@@ -82,7 +82,7 @@ for part in parts['parts']:
 # second window. It can be hidden indoors without changing the shared sashes.
 for window in manifest['windows']:
     frame = scene.objects['home_'+window['frame']]
-    outside = -.12 if window['room']!='kitchen' else .12
+    outside = .12 if window['room'] == 'bedroom' else -.12
     trim = empty('cottage_shutters_'+window['frame'],frame,exterior_only=True)
     exterior_names.append(trim.name)
     low = window['position'][2]-window['height']/2
@@ -111,10 +111,7 @@ home_manifest = {**manifest,'root':'cottage_home','model':'cottage-home.glb',
     'rooms':{k:{**v,'node':'home_'+v['node'],'floor':'home_'+v['floor']} for k,v in manifest['rooms'].items()},
     'interactions':[{**part,'node':'home_'+part['node']} for part in manifest['interactions']],
     'windows':[{**window,'frame':'home_'+window['frame']} for window in manifest['windows']],
-    'photos':[{**photo,'node':'home_'+photo['node']} for photo in manifest['photos']],
     'furniture_groups':['home_'+name for name in manifest['furniture_groups']],
-    'equipment':{**manifest['equipment'],'node':'home_'+manifest['equipment']['node']},
-    'assumptions':manifest['assumptions'][:-1]+['The existing tiled roof and porch style is retained; ground-floor openings follow the real apartment layout and share the same door/window meshes inside and outside.'],
 }
 mesh_objects = [obj for obj in root.children_recursive if obj.type=='MESH']
 home_manifest['triangles'] = sum(sum(len(poly.vertices)-2 for poly in obj.data.polygons) for obj in mesh_objects)
@@ -160,7 +157,6 @@ for area in bpy.context.screen.areas:
 bpy.ops.object.select_all(action='DESELECT')
 root.select_set(True)
 bpy.context.view_layer.objects.active = root
-bpy.data.libraries.write(str(SOURCE/'cottage-home.blend'),{scene},fake_user=True,compress=True)
 scene.render.filepath = str(SOURCE/'cottage-home-cutaway.png')
 if globals().get('DUET_RENDER_PREVIEWS',True):
     bpy.ops.render.render(write_still=True)
@@ -201,8 +197,9 @@ camera_data.clip_start = .002
 camera.location = interior.matrix_world @ Vector((.48,-2.80,1.62))
 target = interior.matrix_world @ Vector((.48,-1.1,1.62))
 camera.rotation_euler = (target-camera.location).to_track_quat('-Z','Y').to_euler()
-scene.render.filepath = str(SOURCE/'cottage-home-walk-in.png')
+scene.render.filepath = '//'
 bpy.data.libraries.write(str(SOURCE/'cottage-home.blend'),{scene},fake_user=True,compress=True)
 if globals().get('DUET_RENDER_PREVIEWS',True):
+    scene.render.filepath = str(SOURCE/'cottage-home-walk-in.png')
     bpy.ops.render.render(write_still=True)
 print('Merged cottage with white walls and complete ceiling; saved eye-height entry camera.')

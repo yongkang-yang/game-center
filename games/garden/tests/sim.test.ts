@@ -6,8 +6,8 @@ import {
 } from '../src/sim';
 
 const t0 = Date.UTC(2026, 9, 14, 8);
-const g = newGarden('小岛', { id: 'a', nick: '阿杨' }, t0, 120);
-join(g, { id: 'b', nick: '小鱼' }, t0 + 1);
+const g = newGarden('小岛', { id: 'a', nick: '小松果' }, t0, 120);
+join(g, { id: 'b', nick: '小橡树' }, t0 + 1);
 assert.equal(g.plots.length, PLOTS);
 assert.throws(() => join(g, { id: 'c', nick: 'x' }, t0), GardenError);
 assert.throws(() => apply(g, { op: 'seen' }, 'c', t0), GardenError);
@@ -68,8 +68,8 @@ assert(!g.problems.some((pr) => pr.target === 0 && pr.kind !== 'weeds'), 'its pr
 
 // Spent-plant cleanup, old saves, mixed batches, starlight exemption and replanting (fresh garden, plants built ripe).
 {
-  const h = newGarden('小岛', { id: 'a', nick: '阿杨' }, t0, 120);
-  join(h, { id: 'b', nick: '小鱼' }, t0 + 1);
+  const h = newGarden('小岛', { id: 'a', nick: '小松果' }, t0, 120);
+  join(h, { id: 'b', nick: '小橡树' }, t0 + 1);
   h.species.push('tulip', 'daisy');
   const at = t0 + 100 * HOUR;
   const ripe = (species: 'tulip' | 'daisy' | 'starlight', cut?: number) => ({
@@ -167,7 +167,7 @@ assert.throws(() => apply(g, { op: 'find', id: 'n1' }, 'a', now), /自己/);
 apply(g, { op: 'find', id: 'n1' }, 'b', now);
 assert.equal(g.notes[0].foundBy, 'b');
 
-assert.match(partnerSummary(g, 'a', t0)!, /小鱼 来过：加入了花园/);
+assert.match(partnerSummary(g, 'a', t0)!, /小橡树 来过：加入了花园/);
 
 // Events: deterministic, bounded, and they happen.
 const mk = () => { const x = newGarden('e', { id: 'a', nick: 'a' }, t0, 60); join(x, { id: 'b', nick: 'b' }, t0); for (let i = 0; i < 8; i++) apply(x, { op: 'plant', plot: i, species: 'rose', seed: i }, 'a', t0); return x; };
@@ -486,8 +486,8 @@ console.log('blackboard tests passed');
 
 // #35: a fish feed lasts 12 h and each of you can feed once a local day.
 {
-  const d = newGarden('池塘', { id: 'a', nick: '阿杨' }, t0, 120); // local time is t0 + 2 h, i.e. 10:00
-  join(d, { id: 'b', nick: '小鱼' }, t0 + 1);
+  const d = newGarden('池塘', { id: 'a', nick: '小松果' }, t0, 120); // local time is t0 + 2 h, i.e. 10:00
+  join(d, { id: 'b', nick: '小橡树' }, t0 + 1);
   d.fedUntil = t0 - 1;
   assert.equal(fishFeedNeed(d, 'a', t0), true);
   apply(d, { op: 'feed' }, 'a', t0);

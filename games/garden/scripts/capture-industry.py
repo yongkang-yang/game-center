@@ -4,7 +4,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[3]
 from playwright.async_api import async_playwright
 BASE='http://127.0.0.1:4321'
 OUT=ROOT/'work/industry-matrix';OUT.mkdir(parents=True,exist_ok=True)
-FIXTURE="g.expansion.site=null;g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln','glass_workshop'].map(project=>({project,at:now-86400000,by:['a','b'],names:['阿杨','小鱼']}));g.islands.push({id:'farm',theme:'farm',region:'manor',at:{x:16.5,y:-.6,z:-5.5},rot:0,level:3},{id:'factory',theme:'factory',region:'industry',at:{x:49,y:.4,z:-20},rot:0,level:1});g.loc=null;g.warehouse.stock={wood:40,stone:40,sand:40};g.industry.nextOrder=10;g.industry.queues={};for(const [i,f,output] of [[1,'sawmill','plank'],[2,'brick_kiln','brick'],[3,'glass_workshop','glass']])g.industry.queues[f]=Array.from({length:i===1?2:i===2?3:1},(_,j)=>({id:'order-'+i+'-'+j,recipe:output,output,amount:1,by:g.members[0].id,orderedAt:now-9000000,startedAt:now-9000000,readyAt:now-3600000}));"
+FIXTURE="g.expansion.site=null;g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln','glass_workshop'].map(project=>({project,at:now-86400000,by:['a','b'],names:['小松果','小橡树']}));g.islands.push({id:'farm',theme:'farm',region:'manor',at:{x:16.5,y:-.6,z:-5.5},rot:0,level:3},{id:'factory',theme:'factory',region:'industry',at:{x:49,y:.4,z:-20},rot:0,level:1});g.loc=null;g.warehouse.stock={wood:40,stone:40,sand:40};g.industry.nextOrder=10;g.industry.queues={};for(const [i,f,output] of [[1,'sawmill','plank'],[2,'brick_kiln','brick'],[3,'glass_workshop','glass']])g.industry.queues[f]=Array.from({length:i===1?2:i===2?3:1},(_,j)=>({id:'order-'+i+'-'+j,recipe:output,output,amount:1,by:g.members[0].id,orderedAt:now-9000000,startedAt:now-9000000,readyAt:now-3600000}));"
 args=argparse.ArgumentParser(description=__doc__);args.add_argument('--only',choices=['default','island','sawmill','brick_kiln','glass_workshop','warehouse'],help='Capture one view');options=args.parse_args()
 async def main():
  async with async_playwright() as p:
@@ -15,7 +15,7 @@ async def main():
   page.on('pageerror',lambda e:errors.append(str(e)))
   page.on('request',lambda r:model_requests.append(r.url) if '/models/industry/' in r.url else None)
   await page.goto(BASE+'/garden/?h=12&w=clear&low=1',wait_until='domcontentloaded',timeout=90000)
-  await page.locator('#cName').fill('云边工厂');await page.locator('#cNick').fill('阿杨');await page.locator('#createForm button').dispatch_event('click')
+  await page.locator('#cName').fill('云边工厂');await page.locator('#cNick').fill('小松果');await page.locator('#createForm button').dispatch_event('click')
   await page.wait_for_function('window.garden?.state && document.querySelector("#loading").classList.contains("gone")',timeout=90000)
   initial_requests=list(model_requests)
   assert not initial_requests,initial_requests

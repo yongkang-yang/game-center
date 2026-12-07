@@ -89,4 +89,4 @@ manifest=ROOT/'games/garden/public/models/industry/source-manifest.json'
 if args.only and manifest.exists():
  previous=json.loads(manifest.read_text())['assets']
  report=[a for a in previous if a['name']!=args.only]+report
-(OUT/'source-manifest.json').write_text(json.dumps({'sourceFolder':'https://drive.google.com/drive/folders/1Aj7CGdseytl2oguDRgZ1czFvl5_Y17lU','assets':report},indent=2)+'\n')
+(OUT/'source-manifest.json').write_text(json.dumps({'assets':report},indent=2)+'\n')

@@ -1,28 +1,102 @@
 {
-  "issue": "BD-178",
-  "source": "https://linear.app/yongkang/issue/BD-178",
   "units": "metres",
-  "wall_height": 2.55,
-  "partition_thickness": 0.10,
-  "boundary_wall_thickness": 0.18,
-  "plan_origin": [-3.98, 0, -3.10],
-  "plan_axes": "x right, y down in the supplied drawing; glTF x = plan x - 3.98, y = height, z = plan y - 3.10",
+  "wall_height": 2.65,
   "rooms": {
-    "bedroom": {"label": "卧室", "reference_label": "Slaapkamer", "size": [3.70, 3.34], "polygon": [[0,0],[3.70,0],[3.70,3.34],[0,3.34]]},
-    "living": {"label": "客厅", "reference_label": "Woonkamer", "size": [4.16, 4.47], "polygon": [[3.80,0],[7.96,0],[7.96,4.47],[5.19,4.47],[5.19,4.05],[3.80,4.05]]},
-    "kitchen": {"label": "厨房", "reference_label": "Keuken", "size": [2.50, 2.74], "polygon": [[0,3.44],[2.50,3.44],[2.50,6.18],[0,6.18]]},
-    "bathroom": {"label": "卫生间", "reference_label": "Badkamer", "size": [2.33, 1.95], "polygon": [[5.19,4.57],[7.52,4.57],[7.52,6.52],[5.19,6.52]]},
-    "balcony": {"label": "阳台", "reference_label": "Balkon", "size": [2.33, 1.30], "polygon": [[5.63,-1.40],[7.96,-1.40],[7.96,-0.10],[5.63,-0.10]]},
-    "entry": {"label": "玄关", "reference_label": "Entree", "polygon": [[2.60,3.44],[3.70,3.44],[3.70,4.15],[5.09,4.15],[5.09,6.18],[3.84,6.18],[3.84,4.94],[2.60,4.94]]},
-    "storage": {"label": "储物柜", "reference_label": "Kast", "size": [1.14,1.14], "polygon": [[2.60,5.04],[3.74,5.04],[3.74,6.18],[2.60,6.18]]}
-  },
-  "assumptions": [
-    "Five labelled room dimensions are authoritative; the raster drawing is schematic and is not uniformly to scale.",
-    "Wall thickness, ceiling height, exact opening widths, sill heights and furniture dimensions are inferred; they were not dimensioned in the supplied drawing.",
-    "The entry follows the L-shaped circulation shown in the plan; the living room retains the lower-left entrance recess.",
-    "MK is a small equipment cupboard in the upper-left corner of the bathroom footprint, as shown in the drawing.",
-    "Furniture placement follows the photographs and plan: bedroom headboard on west wall; living sofa west, TV east; kitchen is a galley with sink north and stove south.",
-    "Balcony furniture is simplified from what is visible through the living-room door; storage and equipment interiors are inferred.",
-    "The existing island cottage exterior is unchanged; this asset contains only the apartment interior and its balcony."
-  ]
+    "living": {
+      "label": "客厅",
+      "size": [
+        6.9,
+        3.2
+      ],
+      "polygon": [
+        [
+          0.55,
+          0.55
+        ],
+        [
+          7.45,
+          0.55
+        ],
+        [
+          7.45,
+          3.75
+        ],
+        [
+          0.55,
+          3.75
+        ]
+      ]
+    },
+    "bedroom": {
+      "label": "卧室",
+      "size": [
+        3,
+        2.32
+      ],
+      "polygon": [
+        [
+          0.55,
+          3.85
+        ],
+        [
+          3.55,
+          3.85
+        ],
+        [
+          3.55,
+          6.17
+        ],
+        [
+          0.55,
+          6.17
+        ]
+      ]
+    },
+    "entry": {
+      "label": "玄关",
+      "polygon": [
+        [
+          3.65,
+          3.85
+        ],
+        [
+          5.25,
+          3.85
+        ],
+        [
+          5.25,
+          6.17
+        ],
+        [
+          3.65,
+          6.17
+        ]
+      ]
+    },
+    "kitchen": {
+      "label": "厨房",
+      "size": [
+        2.1,
+        2.32
+      ],
+      "polygon": [
+        [
+          5.35,
+          3.85
+        ],
+        [
+          7.45,
+          3.85
+        ],
+        [
+          7.45,
+          6.17
+        ],
+        [
+          5.35,
+          6.17
+        ]
+      ]
+    }
+  }
 }

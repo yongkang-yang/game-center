@@ -1,6 +1,6 @@
 # Duet Garden economy: ledger-ready contract
 
-Planning: [DUET-23](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-23) (ledger), [DUET-46](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-46) (R2 archive), [DUET-53](https://oci-tokyo-openclaw.tail2ed37d.ts.net:9444/yongkang/browse/DUET-53) (central storage).
+Planning: DUET-23 (ledger), DUET-46 (R2 archive), DUET-53 (central storage).
 
 The garden row in `gardens.state` stays the **only authority for balances**. The ledger only observes. Nothing in this contract stores ledger rows in the garden JSONB.
 

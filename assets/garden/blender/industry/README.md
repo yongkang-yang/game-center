@@ -1,6 +1,6 @@
 # DUET-52 supplied AI industry models
 
-Route C: the user's eight original models from the [public Drive folder](https://drive.google.com/drive/folders/1Aj7CGdseytl2oguDRgZ1czFvl5_Y17lU). All 16 parts were concatenated in part00 / part01 order and all eight complete GLBs passed the supplied `SHA256SUMS.txt`. Original 30–42 MB files and intermediate raw exports remain in ignored `work/`, outside version control.
+Route C: the user's eight original models from the maintainer source archive. All 16 parts were concatenated in part00 / part01 order and all eight complete GLBs passed the supplied `SHA256SUMS.txt`. Original 30–42 MB files and intermediate raw exports remain in ignored `work/`, outside version control.
 
 The `.blend` files here are the cleaned, flat shaded, texture-free sources. Runtime main and LOD files in `games/garden/public/models/industry/` are **already meshopt compressed before import**, as requested. `source-manifest.json` records the original SHA256 hashes and metre-scale footprints; `budgets.json` records measured compressed bytes and triangle counts. All nodes use lowercase hyphenated names; exports use glTF Y-up / +Z-front, with the base centred at the origin.
 

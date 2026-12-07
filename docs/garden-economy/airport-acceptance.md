@@ -1,6 +1,6 @@
 # Airport operations acceptance
 
-Work item: [DUET-14](https://app.plane.so/yongkang/browse/DUET-14), following snow-island delivery. The user explicitly deferred the missing hangar source model: leave that location empty and integrate it later. Its construction project stays closed. Terminal/tower operations use the existing passenger aircraft and open stand; they do not claim a completed hangar or purchased resource freighter. This development branch has not been merged or deployed. No production database was queried or changed.
+Work item: DUET-14, following snow-island delivery. The user explicitly deferred the missing hangar source model: leave that location empty and integrate it later. Its construction project stays closed. Terminal/tower operations use the existing passenger aircraft and open stand; they do not claim a completed hangar or purchased resource freighter. This development branch has not been merged or deployed. No production database was queried or changed.
 
 ## Progression and candidate prices
 
@@ -45,6 +45,6 @@ Rule tests cover legacy saves, normal-player shortcut rejection, two-member paid
 
 Final `npm test`, `npm run typecheck`, `npm run build`, the asset registry validator, the full browser flow and independent visual review passed. Browser `errors=[]`; all detail/LOD requests returned 200. Two review findings were fixed and rechecked: clearly disabled busy-service buttons, and region-owned foundation materials that cannot dispose a shared world material. The focused browser recheck verified disabled hover styles, no material sharing outside the building region, exactly-once foundation-material disposal and empty model groups after leaving. No P1/P2 findings remain. Selected screenshots and model views are archived privately through rclone; original-source checksum comparison reports two matches and zero differences. No screenshots were committed and sharing permissions were preserved.
 
-Selected hosted evidence: [detail buildings](https://drive.google.com/file/d/14cdbL8FNJ5eYrkukE1G8x_7BO94NuEJ8/view?usp=drivesdk), [airport layout](https://drive.google.com/file/d/1ta1cYdTbQz3EKTqPTspERbvXZ3kHWH-h/view?usp=drivesdk), [390px night](https://drive.google.com/file/d/1Qu7Kyi7rNk2rohszrotFw_riw7rWzBcX/view?usp=drivesdk), [shared postcard](https://drive.google.com/file/d/19aOwHBeEGeQGnAa9xzJQq8ALDE_qwU2X/view?usp=drivesdk), [companion reception](https://drive.google.com/file/d/1HSGgEF7KS9Wl0WZ4L5AopYbb-zrCiKrp/view?usp=drivesdk), [busy-service buttons](https://drive.google.com/file/d/1SzsrhuezrimXsITE8PJZ03KRwKyguxin/view?usp=drivesdk).
+Hosted review captures are kept in the private project archive.
 
 Keep the dedicated item In Progress until its related PR is merged and acceptance is verified; keep the resource-roadmap tracker open. Hangar integration, resource-freighter ownership, tropical production and cultivation-continent expeditions remain outside this accepted passenger-operations increment. Physical-device performance and long-term travel-price balance are not established by software-rendered browser checks.

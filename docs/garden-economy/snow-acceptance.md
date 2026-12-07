@@ -1,6 +1,6 @@
 # Snow island acceptance
 
-Work item: [DUET-31](https://app.plane.so/yongkang/browse/DUET-31). This implementation is on the development branch and has not been merged or deployed. No production player database was queried or changed.
+Work item: DUET-31. This implementation is on the development branch and has not been merged or deployed. No production player database was queried or changed.
 
 The implemented route follows the latest industrial-port layout: mine depot → snow loading station → cable shuttle → industrial receiving platform → port depot → train → central warehouse. The cable uses one vehicle with real empty repositioning and destination reservations. It operates independently of lighthouse fuel and air-freight accidents. Full storage pauses production and transport without discarding cargo or accumulating a hidden production backlog.
 
@@ -52,6 +52,6 @@ The browser script uses only the local in-memory API and operator-created test g
 
 Screenshots and model inspection previews stay in ignored `work/snow-review/` and `work/snow-model-previews/`, with selected evidence archived in the private Drive review folder. Independent review passed with no outstanding findings after fixing LOD detail preservation, native-axis cable alignment, grounded supports, loading-stone clearance and region visibility. Hosted evidence links and the final independent verdict are recorded in DUET-31. Keep that item In Progress until its related PR is merged and acceptance is verified.
 
-Selected evidence: [detail-model overview](https://drive.google.com/file/d/1OyiiKFdKdXYusqU4LrCWvTSkuDgSCZ2J/view?usp=drivesdk), [cable midpoint](https://drive.google.com/file/d/1-vrcu5C1eygQMj6soTFhM_YoWHMtGkD8/view?usp=drivesdk), [industrial-port connection](https://drive.google.com/file/d/1SBEbC5oxz2o9leQmJSo-ZpI3tdwFlp10/view?usp=drivesdk), [390px night panel](https://drive.google.com/file/d/1dAs35hVq9fBoU7dAfkmtSsOKdgK_2KK6/view?usp=drivesdk). Drive access is unchanged.
+Review captures for the detail models, cable midpoint, industrial-port connection and night panel are kept in the private project archive.
 
 Authorized operator test gardens expose snow Lv1/Lv2/Lv3 setup. Repeating setup only raises facility levels and preserves existing production counters, depots, processing orders and in-transit cargo. Ordinary gardens cannot use this shortcut.
