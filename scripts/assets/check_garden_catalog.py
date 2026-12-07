@@ -76,7 +76,8 @@ def validate():
                     raise ValueError(f"Unverified license for approved asset {name}/{asset_id}")
                 if not item.get("source"):
                     raise ValueError(f"Missing source for approved asset {name}/{asset_id}")
-                if not item.get("preview") and not item.get("preview_url"):
+                # Maintainers may archive review evidence privately without publishing its URL.
+                if not (item.get("preview") or item.get("preview_url") or item.get("preview_archived") is True):
                     raise ValueError(f"Missing preview for approved asset {name}/{asset_id}")
             if item.get("preview"):
                 safe_file(item["preview"])

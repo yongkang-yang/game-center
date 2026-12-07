@@ -2,7 +2,7 @@
 
 > 验收截图没有提交进仓库，保存在本 PR 的原始提交 [`ad285b8`](https://github.com/yongkang-yang/game-center/tree/ad285b8f165a9b539851843f58dd7f59f38a5fc1/docs/reviews/bd-288) 中，下面的链接都指向那里。
 
-对应 [Linear DUET-175](https://private-link.invalid)，承接 GitHub #17、#21、#22。基于 main `7a622292ea7aeac82515ad8edca6eb82b3d4bf11`。
+Work item DUET-175 follows GitHub #17, #21 and #22 and builds from `main` at `7a622292ea7aeac82515ad8edca6eb82b3d4bf11`.
 
 ## 范围与美术路线
 

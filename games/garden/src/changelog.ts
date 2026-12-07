@@ -4,6 +4,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-07-feedback-privacy', date: '2026-12-07', title: '许愿板和问题反馈的隐私更新', items: [
+    '提交到 GitHub 的许愿和问题反馈只附上你填写的内容，不再附带花园名、昵称或设备信息。',
+  ] },
   { id: '2026-12-04-airport-view-and-shuttle', date: '2026-12-04', title: '在花园里也能望见飞机起降了', items: [
     '调整了机场与部分远方资源岛的方位，在花园中抬头就能望见跑道和起降中的飞机。',
     '花园北缘与机场航站楼之间架起了轻巧的悬索穿梭线，穿梭车会在两端平稳往返。',

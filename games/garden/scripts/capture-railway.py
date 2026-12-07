@@ -4,7 +4,7 @@ from playwright.async_api import async_playwright
 ROOT=pathlib.Path(__file__).resolve().parents[3];OUT=ROOT/'work/bd217-screenshots-final';OUT.mkdir(parents=True,exist_ok=True)
 BASE='http://127.0.0.1:4321'
 parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--only',nargs='+');options=parser.parse_args()
-FIXTURE="g.expansion.site=null;g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln'].map(project=>({project,at:now-86400000,by:[g.members[0].id],names:['阿杨']}));g.islands=g.islands.filter(i=>!['farm','factory'].includes(i.id));g.islands.push({id:'farm',theme:'farm',region:'manor',at:{x:16.5,y:-.6,z:-5.5},rot:0,level:3},{id:'factory',theme:'factory',region:'industry',at:{x:-27,y:.4,z:-9},rot:0,level:1});g.loc=null;g.petals=999;g.warehouse.stock={wood:64,stone:40};g.industry.queues={};"
+FIXTURE="g.expansion.site=null;g.expansion.built=['farm','pigsty','barn','factory','sawmill','brick_kiln'].map(project=>({project,at:now-86400000,by:[g.members[0].id],names:['小松果']}));g.islands=g.islands.filter(i=>!['farm','factory'].includes(i.id));g.islands.push({id:'farm',theme:'farm',region:'manor',at:{x:16.5,y:-.6,z:-5.5},rot:0,level:3},{id:'factory',theme:'factory',region:'industry',at:{x:-27,y:.4,z:-9},rot:0,level:1});g.loc=null;g.petals=999;g.warehouse.stock={wood:64,stone:40};g.industry.queues={};"
 async def main():
  async with async_playwright() as p:
   browser=await p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox','--enable-unsafe-swiftshader'])
@@ -16,7 +16,7 @@ async def main():
   page.set_default_timeout(90000)
   await page.wait_for_function('window.garden && document.querySelector("#loading").classList.contains("gone")',timeout=120000)
   print('create',flush=True)
-  await page.evaluate('''()=>{document.querySelector('#cName').value='云间铁路';document.querySelector('#cNick').value='阿杨'}''');await page.locator('#createForm button').dispatch_event('click')
+  await page.evaluate('''()=>{document.querySelector('#cName').value='云间铁路';document.querySelector('#cNick').value='小松果'}''');await page.locator('#createForm button').dispatch_event('click')
   await page.wait_for_function('window.garden?.state&&document.querySelector("#loading").classList.contains("gone")',timeout=90000)
   print('loaded',flush=True)
   await page.evaluate('''()=>{const w=garden.world;w.reviewDraw=w.draw.bind(w);w.draw=()=>{};w.renderer.shadowMap.enabled=false;}''')

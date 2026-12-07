@@ -8,6 +8,9 @@ games/woodslide/scripts/out
 # Local acceptance captures and scratch scripts
 /work/
 
+# Private Plane workspace mapping
+/plane-projects.json
+
 # Raw source models are kept outside Git; see assets/garden/source-manifest.json
 /assets/garden/blender/lighthouse-ai.glb
 /assets/garden/blender/industry/source/*.glb

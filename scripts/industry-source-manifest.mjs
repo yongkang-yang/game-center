@@ -18,5 +18,5 @@ for (const name of Object.keys(fit)) {
     texture: name === 'train_station' ? [1024, 512] : aligned.has(name) ? [512, 256] : [1024, 512],
     pipeline: 'clean_industry_textured.py' + (aligned.has(name) ? ' + align_train.py --textured' : '') });
 }
-writeFileSync('work/industry-stage/source-manifest.json', JSON.stringify({ sourceFolder: 'https://private-link.invalid', assets }, null, 2) + '\n');
+writeFileSync('work/industry-stage/source-manifest.json', JSON.stringify({ assets }, null, 2) + '\n');
 console.log(assets.map((a) => `${a.name} ${a.triangles.main}/${a.triangles.lod}`).join('  '));

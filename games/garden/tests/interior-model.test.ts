@@ -1,36 +1,26 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Box3, Mesh, Texture, Vector3, PerspectiveCamera, Raycaster } from 'three';
+import { Box3, Mesh, Vector3, PerspectiveCamera, Raycaster } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HomeNavigation, IndoorWalk } from '../src/scene/indoor-walk.js';
 import { InteriorInteractions, type InteriorInteraction } from '../src/scene/interior-interactions.js';
 
 const dir=new URL('../public/models/interior/',import.meta.url);
 const manifest=JSON.parse(await readFile(new URL('manifest.json',dir),'utf8'));
-const dimensions:Record<string,[number,number]>={bedroom:[3.70,3.34],living:[4.16,4.47],kitchen:[2.50,2.74],bathroom:[2.33,1.95],balcony:[2.33,1.30]};
+const dimensions: Record<string, [number, number]> = { bedroom: [3, 2.32], living: [6.9, 3.2], kitchen: [2.1, 2.32] };
 const definitions=manifest.interactions as InteriorInteraction[];
 assert.equal(new Set(definitions.map(part=>part.id)).size,definitions.length,'interaction IDs must be unique');
-assert.equal(definitions.filter(part=>part.kind==='window').length,6,'three windows need two independent sashes each');
+assert.equal(definitions.filter(part => part.kind === 'window').length, 2 * manifest.windows.length);
 for(const filename of ['apartment-interior.glb','apartment-structure.glb','cottage-home.glb']) {
   const combined=filename==='cottage-home.glb';
   const data=combined?JSON.parse(await readFile(new URL('home-manifest.json',dir),'utf8')):manifest;
   const definitions=data.interactions as InteriorInteraction[];
   const nodeName=(name:string)=>combined?'home_'+name:name;
   const bytes=await readFile(new URL(filename,dir));
-  let embeddedPhotos=0;
-  const photoBytes=await readFile(new URL('../../../assets/garden/blender/textures/bedroom-couple-photo.jpg',import.meta.url));
-  const loader=new GLTFLoader();
-  // Node has no bitmap decoder. Verify the exact embedded JPEG here; the browser
-  // preview separately checks real decoding and material rendering.
-  loader.register(parser=>({name:'EmbeddedPhotoValidation',async loadTexture(index:number) {
-    const image=parser.json.images[parser.json.textures[index].source];
-    assert.equal(image.mimeType,'image/jpeg');
-    assert.equal(image.uri,undefined,'photo must not rely on an external URL');
-    const data=await parser.getDependency('bufferView',image.bufferView);
-    assert.deepEqual(Buffer.from(data),photoBytes,'GLB must embed the supplied photo asset');
-    embeddedPhotos++;
-    return new Texture();
-  }}));
+  const jsonLength = bytes.readUInt32LE(12);
+  const model = JSON.parse(bytes.toString('utf8', 20, 20 + jsonLength));
+  assert.equal(model.images?.length ?? 0, 0, 'fictional interior uses only solid materials');
+  const loader = new GLTFLoader();
   const gltf=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
   const root=gltf.scene.getObjectByName(data.root)!;
   assert(root);assert.deepEqual(root.position.toArray(),[0,0,0]);assert.deepEqual(root.scale.toArray(),[1,1,1]);
@@ -98,22 +88,24 @@ for(const filename of ['apartment-interior.glb','apartment-structure.glb','cotta
       for(const mat of materials) if(mat.name.includes('glass')) {glass=true;assert(mat.transparent);assert(mat.opacity<.25);}
     }
   });
-  assert(glass,'window and shower glazing must export transparently');
+  assert(glass,'window glazing must export transparently');
   assert(triangles<(combined?80000:50000),'home geometry budget exceeded');
-  if(filename!=='apartment-structure.glb') {
-    assert.equal(embeddedPhotos,1);
-    assert(gltf.scene.getObjectByName(nodeName('bedroom_photo_frame')));
-    for(const room of [...Object.keys(manifest.rooms),'equipment'])assert(gltf.scene.getObjectByName(nodeName(`room_${room}`)));
-    for(const name of ['furniture_bedroom_bed','furniture_living_sectional_sofa','furniture_living_tv_console','furniture_kitchen_sink_counter','furniture_kitchen_stove_counter','furniture_kitchen_refrigerator','furniture_bathroom_glass_shower','furniture_bathroom_oak_vanity'])assert(gltf.scene.getObjectByName(nodeName(name)),name);
+  if (filename === 'apartment-structure.glb') {
+    assert(!gltf.scene.getObjectByName('room_bedroom'), 'structure export must have no furniture');
+  } else {
+    for (const room of Object.keys(manifest.rooms)) assert(gltf.scene.getObjectByName(nodeName(`room_${room}`)));
+    for (const name of ['furniture_bedroom_bed', 'furniture_living_sofa', 'furniture_living_dining_table', 'furniture_kitchen_counter']) {
+      assert(gltf.scene.getObjectByName(nodeName(name)), name);
+    }
     assert(Math.abs(triangles-data.triangles)<1,'manifest must describe actual export');
-  } else {assert.equal(embeddedPhotos,0);assert(!gltf.scene.getObjectByName('room_bedroom'),'structure export must have no furniture');}
+  }
   // Ceilings are real white downward-facing surfaces, exported in all assets.
   assert(data.ceilings.length===1);
   const ceiling=gltf.scene.getObjectByName(data.ceilings[0])!;
   assert(ceiling);
   const interior=gltf.scene.getObjectByName(combined?data.interior_root:data.root)!;
   const navigation=new HomeNavigation(interior,data.rooms);
-  for(const [x,z] of [[1,1],[4.6,2],[1.3,4.8],[6,5.8],[4.46,5.9],[3.1,5.7]]) {
+  for(const [x,z] of [[1,1],[4.6,2],[1.3,4.8],[6,5.8],[4.46,5.9]]) {
     const ray=new Raycaster(navigation.worldPoint(x,z),new Vector3(0,1,0));
     const hit=ray.intersectObject(ceiling,true)[0];
     assert(hit,'every enclosed room needs a ceiling');
@@ -132,28 +124,27 @@ for(const filename of ['apartment-interior.glb','apartment-structure.glb','cotta
       assert(position.distanceTo(goal)<.02,`walkable passage to ${x},${z}; actual ${navigation.planPoint(position).toArray()}`);
     };
     manager.setOpen(data.entry,true,true);
-    let p=navigation.worldPoint(4.46,5.9);
-    for(const [x,z] of [[4.46,4.7],[4.4,4.25],[4.4,3.8],[4.9,3.2]])walk(p,x,z);
-    assert.equal(navigation.roomAt(p),'living');
-    p=navigation.worldPoint(4.4,4.35);
-    for(const [x,z] of [[3.24,4.35],[3.24,3.75],[3.24,3.1]])walk(p,x,z);
-    assert.equal(navigation.roomAt(p),'bedroom');
-    p=navigation.worldPoint(3.2,4.55);walk(p,2.1,4.55);
-    assert.equal(navigation.roomAt(p),'kitchen');
-    p=navigation.worldPoint(4.45,5.7);walk(p,4.8,5.77);walk(p,6,5.77);
-    assert.equal(navigation.roomAt(p),'bathroom');
-    p=navigation.worldPoint(3.24,4.55);walk(p,3.24,5.2);assert.equal(navigation.roomAt(p),'storage');
-    p=navigation.worldPoint(6.9,.3);walk(p,6.9,-.3);assert.equal(navigation.roomAt(p),'balcony');
+    let p = navigation.worldPoint(4.46, 5.9);
+    walk(p, 4.46, 2.9);
+    assert.equal(navigation.roomAt(p), 'living');
+    p = navigation.worldPoint(4.46, 4.92);
+    walk(p, 3.1, 4.92);
+    assert.equal(navigation.roomAt(p), 'bedroom');
+    p = navigation.worldPoint(4.46, 4.92);
+    walk(p, 6.1, 4.92);
+    assert.equal(navigation.roomAt(p), 'kitchen');
     // A closed physical door stops walking; reopening that same node restores passage.
-    manager.setOpen('living_entry_hinge',false,true);
-    p=navigation.worldPoint(4.4,4.65);
-    for(let i=0;i<60;i++)navigation.move(p,new Vector3(0,0,-.012));
-    assert(navigation.planPoint(p).z>4.25,'must not walk through a closed door');
-    manager.setOpen('living_entry_hinge',true,true);walk(p,4.4,3.8);
+    manager.setOpen('living_entry_hinge', false, true);
+    p = navigation.worldPoint(4.46, 4.35);
+    for (let i = 0; i < 60; i++) navigation.move(p, new Vector3(0, 0, -.012));
+    assert(navigation.planPoint(p).z > 3.80, 'must not walk through a closed door');
+    manager.setOpen('living_entry_hinge', true, true);
+    walk(p, 4.46, 2.9);
     // A long step cannot tunnel through the bed or outer wall; fixed eye height.
-    p=navigation.worldPoint(3.0,2.0);const before=p.clone();
-    navigation.move(p,new Vector3(-4,0,0));
-    assert(navigation.planPoint(p).x>1.9,'bed must block the player');
+    p = navigation.worldPoint(3.12, 5.12);
+    const before = p.clone();
+    navigation.move(p, new Vector3(-4, 0, 0));
+    assert(navigation.planPoint(p).x > 2.24, 'bed must block the player');
     assert.equal(p.y,before.y);
     const camera=new PerspectiveCamera();const walker=new IndoorWalk(camera,navigation,0);
     const eye=camera.position.clone();walker.look(200,-1000);
@@ -161,7 +152,9 @@ for(const filename of ['apartment-interior.glb','apartment-structure.glb','cotta
     walker.input('keyboard',[0,-1]);walker.update(.1);
     assert(camera.position.distanceTo(eye)<=1.35*navigation.scale*.1+1e-6);
     walker.clear();const stopped=camera.position.clone();walker.update(.1);assert(camera.position.equals(stopped));
-    const exit=navigation.worldPoint(4.46,6.7);assert(navigation.atExit(exit));
+    const exit = navigation.worldPoint(4.46, 5.9);
+    walk(exit, 4.46, 6.7);
+    assert(navigation.atExit(exit));
     manager.setOpen(data.entry,data.interactions.find((part:InteriorInteraction)=>part.id===data.entry).default_open,true);
   }
   if(combined) for(const window of data.windows) {
@@ -173,4 +166,4 @@ for(const filename of ['apartment-interior.glb','apartment-structure.glb','cotta
     assert(frame.children.some(child=>child.userData.exterior_only),'exterior trim must belong to the same window frame');
   }
 }
-console.log('BD178 interior: dimensions, white ceilings, walkable room passages, door/furniture collisions and all movable parts passed');
+console.log('Fictional cottage interior: dimensions, white ceilings, walkable room passages, door/furniture collisions and all movable parts passed');

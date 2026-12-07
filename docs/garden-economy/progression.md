@@ -1,6 +1,6 @@
 # Industrial progression and economy baseline
 
-Work items: [DUET-42](https://private-link.invalid), [DUET-176](https://private-link.invalid), [DUET-31](https://private-link.invalid), [DUET-14](https://private-link.invalid), [DUET-40](https://private-link.invalid).
+Work items: DUET-42, DUET-176, DUET-31, DUET-14, DUET-40.
 
 ## Evidence and scope
 

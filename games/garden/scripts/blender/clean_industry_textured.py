@@ -93,4 +93,4 @@ for name, (width, depth, target, lod_target, tex, lod_tex) in CONFIG.items():
 manifest = ROOT / 'games/garden/public/models/industry/source-manifest.json'
 previous = json.loads(manifest.read_text())['assets'] if manifest.exists() else []
 merged = [a for a in previous if a['name'] not in {r['name'] for r in report}] + report
-(OUT / 'source-manifest.json').write_text(json.dumps({'sourceFolder': 'https://private-link.invalid', 'assets': merged}, indent=2) + '\n')
+(OUT / 'source-manifest.json').write_text(json.dumps({'assets': merged}, indent=2) + '\n')

@@ -120,6 +120,16 @@ try {
     assert.match(String(url), /^https:\/\/api\.github\.com\/repos\/.+\/issues/);
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-token');
     if (init?.method === 'POST') {
+      const post = JSON.parse(String(init.body));
+      if (post.title === '[问题] Test bug') {
+        assert.deepEqual(post, {
+          title: '[问题] Test bug', body: 'Test details\n\n---\n来自 Duet Garden 游戏内问题反馈', labels: ['bug', 'garden'],
+        });
+      } else {
+        assert.deepEqual(post, {
+          title: 'Test wish', body: '（没有补充说明）\n\n---\n来自 Duet Garden 游戏内许愿板', labels: ['wish', 'garden'],
+        });
+      }
       issues++;
       return Response.json({ number: issues, html_url: `https://github.test/issues/${issues}`, state: 'open', labels: [] });
     }
@@ -207,7 +217,12 @@ try {
   const wish = (who: Player, code: string, from = '192.0.2.6') =>
     wishesPOST(makeRequest('/api/garden/wishes', who, from, { code, title: 'Test wish' }));
   await expect(wishesPOST(makeRequest('/api/garden/wishes', owner, ip, { code })), 400);
-  for (let i = 0; i < API_LIMITS.wishPlayer.max; i++) await expect(wish(owner, code), 200);
+  // An older client can still send device details. The API only forwards the submitted title and body.
+  await expect(wishesPOST(makeRequest('/api/garden/wishes', owner, ip, {
+    code, kind: 'bug', title: 'Test bug', body: 'Test details',
+    info: { build: 'abc123', ua: 'Example browser', screen: '1024×768', at: '2026-12-01T10:00:00Z' },
+  })), 200);
+  for (let i = 1; i < API_LIMITS.wishPlayer.max; i++) await expect(wish(owner, code), 200);
   await expect(wish(owner, code, '192.0.2.7'), 429);
   assert.equal(issues, API_LIMITS.wishPlayer.max);
 

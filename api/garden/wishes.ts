@@ -2,15 +2,15 @@
 // recorded on the GitHub issue itself: the 'planned' label (or an assignee) means planned (计划中),
 // closing the issue means done (做好了), and closing as not_planned means canceled (没做).
 //   GET  /api/garden/wishes?code=XXXXXX            -> { wishes, linked }   (syncs states every few minutes)
-//   POST /api/garden/wishes { code, title, body, kind?, info? } -> { wishes, linked }   (opens a GitHub issue;
-//        kind 'bug' files a bug report labelled 'bug', with the device details in `info`)
+//   POST /api/garden/wishes { code, title, body, kind? } -> { wishes, linked }   (opens a GitHub issue;
+//        kind 'bug' files a bug report labelled 'bug')
 // Older wishes whose source is not 'github' retain their last saved state with no external lookup.
 import { gameDb, json, fail, readPlayer, checkPlayer, HttpError } from '../../lib/game-db.js';
 import { load, update, normCode, requireGardenMember, asGardenMiss } from '../../lib/garden-store.js';
 import { rateBucket, reserveRateLimit } from '../../lib/api-rate-limits.js';
 import { githubReady, createGhIssue, getGhIssue, wishStateOf } from '../../lib/github.js';
 import { normalize, Wish, Garden } from '../../games/garden/src/sim.js';
-import { issueFor, type BugInfo } from '../../games/garden/src/feedback.js';
+import { issueFor } from '../../games/garden/src/feedback.js';
 
 const CHECK_EVERY = 3 * 60_000;
 
@@ -61,18 +61,16 @@ export async function POST(req: Request) {
   try {
     const text = await req.text();
     if (text.length > 8000) throw new HttpError(413, '写得太长啦');
-    let body: { code?: string; title?: string; body?: string; kind?: string; info?: BugInfo };
+    let body: { code?: string; title?: string; body?: string; kind?: string };
     try { body = JSON.parse(text); } catch { throw new HttpError(400, '请求格式不对'); }
     const code = normCode(body.code);
-    const { id, sql, g } = await member(req, code);
+    const { id, sql } = await member(req, code);
     const title = String(body.title ?? '').trim().slice(0, 80);
     const detail = String(body.body ?? '').trim().slice(0, 2000);
     const kind = body.kind === 'bug' ? 'bug' : 'wish';
     if (!title) throw new HttpError(400, kind === 'bug' ? '写一下遇到了什么问题' : '写一下想要什么功能');
     const now = Date.now();
-    const nick = g.members.find((m) => m.id === id)?.nick ?? '玩家';
-    const footer = `来自 Duet Garden 游戏内许愿板 · 花园「${g.name}」· ${nick} 提交`;
-    const post = issueFor(kind, title, detail, footer, typeof body.info === 'object' && body.info ? body.info : {});
+    const post = issueFor(kind, title, detail);
     let wish: Wish;
     if (githubReady()) {
       // Charge before calling GitHub: a timed-out response can still have created an issue.

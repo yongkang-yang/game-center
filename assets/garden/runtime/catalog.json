@@ -234,9 +234,9 @@
     "file": "games/garden/public/models/interior/apartment-interior.glb",
     "game_path": "games/garden/public/models/interior/apartment-interior.glb",
     "status": "inventory",
-    "license": "unverified",
-    "bytes": 2542668,
-    "source": "Existing game-center runtime file; origin/permission to be audited",
+    "license": "own-work",
+    "bytes": 584840,
+    "source": "Fictional floor plan and procedural furniture built by assets/garden/blender/apartment_interior.py.",
     "preview": null
   },
   {
@@ -246,9 +246,9 @@
     "file": "games/garden/public/models/interior/apartment-structure.glb",
     "game_path": "games/garden/public/models/interior/apartment-structure.glb",
     "status": "inventory",
-    "license": "unverified",
-    "bytes": 608240,
-    "source": "Existing game-center runtime file; origin/permission to be audited",
+    "license": "own-work",
+    "bytes": 443440,
+    "source": "Fictional shell and openings built by assets/garden/blender/apartment_interior.py.",
     "preview": null
   },
   {
@@ -258,9 +258,9 @@
     "file": "games/garden/public/models/interior/cottage-home.glb",
     "game_path": "games/garden/public/models/interior/cottage-home.glb",
     "status": "inventory",
-    "license": "unverified",
-    "bytes": 3581892,
-    "source": "Existing game-center runtime file; origin/permission to be audited",
+    "license": "own-work",
+    "bytes": 1655452,
+    "source": "Fictional cottage and procedural furniture combined with the game roof and porch by assets/garden/blender/cottage_home.py.",
     "preview": null
   },
   {
@@ -313,6 +313,7 @@
   },
   {
     "id": "airport/passenger",
+    "preview_archived": true,
     "name": "Supplied passenger aircraft",
     "category": "airport",
     "file": "games/garden/public/models/airport/passenger.glb",
@@ -327,11 +328,11 @@
     "integration": "games/garden/src/scene/airport-scene.ts",
     "coordinates": "Y-up, +Z-forward, bottom-centred, 4.8m nose-to-tail",
     "materials": "Flat vertex colours, separate neutral livery material, no textures",
-    "review": "Independent review passed against DESIGN.md, four model views, desktop and 390px day/night/default/close/landing evidence. Permanent image links are in the BD-219 PR comments; screenshots are not committed.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Independent review passed against DESIGN.md, four model views, desktop and 390px day/night/default/close/landing evidence. Permanent image links are in the BD-219 PR comments; screenshots are not committed."
   },
   {
     "id": "airport/passenger.lod",
+    "preview_archived": true,
     "name": "Supplied passenger aircraft LOD",
     "category": "airport",
     "file": "games/garden/public/models/airport/passenger.lod.glb",
@@ -346,11 +347,11 @@
     "integration": "games/garden/src/scene/airport-scene.ts",
     "coordinates": "Y-up, +Z-forward, bottom-centred, 4.8m nose-to-tail",
     "materials": "Flat vertex colours, separate neutral livery material, no textures",
-    "review": "Independent review passed against DESIGN.md, four model views, desktop and 390px day/night/default/close/landing evidence. Permanent image links are in the BD-219 PR comments; screenshots are not committed.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Independent review passed against DESIGN.md, four model views, desktop and 390px day/night/default/close/landing evidence. Permanent image links are in the BD-219 PR comments; screenshots are not committed."
   },
   {
     "id": "airport/runway-segment",
+    "preview_archived": true,
     "name": "Procedural runway island segment",
     "category": "airport",
     "file": "games/garden/src/scene/airport-scene.ts",
@@ -359,11 +360,11 @@
     "source": "Route A code geometry approved in BD-219; built only on approach, released when leaving the region",
     "triangle_budget": null,
     "preview": null,
-    "review": "Independent review passed against DESIGN.md, four model views, desktop and 390px day/night/default/close/landing evidence. Permanent image links are in the BD-219 PR comments; screenshots are not committed.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Independent review passed against DESIGN.md, four model views, desktop and 390px day/night/default/close/landing evidence. Permanent image links are in the BD-219 PR comments; screenshots are not committed."
   },
   {
     "id": "airport/windsock",
+    "preview_archived": true,
     "name": "Procedural striped windsock",
     "category": "airport",
     "file": "games/garden/src/scene/airport-scene.ts",
@@ -372,11 +373,11 @@
     "source": "Route A code geometry approved in BD-219; built only on approach, released when leaving the region",
     "triangle_budget": 3000,
     "preview": null,
-    "review": "Independent review passed against DESIGN.md, four model views, desktop and 390px day/night/default/close/landing evidence. Permanent image links are in the BD-219 PR comments; screenshots are not committed.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Independent review passed against DESIGN.md, four model views, desktop and 390px day/night/default/close/landing evidence. Permanent image links are in the BD-219 PR comments; screenshots are not committed."
   },
   {
     "id": "airport/edge-light",
+    "preview_archived": true,
     "name": "Procedural runway edge light",
     "category": "airport",
     "file": "games/garden/src/scene/airport-scene.ts",
@@ -385,11 +386,11 @@
     "source": "Route A code geometry approved in BD-219; built only on approach, released when leaving the region",
     "triangle_budget": 3000,
     "preview": null,
-    "review": "Independent review passed against DESIGN.md, four model views, desktop and 390px day/night/default/close/landing evidence. Permanent image links are in the BD-219 PR comments; screenshots are not committed.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Independent review passed against DESIGN.md, four model views, desktop and 390px day/night/default/close/landing evidence. Permanent image links are in the BD-219 PR comments; screenshots are not committed."
   },
   {
     "id": "island/volcano-airship-lv1",
+    "preview_archived": true,
     "name": "Volcano island airship lv1",
     "category": "island",
     "world": "industry",
@@ -404,11 +405,11 @@
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
     "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
-    "preview_url": "https://private-link.invalid",
     "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-airship-lv2",
+    "preview_archived": true,
     "name": "Volcano island airship lv2",
     "category": "island",
     "world": "industry",
@@ -423,11 +424,11 @@
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
     "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
-    "preview_url": "https://private-link.invalid",
     "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-airship-lv3",
+    "preview_archived": true,
     "name": "Volcano island airship lv3",
     "category": "island",
     "world": "industry",
@@ -442,11 +443,11 @@
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
     "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
-    "preview_url": "https://private-link.invalid",
     "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-barrel-props",
+    "preview_archived": true,
     "name": "Volcano island barrel props",
     "category": "island",
     "world": "industry",
@@ -461,11 +462,11 @@
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
     "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
-    "preview_url": "https://private-link.invalid",
     "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-island-base",
+    "preview_archived": true,
     "name": "Volcano island island base",
     "category": "island",
     "world": "industry",
@@ -480,11 +481,11 @@
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
     "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
-    "preview_url": "https://private-link.invalid",
     "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-mooring-lv1",
+    "preview_archived": true,
     "name": "Volcano island mooring lv1",
     "category": "island",
     "world": "industry",
@@ -499,11 +500,11 @@
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
     "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
-    "preview_url": "https://private-link.invalid",
     "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-mooring-lv2",
+    "preview_archived": true,
     "name": "Volcano island mooring lv2",
     "category": "island",
     "world": "industry",
@@ -518,11 +519,11 @@
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
     "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
-    "preview_url": "https://private-link.invalid",
     "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-mooring-lv3",
+    "preview_archived": true,
     "name": "Volcano island mooring lv3",
     "category": "island",
     "world": "industry",
@@ -537,11 +538,11 @@
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
     "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
-    "preview_url": "https://private-link.invalid",
     "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-oil-rig-v1",
+    "preview_archived": true,
     "name": "Volcano island oil rig v1",
     "category": "island",
     "world": "industry",
@@ -556,11 +557,11 @@
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
     "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
-    "preview_url": "https://private-link.invalid",
     "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-oil-rig-v2",
+    "preview_archived": true,
     "name": "Volcano island oil rig v2",
     "category": "island",
     "world": "industry",
@@ -575,11 +576,11 @@
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
     "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
-    "preview_url": "https://private-link.invalid",
     "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-oil-rig-v3",
+    "preview_archived": true,
     "name": "Volcano island oil rig v3",
     "category": "island",
     "world": "industry",
@@ -594,11 +595,11 @@
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
     "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
-    "preview_url": "https://private-link.invalid",
     "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-volcano",
+    "preview_archived": true,
     "name": "Volcano island volcano",
     "category": "island",
     "world": "industry",
@@ -613,11 +614,11 @@
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
     "preview_note": "Four Blender inspection views per model and independent desktop/mobile day/night scene review passed for BD-227 on 2026-10-20. Evidence is hosted in Linear Resources; images are never committed. No editable Blender source was supplied.",
-    "preview_url": "https://private-link.invalid",
     "runtime_note": "Build-derived meshopt detail and 7,332–7,500-triangle mobile/distant LOD; barrel detail is reduced to 10,000 triangles. Source GLB and source triangle metadata remain unchanged."
   },
   {
     "id": "island/volcano-mine-lv1",
+    "preview_archived": true,
     "name": "Volcano mine level 1",
     "category": "island",
     "world": "industry",
@@ -631,11 +632,11 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "review": "Independent model and in-game desktop/390px day/night/default/close review passed on 2026-10-23. Screenshots are linked in PR #111 comments, never committed. No physical-device performance claim.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Independent model and in-game desktop/390px day/night/default/close review passed on 2026-10-23. Screenshots are linked in PR #111 comments, never committed. No physical-device performance claim."
   },
   {
     "id": "island/volcano-mine-lv2",
+    "preview_archived": true,
     "name": "Volcano mine level 2",
     "category": "island",
     "world": "industry",
@@ -649,11 +650,11 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "review": "Independent model and in-game desktop/390px day/night/default/close review passed on 2026-10-23. Screenshots are linked in PR #111 comments, never committed. No physical-device performance claim.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Independent model and in-game desktop/390px day/night/default/close review passed on 2026-10-23. Screenshots are linked in PR #111 comments, never committed. No physical-device performance claim."
   },
   {
     "id": "island/volcano-mine-lv3",
+    "preview_archived": true,
     "name": "Volcano mine level 3",
     "category": "island",
     "world": "industry",
@@ -667,11 +668,11 @@
     "integration": "games/garden/src/scene/volcano-island-scene.ts",
     "build_script": "scripts/prepare-volcano-models.mjs",
     "preview": null,
-    "review": "Independent model and in-game desktop/390px day/night/default/close review passed on 2026-10-23. Screenshots are linked in PR #111 comments, never committed. No physical-device performance claim.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Independent model and in-game desktop/390px day/night/default/close review passed on 2026-10-23. Screenshots are linked in PR #111 comments, never committed. No physical-device performance claim."
   },
   {
     "id": "snow/gondola_lv1",
+    "preview_archived": true,
     "name": "gondola-lv1",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/gondola_lv1.glb",
@@ -686,11 +687,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 12000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "snow/gondola_lv1-lod",
+    "preview_archived": true,
     "name": "gondola-lv1-lod",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/gondola_lv1.lod.glb",
@@ -705,11 +706,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 6000,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "snow/gondola_lv2",
+    "preview_archived": true,
     "name": "gondola-lv2",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/gondola_lv2.glb",
@@ -724,11 +725,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 12000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "snow/gondola_lv2-lod",
+    "preview_archived": true,
     "name": "gondola-lv2-lod",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/gondola_lv2.lod.glb",
@@ -743,11 +744,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 6000,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "snow/gondola_lv3",
+    "preview_archived": true,
     "name": "gondola-lv3",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/gondola_lv3.glb",
@@ -762,11 +763,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 12000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "snow/gondola_lv3-lod",
+    "preview_archived": true,
     "name": "gondola-lv3-lod",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/gondola_lv3.lod.glb",
@@ -781,11 +782,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 6000,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "snow/island_base",
+    "preview_archived": true,
     "name": "island-base",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/island_base.glb",
@@ -800,11 +801,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 30000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "snow/island_base-lod",
+    "preview_archived": true,
     "name": "island-base-lod",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/island_base.lod.glb",
@@ -819,11 +820,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 7500,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "snow/mine_lv1",
+    "preview_archived": true,
     "name": "mine-lv1",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/mine_lv1.glb",
@@ -838,11 +839,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 18000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "snow/mine_lv1-lod",
+    "preview_archived": true,
     "name": "mine-lv1-lod",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/mine_lv1.lod.glb",
@@ -857,11 +858,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 7500,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "snow/mine_lv2",
+    "preview_archived": true,
     "name": "mine-lv2",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/mine_lv2.glb",
@@ -876,11 +877,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 18000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "snow/mine_lv2-lod",
+    "preview_archived": true,
     "name": "mine-lv2-lod",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/mine_lv2.lod.glb",
@@ -895,11 +896,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 7500,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "snow/mine_lv3",
+    "preview_archived": true,
     "name": "mine-lv3",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/mine_lv3.glb",
@@ -914,11 +915,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 18000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "snow/mine_lv3-lod",
+    "preview_archived": true,
     "name": "mine-lv3-lod",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/mine_lv3.lod.glb",
@@ -933,11 +934,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 7500,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "snow/mountain",
+    "preview_archived": true,
     "name": "mountain",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/mountain.glb",
@@ -952,11 +953,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 30000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "snow/mountain-lod",
+    "preview_archived": true,
     "name": "mountain-lod",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/mountain.lod.glb",
@@ -971,11 +972,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 7500,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "snow/station_lv1",
+    "preview_archived": true,
     "name": "station-lv1",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/station_lv1.glb",
@@ -990,11 +991,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 22000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "snow/station_lv1-lod",
+    "preview_archived": true,
     "name": "station-lv1-lod",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/station_lv1.lod.glb",
@@ -1009,11 +1010,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 7500,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "snow/station_lv2",
+    "preview_archived": true,
     "name": "station-lv2",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/station_lv2.glb",
@@ -1028,11 +1029,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 22000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "snow/station_lv2-lod",
+    "preview_archived": true,
     "name": "station-lv2-lod",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/station_lv2.lod.glb",
@@ -1047,11 +1048,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 7500,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "snow/station_lv3",
+    "preview_archived": true,
     "name": "station-lv3",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/station_lv3.glb",
@@ -1066,11 +1067,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 22000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "snow/station_lv3-lod",
+    "preview_archived": true,
     "name": "station-lv3-lod",
     "category": "snow-resource-island",
     "file": "games/garden/public/models/snow/station_lv3.lod.glb",
@@ -1085,11 +1086,11 @@
     "preview": null,
     "review": "Passed independent DUET-31 model/style, desktop and 390px day/night, route connection, lazy-loading and per-asset budget review on 2026-11-17. Hosted preview is the inspected source-model three-quarter view; game evidence is recorded in docs/garden-economy/snow-acceptance.md and Plane.",
     "triangles": 7500,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "airport/terminal",
+    "preview_archived": true,
     "name": "Airport terminal",
     "category": "airport",
     "file": "games/garden/public/models/airport/terminal.glb",
@@ -1104,11 +1105,11 @@
     "preview": null,
     "review": "Passed independent DUET-14 source-model/style, desktop and 390px day/night, passenger operations, disabled states, region material ownership/disposal and compressed per-asset budget review on 2026-11-17. No outstanding findings. Hangar is user-deferred. Game evidence is recorded in docs/garden-economy/airport-acceptance.md and Plane.",
     "triangles": 22000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "airport/terminal.lod",
+    "preview_archived": true,
     "name": "Airport terminal LOD",
     "category": "airport",
     "file": "games/garden/public/models/airport/terminal.lod.glb",
@@ -1123,11 +1124,11 @@
     "preview": null,
     "review": "Passed independent DUET-14 source-model/style, desktop and 390px day/night, passenger operations, disabled states, region material ownership/disposal and compressed per-asset budget review on 2026-11-17. No outstanding findings. Hangar is user-deferred. Game evidence is recorded in docs/garden-economy/airport-acceptance.md and Plane.",
     "triangles": 7500,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "airport/tower",
+    "preview_archived": true,
     "name": "Airport tower",
     "category": "airport",
     "file": "games/garden/public/models/airport/tower.glb",
@@ -1142,11 +1143,11 @@
     "preview": null,
     "review": "Passed independent DUET-14 source-model/style, desktop and 390px day/night, passenger operations, disabled states, region material ownership/disposal and compressed per-asset budget review on 2026-11-17. No outstanding findings. Hangar is user-deferred. Game evidence is recorded in docs/garden-economy/airport-acceptance.md and Plane.",
     "triangles": 22000,
-    "lod": false,
-    "preview_url": "https://private-link.invalid"
+    "lod": false
   },
   {
     "id": "airport/tower.lod",
+    "preview_archived": true,
     "name": "Airport tower LOD",
     "category": "airport",
     "file": "games/garden/public/models/airport/tower.lod.glb",
@@ -1161,11 +1162,11 @@
     "preview": null,
     "review": "Passed independent DUET-14 source-model/style, desktop and 390px day/night, passenger operations, disabled states, region material ownership/disposal and compressed per-asset budget review on 2026-11-17. No outstanding findings. Hangar is user-deferred. Game evidence is recorded in docs/garden-economy/airport-acceptance.md and Plane.",
     "triangles": 7500,
-    "lod": true,
-    "preview_url": "https://private-link.invalid"
+    "lod": true
   },
   {
     "id": "tropical/island_base",
+    "preview_archived": true,
     "name": "island-base",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/island_base.glb",
@@ -1180,11 +1181,11 @@
     "triangles": 30000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/island_base-lod",
+    "preview_archived": true,
     "name": "island-base-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/island_base.lod.glb",
@@ -1199,11 +1200,11 @@
     "triangles": 7500,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/jungle_hill",
+    "preview_archived": true,
     "name": "jungle-hill",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/jungle_hill.glb",
@@ -1218,11 +1219,11 @@
     "triangles": 30000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/jungle_hill-lod",
+    "preview_archived": true,
     "name": "jungle-hill-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/jungle_hill.lod.glb",
@@ -1237,11 +1238,11 @@
     "triangles": 7500,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/plane_base",
+    "preview_archived": true,
     "name": "plane-base",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/plane_base.glb",
@@ -1256,11 +1257,11 @@
     "triangles": 18000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/plane_base-lod",
+    "preview_archived": true,
     "name": "plane-base-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/plane_base.lod.glb",
@@ -1275,11 +1276,11 @@
     "triangles": 4000,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/plane_cargopod",
+    "preview_archived": true,
     "name": "plane-cargopod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/plane_cargopod.glb",
@@ -1294,11 +1295,11 @@
     "triangles": 8000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/plane_cargopod-lod",
+    "preview_archived": true,
     "name": "plane-cargopod-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/plane_cargopod.lod.glb",
@@ -1313,11 +1314,11 @@
     "triangles": 2000,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/plane_engine",
+    "preview_archived": true,
     "name": "plane-engine",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/plane_engine.glb",
@@ -1332,11 +1333,11 @@
     "triangles": 8000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/plane_engine-lod",
+    "preview_archived": true,
     "name": "plane-engine-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/plane_engine.lod.glb",
@@ -1351,11 +1352,11 @@
     "triangles": 3000,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/cargo_dock",
+    "preview_archived": true,
     "name": "cargo-dock",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/cargo_dock.glb",
@@ -1370,11 +1371,11 @@
     "triangles": 20000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/cargo_dock-lod",
+    "preview_archived": true,
     "name": "cargo-dock-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/cargo_dock.lod.glb",
@@ -1389,11 +1390,11 @@
     "triangles": 7500,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/seed_lv1",
+    "preview_archived": true,
     "name": "seed-lv1",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/seed_lv1.glb",
@@ -1408,11 +1409,11 @@
     "triangles": 20000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/seed_lv1-lod",
+    "preview_archived": true,
     "name": "seed-lv1-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/seed_lv1.lod.glb",
@@ -1427,11 +1428,11 @@
     "triangles": 7500,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/herb_lv1",
+    "preview_archived": true,
     "name": "herb-lv1",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/herb_lv1.glb",
@@ -1446,11 +1447,11 @@
     "triangles": 20000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/herb_lv1-lod",
+    "preview_archived": true,
     "name": "herb-lv1-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/herb_lv1.lod.glb",
@@ -1465,11 +1466,11 @@
     "triangles": 7500,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/depot_lv1",
+    "preview_archived": true,
     "name": "depot-lv1",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/depot_lv1.glb",
@@ -1484,11 +1485,11 @@
     "triangles": 20000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/depot_lv1-lod",
+    "preview_archived": true,
     "name": "depot-lv1-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/depot_lv1.lod.glb",
@@ -1503,11 +1504,11 @@
     "triangles": 7500,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/seed_lv2",
+    "preview_archived": true,
     "name": "seed-lv2",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/seed_lv2.glb",
@@ -1522,11 +1523,11 @@
     "triangles": 20000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/seed_lv2-lod",
+    "preview_archived": true,
     "name": "seed-lv2-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/seed_lv2.lod.glb",
@@ -1541,11 +1542,11 @@
     "triangles": 7500,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/herb_lv2",
+    "preview_archived": true,
     "name": "herb-lv2",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/herb_lv2.glb",
@@ -1560,11 +1561,11 @@
     "triangles": 20000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/herb_lv2-lod",
+    "preview_archived": true,
     "name": "herb-lv2-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/herb_lv2.lod.glb",
@@ -1579,11 +1580,11 @@
     "triangles": 9966,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/depot_lv2",
+    "preview_archived": true,
     "name": "depot-lv2",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/depot_lv2.glb",
@@ -1598,11 +1599,11 @@
     "triangles": 20000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/depot_lv2-lod",
+    "preview_archived": true,
     "name": "depot-lv2-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/depot_lv2.lod.glb",
@@ -1617,11 +1618,11 @@
     "triangles": 7500,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/seed_lv3",
+    "preview_archived": true,
     "name": "seed-lv3",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/seed_lv3.glb",
@@ -1636,11 +1637,11 @@
     "triangles": 20000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/seed_lv3-lod",
+    "preview_archived": true,
     "name": "seed-lv3-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/seed_lv3.lod.glb",
@@ -1655,11 +1656,11 @@
     "triangles": 7500,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/herb_lv3",
+    "preview_archived": true,
     "name": "herb-lv3",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/herb_lv3.glb",
@@ -1674,11 +1675,11 @@
     "triangles": 20000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/herb_lv3-lod",
+    "preview_archived": true,
     "name": "herb-lv3-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/herb_lv3.lod.glb",
@@ -1693,11 +1694,11 @@
     "triangles": 7500,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/depot_lv3",
+    "preview_archived": true,
     "name": "depot-lv3",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/depot_lv3.glb",
@@ -1712,11 +1713,11 @@
     "triangles": 20000,
     "lod": false,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "tropical/depot_lv3-lod",
+    "preview_archived": true,
     "name": "depot-lv3-lod",
     "category": "tropical-resource-island",
     "file": "games/garden/public/models/tropical/depot_lv3.lod.glb",
@@ -1731,11 +1732,11 @@
     "triangles": 7500,
     "lod": true,
     "preview": null,
-    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md.",
-    "preview_url": "https://private-link.invalid"
+    "review": "Passed independent model and gameplay review. Full source views and browser screenshots are archived privately. See docs/garden-economy/tropical-acceptance.md."
   },
   {
     "id": "industry/blacksmith",
+    "preview_archived": true,
     "name": "Blacksmith workshop",
     "category": "industry",
     "file": "games/garden/public/models/industry/blacksmith.glb",
@@ -1750,11 +1751,11 @@
     "triangles": 21999,
     "lod": false,
     "preview": null,
-    "preview_url": "https://private-link.invalid",
     "review": "Integrated and independently reviewed on desktop and at 390px, by day and by night. Production meshopt budgets and lazy regional loading passed. The preview link records the supplied source model."
   },
   {
     "id": "industry/blacksmith.lod",
+    "preview_archived": true,
     "name": "Blacksmith workshop LOD",
     "category": "industry",
     "file": "games/garden/public/models/industry/blacksmith.lod.glb",
@@ -1769,11 +1770,11 @@
     "triangles": 6499,
     "lod": true,
     "preview": null,
-    "preview_url": "https://private-link.invalid",
     "review": "Integrated and independently reviewed on desktop and at 390px, by day and by night. Production meshopt budgets and lazy regional loading passed. The preview link records the supplied source model."
   },
   {
     "id": "industry/mixer",
+    "preview_archived": true,
     "name": "Mixing station",
     "category": "industry",
     "file": "games/garden/public/models/industry/mixer.glb",
@@ -1788,11 +1789,11 @@
     "triangles": 22000,
     "lod": false,
     "preview": null,
-    "preview_url": "https://private-link.invalid",
     "review": "Integrated and independently reviewed on desktop and at 390px, by day and by night. Production meshopt budgets and lazy regional loading passed. The preview link records the supplied source model."
   },
   {
     "id": "industry/mixer.lod",
+    "preview_archived": true,
     "name": "Mixing station LOD",
     "category": "industry",
     "file": "games/garden/public/models/industry/mixer.lod.glb",
@@ -1807,11 +1808,11 @@
     "triangles": 6498,
     "lod": true,
     "preview": null,
-    "preview_url": "https://private-link.invalid",
     "review": "Integrated and independently reviewed on desktop and at 390px, by day and by night. Production meshopt budgets and lazy regional loading passed. The preview link records the supplied source model."
   },
   {
     "id": "airport/hangar",
+    "preview_archived": true,
     "name": "Airport hangar",
     "category": "airport",
     "file": "games/garden/public/models/airport/hangar.glb",
@@ -1826,11 +1827,11 @@
     "triangles": 22000,
     "lod": false,
     "preview": null,
-    "preview_url": "https://private-link.invalid",
     "review": "Integrated and independently reviewed on desktop and at 390px, by day and by night. Production meshopt budgets and lazy regional loading passed. The preview link records the supplied source model."
   },
   {
     "id": "airport/hangar.lod",
+    "preview_archived": true,
     "name": "Airport hangar LOD",
     "category": "airport",
     "file": "games/garden/public/models/airport/hangar.lod.glb",
@@ -1845,7 +1846,6 @@
     "triangles": 6498,
     "lod": true,
     "preview": null,
-    "preview_url": "https://private-link.invalid",
     "review": "Integrated and independently reviewed on desktop and at 390px, by day and by night. Production meshopt budgets and lazy regional loading passed. The preview link records the supplied source model."
   },
   {

@@ -1,6 +1,6 @@
 # Tropical resource island and freighter acceptance
 
-The fourth resource island follows the latest layout D in the resource roadmap. The development branch has passed local checks and awaits merge and deployment. All evidence comes from local fixtures. The hangar is deferred until the user supplies its source model. [DUET-40](https://private-link.invalid), [DUET-62](https://private-link.invalid).
+The fourth resource island follows the latest layout D in the resource roadmap. The development branch has passed local checks and awaits merge and deployment. All evidence comes from local fixtures. The hangar is deferred until the user supplies its source model. DUET-40, DUET-62.
 
 ## Progression and candidate economy
 
@@ -53,6 +53,6 @@ The built browser flow delivered 11 seed, 4 spirit herb and 3 spirit wood to the
 
 Independent visual review passed on the final captures. Review found and rechecked the hill mount, flight-deck clearance, north-apron foliage and wheel contact, bridge cargo visibility and surface contact, and the unobstructed manor overview. The reviewer sampled both flight directions with the actual aircraft geometry and checked airport taxi paths against the parked passenger aircraft, apron buildings and windsocks. The final airport and default-camera browser checks passed after their respective scenery changes.
 
-Selected evidence: [island and freighter](https://private-link.invalid), [detail models](https://private-link.invalid), [390px at night](https://private-link.invalid), [Lv3 flight](https://private-link.invalid), [bridge handoff](https://private-link.invalid). The [private archive](https://private-link.invalid) contains the gameplay captures and four-angle views for all 15 assets.
+Review captures for the island, freighter, detail models, night panel, level-three flight and bridge handoff are kept in the private project archive.
 
 Review images stay in ignored `work/tropical-review/` and `work/tropical-model-previews/`; screenshots and raw originals are never committed. Software Chromium uses a reduced DPR and frame frequency for deterministic capture, so these checks do not establish physical-device FPS or long-term player-price balance. Dedicated work items remain open until their related PR is merged and acceptance is verified; the roadmap remains a persistent tracker.

@@ -89,4 +89,4 @@ manifest=ROOT/'games/garden/public/models/industry/source-manifest.json'
 if args.only and manifest.exists():
  previous=json.loads(manifest.read_text())['assets']
  report=[a for a in previous if a['name']!=args.only]+report
-(OUT/'source-manifest.json').write_text(json.dumps({'sourceFolder':'https://private-link.invalid','assets':report},indent=2)+'\n')
+(OUT/'source-manifest.json').write_text(json.dumps({'assets':report},indent=2)+'\n')

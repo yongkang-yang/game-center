@@ -5,558 +5,233 @@
       "path": "assets/garden/blender/lighthouse-ai.glb",
       "sha256": "f4ba16be5042dc67cfb550b64a6970a2d757022f3f4333e9243d3bc0bea51982",
       "bytes": 25107872,
-      "used_by": "games/garden/scripts/blender/lighthouse_from_ai.py",
-      "linear": "BD-291",
-      "drive_file_id": "private-id"
+      "used_by": "games/garden/scripts/blender/lighthouse_from_ai.py"
     },
     {
       "path": "assets/garden/blender/industry/source/train_station.glb",
       "sha256": "f7063448371163a996d58ca402f0b05509ee6db71d82a6b5ef37d03c189ccadf",
       "bytes": 38089840,
-      "used_by": "games/garden/scripts/blender/clean_industry_textured.py, align_train.py --textured",
-      "linear": "BD-217",
-      "drive_file_id": "private-id"
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py, align_train.py --textured"
     },
     {
       "path": "assets/garden/blender/industry/source/flower_wagon.glb",
       "sha256": "d5ba823a10d201f0f474d869624965c62968e99310135e2ef0d1f20c25131145",
       "bytes": 34453468,
-      "used_by": "games/garden/scripts/blender/clean_industry_textured.py, align_train.py --textured",
-      "linear": "BD-217",
-      "drive_file_id": "private-id"
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py, align_train.py --textured"
     },
     {
       "path": "assets/garden/blender/industry/source/cargo_wagon.glb",
       "sha256": "0445cc4600f993f9894fff5f47626b0930ed29f40682c26d99e4334b5d3738d2",
       "bytes": 31711740,
-      "used_by": "games/garden/scripts/blender/clean_industry_textured.py, align_train.py --textured",
-      "linear": "BD-217",
-      "drive_file_id": "private-id"
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py, align_train.py --textured"
     },
     {
       "path": "assets/garden/blender/industry/source/locomotive.glb",
       "sha256": "c6dde0f4067838e3d536c2a795e44202e28bfd76826c16c749367bc07db96f85",
       "bytes": 42027456,
-      "used_by": "games/garden/scripts/blender/clean_industry_textured.py, align_train.py --textured",
-      "linear": "BD-217",
-      "drive_file_id": "private-id"
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py, align_train.py --textured"
     },
     {
       "path": "assets/garden/blender/industry/source/sawmill.glb",
       "sha256": "acbd61e8a50ecd089a0ac9d2c9a647e0cca251ce15d21a5fcf34ce25c2200d54",
       "bytes": 30646576,
-      "used_by": "games/garden/scripts/blender/clean_industry_textured.py",
-      "linear": "BD-216",
-      "drive_file_id": null
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py"
     },
     {
       "path": "assets/garden/blender/industry/source/brick_kiln.glb",
       "sha256": "c1091fe77575707eb9e0ee2955434a46e26a1f449807adc5d18c81cb64fc4bc7",
       "bytes": 34743528,
-      "used_by": "games/garden/scripts/blender/clean_industry_textured.py",
-      "linear": "BD-216",
-      "drive_file_id": null
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py"
     },
     {
       "path": "assets/garden/blender/industry/source/glass_workshop.glb",
       "sha256": "0e75fc886a4bd7ef4a475dd6dabe7ca732575052e0484adbd59372a8a99bf4c9",
       "bytes": 34265804,
-      "used_by": "games/garden/scripts/blender/clean_industry_textured.py",
-      "linear": "BD-216",
-      "drive_file_id": null
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py"
     },
     {
       "path": "assets/garden/blender/industry/source/warehouse.glb",
       "sha256": "05f21a01c82c5be6c40dbf075cf319750b7d8c3df97ffbac44b2c945e1179f45",
       "bytes": 36872076,
-      "used_by": "games/garden/scripts/blender/clean_industry_textured.py",
-      "linear": "BD-216",
-      "drive_file_id": null
+      "used_by": "games/garden/scripts/blender/clean_industry_textured.py"
     },
     {
       "path": "assets/garden/blender/cottage-shell-ai.glb",
       "sha256": "5981a10a33a04eb6aedfcacd2524cbc4582a037d8c0290ef4073acfcf706b2f5",
       "bytes": 73645156,
-      "used_by": "games/garden/scripts/blender/cottage_shell_from_ai.py",
-      "linear": "BD-178",
-      "drive_file_id": null
+      "used_by": "games/garden/scripts/blender/cottage_shell_from_ai.py"
     },
     {
       "path": "assets/garden/blender/passenger-plane-ai.glb",
       "sha256": "4dec792c459760629a20f1027a6a650113c85801e6e5ab1542a50170aa54bd7c",
       "bytes": 28420588,
-      "used_by": "games/garden/scripts/blender/passenger_from_ai.py",
-      "linear": "BD-219",
-      "drive_file_id": "private-id"
+      "used_by": "games/garden/scripts/blender/passenger_from_ai.py"
     },
     {
       "path": "assets/garden/blender/pets/source/rabbit.glb",
       "sha256": "d34e3925a6be44d88e09711901f30eea87d5136fada16a7a1e9007f09b7c26e9",
       "bytes": 21921456,
-      "used_by": "games/garden/scripts/blender/clean_companions.py",
-      "linear": "BD-188 (2026-10-17 follow-up)",
-      "drive_file_id": "private-id",
-      "source": "User-supplied Hunyuan export; original download URL in the task conversation."
+      "used_by": "games/garden/scripts/blender/clean_companions.py"
     },
     {
       "path": "assets/garden/blender/pets/source/squirrel.glb",
       "sha256": "a3d32ddaab3a9d4d14c5819825e78a3dc9c5401a309f3bbd995496deb19dd8f5",
       "bytes": 26919904,
-      "used_by": "games/garden/scripts/blender/clean_companions.py",
-      "linear": "BD-188 (2026-10-17 follow-up)",
-      "drive_file_id": "private-id",
-      "source": "User-supplied Hunyuan export; original download URL in the task conversation."
+      "used_by": "games/garden/scripts/blender/clean_companions.py"
     },
     {
       "path": "assets/garden/blender/pets/source/orange-cat.glb",
       "sha256": "c7a7b4351dc7cacc9f1c1e02745a70cabc00b98a51711a9fbddff8e398e55880",
       "bytes": 25662140,
-      "used_by": "games/garden/scripts/blender/clean_companions.py",
-      "linear": "BD-188 (2026-10-17 follow-up)",
-      "drive_file_id": "private-id",
-      "source": "User-supplied Hunyuan export; original download URL in the task conversation."
+      "used_by": "games/garden/scripts/blender/clean_companions.py"
     },
     {
       "path": "assets/garden/blender/pets/source/bird.glb",
       "sha256": "a9f331bcc91114db7dca8a224255b803cf4c21c040c7c12b4b866b144588fb5d",
       "bytes": 32785196,
-      "used_by": "games/garden/scripts/blender/clean_companions.py",
-      "linear": "BD-188 (2026-10-17 follow-up)",
-      "drive_file_id": "private-id",
-      "source": "User-supplied Hunyuan export; original download URL in the task conversation."
+      "used_by": "games/garden/scripts/blender/clean_companions.py"
     },
     {
       "path": "work/volcano-source/mine_lv1.glb",
       "sha256": "dd60cdd2a5fec0d7dd37fc2460723b9e4b0510857f8a1bee9877ed4c1eba7214",
       "bytes": 29731632,
-      "used_by": "games/garden/scripts/blender/volcano_mines_from_ai.py",
-      "linear": "BD-227",
-      "drive_folder_id": "private-id",
-      "drive_parts": [
-        {
-          "order": 0,
-          "file_id": "private-id",
-          "bytes": 20971520,
-          "sha256": "808f6431a59ef7c3cd57f98a7fc97407c24afb80eaf77db2b3a3143683da9dfd"
-        },
-        {
-          "order": 1,
-          "file_id": "private-id",
-          "bytes": 8760112,
-          "sha256": "71068617727c5c39915c0b81c97f98b7dbc48e5b38ba3588aa5b96d88fb3576a"
-        }
-      ]
+      "used_by": "games/garden/scripts/blender/volcano_mines_from_ai.py"
     },
     {
       "path": "work/volcano-source/mine_lv2.glb",
       "sha256": "b505472d67069e8968befbf60e51b8faf08a0796690ca0030d40c3f37a83e89e",
       "bytes": 29556852,
-      "used_by": "games/garden/scripts/blender/volcano_mines_from_ai.py",
-      "linear": "BD-227",
-      "drive_folder_id": "private-id",
-      "drive_parts": [
-        {
-          "order": 0,
-          "file_id": "private-id",
-          "bytes": 20971520,
-          "sha256": "30d96de66cc86d7b68b9b72d59736f970b3fb432e040430369c0b3e2893c4e1a"
-        },
-        {
-          "order": 1,
-          "file_id": "private-id",
-          "bytes": 8585332,
-          "sha256": "d374806c1fd06866b1b9aba1a68c4ec894eb36d0c3f0bd58dbdd30d027d7944f"
-        }
-      ]
+      "used_by": "games/garden/scripts/blender/volcano_mines_from_ai.py"
     },
     {
       "path": "work/volcano-source/mine_lv3.glb",
       "sha256": "5d40b249f7c25eca2070cd82a1cf7a7ae7ce847b5ff4eb4df212beac75a60d6d",
       "bytes": 34120804,
-      "used_by": "games/garden/scripts/blender/volcano_mines_from_ai.py",
-      "linear": "BD-227",
-      "drive_folder_id": "private-id",
-      "drive_parts": [
-        {
-          "order": 0,
-          "file_id": "private-id",
-          "bytes": 20971520,
-          "sha256": "1bb9a89383e004aaf1ec7ca7c27241e6ae66ab311badb9a1c656cfe2ba7a98b5"
-        },
-        {
-          "order": 1,
-          "file_id": "private-id",
-          "bytes": 13149284,
-          "sha256": "ae06e6f49c69466f6347949064838db6f58643265cb10f47f7b771e02a8af40d"
-        }
-      ]
+      "used_by": "games/garden/scripts/blender/volcano_mines_from_ai.py"
     },
     {
       "path": "assets/garden/blender/manor/source/BD342-source.glb",
       "sha256": "3b18416679be8b0c02c1103c8b7bf67af3a588d1494f7abe3355251085100663",
       "bytes": 40886300,
-      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py",
-      "linear": "BD-342",
-      "drive_parts": [
-        {
-          "name": "BD342_cottage_lv3_hunyuan_50k_v1.glb.part00",
-          "id": "private-id",
-          "bytes": 24000000,
-          "sha256": "e76829681345c2154b673d7309de16d63038364736d0f69d3e865d24ed2dcc6b"
-        },
-        {
-          "name": "BD342_cottage_lv3_hunyuan_50k_v1.glb.part01",
-          "id": "private-id",
-          "bytes": 16886300,
-          "sha256": "f6d962e42eea222f6a6e551cce94594bd14627021fb87ec1aac648ec6658c22e"
-        }
-      ]
+      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py"
     },
     {
       "path": "assets/garden/blender/manor/source/BD343-source.glb",
       "sha256": "31c4446449c85ee139458f1a900b86a6e1b4f98f6ea41dc2bb6fcb34627cadb1",
       "bytes": 38961420,
-      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py",
-      "linear": "BD-343",
-      "drive_parts": [
-        {
-          "name": "BD343_pond_lv3_hunyuan_50k_v1.glb.part00",
-          "id": "private-id",
-          "bytes": 24000000,
-          "sha256": "856b7e0a71c723495b8128fc98e88f1aa0659405e77f3e9903f1c25a772fee5b"
-        },
-        {
-          "name": "BD343_pond_lv3_hunyuan_50k_v1.glb.part01",
-          "id": "private-id",
-          "bytes": 14961420,
-          "sha256": "b938991b31ccc3ce8b76d227dca495dfae74bd6a360ee6cceb8cd1788c162b76"
-        }
-      ]
+      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py"
     },
     {
       "path": "assets/garden/blender/manor/source/BD344-source.glb",
       "sha256": "99964bc841341fafdc6f7aef657b2f7d7743a93c36a9353104ca5b248d92cf58",
       "bytes": 32008356,
-      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py",
-      "linear": "BD-344",
-      "drive_parts": [
-        {
-          "name": "BD344_boardwalk.glb.part00",
-          "size": 25165824,
-          "sha256": "f8024ed29391f26fb26f4964853be033c25712a30be4564e9f6678b1e28dec76",
-          "id": "private-id"
-        },
-        {
-          "name": "BD344_boardwalk.glb.part01",
-          "size": 6842532,
-          "sha256": "cfd7f96ca3fec3c8fb4e6e589fd475366f7106a6fcc2d23b0549698fc30351de",
-          "id": "private-id"
-        }
-      ]
+      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py"
     },
     {
       "path": "assets/garden/blender/manor/source/BD345-source.glb",
       "sha256": "59e778baecb4f2de1f73d4a7fbd59a3a6082c77c8f60d19c61cabed8148b8fc5",
       "bytes": 27723848,
-      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py",
-      "linear": "BD-345",
-      "drive_parts": [
-        {
-          "name": "BD345_boat.glb.part00",
-          "size": 25165824,
-          "sha256": "60cff3106b7cd2de18cbadc6520a066d9a90237929383d5d627c46f05e0dfd1d",
-          "id": "private-id"
-        },
-        {
-          "name": "BD345_boat.glb.part01",
-          "size": 2558024,
-          "sha256": "a864aa8bcb87c2111b2d643376c45ad86c5241003bdd43b439bb69e1e65ebeeb",
-          "id": "private-id"
-        }
-      ]
+      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py"
     },
     {
       "path": "assets/garden/blender/manor/source/BD349-source.glb",
       "sha256": "55337d029b1cf493f5f4c7632f34f122a28e061802287486fbfb62e9fb1eb6d9",
       "bytes": 33826344,
-      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py",
-      "linear": "BD-349",
-      "drive_parts": [
-        {
-          "name": "BD349_cottage2_lv3_hunyuan_50k_v1.glb.part00",
-          "size_bytes": 16913172,
-          "id": "private-id"
-        },
-        {
-          "name": "BD349_cottage2_lv3_hunyuan_50k_v1.glb.part01",
-          "size_bytes": 16913172,
-          "id": "private-id"
-        }
-      ]
+      "used_by": "games/garden/scripts/blender/manor_lv3_from_ai.py"
     },
     {
       "path": "assets/garden/blender/manor/source/BD346-source.glb",
       "sha256": "ab4a1f0e537ee3b072240d3ea1794a221120c581668e319607d4e076ae2354a8",
       "bytes": 32610844,
-      "used_by": "games/garden/scripts/blender/amenities_from_ai.py",
-      "linear": "BD-346",
-      "drive_parts": [
-        {
-          "name": "BD346_fountain_lv3_hunyuan_50k_v1.glb.part00",
-          "size_bytes": 16305422,
-          "id": "private-id"
-        },
-        {
-          "name": "BD346_fountain_lv3_hunyuan_50k_v1.glb.part01",
-          "size_bytes": 16305422,
-          "id": "private-id"
-        }
-      ]
+      "used_by": "games/garden/scripts/blender/amenities_from_ai.py"
     },
     {
       "path": "assets/garden/blender/manor/source/BD348-source.glb",
       "sha256": "db57fcb107af00515d4295ce6959b540ead05df9e94cbbf6181992fd2dd2d686",
       "bytes": 35108232,
-      "used_by": "games/garden/scripts/blender/amenities_from_ai.py",
-      "linear": "BD-348",
-      "drive_parts": [
-        {
-          "name": "BD348_woodshop_lv3_hunyuan_50k_v1.glb.part00",
-          "size_bytes": 17554116,
-          "id": "private-id"
-        },
-        {
-          "name": "BD348_woodshop_lv3_hunyuan_50k_v1.glb.part01",
-          "size_bytes": 17554116,
-          "id": "private-id"
-        }
-      ]
+      "used_by": "games/garden/scripts/blender/amenities_from_ai.py"
     },
     {
       "path": "work/snow-source/BD228_i3_gondola_Lv1.glb",
       "sha256": "5f81374c2484c40e4609ef58051851d6fee984bd5f18f7c4f91d2fb110fcc2f9",
       "bytes": 33455700,
       "used_by": "games/garden/scripts/blender/snow_from_ai.py",
-      "plane": "DUET-31",
-      "drive_file_id": "private-id",
-      "drive_parts": [
-        {
-          "name": "BD228_i3_gondola_Lv1.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD228_i3_gondola_Lv1.glb.part01",
-          "id": "private-id",
-          "size_bytes": 12484180
-        }
-      ]
+      "plane": "DUET-31"
     },
     {
       "path": "work/snow-source/BD228_i3_gondola_Lv2.glb",
       "sha256": "141147eacc39248b75aab43b2aacf1027b5db93c0b62dd697d17ae8c154e84c9",
       "bytes": 36568876,
       "used_by": "games/garden/scripts/blender/snow_from_ai.py",
-      "plane": "DUET-31",
-      "drive_file_id": "private-id",
-      "drive_parts": [
-        {
-          "name": "BD228_i3_gondola_Lv2.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD228_i3_gondola_Lv2.glb.part01",
-          "id": "private-id",
-          "size_bytes": 15597356
-        }
-      ]
+      "plane": "DUET-31"
     },
     {
       "path": "work/snow-source/BD228_i3_gondola_Lv3.glb",
       "sha256": "b77cec2e131a817e866c4b8ee6347949d83dd25e5061aad414b8bc9ee772107e",
       "bytes": 40691660,
       "used_by": "games/garden/scripts/blender/snow_from_ai.py",
-      "plane": "DUET-31",
-      "drive_file_id": "private-id",
-      "drive_parts": [
-        {
-          "name": "BD228_i3_gondola_Lv3.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD228_i3_gondola_Lv3.glb.part01",
-          "id": "private-id",
-          "size_bytes": 19720140
-        }
-      ]
+      "plane": "DUET-31"
     },
     {
       "path": "work/snow-source/BD228_i3_island_base.glb",
       "sha256": "e8fd6265482f101cc33b507ae10053298ca964e79724f94e3e4f4192bef0f45a",
       "bytes": 30511044,
       "used_by": "games/garden/scripts/blender/snow_from_ai.py",
-      "plane": "DUET-31",
-      "drive_file_id": "private-id",
-      "drive_parts": [
-        {
-          "name": "BD228_i3_island_base.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD228_i3_island_base.glb.part01",
-          "id": "private-id",
-          "size_bytes": 9539524
-        }
-      ]
+      "plane": "DUET-31"
     },
     {
       "path": "work/snow-source/BD228_i3_mine_Lv1.glb",
       "sha256": "848c8c331472d67b72282209cfa2f6d7ae5c269516a6a857bfa4213adacc9ab2",
       "bytes": 34864524,
       "used_by": "games/garden/scripts/blender/snow_from_ai.py",
-      "plane": "DUET-31",
-      "drive_file_id": "private-id",
-      "drive_parts": [
-        {
-          "name": "BD228_i3_mine_Lv1.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD228_i3_mine_Lv1.glb.part01",
-          "id": "private-id",
-          "size_bytes": 13893004
-        }
-      ]
+      "plane": "DUET-31"
     },
     {
       "path": "work/snow-source/BD228_i3_mine_Lv2.glb",
       "sha256": "debff383541de32b3430b339637c31dded4064bdb1a2de8fdc3ce568b9a48e11",
       "bytes": 33942576,
       "used_by": "games/garden/scripts/blender/snow_from_ai.py",
-      "plane": "DUET-31",
-      "drive_file_id": "private-id",
-      "drive_parts": [
-        {
-          "name": "BD228_i3_mine_Lv2.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD228_i3_mine_Lv2.glb.part01",
-          "id": "private-id",
-          "size_bytes": 12971056
-        }
-      ]
+      "plane": "DUET-31"
     },
     {
       "path": "work/snow-source/BD228_i3_mine_Lv3.glb",
       "sha256": "374f56e1ded383f399e4c042093832ddea66bc43a7927accf500c32eaaf2fda0",
       "bytes": 38592340,
       "used_by": "games/garden/scripts/blender/snow_from_ai.py",
-      "plane": "DUET-31",
-      "drive_file_id": "private-id",
-      "drive_parts": [
-        {
-          "name": "BD228_i3_mine_Lv3.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD228_i3_mine_Lv3.glb.part01",
-          "id": "private-id",
-          "size_bytes": 17620820
-        }
-      ]
+      "plane": "DUET-31"
     },
     {
       "path": "work/snow-source/BD228_i3_mountain.glb",
       "sha256": "cc6b057a30824e73e5ea22cbdf325ce964048125e36acb7f05769d9312a6b8bc",
       "bytes": 33298396,
       "used_by": "games/garden/scripts/blender/snow_from_ai.py",
-      "plane": "DUET-31",
-      "drive_file_id": "private-id",
-      "drive_parts": [
-        {
-          "name": "BD228_i3_mountain.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD228_i3_mountain.glb.part01",
-          "id": "private-id",
-          "size_bytes": 12326876
-        }
-      ]
+      "plane": "DUET-31"
     },
     {
       "path": "work/snow-source/BD228_i3_station_Lv1.glb",
       "sha256": "22adeb7d7b9054e3693ee3c05cea66b04d34c348227e45c3983852092b73f24a",
       "bytes": 34221692,
       "used_by": "games/garden/scripts/blender/snow_from_ai.py",
-      "plane": "DUET-31",
-      "drive_file_id": "private-id",
-      "drive_parts": [
-        {
-          "name": "BD228_i3_station_Lv1.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD228_i3_station_Lv1.glb.part01",
-          "id": "private-id",
-          "size_bytes": 13250172
-        }
-      ]
+      "plane": "DUET-31"
     },
     {
       "path": "work/snow-source/BD228_i3_station_Lv2.glb",
       "sha256": "99701450cd5f066106ddc69340fa9d978626d06f5888ec51314abd0f6c9688cc",
       "bytes": 33330156,
       "used_by": "games/garden/scripts/blender/snow_from_ai.py",
-      "plane": "DUET-31",
-      "drive_file_id": "private-id",
-      "drive_parts": [
-        {
-          "name": "BD228_i3_station_Lv2.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD228_i3_station_Lv2.glb.part01",
-          "id": "private-id",
-          "size_bytes": 12358636
-        }
-      ]
+      "plane": "DUET-31"
     },
     {
       "path": "work/snow-source/BD228_i3_station_Lv3.glb",
       "sha256": "d472ebb67a0fbd589b22ab4f0b014afe8c6c76075bdf9b4b73c9640069c5bbd8",
       "bytes": 35039552,
       "used_by": "games/garden/scripts/blender/snow_from_ai.py",
-      "plane": "DUET-31",
-      "drive_file_id": "private-id",
-      "drive_parts": [
-        {
-          "name": "BD228_i3_station_Lv3.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD228_i3_station_Lv3.glb.part01",
-          "id": "private-id",
-          "size_bytes": 14068032
-        }
-      ]
+      "plane": "DUET-31"
     },
     {
       "path": "work/airport-source/BD220_terminal_hunyuan_50k_v1.glb",
       "sha256": "0a81f8ea978ea5f4b01f947af5c2b24b1e12f7b9d2f499874b2a84852579caee",
       "bytes": 28557888,
-      "drive_file_id": "private-id",
       "used_by": "games/garden/scripts/blender/airport_buildings_from_ai.py",
       "plane": "DUET-14"
     },
@@ -564,7 +239,6 @@
       "path": "work/airport-source/BD220_tower_hunyuan_50k_v1.glb",
       "sha256": "37ec162db49ff7937adf6de3b138b9377e2f969303c853fc7427e6d8133de760",
       "bytes": 32998476,
-      "drive_file_id": "private-id",
       "used_by": "games/garden/scripts/blender/airport_buildings_from_ai.py",
       "plane": "DUET-14"
     },
@@ -573,358 +247,148 @@
       "sha256": "5f40926080b6839bc348902aae67035388f4fbaa7e25e808a8d43488d51c05ce",
       "bytes": 40974788,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_cargo_dock.glb.00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_cargo_dock.glb.01",
-          "id": "private-id",
-          "size_bytes": 20003268
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_depot_Lv1.glb",
       "sha256": "eeae39e08bcff9cd11eb3aa286c0fd36b6457d43f1ccd2d4fab09f5885f27c23",
       "bytes": 35247056,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_depot_Lv1.glb00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_depot_Lv1.glb01",
-          "id": "private-id",
-          "size_bytes": 14275536
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_depot_Lv2.glb",
       "sha256": "1fe2501dc24a45cbd5781b6e508d7cc3326c5b93917c57adaf90dcff5fc659a4",
       "bytes": 38795720,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_depot_Lv2.glb00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_depot_Lv2.glb01",
-          "id": "private-id",
-          "size_bytes": 17824200
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_depot_Lv3.glb",
       "sha256": "52c29aeb524888ba89af11d6094ba786f2103be3790d84e6e51a6649143bc99b",
       "bytes": 38157812,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_depot_Lv3.glb00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_depot_Lv3.glb01",
-          "id": "private-id",
-          "size_bytes": 17186292
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_herb_Lv1.glb",
       "sha256": "07dbee427b42ea50fb669c5f06928b8ca5ff91e9ff34dedabb95dd75c49bb1b1",
       "bytes": 34440528,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_herb_Lv1.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_herb_Lv1.glb.part01",
-          "id": "private-id",
-          "size_bytes": 13469008
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_herb_Lv2.glb",
       "sha256": "8c7b13773d0e50bcd4376e884dfab8229923834da63880acbbbe524f759180bb",
       "bytes": 39548268,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_herb_Lv2.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_herb_Lv2.glb.part01",
-          "id": "private-id",
-          "size_bytes": 18576748
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_herb_Lv3.glb",
       "sha256": "a743f99c056832967500e38513f1e54bdee9d001fb69e255e5a5ad1d1cc12892",
       "bytes": 41338888,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_herb_Lv3.glb00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_herb_Lv3.glb01",
-          "id": "private-id",
-          "size_bytes": 20367368
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_island_base.glb",
       "sha256": "93cea32c6f9c6c1b99e14ea5772adad68d9472ee40ff4528d2667ef67ee4b532",
       "bytes": 34114580,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_island_base.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_island_base.glb.part01",
-          "id": "private-id",
-          "size_bytes": 13143060
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_jungle_hill.glb",
       "sha256": "fb81498640f16996966dc21ba278d05c5a794d413fc4492dd7804defd4295bbb",
       "bytes": 37080996,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_jungle_hill.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_jungle_hill.glb.part01",
-          "id": "private-id",
-          "size_bytes": 16109476
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_plane_base.glb",
       "sha256": "c81aa100f56de6c9205edc86ace34f510d711abfc9410decfa6119495a0cb549",
       "bytes": 28336892,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_plane_base.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_plane_base.glb.part01",
-          "id": "private-id",
-          "size_bytes": 7365372
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_plane_cargopod.glb",
       "sha256": "85d3a835d2c3f8947fc823f31f08dec074776e19c8449d1e2d986c20db10d016",
       "bytes": 40785096,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_plane_cargopod.glb.00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_plane_cargopod.glb.01",
-          "id": "private-id",
-          "size_bytes": 19813576
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_plane_engine.glb",
       "sha256": "3db94174ffe7788d1d63f93a1626855855ba466b501007486908c8bee8d71b9e",
       "bytes": 39685008,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_plane_engine.glb.00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_plane_engine.glb.01",
-          "id": "private-id",
-          "size_bytes": 18713488
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_seed_Lv1.glb",
       "sha256": "97e29d72c3f74baaf1ebbb7e960a61d3054de3e035208ab7ee86283ea5cd63f7",
       "bytes": 32528756,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_seed_Lv1.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_seed_Lv1.glb.part01",
-          "id": "private-id",
-          "size_bytes": 11557236
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_seed_Lv2.glb",
       "sha256": "10519cc287fcb420a3df1d788fe8640e04a552b336500cb502e3e9c29a87f245",
       "bytes": 33593128,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_seed_Lv2.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_seed_Lv2.glb.part01",
-          "id": "private-id",
-          "size_bytes": 12621608
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/tropical-source/BD229_i4_seed_Lv3.glb",
       "sha256": "d2f2c35835883f483a59d1f34b1a5d38eaeaf594b89c619effd75714f2a1a76a",
       "bytes": 36507408,
       "used_by": "games/garden/scripts/blender/tropical_from_ai.py",
-      "plane": "DUET-40",
-      "drive_parts": [
-        {
-          "name": "BD229_i4_seed_Lv3.glb.part00",
-          "id": "private-id",
-          "size_bytes": 20971520
-        },
-        {
-          "name": "BD229_i4_seed_Lv3.glb.part01",
-          "id": "private-id",
-          "size_bytes": 15535888
-        }
-      ],
-      "drive_file_id": "private-id"
+      "plane": "DUET-40"
     },
     {
       "path": "work/industry-source/BD218_blacksmith_hunyuan_50k_v1.glb",
       "sha256": "6c645a96acca8b7fb954746e702611bdcb6b30be1e5c09b2b260db9d71952936",
       "bytes": 32746900,
       "used_by": "games/garden/scripts/blender/port_buildings_from_ai.py",
-      "plane": "DUET-42",
-      "drive_file_id": "private-id"
+      "plane": "DUET-42"
     },
     {
       "path": "work/industry-source/BD218_mixer_hunyuan_50k_v1.glb",
       "sha256": "d83016231564b42e22834fa03f5c5819150354a19aada9addd10032f1a4f91d3",
       "bytes": 30416492,
       "used_by": "games/garden/scripts/blender/port_buildings_from_ai.py",
-      "plane": "DUET-42",
-      "drive_file_id": "private-id"
+      "plane": "DUET-42"
     },
     {
       "path": "work/airport-source/BD220_hangar_hunyuan_50k_v1.glb",
       "sha256": "21a498631dd92c0c32974b9071fbb759bd02a89ab3c2156644efd756bf64ce68",
       "bytes": 31420032,
       "used_by": "games/garden/scripts/blender/port_buildings_from_ai.py",
-      "plane": "DUET-14",
-      "drive_file_id": "private-id"
+      "plane": "DUET-14"
     },
     {
       "path": "work/observatory/BD347_observatory_50k_v4.glb",
       "sha256": "d33853e840d46547f6a0540133bde8bf1553ea32c8693ce55db50910b32228ba",
       "bytes": 36783940,
-      "used_by": "games/garden/scripts/blender/observatory_from_ai.py",
-      "linear": "BD-347",
-      "drive_file_id": "private-id",
-      "source": "Split archive BD347_observatory_50k_v4.part00 (1QPBwd6sXdPtMpPAbLk7-3nShehBUs5mp) + part01 (1HeA93v3rTsktvDG2BYUXDN2iFO96BdjV)"
+      "used_by": "games/garden/scripts/blender/observatory_from_ai.py"
     },
     {
       "path": "work/observatory/observatory_v5.glb",
       "sha256": "32c6047d6509f411c7fc4821bce58efa7b9e5aea1b527216f28268f6af36e7ef",
       "bytes": 36377272,
-      "used_by": "games/garden/scripts/blender/observatory_from_ai.py",
-      "linear": "BD-347",
-      "drive_file_id": "private-id",
-      "source": "User-supplied full-tower observatory v5 GLB (1b4e65694cf0653805d9f196bcbff33b.glb)."
+      "used_by": "games/garden/scripts/blender/observatory_from_ai.py"
     },
     {
       "path": "work/beach-port-lv3/BD226_port_Lv3.glb",
       "sha256": "2ba2c1a0e9fc888f248ade2dae86debe5e47b41b1fc841b08db127383911a7cd",
       "bytes": 34686392,
-      "used_by": "games/garden/scripts/blender/beach_port_from_ai.py",
-      "linear": "BD-226",
-      "drive_file_id": "private-id",
-      "source": "Reassembled from archived BD226_port_Lv3.glb.part00 and part01."
+      "used_by": "games/garden/scripts/blender/beach_port_from_ai.py"
     }
   ],
   "storage": {
-    "provider": "Google Drive",
-    "folder": "05-Tools-Generated/duet-garden-source-models",
-    "folder_id": "private-id",
-    "parent_folder_id": "private-id"
+    "provider": "Private maintainer archive"
   },
-  "note": "drive_file_id null = not uploaded yet; upload to the folder, then fill it in."
+  "note": "This manifest tracks source paths, checksums, sizes and rebuild scripts. Archive locators are maintained separately."
 }
