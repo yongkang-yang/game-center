@@ -14,7 +14,7 @@ const page = await context.newPage(), errors = [];
 const drainActions = async () => assert.equal(await page.evaluate(() => garden.act([])), true);
 page.on('pageerror', (error) => { errors.push(error.message); console.error('PAGE ERROR', error.message); });
 console.log('opening page'); await page.goto(base + '/garden/?h=12&w=clear&low=1', {waitUntil:'domcontentloaded'}); console.log('creating garden');
-await page.locator('#cName').fill('仓库验收'); await page.locator('#cNick').fill('阿杨'); await page.locator('#createForm button').dispatchEvent('click');
+await page.locator('#cName').fill('仓库验收'); await page.locator('#cNick').fill('小松果'); await page.locator('#createForm button').dispatchEvent('click');
 await page.waitForFunction(() => window.garden?.state && document.querySelector('#loading').classList.contains('gone'), undefined, { timeout: 90000 });
 await page.evaluate(() => document.querySelectorAll('.modal').forEach((el) => { el.hidden = true; }));
 const code = await page.evaluate(() => localStorage.getItem('garden:code'));
@@ -62,7 +62,7 @@ console.log('second client'); const second = await browser.newContext({ viewport
 await second.route('https://fonts.googleapis.com/**', (route) => route.abort());
 const p2 = await second.newPage(); p2.on('pageerror', (error) => errors.push(error.message));
 await p2.goto(base + '/garden/?h=12&w=clear&low=1', {waitUntil:'domcontentloaded'});
-await p2.locator('[data-tab="join"]').click(); await p2.locator('#jCode').fill(code); await p2.locator('#jNick').fill('小鱼'); await p2.locator('#joinForm button').dispatchEvent('click');
+await p2.locator('[data-tab="join"]').click(); await p2.locator('#jCode').fill(code); await p2.locator('#jNick').fill('小橡树'); await p2.locator('#joinForm button').dispatchEvent('click');
 await p2.waitForFunction(() => window.garden?.state && document.querySelector('#loading').classList.contains('gone'), undefined, { timeout: 90000 });
 await p2.evaluate(() => document.querySelectorAll('.modal').forEach((el) => { el.hidden = true; }));
 await p2.evaluate(() => { garden.world.update = () => {}; }); await p2.locator('#btnWarehouse').click();

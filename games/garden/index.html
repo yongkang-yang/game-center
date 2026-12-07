@@ -300,7 +300,8 @@
     </div>
     <div id="boardWishes" hidden>
       <p class="muted small-print">想要花园里多点什么？写下来就好，想多少写多少。排进计划会显示「计划中」，做好了显示「做好了」。</p>
-      <form id="wishForm" class="form wish-form">
+      <p class="muted small-print" id="wishPrivacy">标题和正文会发到 GitHub，可能公开。请勿填写个人信息。</p>
+      <form id="wishForm" class="form wish-form" aria-describedby="wishPrivacy">
         <input id="wishTitle" maxlength="80" placeholder="想要什么功能？比如：给小狗加一个狗窝">
         <textarea id="wishBody" maxlength="2000" rows="3" placeholder="可以多说几句（可不填）"></textarea>
         <div class="row end"><span id="wishNote" class="muted small-print"></span><button id="wishOk" class="primary">许愿</button></div>
@@ -309,10 +310,10 @@
     </div>
     <div id="boardBugs" hidden>
       <p class="muted small-print">花园里有东西不对劲？说说看到了什么、当时在做什么。修好了会显示「修好了」。</p>
-      <form id="bugForm" class="form wish-form">
+      <p class="muted small-print" id="bugPrivacy">标题和正文会发到 GitHub，可能公开。请勿填写个人信息。</p>
+      <form id="bugForm" class="form wish-form" aria-describedby="bugPrivacy">
         <input id="bugTitle" maxlength="80" placeholder="出了什么问题？比如：浇水没反应">
         <textarea id="bugBody" maxlength="2000" rows="3" placeholder="当时在做什么、点了哪里（可不填）"></textarea>
-        <label class="muted small-print bug-info"><input id="bugInfo" type="checkbox" checked> 附上版本、浏览器和屏幕尺寸，方便查问题</label>
         <div class="row end"><span id="bugNote" class="muted small-print"></span><button id="bugOk" class="primary">提交</button></div>
       </form>
       <div id="bugList" class="board"></div>

@@ -38,7 +38,7 @@ import {
 } from './sim';
 import { WEATHER_NAMES, WEATHER_ICONS, playableWeather, forcedWeatherKind } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
-import { api, getPlayer, ApiError, BUILD, operator, operatorApi, identityApi } from './net';
+import { api, getPlayer, ApiError, operator, operatorApi, identityApi } from './net';
 import { setupNoticeCenter } from './notice-center';
 import { loadProgress } from './loading';
 import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
@@ -2280,11 +2280,8 @@ $('bugForm').addEventListener('submit', async (e) => {
   if (!title || !garden) { toast('写一下遇到了什么问题', 'bad'); return; }
   const btn = $('bugOk') as HTMLButtonElement;
   btn.disabled = true;
-  const info = ($('bugInfo') as HTMLInputElement).checked
-    ? { build: BUILD, ua: navigator.userAgent, screen: `${innerWidth}×${innerHeight} @${devicePixelRatio}x`, at: new Date().toISOString() }
-    : undefined;
   try {
-    const r = await api.wish(code, title, ($('bugBody') as HTMLTextAreaElement).value.trim(), 'bug', info);
+    const r = await api.wish(code, title, ($('bugBody') as HTMLTextAreaElement).value.trim(), 'bug');
     garden.wishes = r.wishes;
     ($('bugTitle') as HTMLInputElement).value = ''; ($('bugBody') as HTMLTextAreaElement).value = '';
     const w = r.wishes[r.wishes.length - 1];

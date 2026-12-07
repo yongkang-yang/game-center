@@ -1,6 +1,6 @@
 # Snow island acceptance
 
-Work item: [DUET-31](https://private-link.invalid). This implementation is on the development branch and has not been merged or deployed. No production player database was queried or changed.
+Work item: DUET-31. This implementation is on the development branch and has not been merged or deployed. No production player database was queried or changed.
 
 The implemented route follows the latest industrial-port layout: mine depot → snow loading station → cable shuttle → industrial receiving platform → port depot → train → central warehouse. The cable uses one vehicle with real empty repositioning and destination reservations. It operates independently of lighthouse fuel and air-freight accidents. Full storage pauses production and transport without discarding cargo or accumulating a hidden production backlog.
 
@@ -52,6 +52,6 @@ The browser script uses only the local in-memory API and operator-created test g
 
 Screenshots and model inspection previews stay in ignored `work/snow-review/` and `work/snow-model-previews/`, with selected evidence archived in the private Drive review folder. Independent review passed with no outstanding findings after fixing LOD detail preservation, native-axis cable alignment, grounded supports, loading-stone clearance and region visibility. Hosted evidence links and the final independent verdict are recorded in DUET-31. Keep that item In Progress until its related PR is merged and acceptance is verified.
 
-Selected evidence: [detail-model overview](https://private-link.invalid), [cable midpoint](https://private-link.invalid), [industrial-port connection](https://private-link.invalid), [390px night panel](https://private-link.invalid). Drive access is unchanged.
+Review captures for the detail models, cable midpoint, industrial-port connection and night panel are kept in the private project archive.
 
 Authorized operator test gardens expose snow Lv1/Lv2/Lv3 setup. Repeating setup only raises facility levels and preserves existing production counters, depots, processing orders and in-transit cargo. Ordinary gardens cannot use this shortcut.

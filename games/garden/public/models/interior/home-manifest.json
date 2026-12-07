@@ -1,0 +1,432 @@
+{
+  "units": "island_units",
+  "up": "+Y",
+  "forward": "+Z",
+  "root": "cottage_home",
+  "exterior_included": true,
+  "model": "cottage-home.glb",
+  "structure_model": "apartment-structure.glb",
+  "source": "assets/garden/blender/cottage-home.blend",
+  "rooms": {
+    "living": {
+      "label": "客厅",
+      "size": [
+        6.9,
+        3.2
+      ],
+      "polygon": [
+        [
+          0.55,
+          0.55
+        ],
+        [
+          7.45,
+          0.55
+        ],
+        [
+          7.45,
+          3.75
+        ],
+        [
+          0.55,
+          3.75
+        ]
+      ],
+      "node": "home_room_living",
+      "floor": "home_floor_living"
+    },
+    "bedroom": {
+      "label": "卧室",
+      "size": [
+        3,
+        2.32
+      ],
+      "polygon": [
+        [
+          0.55,
+          3.85
+        ],
+        [
+          3.55,
+          3.85
+        ],
+        [
+          3.55,
+          6.17
+        ],
+        [
+          0.55,
+          6.17
+        ]
+      ],
+      "node": "home_room_bedroom",
+      "floor": "home_floor_bedroom"
+    },
+    "entry": {
+      "label": "玄关",
+      "polygon": [
+        [
+          3.65,
+          3.85
+        ],
+        [
+          5.25,
+          3.85
+        ],
+        [
+          5.25,
+          6.17
+        ],
+        [
+          3.65,
+          6.17
+        ]
+      ],
+      "node": "home_room_entry",
+      "floor": "home_floor_entry"
+    },
+    "kitchen": {
+      "label": "厨房",
+      "size": [
+        2.1,
+        2.32
+      ],
+      "polygon": [
+        [
+          5.35,
+          3.85
+        ],
+        [
+          7.45,
+          3.85
+        ],
+        [
+          7.45,
+          6.17
+        ],
+        [
+          5.35,
+          6.17
+        ]
+      ],
+      "node": "home_room_kitchen",
+      "floor": "home_floor_kitchen"
+    }
+  },
+  "doors": [
+    "home_entry_front_hinge",
+    "home_living_entry_hinge",
+    "home_bedroom_entry_hinge",
+    "home_kitchen_entry_hinge"
+  ],
+  "fixtures": [
+    {
+      "room": "living",
+      "position": [
+        3.9,
+        1.7,
+        2.44
+      ]
+    },
+    {
+      "room": "bedroom",
+      "position": [
+        1.7,
+        4.7,
+        2.44
+      ]
+    },
+    {
+      "room": "kitchen",
+      "position": [
+        6.3,
+        5.0,
+        2.44
+      ]
+    },
+    {
+      "room": "entry",
+      "position": [
+        4.45,
+        5.35,
+        2.44
+      ]
+    }
+  ],
+  "palette": {
+    "wall": "FAFAF7",
+    "ceiling": "FFFFFF",
+    "trim": "FFEFDF",
+    "floor": "C5AF94",
+    "floor2": "CFBA9D",
+    "floor3": "BDA68C",
+    "wood": "BC8653",
+    "wood2": "AD784B",
+    "white": "F8F1E7",
+    "linen": "FFEFDF",
+    "sand": "B9AB9C",
+    "blanket": "8C7775",
+    "black": "373D3C",
+    "metal": "53656A",
+    "glass": "B9D4D1",
+    "mirror": "B8C7C8",
+    "leaf": "427B44",
+    "leaf2": "78AB54",
+    "olive": "77805A",
+    "olive2": "8B9270",
+    "olive3": "626B49",
+    "tile": "D9D0BC",
+    "grout": "BEB6A6",
+    "soil": "785338",
+    "pot": "BD7353",
+    "paper": "F5E9D4",
+    "bulb": "FFDF9D",
+    "screen": "293339"
+  },
+  "interactions": [
+    {
+      "id": "north_window_180_left",
+      "node": "home_north_window_180_left",
+      "room": "living",
+      "label": "客厅左窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": 35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "north_window_180_right",
+      "node": "home_north_window_180_right",
+      "room": "living",
+      "label": "客厅右窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": -35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "north_window_540_left",
+      "node": "home_north_window_540_left",
+      "room": "living",
+      "label": "客厅左窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": 35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "north_window_540_right",
+      "node": "home_north_window_540_right",
+      "room": "living",
+      "label": "客厅右窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": -35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "west_window_460_left",
+      "node": "home_west_window_460_left",
+      "room": "bedroom",
+      "label": "卧室左窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": -35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "west_window_460_right",
+      "node": "home_west_window_460_right",
+      "room": "bedroom",
+      "label": "卧室右窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": 35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "east_window_460_left",
+      "node": "home_east_window_460_left",
+      "room": "kitchen",
+      "label": "厨房左窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": -35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "east_window_460_right",
+      "node": "home_east_window_460_right",
+      "room": "kitchen",
+      "label": "厨房右窗扇",
+      "kind": "window",
+      "axis": "+Y",
+      "open_degrees": 35,
+      "default_open": false,
+      "structure": true
+    },
+    {
+      "id": "entry_front_hinge",
+      "node": "home_entry_front_hinge",
+      "room": "entry",
+      "label": "玄关门",
+      "kind": "door",
+      "axis": "+Y",
+      "open_degrees": 90,
+      "default_open": true,
+      "structure": true
+    },
+    {
+      "id": "living_entry_hinge",
+      "node": "home_living_entry_hinge",
+      "room": "living",
+      "label": "客厅门",
+      "kind": "door",
+      "axis": "+Y",
+      "open_degrees": 90,
+      "default_open": true,
+      "structure": true
+    },
+    {
+      "id": "bedroom_entry_hinge",
+      "node": "home_bedroom_entry_hinge",
+      "room": "bedroom",
+      "label": "卧室门",
+      "kind": "door",
+      "axis": "+Y",
+      "open_degrees": 90,
+      "default_open": true,
+      "structure": true
+    },
+    {
+      "id": "kitchen_entry_hinge",
+      "node": "home_kitchen_entry_hinge",
+      "room": "kitchen",
+      "label": "厨房门",
+      "kind": "door",
+      "axis": "+Y",
+      "open_degrees": 90,
+      "default_open": true,
+      "structure": true
+    },
+    {
+      "id": "kitchen_cupboard_left",
+      "node": "home_kitchen_cupboard_left",
+      "room": "kitchen",
+      "label": "橱柜门",
+      "kind": "cabinet",
+      "axis": "+Y",
+      "open_degrees": -90,
+      "default_open": false,
+      "structure": false
+    },
+    {
+      "id": "kitchen_cupboard_right",
+      "node": "home_kitchen_cupboard_right",
+      "room": "kitchen",
+      "label": "橱柜门",
+      "kind": "cabinet",
+      "axis": "+Y",
+      "open_degrees": -90,
+      "default_open": false,
+      "structure": false
+    }
+  ],
+  "windows": [
+    {
+      "frame": "home_north_window_180",
+      "room": "living",
+      "position": [
+        2.16,
+        0.46,
+        1.5499999999999998
+      ],
+      "width": 1.2,
+      "height": 1.2,
+      "wall_angle": 0.0
+    },
+    {
+      "frame": "home_north_window_540",
+      "room": "living",
+      "position": [
+        5.760000000000001,
+        0.46,
+        1.5499999999999998
+      ],
+      "width": 1.2,
+      "height": 1.2,
+      "wall_angle": 0.0
+    },
+    {
+      "frame": "home_west_window_460",
+      "room": "bedroom",
+      "position": [
+        0.46,
+        5.06,
+        1.5499999999999998
+      ],
+      "width": 1.15,
+      "height": 1.2,
+      "wall_angle": 1.5707963267948966
+    },
+    {
+      "frame": "home_east_window_460",
+      "room": "kitchen",
+      "position": [
+        7.54,
+        5.06,
+        1.5499999999999998
+      ],
+      "width": 1.15,
+      "height": 1.2,
+      "wall_angle": 1.5707963267948966
+    }
+  ],
+  "ceilings": [
+    "home_ceilings"
+  ],
+  "wall_height": 2.65,
+  "cutaway_hide": [
+    "home_ceilings",
+    "home_bedroom_entry_upper",
+    "home_east_upper",
+    "home_entry_front_upper",
+    "home_kitchen_entry_upper",
+    "home_living_entry_upper",
+    "home_west_upper"
+  ],
+  "triangles": 20154,
+  "mesh_objects": 63,
+  "furniture_groups": [
+    "home_furniture_bedroom_bed",
+    "home_furniture_kitchen_counter",
+    "home_furniture_living_coffee_table",
+    "home_furniture_living_dining_table",
+    "home_furniture_living_sofa"
+  ],
+  "source_units": "metres",
+  "interior_root": "home_apartment_interior",
+  "interior_scale": 0.4,
+  "interior_position": [
+    -0.192,
+    0.232,
+    -0.18
+  ],
+  "exterior_nodes": [
+    "cottage_roof",
+    "cottage_porch",
+    "cottage_loft",
+    "cottage_shutters_north_window_180",
+    "cottage_shutters_north_window_540",
+    "cottage_shutters_west_window_460",
+    "cottage_shutters_east_window_460"
+  ],
+  "entry": "entry_front_hinge"
+}

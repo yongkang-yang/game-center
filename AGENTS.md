@@ -12,7 +12,7 @@ A collection of browser games built with Vite and deployed on Vercel. Individual
 ## Pull requests and large files
 
 - **Review screenshots are never committed** (all PRs). Keep them locally in work/ and show them in the PR's GitHub comments; the repository keeps only short acceptance notes and reproduction scripts.
-- **Raw user-supplied source models over 5 MB are not committed.** Store the original in the Google Drive folder recorded in assets/garden/source-manifest.json (05-Tools-Generated/duet-garden-source-models; one flat folder, with each file's SHA-256 and repo path in its Drive description), record its path, SHA-256, size, Drive file id and the script that uses it in that manifest, and gitignore the path; cleaned .blend sources and runtime GLBs are still committed.
+- **Raw user-supplied source models over 5 MB are not committed.** Store the original in the private maintainer archive and keep its download locator outside Git. Record its path, SHA-256, size and consuming script in assets/garden/source-manifest.json, and gitignore the path; cleaned .blend sources and runtime GLBs are still committed.
 
 ## Duet Garden
 
@@ -26,4 +26,4 @@ A collection of browser games built with Vite and deployed on Vercel. Individual
 
 ## Plane work-item completion
 
-Use the exact project mapping in `plane-projects.json`. PR references and completion are agent-owned. After the related PR is merged and acceptance is verified, explicitly mark the dedicated Plane work item Done. Persistent Trackers remain open across implementations. Do not rely on automatic PR-linking or issue-closing integrations.
+Use the exact project mapping from the maintainer’s local, ignored `plane-projects.json`. PR references and completion are agent-owned. After the related PR is merged and acceptance is verified, explicitly mark the dedicated Plane work item Done. Persistent Trackers remain open across implementations. Do not rely on automatic PR-linking or issue-closing integrations.

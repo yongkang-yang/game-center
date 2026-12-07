@@ -3,7 +3,7 @@ import { identityCall, IdentityError } from '../../../lib/identity-client';
 import { applyAll, GardenError, type Garden, type Action, type Wish, type Weather } from './sim';
 import { PARALLEL_SITE_CAPABILITY, PROJECTS } from './expansion';
 import type { Station } from './weather';
-import type { WishKind, BugInfo } from './feedback';
+import type { WishKind } from './feedback';
 
 const PLAYER_KEY = 'gamecenter:player';
 export interface Player { id: string; secret: string }
@@ -171,6 +171,6 @@ export const api = {
   stations: () => call<{ stations: Station[] }>('GET', undefined, '', '/weather'),
   preview: (lat: number, lon: number) => call<{ weather: Weather | null }>('GET', undefined, `?lat=${lat}&lon=${lon}`, '/weather'),
   wishes: (code: string) => operator.active ? readOnly() as never : call<{ wishes: Wish[]; linked: boolean }>('GET', undefined, `?code=${encodeURIComponent(code)}`, '/wishes'),
-  wish: (code: string, title: string, body: string, kind: WishKind = 'wish', info?: BugInfo) => operator.active ? readOnly() :
-    call<{ wishes: Wish[]; linked: boolean }>('POST', { code, title, body, kind, info }, '', '/wishes'),
+  wish: (code: string, title: string, body: string, kind: WishKind = 'wish') => operator.active ? readOnly() :
+    call<{ wishes: Wish[]; linked: boolean }>('POST', { code, title, body, kind }, '', '/wishes'),
 };
