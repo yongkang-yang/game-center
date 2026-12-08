@@ -14,7 +14,7 @@ import { setupObservations } from './observations-ui';
 import { chalkTextError, chalkTextKeep, chalkCharacters, sameChalkText, CHALK_TEXT_LIMIT, type ChalkText } from './chalk-text';
 import { setupMysteries, collectionHtml } from './mysteries-ui';
 import { setupManor } from './manor-ui';
-import { digTarget, digNear, starlightSeedFor, nextQuestStep } from './mysteries';
+import { digTarget, digNear, starlightSeedFor, nextQuestStep, visibleMarks } from './mysteries';
 import { landscapeItem } from './landscape';
 import { stockText } from './materials';
 import { AVATARS, avatarSvg } from './avatars';
@@ -23,6 +23,7 @@ import './style.css';
 import { Vector3 } from 'three';
 import { World, SPOT_POS, CamView, plotCenter, type PlotMark } from './scene/world';
 import { homeLv3Complete, homePondShape, homeTerrainLevel, pondCenter, liveHomeLv3Milestones, ManorCelebration } from './home-expansion';
+import { pointWorld } from './islands';
 import { COTTAGE_AT, cottageShift } from './layout';
 import { buildPlant } from './scene/plants';
 import {
@@ -290,7 +291,8 @@ function render() {
   );
   world.setDecor(garden.decor);
   { const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me && x.status === 'active');
-    world.setQuestMarks({ mound: q?.presentation?.digSpot, chest: q?.presentation?.chest }); }
+    world.setQuestMarks({ mound: q?.presentation?.digSpot, chest: q?.presentation?.chest });
+    world.setQuestObjects(visibleMarks(garden, t)); }
   world.setLandscape([...garden.cleared, ...hiddenManorScenery(garden)], regrown(garden, t), treeVariants(garden, t));
   { // The chalkboard by the door, with fireworks on commemorative days.
     const bt = boardToday(garden, t);
@@ -1719,6 +1721,20 @@ function tap(x: number, y: number, pointer: string) {
     case 'questChest': {
       const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me);
       if (q) act([{ op: 'quest', instanceId: q.id, verb: 'open' }], '打开了，去记录里看看 ✨', sfx.harvest);
+      return;
+    }
+    case 'questMark': {
+      const k = visibleMarks(garden, now()).find((x) => x.id === hit.id);
+      if (!k) return;
+      const w = pointWorld(k.at, homeTerrainLevel(garden));
+      if (k.verb === 'dig') { act([{ op: 'questDig', x: w.x, z: w.z }], '挖到了！✨ 右上角旗帜里看看', sfx.harvest); return; }
+      if (k.verb === 'search') {
+        // the empty bottle on the shore: pick it up, then write a line into it in the quest panel
+        void act([{ op: 'questSearch', x: w.x, z: w.z }], undefined, sfx.tap).then((ok) => { if (ok) mysteriesUI.open(); });
+        return;
+      }
+      const picked = k.verb === 'find' || k.verb === 'read';
+      void act([{ op: 'quest', instanceId: k.instanceId, verb: k.verb }], picked ? undefined : '✨ 右上角旗帜里看看', sfx.harvest).then((ok) => { if (ok && picked) mysteriesUI.open(); });
       return;
     }
     case 'chalk': showBoardCard(); return;

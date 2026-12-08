@@ -12,6 +12,8 @@ import { HOME_MODEL_SLOTS } from '../home-model-slots';
 import { seedBird } from './seed-bird';
 import { AirportScene } from './airport-scene';
 import type { IslandPoint } from '../islands';
+import type { QuestMark } from '../mysteries';
+import { questObjectModel } from './decor-quest';
 import { RailwayScene } from './railway-scene';
 import { homeTerrainLevel, homePondLevel, homePondShape, homeDone, homeLv3Complete, inPond, pondCenter, pondPoint, type PondShape } from '../home-expansion';
 import { projectOf, shownIslands } from '../expansion';
@@ -196,7 +198,7 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   return m;
 }
 
-export interface Pick { kind: 'construction' | 'amenity' | 'tropical' | 'snow' | 'volcano' | 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'mailbox' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
+export interface Pick { kind: 'construction' | 'amenity' | 'tropical' | 'snow' | 'volcano' | 'resource' | 'lighthouse' | 'industry' | 'farm' | 'mark' | 'questChest' | 'questMark' | 'home' | 'landscape' | 'petBed' | 'chalk' | 'board' | 'mailbox' | 'tree' | 'plot' | 'sign' | 'problem' | 'happening' | 'decor' | 'spot' | 'islet' | 'pond' | 'gift' | 'dog'; plot: number; id?: string }
 
 /** How grey the sky gets, 0 clear .. 1 storm. */
 // BD-334: partly (0.22) and cloudy (0.62) are switched off; restore them here with the WeatherKind members.
@@ -312,6 +314,8 @@ export class World {
   /** Hint circles for notes hidden at a picked point (see note-hints.ts). */
   readonly noteHints = new NoteHints();
   private questKey = '';
+  /** Quest objects lying in the garden (the dog's envelope, the rainbow after rain, a drifting bottle...). */
+  private questObjects = new Group();
   private spots = new Group();
   private flies: { obj: Group; from: Vector3; to: Vector3; t: number; dur: number }[] = [];
   private spotsShown = false;
@@ -1320,6 +1324,32 @@ export class World {
     }
   }
 
+  /** Draws the quest objects this member can tap; each carries its mark id for picking. */
+  setQuestObjects(marks: QuestMark[]) {
+    const key = JSON.stringify([this.homeTerrainLevel, marks.map((k) => [k.id, k.kind, k.at])]);
+    if (key === this.questObjects.userData.key) return;
+    this.questObjects.userData.key = key;
+    if (!this.questObjects.parent) this.scene.add(this.questObjects);
+    this.clearGroup(this.questObjects);
+    marks.forEach((k, i) => {
+      const w = toWorld(manorIslandPose(k.at.island, this.homeTerrainLevel), k.at.x, k.at.z);
+      // the pond bottle floats on the water; everything else lies on the grass
+      const y = w.y + (k.kind === 'drift_bottle' ? 0.13 : placementElevation(k.at.island, k.at.x, k.at.z));
+      const o = questObjectModel(k.kind, i + 3);
+      o.position.set(w.x, y, w.z);
+      o.rotation.y = k.kind === 'rainbow' ? -0.35 : 0.4 + i;
+      if (k.kind === 'drift_bottle') o.userData.bob = y;
+      o.traverse((c) => { c.userData.questObject = k.id; });
+      this.questObjects.add(o);
+      if (k.kind !== 'rainbow') {
+        const glint = sparkle('#ffe59a'), h = k.kind === 'letter_mound' ? 0.55 : 0.45;
+        glint.position.set(w.x, y + h, w.z); glint.scale.setScalar(0.6); glint.userData.glint = y + h;
+        glint.traverse((c) => { c.userData.questObject = k.id; });
+        this.questObjects.add(glint);
+      }
+    });
+  }
+
   private decorList: Parameters<World['setDecor']>[0] = [];
   setDecor(list: { id: string; kind: DecorKind; island?: IslandId; x: number; z: number; rot: number }[]) {
     const key = this.homeTerrainLevel + ':' + list.map((d) => `${d.id}${d.island}${d.x}${d.z}${d.rot}`).join(',');
@@ -1999,7 +2029,7 @@ export class World {
       ...this.amenities.group.children, ...this.manorLandscape.site.children, ...this.problems.children, ...this.spots.children, this.isletBadge, ...this.signs.children, ...this.visitors.children,
       this.lighthouse.group, ...(this.lighthouseIsle ? [this.lighthouseIsle] : []),
       ...this.airport.pickables, ...this.resourceIsland.pickables, ...this.volcanoIsland.pickables, ...this.snowIsland.pickables, ...this.tropicalIsland.pickables, ...this.railway.pickables, ...this.industry.pickables, ...this.farm.pickables, ...(this.cup.visible ? this.cup.children : []),
-      ...this.plotMarks.children, ...this.questMarks.children, ...this.landscape.pickables, this.giftObj, this.board.group, this.mailbox.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
+      ...this.plotMarks.children, ...this.questMarks.children, ...this.questObjects.children, ...this.landscape.pickables, this.giftObj, this.board.group, this.mailbox.group, ...(this.dog.visible ? [this.dog.group, this.dog.props] : []), ...this.decor.children, ...this.trees.children, ...this.soil.filter((s) => s.visible), ...this.plants.filter(Boolean) as Object3D[], this.pond.group,
     ];
     // Raycaster does not honor Object3D.visible during recursive intersection.
     const visible: Object3D[] = [];
@@ -2016,6 +2046,7 @@ export class World {
       let o: Object3D | null = h.object;
       while (o) {
         const u = o.userData;
+        if (u.questObject) return { kind: 'questMark', plot: -1, id: u.questObject };
         if (u.manorSite) return { kind: 'construction', plot: -1 };
         if(u.amenity) return {kind:'amenity',plot:-1,id:u.amenity};
         if (u.lighthouse) return { kind: 'lighthouse', plot: -1 };
@@ -2342,6 +2373,10 @@ export class World {
       if (o.userData.animal === 'bird') o.rotation.x = -.04 + Math.sin(t * 5) * .035;
     });
     for (const o of this.plotMarks.children) { o.position.y = o.userData.bob + Math.sin(t * 2.4 + o.position.x * 1.7) * 0.05; if (o.userData.mark === 'thirsty' || o.userData.mark === 'hungry') o.scale.setScalar(0.5 + Math.max(0, Math.sin(t * 3)) * 0.06); }
+    for (const o of this.questObjects.children) {
+      if (typeof o.userData.glint === 'number') { o.rotation.y = t * 1.6; o.position.y = o.userData.glint + Math.sin(t * 2) * 0.05; ((o as Mesh).material as MeshBasicMaterial).opacity = 0.35 + 0.55 * Math.max(0, Math.sin(t * 1.3)); }
+      else if (typeof o.userData.bob === 'number') { o.position.y = o.userData.bob + Math.sin(t * 1.8) * 0.025; o.rotation.z = Math.sin(t * 1.3) * 0.08; }
+    }
     for (const o of this.questMarks.children) if (typeof o.userData.glint === 'number') { o.rotation.y = t * 1.6; o.position.y = o.userData.glint + Math.sin(t * 2) * 0.05; ((o as Mesh).material as MeshBasicMaterial).opacity = 0.35 + 0.55 * Math.max(0, Math.sin(t * 1.3)); }
     this.spots.children.forEach((o) => {
       bob(o);

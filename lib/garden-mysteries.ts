@@ -4,9 +4,10 @@
 import { personalStories } from '../games/garden/src/stories.js';
 import { projectMessageStyles, visibleNote } from './garden-message-styles.js';
 import { warehouseMemberView } from '../games/garden/src/warehouse.js';
-import { emptyMysteries, type QuestId, type QuestVerb, type QuestInstance, type Contribution, type MysteryItem, type QuestDefinition, type QuestPresentation } from '../games/garden/src/mysteries.js';
+import { emptyMysteries, rainingNow, BOTTLE_TEXT_MAX, type QuestId, type QuestVerb, type QuestInstance, type Contribution, type MysteryItem, type QuestDefinition, type QuestPresentation, type QuestMark } from '../games/garden/src/mysteries.js';
 import type { Garden, DecorKind } from '../games/garden/src/sim.js';
-import { GardenError } from '../games/garden/src/sim.js';
+import { GardenError, dayOf, defaultPetBed } from '../games/garden/src/sim.js';
+import { homePondShape, pondCenter, pondPoint } from '../games/garden/src/home-expansion.js';
 import { LANDSCAPE, landscapeItem } from '../games/garden/src/landscape.js';
 import { HOME, pointWorld, type IslandId, type IslandPoint } from '../games/garden/src/islands.js';
 
@@ -16,6 +17,21 @@ export const CHEST_AT = { island: HOME, x: 5.2, z: -5.3 } as const;
 export const MAP_X = { island: HOME, x: -2.0, z: 6.0 } as const;
 const near = (p: IslandPoint, x: number, z: number) => { const w = pointWorld(p); return Math.hypot(x - w.x, z - w.z); };
 export const DIG_RADIUS = 0.75;
+/** The dog's old letter points under the lighthouse: a loose heap of earth at the tower's foot (lighthouse island). */
+export const LETTER_AT = { island: 'lighthouse', x: 1.3, z: 0.95 } as const;
+/** The empty bottle lies on the lighthouse island's shore, by the port. */
+export const SHORE_BOTTLE_AT = { island: 'lighthouse', x: -0.9, z: 2.75 } as const;
+/** After the rain, the little rainbow stands on the main island's edge. */
+export const RAINBOW_AT = { island: HOME, x: 6.2, z: 1.6 } as const;
+export const MARK_RADIUS = 0.9;
+const DAY = 24 * 3600_000;
+/** The start of the local day after `at`: a drifting bottle takes a night to arrive. */
+const nextDay = (g: Garden, at: number) => (dayOf(g, at) + 1) * DAY - g.tz * 60_000;
+const RAIN_KINDS = ['rain', 'storm', 'realrain'];
+/** A rainy local day: it is raining now, or rain fell earlier today. */
+export const rainyDay = (g: Garden, now: number) => rainingNow(g, now)
+  || g.happenings.some((h) => RAIN_KINDS.includes(h.kind) && h.at <= now && dayOf(g, h.at) === dayOf(g, now))
+  || (g.rainAt > 0 && g.rainAt <= now && dayOf(g, g.rainAt) === dayOf(g, now));
 export const QUESTS: QuestDefinition[] = [
   { id: 'stone_secret', version: 2, title: '石头下的秘密', scope: 'personal', difficulty: '简单',
     story: '大石头下面压着一把生锈的钥匙，钥匙柄是一片叶子。岛上哪里有叶子形状的锁孔？',
@@ -35,6 +51,30 @@ export const QUESTS: QuestDefinition[] = [
     steps: [{ id: 'map_fragment_1', title: '整理环境时翻出第一片（看运气）' }, { id: 'map_fragment_2', title: '收获开好的花时，发现第二片' },
       { id: 'map_fragment_3', title: '喂鱼时，池塘边漂来第三片' }, { id: 'dig', title: '照着地图，到叉号处挖出宝藏' }],
     rewards: ['crystal_tree', 'restored_map'] },
+  { id: 'dog_letter', version: 1, title: '小狗叼来的信', scope: 'personal', difficulty: '简单',
+    story: '陪小狗玩球时，它叼回来一只泛黄的旧信封。信里说，有一件旧东西埋在灯塔下面。',
+    hint: '多陪小狗玩球；拿到信封后打开读一读，再去灯塔脚下挖开那堆松土。',
+    steps: [{ id: 'envelope', title: '陪小狗玩球，它叼回一只旧信封' }, { id: 'read', title: '打开信封，读那封旧信' }, { id: 'dig', title: '到灯塔脚下，挖出埋着的东西' }],
+    rewards: ['old_mailbox', 'old_letter'] },
+  { id: 'after_rain', version: 1, title: '雨后的彩虹', scope: 'shared', difficulty: '中等',
+    story: '下雨的那天，花园好像在等两个人一起照顾它。雨停以后，会有什么出现在岛边？',
+    hint: '下雨那天，两位成员各自浇一次花、喂一次鱼；雨停后去岛边点一下彩虹。',
+    steps: [{ id: 'waterA', title: '下雨那天，你浇了花' }, { id: 'feedA', title: '下雨那天，你喂了鱼' },
+      { id: 'waterB', title: '下雨那天，另一位浇了花' }, { id: 'feedB', title: '下雨那天，另一位喂了鱼' },
+      { id: 'tapA', title: '雨停后，碰一碰岛边的彩虹' }, { id: 'tapB', title: '另一位也碰一碰彩虹' }],
+    rewards: ['rainbow_arch'] },
+  { id: 'golden_fruit', version: 1, title: '摇树的果子', scope: 'personal', difficulty: '简单',
+    story: '摇树的时候，树梢上闪过一点金光。听说要连着三天去摇同一棵树，它才肯掉下来。',
+    hint: '连续三天每天摇同一棵树；第三天落下的金果种在树旁，第二天再来看它。',
+    steps: [{ id: 'shake1', title: '摇树时，看见树梢的金光' }, { id: 'shake2', title: '第二天，再摇同一棵树' }, { id: 'shake3', title: '第三天，金果落下来了' },
+      { id: 'plant', title: '把金果种在树旁' }, { id: 'grow', title: '隔天再来，看它长成小金树' }],
+    rewards: ['golden_tree'] },
+  { id: 'message_bottle', version: 1, title: '两个人的漂流瓶', scope: 'shared', difficulty: '较难',
+    story: '灯塔岛的岸边搁着一只空玻璃瓶。写一句话放进去，它会漂到谁的身边？',
+    hint: '一人在灯塔岛岸边写下一句话扔进海里；第二天另一人在池塘边捡到瓶子并回信；再过一天，瓶子漂回第一个人身边。',
+    steps: [{ id: 'bottle', title: '在灯塔岛岸边捡到空瓶子' }, { id: 'throwA', title: '写一句话，把瓶子扔进海里' },
+      { id: 'findB', title: '另一位在池塘边捡到瓶子' }, { id: 'replyB', title: '写好回信，把瓶子扔回去' }, { id: 'findA', title: '回信漂回了池塘边' }],
+    rewards: ['glass_bottle'] },
 ];
 const item = (id: string, name: string, category: MysteryItem['category'], rarity: MysteryItem['rarity'], description: string): MysteryItem =>
   ({ id, name, english: id, category, rarity, icon: `mysteries/${id}.svg`, model: category === 'decor' ? `procedural:${id}` : null, description, placeable: category === 'decor', repeatable: false });
@@ -48,6 +88,16 @@ export const MYSTERY_ITEMS: MysteryItem[] = [
   item('twin_star_badge', '双星徽章', 'collection', 'rare', '两颗交织的星星，记着当时的你们。'),
   item('crystal_tree', '发光水晶树', 'decor', 'legendary', '浅紫和青绿的晶体树冠，闪光静静停在枝头。'),
   item('restored_map', '完整藏宝图', 'collection', 'legendary', '草地、旧树与红色叉号：宝藏原来就在这座岛上。'),
+  item('old_envelope', '泛黄的信封', 'clue', 'common', '封口的火漆早就裂开了，边角被小狗叼得有点皱。'),
+  item('old_mailbox', '旧邮筒', 'decor', 'rare', '漆色斑驳的绿色邮筒，投信口里好像还藏着一封没寄出的信。'),
+  item('old_letter', '灯塔下的旧信', 'collection', 'common', '一封写给陌生人的信，告诉你灯塔脚下埋着东西。'),
+  item('rain_pearl', '一颗雨珠', 'clue', 'common', '落在花瓣上久久不化的雨珠，映着灰蓝的天。'),
+  item('rainbow_arch', '彩虹小拱门', 'decor', 'rare', '两朵小云托着一道彩虹，雨后的颜色被留了下来。'),
+  item('golden_glint', '树梢的金光', 'clue', 'common', '摇树时树梢上闪了一下，好像有什么在等你。'),
+  item('golden_fruit', '金色果子', 'clue', 'rare', '沉甸甸的一颗，表皮像涂了一层蜂蜜。'),
+  item('golden_tree', '金果小树', 'decor', 'rare', '金色叶子的小树，枝头挂着几颗小金果，风一吹就轻轻摇。'),
+  item('drift_bottle', '漂流瓶', 'clue', 'rare', '透明的玻璃瓶，瓶塞塞得紧紧的，里面卷着一张纸条。'),
+  item('glass_bottle', '玻璃瓶摆件', 'decor', 'legendary', '立在漂流木上的玻璃瓶，里面卷着你们一来一回的两张纸条。'),
   item('pressed_leaf', '风中的叶笺', 'collection', 'common', '整理花园时留住的一片叶子。'),
   item('moon_pebble', '月光小石', 'collection', 'rare', '种花与浇水时偶然发现的蓝白色小石头。'),
   item('aurora_shard', '极光晶片', 'collection', 'legendary', '一枚映着淡紫晨光的晶片。'),
@@ -67,7 +117,17 @@ function unlock(g: Garden, id: QuestId, who: string, now: number) {
 }
 const mark = (q: QuestInstance, step: string, c: Contribution) => { if (!q.progress[step]) { q.progress[step] = c; q.updatedAt = c.at; } };
 function ready(q: QuestInstance) { if (q.status !== 'completed' && definition(q).steps.every((s) => q.progress[s.id])) q.status = 'claimable'; }
-export type MysteryEventKind = 'cleanup' | 'plant' | 'water' | 'harvest' | 'feed';
+export type MysteryEventKind = 'cleanup' | 'plant' | 'water' | 'harvest' | 'feed' | 'ball' | 'shake';
+/** Joins a two-person shared quest: the first member is slot A, the second slot B, nobody else. */
+function joinShared(g: Garden, id: QuestId, who: string, now: number) {
+  const existing = (g.mysteries ??= emptyMysteries()).instances.find((q) => q.questId === id);
+  if (existing && (existing.status !== 'active' || (!existing.participants.includes(who) && existing.participants.length >= 2))) return null;
+  const q = unlock(g, id, who, now);
+  if (!q.participants.includes(who)) q.participants.push(who);
+  return q;
+}
+const slot = (q: QuestInstance, who: string) => (q.participants.indexOf(who) === 0 ? 'A' : 'B');
+const round2 = (v: number) => Math.round(v * 100) / 100;
 const hash01 = (text: string) => { let h = 2166136261; for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
 /** Something happened in the garden: maybe a clue turns up. `night` is the garden's local night (watering). */
 export function mysteryEvent(g: Garden, kind: MysteryEventKind, who: string, now: number, opts: { objectId?: string; night?: boolean } = {}) {
@@ -102,6 +162,40 @@ export function mysteryEvent(g: Garden, kind: MysteryEventKind, who: string, now
     for (const n of [1, 2, 3]) if (f[`map_fragment_${n}`]) mark(q, `map_fragment_${n}`, f[`map_fragment_${n}`]);
     ready(q);
   }
+  // dog letter (easy): playing ball, the dog fetches an old envelope back to its bed
+  if (kind === 'ball' && g.pet && !m.instances.some((q) => q.questId === 'dog_letter' && q.ownerMemberId === who)) {
+    const n = Number(f.plays?.at ?? 0) + 1;
+    f.plays = { memberId: who, eventId: 'count', at: n };
+    if (hash01(`${g.createdAt}:${who}:${n}:letter`) < 0.3 || n >= 3) {
+      const q = unlock(g, 'dog_letter', who, now), bed = g.pet.bed ?? defaultPetBed(g);
+      q.spot = { island: bed.island, x: round2(bed.x - 0.25), z: round2(bed.z + 0.95) };
+      mark(q, 'envelope', c);
+    }
+  }
+  // after the rain (medium, shared): on a rainy day each of you waters the flowers and feeds the fish
+  if ((kind === 'water' || kind === 'feed') && rainyDay(g, now)) {
+    const q = joinShared(g, 'after_rain', who, now);
+    if (q) mark(q, `${kind}${slot(q, who)}`, c);
+  }
+  // golden fruit (easy): shake the same tree three local days in a row
+  if (kind === 'shake' && opts.objectId) {
+    const t = g.trees.find((x) => x.id === opts.objectId), day = dayOf(g, now);
+    const runs = ((m.streaks ??= {})[who] ??= {});
+    const prev = runs[opts.objectId];
+    runs[opts.objectId] = { day, n: prev?.day === day ? prev.n : prev?.day === day - 1 ? prev.n + 1 : 1 };
+    for (const [id, r] of Object.entries(runs)) if (r.day < day - 1) delete runs[id];
+    const existing = m.instances.find((q) => q.questId === 'golden_fruit' && q.ownerMemberId === who);
+    if (t && (!existing || (existing.status === 'active' && !existing.progress.shake3))) {
+      const q = unlock(g, 'golden_fruit', who, now), best = Math.max(...Object.values(runs).map((r) => r.n));
+      mark(q, 'shake1', c);
+      // a missed day starts the run over (the first glint stays found)
+      if (best < 2) delete q.progress.shake2; else mark(q, 'shake2', c);
+      if (runs[t.id].n >= 3) {
+        mark(q, 'shake3', c);
+        q.spot = { island: t.island ?? HOME, x: round2(t.x + 0.55), z: round2(t.z + 0.6) };
+      }
+    }
+  }
   // Optional drops cannot change petals and each keepsake is unique per member.
   for (const drop of MYSTERY_DROPS) {
     if (hash01(`${g.createdAt}:${who}:${c.eventId}:${drop.item}`) < drop.chance && !m.grants.some((x) => x.itemId === drop.item && x.ownerMemberId === who))
@@ -115,6 +209,7 @@ export function digTarget(g: Garden, who: string, x: number, z: number): QuestIn
     if (q.status !== 'active' || !visible(q, who)) continue;
     if (q.questId === 'stone_secret' && q.progress.key && !q.progress.dig && near(CHEST_AT, x, z) < DIG_RADIUS) return q;
     if (q.questId === 'lost_map' && [1, 2, 3].every((n) => q.progress[`map_fragment_${n}`]) && !q.progress.dig && near(MAP_X, x, z) < DIG_RADIUS) return q;
+    if (q.questId === 'dog_letter' && q.progress.read && !q.progress.dig && near(LETTER_AT, x, z) < DIG_RADIUS) return q;
   }
   return null;
 }
@@ -125,9 +220,22 @@ export function questDig(g: Garden, who: string, x: number, z: number, now: numb
   ready(q);
   return q;
 }
-export function questAction(g: Garden, instanceId: string, verb: QuestVerb, who: string, now: number) {
+/** The bottle drifted ashore by the pond for `who` (it takes a night): the partner's first find, or the reply. */
+function bottleWaiting(g: Garden, q: QuestInstance, who: string, now: number) {
+  if (q.questId !== 'message_bottle' || q.status !== 'active' || !g.members.some((x) => x.id === who)) return false;
+  const [writer] = q.participants, p = q.progress;
+  if (who === writer) return !!p.replyB && !p.findA && now >= nextDay(g, p.replyB.at);
+  return !!p.throwA && !p.findB && q.participants.length < 2 && now >= nextDay(g, p.throwA.at);
+}
+function bottleText(text: unknown) {
+  // one plain line: no control characters, collapsed spaces
+  const line = String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!line) throw new GardenError('先写一句话再放进瓶子');
+  return [...line].slice(0, BOTTLE_TEXT_MAX).join('');
+}
+export function questAction(g: Garden, instanceId: string, verb: QuestVerb, who: string, now: number, text?: string) {
   const m = g.mysteries ??= emptyMysteries();
-  const q = m.instances.find((x) => x.id === instanceId && discovered(x, who));
+  const q = m.instances.find((x) => x.id === instanceId && (discovered(x, who) || (verb === 'find' && bottleWaiting(g, x, who, now))));
   if (!q) throw new GardenError('无法访问这个探索任务');
   if (q.status === 'completed') { if (verb === 'claim') return; throw new GardenError('这个任务已经完成了'); }
   const c = { memberId: who, eventId: `quest-event:${++m.sequence}`, at: now };
@@ -151,6 +259,43 @@ export function questAction(g: Garden, instanceId: string, verb: QuestVerb, who:
     ready(q);
     return;
   }
+  const p = q.progress, step = (id: string) => { mark(q, id, c); ready(q); };
+  if (verb === 'read' && q.questId === 'dog_letter') {
+    if (!p.envelope || p.read) throw new GardenError('现在还不能这样做');
+    return step('read');
+  }
+  if (verb === 'tap' && q.questId === 'after_rain') {
+    const s = slot(q, who);
+    if (!q.participants.includes(who) || !['waterA', 'feedA', 'waterB', 'feedB'].every((id) => p[id]) || p[`tap${s}`]) throw new GardenError('现在还不能这样做');
+    if (rainingNow(g, now)) throw new GardenError('雨还没停，等雨停了再来看看');
+    return step(`tap${s}`);
+  }
+  if (verb === 'plant' && q.questId === 'golden_fruit') {
+    if (!p.shake3 || p.plant) throw new GardenError('现在还不能这样做');
+    return step('plant');
+  }
+  if (verb === 'grow' && q.questId === 'golden_fruit') {
+    if (!p.plant || p.grow) throw new GardenError('现在还不能这样做');
+    if (now < nextDay(g, p.plant.at)) throw new GardenError('小芽还在慢慢长，明天再来看看吧');
+    return step('grow');
+  }
+  if (q.questId === 'message_bottle') {
+    const writer = q.participants[0];
+    if (verb === 'throw' && who === writer && p.bottle && !p.throwA) {
+      (q.texts ??= {}).throwA = bottleText(text);
+      return step('throwA');
+    }
+    if (verb === 'find' && bottleWaiting(g, q, who, now)) {
+      if (who === writer) return step('findA');
+      q.participants.push(who);
+      return step('findB');
+    }
+    if (verb === 'reply' && who === q.participants[1] && p.findB && !p.replyB) {
+      (q.texts ??= {}).replyB = bottleText(text);
+      return step('replyB');
+    }
+    throw new GardenError('现在还不能这样做');
+  }
   throw new GardenError('任务更新了，刷新页面看看新的玩法');
 }
 export { applyRequest } from '../games/garden/src/mysteries.js';
@@ -160,6 +305,8 @@ export { applyRequest } from '../games/garden/src/mysteries.js';
 export const discovered = (q: QuestInstance, who: string) =>
   (q.scope === 'shared' || q.ownerMemberId === who) && Object.values(q.progress).some(c => c.memberId === who);
 const visible = discovered;
+/** The empty bottle waits on the shore until one of a pair picks it up. */
+const shoreBottle = (g: Garden) => g.members.length >= 2 && !(g.mysteries?.instances ?? []).some((q) => q.questId === 'message_bottle');
 const starStep = (q: QuestInstance, who: string, what: 'seed' | 'plant' | 'bloom') => `${what}${q.participants.indexOf(who) === 0 ? 'A' : 'B'}`;
 export const definition = (q: QuestInstance) => QUESTS.find(d => d.id === q.questId)!;
 const helpKey = (q: QuestInstance, who: string) => Object.keys(q.progress).filter(s => q.progress[s].memberId === who).sort().join(',');
@@ -169,6 +316,7 @@ function presentation(g: Garden, q: QuestInstance, who: string): QuestPresentati
   const has = (s: string) => !!q.progress[s];
   let title = '', lines: string[] = [], clueItems: string[] = [], hints: string[] = [];
   let digSpot: QuestPresentation['digSpot'], chest: QuestPresentation['chest'], map: QuestPresentation['map'];
+  let letter: string[] | undefined, messages: QuestPresentation['messages'], write: QuestPresentation['write'];
   if (q.questId === 'stone_secret') {
     title = has('dig') ? '挖出的旧木箱' : '捡到的旧钥匙';
     clueItems = ['rusty_key'];
@@ -195,6 +343,66 @@ function presentation(g: Garden, q: QuestInstance, who: string): QuestPresentati
       hints = ['照常打理花园，留意身边的小变化。', !has('map_fragment_2') ? '花开时，可以多留意花圃。' : '可以多留意水边的动静。',
         !has('map_fragment_2') ? '收获开好的花时，会发现另一片旧纸。' : '喂鱼时，池塘边会漂来另一片旧纸。'];
     }
+  } else if (q.questId === 'dog_letter') {
+    clueItems = ['old_envelope'];
+    if (!has('read')) {
+      title = '小狗叼来的旧信封';
+      lines = ['陪小狗玩球的时候，它叼回来一只旧信封，放在了狗窝旁边。'];
+      hints = ['信封还在小狗的窝旁边。', '走过去看看那只信封。', '点一下狗窝旁边的信封，把它打开。'];
+    } else {
+      title = '泛黄的旧信';
+      letter = ['给拾到这封信的人：', '我把一件旧东西埋在了灯塔下面，', '那里夜里能看见整座花园的灯火。', '如果你找到了，就把它留在花园里吧。'];
+      lines = [has('dig') ? '你在灯塔脚下挖出了一只旧邮筒，投信口里还卡着半张信纸。' : '信纸已经发黄，字迹却还清楚。'];
+      hints = ['信里提到一个夜里会发光的地方。', '岛外那座灯塔的脚下，有一小堆松动的土。', '点一下灯塔飞过去，再点灯塔脚下那堆松土，把它挖开。'];
+    }
+  } else if (q.questId === 'after_rain') {
+    const s = slot(q, who), all = ['waterA', 'feedA', 'waterB', 'feedB'].every(has);
+    title = all ? '岛边的小彩虹' : '雨天里的花园'; clueItems = ['rain_pearl'];
+    lines = [has(`water${s}`) && has(`feed${s}`) ? '下雨那天，你浇了花，也喂了鱼。' : has(`water${s}`) ? '下雨那天，你给花浇了水。' : '下雨那天，你喂了池塘里的鱼。'];
+    if (all) lines.push(has(`tap${s}`) ? '你轻轻碰了碰那道彩虹，它好像更亮了一点。' : '雨停以后，岛边会挂起一道小小的彩虹。');
+    hints = all ? ['雨停以后，看看岛的边上。', '彩虹落在岛边的草地上。', '雨停后点一下岛边的彩虹，两位都点过才算完成。']
+      : has(`water${s}`) && has(`feed${s}`) ? ['花园在等另一个人。', '可以和另一位聊聊下雨天各自做了什么。', '另一位也要在下雨的那天浇一次花、喂一次鱼。']
+      : ['下雨天，花园里也有平常的事可以做。', '下雨的那天，浇浇花，也喂喂鱼。', '在下雨的那天，再' + (has(`water${s}`) ? '喂一次鱼' : '浇一次花') + '；雨停后不久浇花也算。'];
+  } else if (q.questId === 'golden_fruit') {
+    if (!has('shake3')) {
+      title = '树梢上的金光'; clueItems = ['golden_glint'];
+      lines = [has('shake2') ? '你连着两天摇了同一棵树，树梢的金光越来越亮了。' : '你摇树的时候，树梢上闪过一点金光。'];
+      hints = ['金光好像还挂得很牢。', '明天再来摇一摇同一棵树。', '连续三天、每天摇同一棵树，第三天它就会掉下来；中间隔了一天要重新数。'];
+    } else {
+      title = has('grow') ? '长大的小金树' : has('plant') ? '土里的金色小芽' : '掉下来的金果'; clueItems = ['golden_fruit'];
+      lines = [has('grow') ? '一夜之间，小芽长成了一棵挂着金果的小树。' : has('plant') ? '你把金果埋进了树旁的土里，冒出了一点金色的小芽。' : '第三天，一颗金色的果子落在了树下。'];
+      hints = has('plant') ? ['小芽需要一点时间。', '明天再来看看它。', '种下后的第二天起，点一下树旁的金色小芽。']
+        : ['果子还躺在树下。', '果子要埋进土里才会发芽。', '点一下树下的金果，把它种下。'];
+    }
+  } else if (q.questId === 'message_bottle') {
+    const writer = q.participants[0] === who, t = q.texts ?? {};
+    clueItems = ['drift_bottle'];
+    if (writer) {
+      messages = [...(t.throwA ? [{ mine: true, text: t.throwA }] : []), ...(has('findA') && t.replyB ? [{ mine: false, text: t.replyB }] : [])];
+      if (!has('throwA')) {
+        title = '岸边的空瓶子'; write = 'throw';
+        lines = ['灯塔岛的岸边搁着一只空玻璃瓶，瓶塞还在。'];
+        hints = ['瓶子里刚好能装下一句话。', '写一句想说的话，放进瓶子里。', '在下面写一句话，点「扔进海里」。'];
+      } else if (!has('findA')) {
+        title = '漂走的瓶子';
+        lines = ['你把写好的话装进瓶子，扔进了海里。', '瓶子漂得很慢，会漂到谁身边呢？'];
+        hints = ['瓶子要漂上一夜。', '也许另一位会在水边看到它。', '第二天起另一位会在池塘边捡到瓶子；等 TA 回信漂回来，也会出现在池塘边。'];
+      } else {
+        title = '漂回来的瓶子';
+        lines = ['瓶子又漂回了池塘边，里面多了一张纸条。'];
+      }
+    } else {
+      messages = [...(t.throwA ? [{ mine: false, text: t.throwA }] : []), ...(t.replyB ? [{ mine: true, text: t.replyB }] : [])];
+      if (!has('replyB')) {
+        title = '池塘边的漂流瓶'; write = 'reply';
+        lines = ['池塘边漂来一只玻璃瓶，里面卷着一张纸条。'];
+        hints = ['纸条的背面还空着。', '可以写一句话回给 TA。', '在下面写一句回信，点「扔回海里」。'];
+      } else {
+        title = '扔回去的瓶子';
+        lines = ['你写好回信，把瓶子扔回了海里。'];
+        hints = ['瓶子会慢慢漂回去。', '等 TA 也看到你的回信。', '瓶子第二天起会漂回另一位那边，TA 捡到就完成了。'];
+      }
+    }
   } else {
     title = '泥土里的星光'; clueItems = ['starlight_seed'];
     const planted = has(starStep(q, who, 'plant')), bloomed = has(starStep(q, who, 'bloom'));
@@ -208,7 +416,39 @@ function presentation(g: Garden, q: QuestInstance, who: string): QuestPresentati
   if (level === 3 && q.questId === 'stone_secret' && !has('dig')) digSpot = CHEST_AT;
   if (q.status === 'completed') title = definition(q).title;
   return { title, lines, clueItems, helpKey: key, hintLevel: level, ...(level ? { hint: hints[level - 1] } : {}),
-    ...(digSpot ? { digSpot } : {}), ...(chest ? { chest } : {}), ...(map ? { map } : {}) };
+    ...(digSpot ? { digSpot } : {}), ...(chest ? { chest } : {}), ...(map ? { map } : {}),
+    ...(letter ? { letter } : {}), ...(messages?.length ? { messages } : {}), ...(write && q.status === 'active' ? { write } : {}) };
+}
+
+/** The quest objects `who` can see and tap in the garden. A drifting bottle may reach a member before they
+ *  know its quest; its mark carries no text, owner or progress. */
+function questMarks(g: Garden, who: string): QuestMark[] {
+  const marks: QuestMark[] = [], m = g.mysteries ?? emptyMysteries();
+  const add = (q: QuestInstance | null, kind: QuestMark['kind'], at: QuestMark['at'], verb: QuestMark['verb'], from?: number) =>
+    marks.push({ id: `${q?.id ?? kind}:${kind}`, kind, at, instanceId: q?.id ?? '', verb, ...(from ? { from } : {}) });
+  const shape = homePondShape(g), c = pondCenter(shape), w = pondPoint(shape, 1.75, -0.4);
+  const pond = { island: HOME, x: round2(c.x + w.x), z: round2(c.z + w.z) };
+  if (shoreBottle(g)) add(null, 'bottle', SHORE_BOTTLE_AT, 'search');
+  for (const q of m.instances) {
+    if (q.status !== 'active') continue;
+    const p = q.progress;
+    if (q.questId === 'dog_letter' && q.ownerMemberId === who && q.spot) {
+      if (!p.read) add(q, 'envelope', q.spot, 'read');
+      else if (!p.dig) add(q, 'letter_mound', LETTER_AT, 'dig');
+    }
+    if (q.questId === 'golden_fruit' && q.ownerMemberId === who && q.spot && p.shake3) {
+      if (!p.plant) add(q, 'golden_fruit', q.spot, 'plant');
+      else if (!p.grow) add(q, 'golden_sprout', q.spot, 'grow');
+    }
+    if (q.questId === 'after_rain' && q.participants.includes(who) && ['waterA', 'feedA', 'waterB', 'feedB'].every((s) => p[s]) && !p[`tap${slot(q, who)}`])
+      add(q, 'rainbow', RAINBOW_AT, 'tap');
+    if (q.questId === 'message_bottle') {
+      const writer = q.participants[0] === who;
+      if (writer && p.replyB && !p.findA) add(q, 'drift_bottle', pond, 'find', nextDay(g, p.replyB.at));
+      if (!writer && g.members.some((x) => x.id === who) && p.throwA && !p.findB && q.participants.length < 2) add(q, 'drift_bottle', pond, 'find', nextDay(g, p.throwA.at));
+    }
+  }
+  return marks;
 }
 
 /** Sole exploration read boundary. Filter BEFORE computing titles, counts, dots or search pages. */
@@ -235,11 +475,12 @@ export function memberView(g: Garden, who: string): Garden {
       return own || x.scope === 'personal' ? grant : { ...grant, grantId: x.placement ? `placed:${x.placement.decorId}` : `shared:${x.itemId}`, sourceInstanceId: '', sourceQuest: null, nicknameSnapshot: undefined };
     });
   const ids = new Set([...instances.flatMap(q => q.presentation.clueItems), ...grants.map(x => x.itemId)]);
+  const marks = questMarks(g, who);
   const catalog = MYSTERY_ITEMS.filter(it => ids.has(it.id)).map(it => {
     const own = grants.some(x => x.itemId === it.id && (ownSources.has(x.sourceInstanceId) || x.ownerMemberId === who));
     return !own && it.category === 'decor' ? { ...it, description: '摆放在花园里的装饰。' } : it;
   });
-  view.mysteries = structuredClone({ ...emptyMysteries(), instances, grants, catalog, seen: { [who]: m.seen[who] ?? 0 } });
+  view.mysteries = structuredClone({ ...emptyMysteries(), instances, grants, catalog, seen: { [who]: m.seen[who] ?? 0 }, ...(marks.length ? { marks } : {}) });
   // An unplaced personal reward is not a shared discovery. Keep common visible world objects.
   for (const it of MYSTERY_ITEMS.filter(it => it.placeable)) {
     // Legacy inventories may predate grants: retain the common object under its generic decor name,
@@ -272,7 +513,12 @@ export function questHelp(g: Garden, id: string, level: number, key: string, who
 export const mysteryPolicy = {
   event: mysteryEvent, action: questAction, dig: questDig, help: questHelp,
   search(g: Garden, who: string, x: number, z: number, now: number) {
-    if (digTarget(g, who, x, z)) questDig(g, who, x, z, now);
+    if (digTarget(g, who, x, z)) { questDig(g, who, x, z, now); return; }
+    // the empty bottle on the lighthouse island's shore: whoever picks it up writes first
+    if (shoreBottle(g) && near(SHORE_BOTTLE_AT, x, z) < MARK_RADIUS) {
+      const q = joinShared(g, 'message_bottle', who, now)!;
+      mark(q, 'bottle', { memberId: who, eventId: `quest-event:${++g.mysteries!.sequence}`, at: now });
+    }
   },
   pickup(g: Garden, decorId: string, who: string) {
     const m = g.mysteries; if (!m) return;

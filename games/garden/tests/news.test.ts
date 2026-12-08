@@ -13,7 +13,7 @@ for (let i = 0; i < CHANGELOG.length; i++) {
 
 // Publish only descriptions of visible interface/visual changes.
 // Quest solutions, secret names, unrevealed islands and future story beats must stay out of the client changelog.
-const spoilers = /藏宝图|地图碎片|星光种子|旧钥匙|生锈钥匙|秘境|双星花灯|水晶树|花圃小岛|主岛|农场岛|工厂岛|矿洞岛|跑道岛|挖宝|封印破裂|上界妖物|最终结局/;
+const spoilers = /藏宝图|地图碎片|星光种子|旧钥匙|生锈钥匙|秘境|双星花灯|水晶树|花圃小岛|主岛|农场岛|工厂岛|矿洞岛|跑道岛|挖宝|封印破裂|上界妖物|最终结局|漂流瓶|旧邮筒|金果|彩虹小拱门|玻璃瓶|灯塔下/;
 // Update this guard when ordinary gardens can use the expedition bag and return flow.
 const unreleasedWarehouseFlow = /行囊|返乡/;
 for (const entry of CHANGELOG) {

@@ -4,6 +4,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-08-more-explorations', date: '2026-12-08', title: '花园里多了几个等你发现的小秘密', items: [
+    '照常打理花园、陪伴小家伙们的时候，多留意身边的小变化，也许会发现新的线索。',
+    '有些秘密要两个人一起完成；发现线索后，右上角的旗帜里会写着接下来可以做什么。',
+  ] },
   { id: '2026-12-08-light-weather', date: '2026-12-08', title: '光影和天气更细腻了', items: [
     '拉远镜头看整座花园时，外围的小岛也会投下清晰的影子；雨雪会落在你正在看的地方。',
     '雨丝会随风斜飘，下过雨的草地会慢慢变深、透出湿润的光泽，雨停后再一点点晾干。',

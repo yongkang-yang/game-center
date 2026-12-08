@@ -9,6 +9,7 @@ import { paint, place, merge, rng, Rng, jitter } from './lowpoly';
 import { Geo, Rand, P as AP, type V3, pottery, mushroom as amushroom, lantern, wateringCan, wheelbarrow } from './artisan';
 import { plantedBarrel } from './scenery';
 import { ancientChest, twinStarLamp, crystalTree, roseArch } from './decor-fancy';
+import { oldMailbox, rainbowArch, goldenTree, glassBottle } from './decor-quest';
 import { critterModel } from './critters';
 import type { DecorKind, ProblemKind } from '../sim';
 
@@ -48,6 +49,14 @@ export function decorModel(kind: DecorKind, seed = 1, glow?: MeshStandardMateria
   const wood = '#a8743f', dark = '#7a5230';
   const P: BufferGeometry[] = [];
   switch (kind) {
+    case 'old_mailbox': case 'rainbow_arch': case 'golden_tree': case 'glass_bottle': {
+      const fn = { old_mailbox: oldMailbox, rainbow_arch: rainbowArch, golden_tree: goldenTree, glass_bottle: glassBottle }[kind];
+      const parts = fn(seed, glow).children;
+      // the post box is modelled a metre tall; a little smaller sits better beside the lamps and the cottage mailbox
+      if (kind === 'old_mailbox') for (const p of parts) p.scale.setScalar(0.85);
+      g.add(...parts);
+      return g;
+    }
     case 'ancient_chest': case 'twin_star_lamp': case 'crystal_tree': case 'arch': {
       const fn = { ancient_chest: ancientChest, twin_star_lamp: twinStarLamp, crystal_tree: crystalTree, arch: roseArch }[kind];
       g.add(...fn(seed, glow).children);

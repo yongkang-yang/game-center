@@ -1,5 +1,5 @@
 import type { Action, Garden } from './sim';
-import type { QuestInstance, QuestVerb, MysteryGrant, MysteryItem } from './mysteries';
+import { BOTTLE_TEXT_MAX, type QuestInstance, type QuestVerb, type MysteryGrant, type MysteryItem } from './mysteries';
 import type { IslandPoint } from './islands';
 import { COTTAGE_AT } from './layout';
 
@@ -70,12 +70,16 @@ export function setupMysteries(options: {
     const level = p.hintLevel + 1;
     const help = q.status === 'active' && level <= 3
       ? `<button class="pill" data-quest="${esc(q.id)}" data-help="${level}" data-help-key="${esc(p.helpKey)}" ${pending ? 'disabled' : ''}>${['', '想要一点轻提示', '再看看中提示', '明确查看直接答案'][level]}</button>` : '';
+    const write = p.write ? `<div class="quest-write"><textarea id="questText-${esc(q.id)}" maxlength="${BOTTLE_TEXT_MAX}" rows="2" placeholder="写一句话（最多 ${BOTTLE_TEXT_MAX} 个字）"></textarea>
+      <button class="primary small" data-quest="${esc(q.id)}" data-verb="${p.write}" data-write="1" ${pending ? 'disabled' : ''}>${p.write === 'throw' ? '扔进海里' : '扔回海里'}</button></div>` : '';
     const controls = q.status === 'claimable' ? action('claim', '收好这次的发现') : q.status === 'completed'
       ? '<p class="quest-done">✓ 已收好</p>' : help;
+    const letter = p.letter ? `<blockquote class="quest-letter">${p.letter.map((line) => `<p>${esc(line)}</p>`).join('')}</blockquote>` : '';
+    const notes = p.messages?.length ? `<div class="quest-notes">${p.messages.map((m) => `<p class="quest-note ${m.mine ? 'mine' : 'theirs'}"><small>${m.mine ? '你写的' : 'TA 写的'}</small>${esc(m.text)}</p>`).join('')}</div>` : '';
     const rewards = (g.mysteries?.grants ?? []).filter(x => x.sourceInstanceId === q.id).map(x => grantHtml(x, g)).join('');
     return `<article class="quest-card"><div class="quest-heading">${clues}<h3>${esc(p.title)}</h3></div>
       ${p.lines.map(line => `<p class="quest-clue">${esc(line)}</p>`).join('')}
-      ${p.map ? islandMap(p.map) : ''}${p.hint ? `<p class="quest-hint" role="status">${esc(p.hint)}</p>` : ''}
+      ${p.map ? islandMap(p.map) : ''}${letter}${notes}${write}${p.hint ? `<p class="quest-hint" role="status">${esc(p.hint)}</p>` : ''}
       <div class="mystery-collection">${rewards}</div><div class="quest-controls">${controls}</div></article>`;
   }
 
@@ -90,22 +94,35 @@ export function setupMysteries(options: {
       const list = quests.filter((q) => q.status === status);
       return `<section><h3 class="sec">${['进行中', '可领取', '已完成'][i]} · ${list.length}</h3>${list.map((q) => card(q, g, me)).join('') || '<p class="muted small-print">这里暂时没有任务。</p>'}</section>`;
     }).join('') + (collectionHtml(g) ? `<h3 class="sec">秘境收藏</h3>${collectionHtml(g)}` : '') + ((g.mysteries?.grants ?? []).some(x => knownItem(g, x.itemId)?.placeable && !x.placedAt) ? '<button class="pill" data-quest-place>去装饰仓库</button>' : '');
-    if (body.innerHTML !== html) body.innerHTML = html;
+    if (body.innerHTML !== html) {
+      // keep a half-written bottle line across a refresh
+      const drafts = Array.from(body.querySelectorAll('textarea')).map((t) => [t.id, t.value] as const);
+      body.innerHTML = html;
+      for (const [id, value] of drafts) { const t = document.getElementById(id) as HTMLTextAreaElement | null; if (t) t.value = value; }
+    }
   }
-  button.addEventListener('click', async () => {
+  async function open() {
+    if (!modal.hidden) { render(); return; }
     modal.hidden = false; button.setAttribute('aria-expanded', 'true'); render(); $('questClose').focus();
     const { garden } = options.state();
     const at = Math.max(0, ...(garden?.mysteries?.instances.map((q) => q.updatedAt) ?? []));
     await options.act([{ op: 'questRead', at }]);
-  });
+  }
+  button.addEventListener('click', () => { void open(); });
   body.addEventListener('click', async (e) => {
     const el = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!el || pending) return;
     if (el.hasAttribute('data-quest-place')) { close(); options.place(); return; }
     if (!el.dataset.quest) return;
+    let text: string | undefined;
+    if (el.dataset.write) {
+      text = (document.getElementById(`questText-${el.dataset.quest}`) as HTMLTextAreaElement | null)?.value.trim() ?? '';
+      if (!text) { options.toast('先写一句话再放进瓶子'); return; }
+    }
     pending = true; render();
     try {
-      const ok = await options.act([el.dataset.help ? { op: 'questHelp', instanceId: el.dataset.quest, level: Number(el.dataset.help), key: el.dataset.helpKey ?? '' } : { op: 'quest', instanceId: el.dataset.quest, verb: el.dataset.verb as QuestVerb }]);
+      const ok = await options.act([el.dataset.help ? { op: 'questHelp', instanceId: el.dataset.quest, level: Number(el.dataset.help), key: el.dataset.helpKey ?? '' } : { op: 'quest', instanceId: el.dataset.quest, verb: el.dataset.verb as QuestVerb, ...(text ? { text } : {}) }]);
+      if (ok && el.dataset.write) options.toast(el.dataset.verb === 'throw' ? '瓶子漂远了……' : '回信装好，瓶子又漂走了');
       if (ok && el.dataset.verb === 'claim') {
         const g = options.state().garden;
         const q = g?.mysteries?.instances.find((q) => q.id === el.dataset.quest);
@@ -116,15 +133,19 @@ export function setupMysteries(options: {
       }
     } finally { pending = false; render(); }
   });
-  return { render, reset: () => { modal.hidden = true; button.hidden = true; body.innerHTML = ''; receipt.innerHTML = ''; receipt.hidden = true; },
+  return { render, open, reset: () => { modal.hidden = true; button.hidden = true; body.innerHTML = ''; receipt.innerHTML = ''; receipt.hidden = true; },
     discovery(before: Garden, after: Garden, at?: { x: number; y: number }) {
       // any new step I just found in the garden: the key, a starlight seed, a map piece, a dig
       const me = options.state().me;
       const icons: Record<string, string> = { key: 'rusty_key', seedA: 'starlight_seed', seedB: 'starlight_seed', map_fragment_1: 'map_fragment_1', map_fragment_2: 'map_fragment_2', map_fragment_3: 'map_fragment_3' };
+      // the later quests: a quest newly in my view shows its first clue, and a few later finds their own
+      const later: Record<string, string> = { shake3: 'golden_fruit', findA: 'drift_bottle' };
       let iconId = '';
       for (const q of after.mysteries?.instances ?? []) {
         const prev = before.mysteries?.instances.find((x) => x.id === q.id);
-        for (const [step, c] of Object.entries(q.progress)) if (!prev?.progress[step] && c.memberId === me && icons[step]) iconId = icons[step];
+        const legacy = ['stone_secret', 'two_stars', 'lost_map'].includes(q.questId);
+        if (!prev && !legacy && q.presentation?.clueItems[0]) iconId = q.presentation.clueItems[0];
+        for (const [step, c] of Object.entries(q.progress)) if (!prev?.progress[step] && c.memberId === me && (legacy ? icons[step] : later[step])) iconId = legacy ? icons[step] : later[step];
       }
       if (!iconId) return;
       options.toast(`发现了${knownItem(after, iconId)?.name ?? '一点小东西'} ✨ 右上角旗帜里看看`);
