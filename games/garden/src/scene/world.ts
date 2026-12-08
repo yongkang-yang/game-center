@@ -935,6 +935,9 @@ export class World {
     art.lantern(lv3Beds, lx, lz, 0, .72);
     this.isletBedsLv3 = this.addGeo(lv3Beds, this.lanternMat, isletGroup);
     this.isletBedsLv3.visible = false;
+    this.isletLantern = new PointLight('#ffcf95', 0, 4.2, 2);
+    this.isletLantern.position.set(lx, .47, lz);
+    this.isletBedsLv3.add(this.isletLantern);
   }
   private isletTerrain!: Mesh;
   private isletGround(k: number) {
@@ -953,6 +956,7 @@ export class World {
   }
   private isletBeds!: Group;
   private isletBedsLv3!: Group;
+  private isletLantern!: PointLight;
 
 
   private distantScenery = new Group();
@@ -994,16 +998,18 @@ export class World {
   }
 
   /** Real weather (or null for none): particles, sky, fog, wind. */
+  demoMode = false;
   private weatherSet = false;
-  setWeather(kind: WeatherKind | null, wind = 0) {
+  setWeather(kind: WeatherKind | null, wind = 0, immediate = false) {
     const wet = ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'];
     if (this.weatherKind && wet.includes(this.weatherKind) && (!kind || !wet.includes(kind))) this.dog.shake();
     this.weatherKind = kind;
-    if (!this.weatherSet) {
+    if (immediate || !this.weatherSet) {
       // first weather after opening the page: show it right away instead of fading in
       this.weatherSet = true;
       this.overcast = kind ? OVERCAST[kind] : 0;
-      this.snowCover = kind === 'snow' ? 0.42 : 0;
+      this.snowCover = kind === 'snow' ? 0.42 : kind === 'sleet' || kind === 'hail' ? 0.12 : 0;
+      this.snowU.value = this.snowCover / 0.42 * 0.85;
     }
     this.wind = wind;
     this.wfx.set(kind, wind, this.low);
@@ -2087,7 +2093,9 @@ export class World {
     gpu.day.value = Math.max(0, 1 - p.glow * 1.2) * (1 - 0.7 * this.overcast);
     // a fire in the hearth on winter days and autumn evenings: smoke, and warmer windows
     const cosy = SEASON === 'winter' || (SEASON === 'autumn' && (hour >= 16.5 || hour < 9)) || ['snow', 'sleet', 'hail'].includes(this.weatherKind ?? '');
-    this.seasonFx?.setSmoke(cosy);
+    // The smoke uses the original cottage anchor, which misses the Lv.3 roof in the preview.
+    this.seasonFx?.setSmoke(cosy && !this.demoMode);
+    if (this.isletLantern) this.isletLantern.intensity = p.glow * 5;
     if (cosy) this.windowMat.emissiveIntensity += 0.25;
   }
 
@@ -2154,6 +2162,10 @@ export class World {
     // weather: smooth sky changes, particles, lightning flash, snow settling on the ground
     const wantO = this.weatherKind ? OVERCAST[this.weatherKind] : 0;
     if (Math.abs(wantO - this.overcast) > 0.002) { this.overcast += (wantO - this.overcast) * Math.min(1, dt * 0.6); if (Math.floor(t * 4) !== Math.floor((t - dt) * 4)) this.applyTime(true); }
+    // The demo camera can follow the flower island outside the default particle bounds.
+    const precipitation = this.wfx.precipitation.position;
+    if (this.demoMode) precipitation.set(this.controls.target.x, 0, this.controls.target.z);
+    else precipitation.set(0, 0, 0);
     this.wfx.update(dt, t);
     this.hemi.intensity = this.hemiBase + this.wfx.flash * 2.5;
     const wantSnow = this.weatherKind === 'snow' ? 0.42 : this.weatherKind === 'sleet' || this.weatherKind === 'hail' ? 0.12 : 0;

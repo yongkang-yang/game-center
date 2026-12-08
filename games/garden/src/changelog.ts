@@ -4,6 +4,9 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-08-guest-demo', date: '2026-12-08', title: '先逛逛花园，再邀请 TA', items: [
+    '首次打开 Duet Garden，就能看看浮空花园和盛开的花圃，还可以切换晴天、雨、雪、薄雾和夜景。',
+  ] },
   { id: '2026-12-07-feedback-privacy', date: '2026-12-07', title: '许愿板和问题反馈的隐私更新', items: [
     '提交到 GitHub 的许愿和问题反馈只附上你填写的内容，不再附带花园名、昵称或设备信息。',
   ] },

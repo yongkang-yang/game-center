@@ -1,3 +1,4 @@
+import { createDemoScene } from './demo';
 import { setupTropical } from './tropical-island-ui';
 import { setupAirport, airportPostcardsHtml } from './airport-ui';
 import { airportFishReserved } from './airport-operations';
@@ -53,7 +54,7 @@ const observationsUI = setupObservations();
 const gardenObservations = setupGardenObservations(observationsUI);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 /** This browser's player id. Re-read before acting: another tab may have set it after this one loaded. */
-let me = getPlayer().id;
+let me = '';
 // While viewing as operator, the page acts locally as the garden's first member (nothing is sent).
 const syncMe = () => { me = operator.active && operator.viewAs ? operator.viewAs : getPlayer().id; };
 addEventListener('storage', (e) => {
@@ -488,11 +489,14 @@ function adopt(reply: { garden: Garden; now: number }) {
   syncMe();
   if (firstAdopt) { firstAdopt = false; for (const h of reply.garden.happenings ?? []) if (h.kind === 'chase' && reply.now - h.at > 30 * 60_000) seenChase.add(h.id); }
   if (!reply.garden.members.some((m) => m.id === me)) return;
+  const leavingDemo = !!demoScene;
+  if (leavingDemo) closeDemo();
   $('hud').hidden = false;
   garden = reply.garden;
   offset = reply.now - Date.now();
   const milestones = liveHomeLv3Milestones(reply.garden, reply.now);
   render();
+  if (leavingDemo) setView('overview', true);
   announceManorMilestones(milestones);
   noticeOperatorViews();
   testTools();
@@ -1493,6 +1497,7 @@ const canvas = world.renderer.domElement;
 let down: { x: number; y: number; id: number; painting: boolean; paint?: 'water' | 'harvest' | null; plots: number[] } | null = null;
 let indoorDrag: {x:number;y:number} | null = null;
 canvas.addEventListener('pointerdown', (e) => {
+  if (!garden) return;
   world.dog.clearPointer();
   if (!e.isPrimary && !world.insideHome) { down = null;indoorDrag=null;world.controls.enabled = true;return; }
   if(world.insideHome && indoorDrag)return;
@@ -1509,6 +1514,7 @@ canvas.addEventListener('pointerdown', (e) => {
 let hover: Pick<PointerEvent, 'clientX' | 'clientY'> | null = null;
 canvas.addEventListener('pointerleave', () => { hover = null; });
 canvas.addEventListener('pointermove', (e) => {
+  if (!garden) return;
   if(world.insideHome) {
     if(indoorDrag && down?.id===e.pointerId) {
       world.indoorWalk?.look(e.clientX-indoorDrag.x,e.clientY-indoorDrag.y);
@@ -2673,8 +2679,8 @@ addEventListener('pointerdown', (e) => {
 });
 
 // ---------- camera: preset views, slow spin, 留影 (photo), 沉浸 (no UI) ----------
-function setView(v: CamView) {
-  world.flyTo(v);
+function setView(v: CamView, instant = false) {
+  world.flyTo(v, instant);
   $('btnReset').hidden = v === 'overview';
   document.querySelectorAll<HTMLButtonElement>('#camSeg button, #islandSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   setSpin(false);
@@ -2777,7 +2783,10 @@ function renderIslandButtons(list: Island[]) {
 $('btnSpin').addEventListener('click', () => { setSpin(!world.spin); sfx.tap(); });
 $('btnReset').addEventListener('click', () => { if (world.dogObservation.active) world.stopFollowingDog(); else setView('overview'); sfx.tap(); });
 // zooming with the wheel or a pinch also counts as looking around freely
-world.onUserMove = () => { if (!down?.painting) { $('btnReset').hidden = false; setSpin(false); } };
+world.onUserMove = () => {
+  if (demoScene) $('demoFlowers').setAttribute('aria-pressed', 'false');
+  else if (garden && !down?.painting) { $('btnReset').hidden = false; setSpin(false); }
+};
 /** After the player drags the view themselves, no preset is selected any more. */
 function userMovedView() {
   if (world.dogObservation.active) return;
@@ -2928,8 +2937,65 @@ $('copyLink').addEventListener('click', async () => {
   catch { ($('joinLink') as HTMLInputElement).select(); }
 });
 
+let demoScene: ReturnType<typeof createDemoScene> | null = null;
+const demoPanel = $('gardenDemo');
+const demoWeather = [...$('demoWeather').querySelectorAll<HTMLButtonElement>('[data-weather]')];
+
+function setDemoWeather(kind: NonNullable<ReturnType<typeof forcedWeatherKind>>) {
+  world.setWeather(kind, kind === 'clear' || kind === 'fog' ? 0 : 6);
+  demoScene?.setWet(['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'].includes(kind));
+  for (const button of demoWeather) button.setAttribute('aria-pressed', String(button.dataset.weather === kind));
+}
+for (const button of demoWeather) button.addEventListener('click', () => {
+  const kind = forcedWeatherKind(button.dataset.weather ?? null);
+  if (demoScene && kind) setDemoWeather(kind);
+});
+
+$('demoFlowers').addEventListener('click', () => {
+  const closeUp = $('demoFlowers').getAttribute('aria-pressed') !== 'true';
+  $('demoFlowers').setAttribute('aria-pressed', String(closeUp));
+  world.flyTo(closeUp ? 'garden' : 'overview');
+});
+$('demoNight').addEventListener('click', () => {
+  const night = !world.night;
+  $('demoNight').setAttribute('aria-pressed', String(night));
+  world.hourOverride = night ? 22 : 13;
+  world.applyTime(true);
+});
+
+function openDemo() {
+  demoScene = createDemoScene(world);
+  world.hourOverride ??= 13;
+  setDemoWeather(forcedWeather ?? 'clear');
+  $('demoNight').setAttribute('aria-pressed', String(world.night));
+  $('demoFlowers').setAttribute('aria-pressed', 'false');
+  demoPanel.hidden = false;
+  $('demoBack').hidden = false;
+}
+function closeDemo() {
+  demoScene?.dispose();
+  demoScene = null;
+  demoPanel.hidden = true;
+  demoPanel.inert = false;
+  $('demoBack').hidden = true;
+  $('welcome').hidden = true;
+}
+$('demoStart').addEventListener('click', () => {
+  openWelcome();
+  switchTab('create');
+  $('cName').focus();
+  void checkIdentity();
+});
+function returnToDemo() {
+  $('welcome').hidden = true;
+  demoPanel.inert = false;
+  $('demoStart').focus();
+}
+$('demoBack').addEventListener('click', returnToDemo);
+
 function openWelcome(err?: string, joinCode?: string) {
   $('hud').hidden = true;
+  demoPanel.inert = true;
   $('welcome').hidden = false;
   $('welcomeErr').hidden = !err;
   if (err) $('welcomeErr').textContent = err;
@@ -3010,7 +3076,13 @@ for (const m of document.querySelectorAll<HTMLElement>('.modal')) {
   });
 }
 addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && demoScene && !$('welcome').hidden && !inactiveDialog.open) {
+    e.preventDefault();
+    returnToDemo();
+    return;
+  }
   if ((e.target as HTMLElement).matches('input, textarea, select')) return;
+  if (!garden) return;
   unlockAudio();
   if (e.key !== 'Escape' && document.querySelector('.modal:not([hidden])')) return;
   if (world.insideHome) {
@@ -3073,6 +3145,7 @@ function frame(t: number) {
     else {
       world.setQuality(true);
       if (garden) world.setHomeExpansion(garden);
+      else demoScene?.updateExpansion();
       console.info('[garden] switched to low quality');
     }
     pacer.hold(60);
@@ -3100,11 +3173,11 @@ function isCurrentGardenRequest(requestedCode: string) {
   setTool('look');
   const joinCode = q.get('join')?.toUpperCase().replace(/[^0-9A-Z]/g, '');
   if (operator.active) { code = ''; await operatorBoot(); return; }
-  void checkIdentity();
+  if (code || joinCode || justPaired()) void checkIdentity();
   let requestedCode: string | null = null;
   try {
     if (joinCode && joinCode !== code) { openWelcome(undefined, joinCode); return; }
-    if (!code) { if (justPaired()) await recoverGarden(); else openWelcome(); return; }
+    if (!code) { if (justPaired()) await recoverGarden(); else openDemo(); return; }
     requestedCode = code;
     const reply = await api.get(requestedCode);
     if (!isCurrentGardenRequest(requestedCode)) return;

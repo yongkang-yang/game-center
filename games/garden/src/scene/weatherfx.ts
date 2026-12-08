@@ -42,9 +42,14 @@ const RECIPES: Partial<Record<WeatherKind, Recipe>> = {
 
 export class WeatherFx {
   group = new Group();
-  private rain: LineSegments | null = null;
-  private snow: Points | null = null;
-  private hail: Points | null = null;
+  readonly precipitation = new Group();
+
+  constructor() {
+    this.group.add(this.precipitation);
+  }
+  private rain: LineSegments<BufferGeometry, LineBasicMaterial> | null = null;
+  private snow: Points<BufferGeometry, PointsMaterial> | null = null;
+  private hail: Points<BufferGeometry, PointsMaterial> | null = null;
   private bolt: Group | null = null;
   private boltGlow: MeshBasicMaterial | null = null;
   private boltCore: MeshBasicMaterial | null = null;
@@ -64,7 +69,7 @@ export class WeatherFx {
     if (r === this.recipe && this.lowMode === low) return;
     this.recipe = r;
     this.lowMode = low;
-    for (const o of [this.rain, this.snow, this.hail]) if (o) { this.group.remove(o); o.geometry.dispose(); }
+    for (const o of [this.rain, this.snow, this.hail]) if (o) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); }
     this.rain = this.snow = this.hail = null;
     if (!r) return;
     const k = low ? 0.45 : 1;
@@ -77,7 +82,7 @@ export class WeatherFx {
       const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3));
       this.rain = new LineSegments(g, new LineBasicMaterial({ color: '#cfe2f2', transparent: true, opacity: 0.55 }));
       this.rain.frustumCulled = false;
-      this.group.add(this.rain);
+      this.precipitation.add(this.rain);
     }
     const pts = (n: number, size: number, color: string, map = this.tex) => {
       const pos = new Float32Array(n * 3);
@@ -85,7 +90,7 @@ export class WeatherFx {
       const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3));
       const p = new Points(g, new PointsMaterial({ color, size, map, transparent: true, depthWrite: false, sizeAttenuation: true }));
       p.frustumCulled = false;
-      this.group.add(p);
+      this.precipitation.add(p);
       return p;
     };
     if (r.snow) this.snow = pts(Math.round(r.snow * k), 0.16, '#ffffff');
