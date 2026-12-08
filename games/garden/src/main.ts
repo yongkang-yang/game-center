@@ -2621,7 +2621,7 @@ document.addEventListener('visibilitychange', () => { if (stale && document.visi
 
 // ---------- one home notice center, shared by the blackboard and 最近更新 ----------
 const noticeCenter = setupNoticeCenter({ garden: () => garden, me: () => me, homeHtml: boardHomeHtml,
-  constructionHtml: () => manorUI.planHtml() + industryUI.shopHtml(), albumHtml, act: a => act(a), chalk: openChalk,
+  constructionHtml: () => manorUI.planHtml() + industryUI.shopHtml(true), albumHtml, act: a => act(a), chalk: openChalk,
   memos: () => { openSettings(); setTimeout(() => $('setMemos').scrollIntoView({ block: 'center' }), 120); },
   stale: () => stale,
   unreadChanged: count => world.mailbox.setUnread(count),
