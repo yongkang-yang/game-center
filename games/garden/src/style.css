@@ -813,6 +813,38 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
 .notice-panel .plan .item, .notice-panel .item { padding: 10px 12px; border-radius: 12px; }
 .notice-panel h3.sec { margin: 12px 2px 6px; font-size: 14px; }
 .notice-panel .site { border: 1px solid var(--paper-line); background: #fffaf0; }
+/* 建设 page: one "next step" card on top, then sites, startable projects with cost chips, and waiting ones. */
+.plan-guide { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; padding: 12px 14px; border-radius: 14px; background: #eef5e4; border: 1px solid #cfe0bd; }
+.plan-guide > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.plan-guide small { font-size: 10.5px; letter-spacing: .14em; font-weight: 800; color: var(--green-d); }
+.plan-guide b { font-size: 15px; line-height: 1.35; color: var(--wood-ink); overflow-wrap: anywhere; }
+.plan-guide span { font-size: 12.5px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.plan-guide .primary.small { flex: none; margin: 0; white-space: nowrap; }
+.plan-guide.is-start, .plan-guide.is-stone { background: #fff6d8; border-color: #f0d68a; }
+.plan-guide.is-start small, .plan-guide.is-stone small { color: #8a6514; }
+.plan-guide.is-idle, .plan-guide.is-waiting { background: #fffaf0; border-color: var(--paper-line); }
+.plan-guide.is-idle small, .plan-guide.is-waiting small { color: var(--muted); }
+.plan-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 2px 4px; font-size: 12.5px; }
+.plan-progress b { margin-right: 2px; font-size: 13.5px; color: var(--wood-ink); }
+.plan-step { padding: 2px 9px; border-radius: 999px; background: #fffaf0; border: 1px dashed var(--paper-line); color: var(--muted); font-weight: 700; }
+.plan-step.done { border-style: solid; border-color: #cfe0bd; background: #eef5e4; color: var(--green-d); }
+.notice-panel h3.sec small { margin-left: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.plan-region { margin: 10px 2px 6px; font-size: 11.5px; letter-spacing: .12em; font-weight: 800; color: var(--muted); }
+.plan-list { display: grid; gap: 6px; }
+.notice-panel .plan-card { align-items: center; background: #fffaf0; border-color: var(--paper-line); }
+.notice-panel .plan-card.rec { background: #fff; border-color: #cfe0bd; box-shadow: 0 0 0 2px rgba(95, 166, 70, .12); }
+.notice-panel .plan-card.rec.ready { border-color: #f0d68a; box-shadow: 0 0 0 2px rgba(240, 214, 138, .35); }
+.plan-card .item-t > b { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+.plan-tag { padding: 1px 8px; border-radius: 999px; background: #eef5e4; color: var(--green-d); font: 800 11px/1.6 "Nunito", "PingFang SC", sans-serif; font-style: normal; }
+.plan-card.ready .plan-tag { background: #fff6d8; color: #7a5a10; }
+.plan-costs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.cost { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.6; white-space: nowrap; background: #f4eee0; color: #6d5a46; }
+.cost.ok { background: #eef5e4; color: var(--green-d); }
+.cost.short { background: #ffece4; color: #8f3a22; }
+.cost.time { background: transparent; color: var(--muted); padding-left: 2px; }
+.plan-waiting { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.plan-waiting li { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 12px; background: #fffaf0; border: 1px dashed var(--paper-line); font-size: 13px; }
+.plan-waiting span { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 
 /* 纪念册: a small sub-navigation, then one category at a time */
 .album-tabs { margin: 2px 0 10px; }

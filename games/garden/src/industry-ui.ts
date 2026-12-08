@@ -66,11 +66,12 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
   }
   const showRailway=()=>openPanel(()=>ctx.garden()?railwayHtml(ctx.garden()!):'');
   const showFactory = (id: FactoryId) => openPanel(() => { const g = ctx.garden(); return g ? factoryHtml(g, id) : ''; });
-  const shopHtml = () => {
+  /** `inPlan`: shown under the construction page itself, so unbuilt workshops point up the page, not to it. */
+  const shopHtml = (inPlan = false) => {
     const g = ctx.garden(); if (!g || !hasIndustry(g)) return '';
     return `<h3 class="sec">工厂岛</h3><p>港区进度：${harborMilestones(g).filter((m, i, all) => m.done || i === all.findIndex(x => !x.done)).map(m => `${m.done ? "✓" : "下一步"} ${m.name}`).join(" · ")}</p><p class="muted">每间一次做一单，最多排 ${QUEUE_CAP} 单。先建哪间由你们选。</p>
       <div class="btns"><button class="pill" data-industry="railway">查看${FACTORY_STATION_NAME}</button><button class="pill" data-industry="visit">去工厂岛</button></div>
-      ${FACTORIES.filter(f => factoryVisible(g, f.id)).map((f) => `<div class="item"><div class="item-t"><b>${f.name}</b><small>${factoryBuilt(g, f.id) ? `Lv${factoryLevel(g, f.id)} · ${readyOrders(g, f.id, ctx.now()).length} 单可收 · 队列 ${ordersFor(g, f.id).length}/${QUEUE_CAP}` : factoryClosed(f.id) ? '暂时还不能开工' : '到小黑板的「建设」栏建造'}</small></div>
+      ${FACTORIES.filter(f => factoryVisible(g, f.id)).map((f) => `<div class="item"><div class="item-t"><b>${f.name}</b><small>${factoryBuilt(g, f.id) ? `Lv${factoryLevel(g, f.id)} · ${readyOrders(g, f.id, ctx.now()).length} 单可收 · 队列 ${ordersFor(g, f.id).length}/${QUEUE_CAP}` : factoryClosed(f.id) ? '暂时还不能开工' : inPlan ? '在上面的建设列表里开工' : '到小黑板的「建设」栏建造'}</small></div>
         ${factoryBuilt(g, f.id) ? `<button class="primary small" data-industry="factory:${f.id}">查看订单</button>` : ''}</div>`).join('')}`;
   };
   async function collect(id: FactoryId, orderId: string) {
@@ -88,7 +89,7 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
     else if (kind === 'rail-safety') {if(await ctx.act([{op:'setRailwaySafetyStock',material:a,amount:Number(b)}], '安全库存目标已更新',ctx.sfx.tap))showRailway();}
     else if (kind === 'rail-send') {if(await ctx.act([{op:'sendRailway',material:a,amount:Number(b)}], '原料在站台等车了',ctx.sfx.tap))showRailway();}
     else if (kind === 'rail-upgrade') {if(await ctx.act([{op:'upgradeRailway'}], '货运模块增加了',ctx.sfx.tap))showRailway();}
-    else if (kind === 'workshops') openPanel(shopHtml);
+    else if (kind === 'workshops') openPanel(() => shopHtml());
     else if (kind === 'factory' && factoryOf(a)) { document.getElementById('shopModal')!.hidden = true; showFactory(a as FactoryId); }
     else if (kind === 'collect') await collect(a as FactoryId, b);
     else if (kind === 'visit') { ctx.hideInfo(); document.getElementById('shopModal')!.hidden = true; ctx.flyToIsland('factory'); }
@@ -113,7 +114,7 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
         text: `🏭 ${f.name}有 ${ready.length} 单做好了`, run: () => showFactory(f.id) });
     }
     out.push({id:'railway',tone:'',priority:12,text:'🚂 查看小火车',run:showRailway});
-    if (g.expansion.built.some(b => b.project === 'factory_2')) out.push({ id: 'workshops', tone: '', priority: 13, text: '🏭 查看港内工坊', run: () => openPanel(shopHtml) });
+    if (g.expansion.built.some(b => b.project === 'factory_2')) out.push({ id: 'workshops', tone: '', priority: 13, text: '🏭 查看港内工坊', run: () => openPanel(() => shopHtml()) });
     out.push({ id: 'industry', tone: '', priority: 10, text: '🏭 去工厂岛', run: () => ctx.flyToIsland('factory') });
     return out;
   });

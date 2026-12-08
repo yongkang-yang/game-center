@@ -4,6 +4,12 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-08-construction-next-step', date: '2026-12-08', title: '建设页会告诉你下一步做什么', items: [
+    '建设页顶部新增「下一步」：该放奠基石、该送材料，还是该为下一项工程攒材料，一眼就能看到，还会写出缺的材料从哪来。',
+    '每项可以开始的工程都会列出所需材料和你们现有的数量，够了的显示绿色，还差的显示红色，并标出最接近开工的一项。',
+    '工程按庄园、工业港分组显示。暂时不能开工的工程会单独列出还在等什么。',
+    '材料凑齐后，「花园需要你」里也会提醒可以开工了。',
+  ] },
   { id: '2026-12-07-feedback-privacy', date: '2026-12-07', title: '许愿板和问题反馈的隐私更新', items: [
     '提交到 GitHub 的许愿和问题反馈只附上你填写的内容，不再附带花园名、昵称或设备信息。',
   ] },
