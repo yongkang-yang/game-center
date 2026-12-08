@@ -1,10 +1,11 @@
-// Weather effects around the island: rain streaks, snowflakes, hail, lightning bolts.
-// The sky, light and fog changes live in World.applyTime; this only owns the particles and the bolt.
+// Weather effects around the island: rain streaks, snowflakes, hail, low mist, lightning bolts.
+// The sky, light and fog changes live in World.applyTime; this only owns the particles, the mist and the bolt.
 import {
   BufferGeometry, Float32BufferAttribute, LineSegments, LineBasicMaterial, Points, PointsMaterial, Group, CanvasTexture,
-  Mesh, MeshBasicMaterial, CylinderGeometry, Quaternion, Vector3, AdditiveBlending,
+  Mesh, MeshBasicMaterial, CylinderGeometry, Quaternion, Vector3, AdditiveBlending, Color, Sprite, SpriteMaterial, SRGBColorSpace,
 } from 'three';
 import type { WeatherKind } from '../sim';
+import { rainDrift } from './sky-light';
 
 const AREA_X = 16, AREA_Z = 14, TOP = 16;
 // Azimuth (around the island centre) the default camera looks towards: bolts strike in that arc so they are seen.
@@ -29,27 +30,57 @@ function stoneTexture() {
   return new CanvasTexture(c);
 }
 
-interface Recipe { rain: number; len: number; speed: number; snow: number; hail: number; bolts: boolean }
+/** A few soft overlapping puffs on a wide canvas: one bank of low mist, brighter in the middle. */
+function mistTexture() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+  const g = c.getContext('2d')!;
+  for (const [x, y, r, a] of [[64, 36, 30, 0.55], [38, 38, 22, 0.45], [92, 38, 24, 0.45], [20, 42, 14, 0.3], [110, 42, 14, 0.3], [56, 28, 18, 0.35], [78, 30, 16, 0.35]]) {
+    const grd = g.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, `rgba(255,255,255,${a})`); grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 128, 64);
+  }
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+/** `mist`: banks of low cloud drifting through the scene, with their peak opacity. */
+interface Recipe { rain: number; len: number; speed: number; snow: number; hail: number; bolts: boolean; mist: number; mistOpacity: number }
 const RECIPES: Partial<Record<WeatherKind, Recipe>> = {
-  drizzle: { rain: 700, len: 0.25, speed: 14, snow: 0, hail: 0, bolts: false },
-  rain: { rain: 1600, len: 0.38, speed: 19, snow: 0, hail: 0, bolts: false },
-  heavy: { rain: 3000, len: 0.5, speed: 24, snow: 0, hail: 0, bolts: false },
-  thunder: { rain: 2600, len: 0.5, speed: 24, snow: 0, hail: 0, bolts: true },
-  sleet: { rain: 1000, len: 0.3, speed: 16, snow: 500, hail: 0, bolts: false },
-  snow: { rain: 0, len: 0, speed: 0, snow: 1600, hail: 0, bolts: false },
-  hail: { rain: 700, len: 0.4, speed: 20, snow: 0, hail: 900, bolts: false },
+  fog: { rain: 0, len: 0, speed: 0, snow: 0, hail: 0, bolts: false, mist: 16, mistOpacity: 0.34 },
+  drizzle: { rain: 700, len: 0.25, speed: 14, snow: 0, hail: 0, bolts: false, mist: 0, mistOpacity: 0 },
+  rain: { rain: 1600, len: 0.38, speed: 19, snow: 0, hail: 0, bolts: false, mist: 0, mistOpacity: 0 },
+  heavy: { rain: 3000, len: 0.5, speed: 24, snow: 0, hail: 0, bolts: false, mist: 6, mistOpacity: 0.16 },
+  thunder: { rain: 2600, len: 0.5, speed: 24, snow: 0, hail: 0, bolts: true, mist: 6, mistOpacity: 0.16 },
+  sleet: { rain: 1000, len: 0.3, speed: 16, snow: 500, hail: 0, bolts: false, mist: 0, mistOpacity: 0 },
+  snow: { rain: 0, len: 0, speed: 0, snow: 1600, hail: 0, bolts: false, mist: 0, mistOpacity: 0 },
+  hail: { rain: 700, len: 0.4, speed: 20, snow: 0, hail: 900, bolts: false, mist: 0, mistOpacity: 0 },
 };
+const HAZE = new Color(), RAIN_COLOR = new Color('#cfe2f2'), SNOW_COLOR = new Color('#ffffff'), NIGHT_SNOW = new Color('#a9b4cf');
 
 export class WeatherFx {
   group = new Group();
   readonly precipitation = new Group();
 
   constructor() {
-    this.group.add(this.precipitation);
+    this.group.add(this.precipitation, this.mistLayer);
   }
   private rain: LineSegments<BufferGeometry, LineBasicMaterial> | null = null;
   private snow: Points<BufferGeometry, PointsMaterial> | null = null;
+  /** A sparser layer of bigger flakes, so snowfall has depth instead of one even dot size. */
+  private snowBig: Points<BufferGeometry, PointsMaterial> | null = null;
   private hail: Points<BufferGeometry, PointsMaterial> | null = null;
+  private mist: Sprite[] = [];
+  /** Banks of the previous weather, thinning out before they are disposed, so a change of weather never pops. */
+  private fadingMist: Sprite[] = [];
+  /**
+   * Mist stays put in the world (a pan does not drag the banks along); `update` wraps banks that fall too
+   * far from the view around to its other side. World.update moves `precipitation` to the view target.
+   */
+  readonly mistLayer = new Group();
+  private mistTex: CanvasTexture | null = null;
+  /** 1 in daylight, lower at night (see particleLight): unlit particles follow the scene's brightness. */
+  private light = 1;
+  private haze = new Color('#d4d0ca');
   private bolt: Group | null = null;
   private boltGlow: MeshBasicMaterial | null = null;
   private boltCore: MeshBasicMaterial | null = null;
@@ -69,18 +100,24 @@ export class WeatherFx {
     if (r === this.recipe && this.lowMode === low) return;
     this.recipe = r;
     this.lowMode = low;
-    for (const o of [this.rain, this.snow, this.hail]) if (o) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); }
-    this.rain = this.snow = this.hail = null;
+    for (const o of [this.rain, this.snow, this.snowBig, this.hail]) if (o) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); }
+    this.rain = this.snow = this.snowBig = this.hail = null;
+    this.fadingMist.push(...this.mist);
+    this.mist = [];
     if (!r) return;
     const k = low ? 0.45 : 1;
     if (r.rain) {
-      const n = Math.round(r.rain * k), pos = new Float32Array(n * 6);
+      // each streak fades in from its tail (vertex alpha), and leans with the wind
+      const n = Math.round(r.rain * k), pos = new Float32Array(n * 6), col = new Float32Array(n * 8);
+      const lean = rainDrift(this.wind) / r.speed * r.len;
       for (let i = 0; i < n; i++) {
         const x = (Math.random() - 0.5) * AREA_X * 2, y = Math.random() * TOP, z = (Math.random() - 0.5) * AREA_Z * 2;
-        pos.set([x, y, z, x, y - r.len, z], i * 6);
+        pos.set([x - lean, y, z, x, y - r.len, z], i * 6);
+        col.set([1, 1, 1, 0.05, 1, 1, 1, 1], i * 8);
       }
       const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-      this.rain = new LineSegments(g, new LineBasicMaterial({ color: '#cfe2f2', transparent: true, opacity: 0.55 }));
+      g.setAttribute('color', new Float32BufferAttribute(col, 4));
+      this.rain = new LineSegments(g, new LineBasicMaterial({ color: '#cfe2f2', vertexColors: true, transparent: true, opacity: 0.62, depthWrite: false }));
       this.rain.frustumCulled = false;
       this.precipitation.add(this.rain);
     }
@@ -93,9 +130,44 @@ export class WeatherFx {
       this.precipitation.add(p);
       return p;
     };
-    if (r.snow) this.snow = pts(Math.round(r.snow * k), 0.16, '#ffffff');
+    if (r.snow) { this.snow = pts(Math.round(r.snow * k * 0.75), 0.13, '#ffffff'); this.snowBig = pts(Math.round(r.snow * k * 0.25), 0.24, '#ffffff'); }
     // BD-337: hail stones are big and bright white so they read as white dots against the dark overcast sky
     if (r.hail) this.hail = pts(Math.round(r.hail * k), 0.2, '#ffffff', this.stone);
+    if (r.mist) {
+      this.mistTex ??= mistTexture();
+      const n = Math.max(2, Math.round(r.mist * (low ? 0.5 : 1)));
+      for (let i = 0; i < n; i++) {
+        const m = new Sprite(new SpriteMaterial({ map: this.mistTex, transparent: true, depthWrite: false, opacity: 0 }));
+        const w = 7 + Math.random() * 6;
+        m.scale.set(w, w * (0.26 + Math.random() * 0.1), 1);
+        // above the grass and paths, so the island does not cut each bank along a hard line
+        const c = this.precipitation.position;
+        m.position.set(c.x + (Math.random() - 0.5) * AREA_X * 2.4, 1.5 + Math.random() * 2.4, c.z + (Math.random() - 0.5) * AREA_Z * 2.4);
+        m.userData.phase = Math.random() * Math.PI * 2;
+        m.userData.speed = 0.6 + Math.random() * 0.8;
+        m.userData.peak = r.mistOpacity * (0.7 + Math.random() * 0.3);
+        m.renderOrder = 2;
+        this.mist.push(m);
+        this.mistLayer.add(m);
+      }
+    }
+    this.tint();
+  }
+
+  /** Daylight level for the unlit particles and the haze colour the mist takes on (World.applyTime). */
+  setLight(level: number, haze: string) {
+    HAZE.set(haze);
+    if (Math.abs(level - this.light) < 0.005 && HAZE.equals(this.haze)) return;
+    this.light = level;
+    this.haze.copy(HAZE);
+    this.tint();
+  }
+  private tint() {
+    const night = Math.min(1, Math.max(0, (1 - this.light) / 0.58));
+    if (this.rain) { this.rain.material.color.copy(RAIN_COLOR).multiplyScalar(this.light); this.rain.material.opacity = 0.62 - 0.18 * night; }
+    for (const o of [this.snow, this.snowBig, this.hail]) if (o) o.material.color.copy(SNOW_COLOR).lerp(NIGHT_SNOW, night);
+    // mist is the haze itself, a touch lighter so banks read against the fogged background
+    for (const m of this.mist) m.material.color.copy(this.haze).lerp(SNOW_COLOR, 0.35 * this.light).multiplyScalar(0.55 + 0.45 * this.light);
   }
   private lowMode = false;
 
@@ -104,15 +176,34 @@ export class WeatherFx {
     const drift = this.wind * 0.08;
     if (this.rain && r) {
       const a = this.rain.geometry.getAttribute('position') as Float32BufferAttribute, p = a.array as Float32Array;
-      const dy = r.speed * dt, dx = drift * r.speed * 0.05 * dt;
+      const vx = rainDrift(this.wind), dy = r.speed * dt, dx = vx * dt, lean = vx / r.speed * r.len;
+      // drops start upwind by about half their fall's drift, so the leaning curtain stays over the island
+      const upwind = vx * (TOP / r.speed) * 0.5;
       for (let i = 0; i < p.length; i += 6) {
         p[i + 1] -= dy; p[i + 4] -= dy; p[i] += dx; p[i + 3] += dx;
         if (p[i + 4] < -1) {
-          const x = (Math.random() - 0.5) * AREA_X * 2, z = (Math.random() - 0.5) * AREA_Z * 2, y = TOP + Math.random() * 2;
-          p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = x - drift * r.len * 0.3; p[i + 4] = y - r.len; p[i + 5] = z;
+          const x = (Math.random() - 0.5) * AREA_X * 2 - upwind, z = (Math.random() - 0.5) * AREA_Z * 2, y = TOP + Math.random() * 2;
+          p[i] = x - lean; p[i + 1] = y; p[i + 2] = z; p[i + 3] = x; p[i + 4] = y - r.len; p[i + 5] = z;
         }
       }
       a.needsUpdate = true;
+    }
+    // mist banks drift downwind, swell and thin slowly, and wrap around the view
+    const cx = this.precipitation.position.x, cz = this.precipitation.position.z;
+    for (const m of this.mist) {
+      const u = m.userData as { phase: number; speed: number; peak: number };
+      m.position.x += (0.18 + this.wind * 0.05) * u.speed * dt;
+      if (m.position.x - cx > AREA_X * 1.2) m.position.x -= AREA_X * 2.4;
+      else if (m.position.x - cx < -AREA_X * 1.2) m.position.x += AREA_X * 2.4;
+      if (m.position.z - cz > AREA_Z * 1.2) m.position.z -= AREA_Z * 2.4;
+      else if (m.position.z - cz < -AREA_Z * 1.2) m.position.z += AREA_Z * 2.4;
+      m.position.y += Math.sin(t * 0.15 + u.phase) * 0.04 * dt;
+      m.material.opacity = Math.min(m.material.opacity + dt * 0.08, u.peak * (0.75 + 0.25 * Math.sin(t * 0.21 + u.phase)));
+    }
+    for (let i = this.fadingMist.length - 1; i >= 0; i--) {
+      const m = this.fadingMist[i];
+      m.material.opacity -= dt * 0.06;
+      if (m.material.opacity <= 0) { m.removeFromParent(); m.material.dispose(); this.fadingMist.splice(i, 1); }
     }
     const fall = (pts: Points | null, speed: number, sway: number) => {
       if (!pts) return;
@@ -126,6 +217,7 @@ export class WeatherFx {
       a.needsUpdate = true;
     };
     fall(this.snow, 1.1, 0.5);
+    fall(this.snowBig, 0.85, 0.65);
     fall(this.hail, 15, 0.15);
 
     // lightning

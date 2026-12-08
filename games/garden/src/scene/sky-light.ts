@@ -1,0 +1,80 @@
+// Pure helpers for the garden's light and weather rig: no DOM, no WebGL, so tests can run them in Node.
+// World and WeatherFx own the Three.js objects; these functions only decide numbers.
+
+export interface ShadowFrame {
+  /** Half the side of the square the sun's shadow map covers, in metres. */
+  half: number;
+  /** Where the sun aims: the view target, snapped in light space so shadow edges do not crawl while panning. */
+  x: number; y: number; z: number;
+}
+
+/** Smallest and largest half-extent of the sun's shadow square (metres). */
+export const SHADOW_HALF_MIN = 13;
+export const SHADOW_HALF_MAX = 28;
+/** The half-extent changes in steps, so zooming does not re-fit the shadow square every frame. */
+const SHADOW_HALF_STEP = 3;
+
+type V3 = { x: number; y: number; z: number };
+
+/**
+ * Fit the sun's shadow square to what the camera shows. A close view keeps the old tight square (crisp
+ * shadows); a wide view of the finished manor widens it so the farm and flower islands keep their shadows.
+ * `sunDir` points from the ground toward the sun. The centre snaps to a grid a few shadow texels wide in
+ * the shadow camera's own axes, so panning moves the map by whole texels and edges stay still.
+ * `maxHalf` caps the square (low quality keeps it smaller, since its map has fewer texels); `out` is reused
+ * so the per-frame call allocates nothing.
+ */
+export function shadowFrame(
+  target: V3, sunDir: V3, viewDist: number, mapSize: number,
+  maxHalf = SHADOW_HALF_MAX, out: ShadowFrame = { half: 0, x: 0, y: 0, z: 0 },
+): ShadowFrame {
+  const cap = Math.max(SHADOW_HALF_MIN, Math.min(SHADOW_HALF_MAX, maxHalf));
+  const want = Math.min(cap, Math.max(SHADOW_HALF_MIN, viewDist * 0.55));
+  const half = Math.min(cap, SHADOW_HALF_MIN + Math.ceil((want - SHADOW_HALF_MIN - 1e-6) / SHADOW_HALF_STEP) * SHADOW_HALF_STEP);
+  out.half = half;
+  const grid = (half * 2) / Math.max(1, mapSize) * 4;
+  // the shadow camera looks along -sunDir with +Y as its up hint (Object3D.lookAt): right = Y x dir, up = dir x right
+  const len = Math.hypot(sunDir.x, sunDir.y, sunDir.z) || 1;
+  const dx = sunDir.x / len, dy = sunDir.y / len, dz = sunDir.z / len;
+  const rl = Math.hypot(dz, dx);
+  if (rl < 1e-4) { out.x = target.x; out.y = target.y; out.z = target.z; return out; } // sun straight overhead: nothing to align to
+  const rx = dz / rl, rz = -dx / rl; // right (its y is 0)
+  const ux = dy * rz, uy = dz * rx - dx * rz, uz = -dy * rx; // up = dir x right
+  const a = Math.round((target.x * rx + target.z * rz) / grid) * grid;
+  const b = Math.round((target.x * ux + target.y * uy + target.z * uz) / grid) * grid;
+  const c = Math.round((target.x * dx + target.y * dy + target.z * dz) / grid) * grid; // depth snaps too, so a small pan leaves the frame unchanged
+  out.x = rx * a + ux * b + dx * c; out.y = uy * b + dy * c; out.z = rz * a + uz * b + dz * c;
+  return out;
+}
+
+/** Horizontal rain speed (m/s) for a wind speed (m/s): a gentle slant that grows with the wind, capped. */
+export function rainDrift(wind: number): number {
+  return Math.min(14, Math.max(0, wind)) * 0.32;
+}
+
+/**
+ * How wet the ground looks, 0..1. It soaks in over about ten seconds of rain (faster in a downpour)
+ * and dries over a minute or so, so a passing shower leaves the island dark and glossy for a while.
+ */
+export function wetnessStep(current: number, rain: number, dt: number): number {
+  const target = rain > 0 ? Math.min(1, 0.55 + rain * 0.45) : 0;
+  const rate = target > current ? 0.05 + rain * 0.06 : 0.012;
+  const next = current + Math.sign(target - current) * rate * dt;
+  return target > current ? Math.min(target, next) : Math.max(target, next);
+}
+
+/** Precipitation strength for the wet-ground look: 0 dry .. 1 downpour. */
+export const RAIN_STRENGTH: Record<string, number> = { drizzle: 0.35, rain: 0.7, heavy: 1, thunder: 1, sleet: 0.5, hail: 0.6 };
+
+/**
+ * How lit the unlit weather particles should look: 1 in daylight, lower at dusk and night so rain streaks
+ * and snowflakes are not the brightest thing in a dark scene. `glow` is the palette's night glow (0 day .. 1 night).
+ */
+export function particleLight(glow: number, overcast: number): number {
+  return Math.max(0.42, 1 - 0.55 * glow - 0.12 * overcast);
+}
+
+/** The moon's strength in the night sky: hidden by daylight and by cloud. */
+export function moonStrength(night: boolean, glow: number, overcast: number): number {
+  return night ? Math.max(0, glow) * Math.max(0, 1 - overcast * 1.4) : 0;
+}

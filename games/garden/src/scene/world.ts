@@ -62,6 +62,7 @@ import { BASE_MAT } from './artisan';
 import { GRASS_BY_SEASON } from './scenery';
 import type { TreeKind } from '../sim';
 import { WeatherFx } from './weatherfx';
+import { shadowFrame, wetnessStep, particleLight, moonStrength, RAIN_STRENGTH, SHADOW_HALF_MAX, type ShadowFrame } from './sky-light';
 import type { WeatherKind } from '../sim';
 import { NoteHints } from './note-hints';
 import { decorModel, problemModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
@@ -387,6 +388,9 @@ export class World {
   private groundMat = flat({ side: DoubleSide });
   /** 0..1: how much snow lies on upward-facing ground (lit like the grass, so it never glows at night). */
   private snowU = { value: 0 };
+  /** 0..1: how wet upward-facing ground looks after rain (darker and a little glossier); dries off slowly. */
+  private wetU = { value: 0 };
+  private wetness = 0;
   private initSnow() {
     BASE_MAT.onBeforeCompile = this.groundMatSnow;
     BASE_MAT.needsUpdate = true;
@@ -395,8 +399,11 @@ export class World {
   private groundMatSnow = (sh: { uniforms: Record<string, unknown>; fragmentShader: string }) => {
     {
       sh.uniforms.uSnow = this.snowU;
-      sh.fragmentShader = 'uniform float uSnow;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      sh.uniforms.uWet = this.wetU;
+      sh.fragmentShader = 'uniform float uSnow;\nuniform float uWet;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         float snowUp = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+        // rain darkens what faces the sky, slightly cooler, so wet grass and paths read as soaked, not as night
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.82, 0.86), uWet * smoothstep(0.5, 0.85, snowUp));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.85, 0.83), uSnow * smoothstep(0.5, 0.82, snowUp));`);
     };
   }
@@ -533,13 +540,17 @@ export class World {
   private makeSky() {
     const mat = new ShaderMaterial({
       side: BackSide, depthWrite: false, fog: false, toneMapped: false, // the sky shows its palette colours as authored
-      uniforms: { top: { value: new Color() }, horizon: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sunCol: { value: new Color() }, glow: { value: 0 } },
+      uniforms: { top: { value: new Color() }, horizon: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sunCol: { value: new Color() }, glow: { value: 0 }, flash: { value: 0 }, moon: { value: 0 } },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol; uniform float glow; varying vec3 vDir;
+      fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol; uniform float glow; uniform float flash; uniform float moon; varying vec3 vDir;
         void main(){ float h = clamp(vDir.y, -0.2, 1.0); vec3 c = mix(horizon, top, pow(max(h,0.0), 0.55));
           c = mix(c, horizon * vec3(0.9, 0.94, 1.03), smoothstep(0.0, 0.2, -vDir.y)); // a cooler haze under the islands
           float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
           c += sunCol * (pow(s, 600.0) * 1.6 + pow(s, 12.0) * 0.35 * (1.0 - glow*0.6));
+          // at night the "sun" direction is the moon: a soft pale disc with a faint halo
+          c += vec3(0.98, 0.95, 0.86) * moon * (smoothstep(0.99962, 0.99978, s) * 0.95 + pow(s, 220.0) * 0.12);
+          // lightning lights the whole cloud deck for a moment, a little brighter overhead
+          c += vec3(0.62, 0.66, 0.86) * min(flash, 1.0) * (0.3 + 0.25 * max(h, 0.0));
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -2044,6 +2055,29 @@ export class World {
     else if (this.framed && !this.userMoved && !this.insideHome) { this.frameScale = this.overviewScale(); this.flyTo('overview', true); } // keep the manor in frame
   }
 
+  /** Ground-to-sun direction from the last applyTime; the shadow square follows the view along it. */
+  private sunDir = new Vector3(0, 1, 0);
+  private shadowLast = { half: 0, x: NaN, y: 0, z: 0 };
+  private shadowOut: ShadowFrame = { half: 0, x: 0, y: 0, z: 0 };
+  /** True while the camera is on the far district: the shadow map is parked over the manor and not redrawn. */
+  private shadowsParked = false;
+  /**
+   * Aim the sun's shadow square at what the camera looks at and size it to the view: close views keep crisp
+   * shadows, a wide view of the expanded manor keeps them on the farm and flower islands too.
+   */
+  private frameShadows(force = false, home = this.insideHome || this.shadowsParked) {
+    const target = home ? OVERVIEW_TARGET : this.controls.target;
+    // low quality has half the shadow texels, so it keeps the square smaller to stay crisp
+    const f = shadowFrame(target, this.sunDir, home ? 0 : this.viewDist.value, this.sun.shadow.mapSize.x, this.low ? 19 : SHADOW_HALF_MAX, this.shadowOut);
+    const l = this.shadowLast;
+    if (!force && f.half === l.half && f.x === l.x && f.y === l.y && f.z === l.z) return;
+    l.half = f.half; l.x = f.x; l.y = f.y; l.z = f.z;
+    this.sun.target.position.set(f.x, f.y, f.z);
+    this.sun.position.set(f.x, f.y, f.z).addScaledVector(this.sunDir, 40);
+    const sc = this.sun.shadow.camera;
+    if (sc.right !== f.half) { sc.left = -f.half; sc.right = f.half; sc.top = f.half; sc.bottom = -f.half; sc.updateProjectionMatrix(); }
+  }
+
   private lastPal = -1;
   applyTime(force = false) {
     const d = new Date();
@@ -2060,8 +2094,6 @@ export class World {
     const fogTo: [number, number] = fog ? [Math.min(BASE[0], fog[0] + (BASE[0] - fog[0]) * (1 - this.overcast / Math.max(0.01, OVERCAST[this.weatherKind!]))), Math.min(BASE[1], fog[1])] : BASE;
     this.fogBase = fogTo;
     this.post?.mood(night ? 1 : hour > ss + 0.5 || hour < sr + 0.5 ? 0.4 : 0, this.overcast, clear);
-    const wet = this.weatherKind && ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'].includes(this.weatherKind);
-    this.groundMat.roughness = wet ? 0.62 : 0.92;
     this.skyMat.uniforms.top.value.set(p.skyTop);
     this.skyMat.uniforms.horizon.value.set(p.skyHorizon);
     (this.scene.fog as Fog).color.set(p.skyHorizon);
@@ -2071,13 +2103,15 @@ export class World {
     const elev = Math.sin(t * Math.PI) * (day ? 1.05 : 0.9) + 0.12;
     const az = (day ? 1 - t : t) * Math.PI - Math.PI / 2;
     const dir = new Vector3(Math.cos(az) * Math.cos(elev) * 0.9, Math.sin(elev), -0.55 + Math.sin(az) * 0.4).normalize();
-    this.sun.position.copy(dir).multiplyScalar(40);
-    this.sun.target.position.set(0, 0, 0);
+    this.sunDir.copy(dir);
+    this.frameShadows(true);
     this.sun.color.set(p.sun);
     this.sun.intensity = p.sunI;
     this.skyMat.uniforms.sunDir.value.copy(dir);
     this.skyMat.uniforms.sunCol.value.set(day ? p.sun : '#2a3360');
     this.skyMat.uniforms.glow.value = p.glow;
+    this.skyMat.uniforms.moon.value = moonStrength(night, p.glow, this.overcast);
+    this.wfx.setLight(particleLight(p.glow, this.overcast), p.skyHorizon);
     this.hemi.color.set(p.hemiSky);
     this.hemi.groundColor.set(p.hemiGround);
     this.hemi.intensity = p.hemiI;
@@ -2154,6 +2188,13 @@ export class World {
     if (this.backgroundIslets) this.backgroundIslets.visible = !distantFocus;
     // The sunlight shadow map covers the manor only; avoid redrawing it for the far district.
     this.renderer.shadowMap.autoUpdate = !distantFocus;
+    if (distantFocus !== this.shadowsParked) {
+      // park the frozen map over the manor (as before this rig followed the view), drawn once, so moving
+      // things in the far district never keep a stale shadow
+      this.shadowsParked = distantFocus;
+      if (distantFocus) { this.frameShadows(true); this.renderer.shadowMap.needsUpdate = true; }
+    }
+    if (!distantFocus) this.frameShadows();
     this.animateExtras(t, dt);
     this.animateTrees(t, dt);
     this.fireworks.update(dt, this.night);
@@ -2166,12 +2207,15 @@ export class World {
     // weather: smooth sky changes, particles, lightning flash, snow settling on the ground
     const wantO = this.weatherKind ? OVERCAST[this.weatherKind] : 0;
     if (Math.abs(wantO - this.overcast) > 0.002) { this.overcast += (wantO - this.overcast) * Math.min(1, dt * 0.6); if (Math.floor(t * 4) !== Math.floor((t - dt) * 4)) this.applyTime(true); }
-    // The demo camera can follow the flower island outside the default particle bounds.
-    const precipitation = this.wfx.precipitation.position;
-    if (this.demoMode) precipitation.set(this.controls.target.x, 0, this.controls.target.z);
-    else precipitation.set(0, 0, 0);
+    // Rain and snow fall around whatever the camera looks at, so the farm and flower islands get weather too.
+    this.wfx.precipitation.position.set(this.controls.target.x, 0, this.controls.target.z);
     this.wfx.update(dt, t);
     this.hemi.intensity = this.hemiBase + this.wfx.flash * 2.5;
+    this.skyMat.uniforms.flash.value = this.wfx.flash;
+    // wet ground soaks in during rain and dries slowly afterwards; the island gets a little glossier while wet
+    this.wetness = wetnessStep(this.wetness, RAIN_STRENGTH[this.weatherKind ?? ''] ?? 0, dt);
+    this.wetU.value = this.wetness * 0.85;
+    this.groundMat.roughness = 0.92 - 0.3 * this.wetness;
     const wantSnow = this.weatherKind === 'snow' ? 0.42 : this.weatherKind === 'sleet' || this.weatherKind === 'hail' ? 0.12 : 0;
     this.snowCover += (wantSnow - this.snowCover) * Math.min(1, dt * (wantSnow > this.snowCover ? 0.03 : 0.08));
     this.snowU.value = Math.min(1, this.snowCover / 0.42) * 0.85;
