@@ -4,6 +4,11 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-08-garden-critters-models', date: '2026-12-08', title: '花圃里的小麻烦和几件摆设换了新模样', items: [
+    '蚜虫、杂草、蜗牛、白粉病、偷吃的兔子和松鼠都重新做了，圆润的低多边形造型和花草树木更搭，一眼就能认出是谁在捣乱。',
+    '长椅换成了带扶手和弧形靠背的木长椅，喂鸟器加了小屋顶、护栏和一盘鸟食。',
+    '工坊小岛空地上的野花和小灌木也更精致了。',
+  ] },
   { id: '2026-12-07-feedback-privacy', date: '2026-12-07', title: '许愿板和问题反馈的隐私更新', items: [
     '提交到 GitHub 的许愿和问题反馈只附上你填写的内容，不再附带花园名、昵称或设备信息。',
   ] },
