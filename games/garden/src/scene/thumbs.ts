@@ -13,6 +13,7 @@ import { decorModel } from './props';
 import { fishGeometry } from './pond';
 import { Dog } from './dog';
 import { Geo, GLOW_MAT, BASE_MAT, Rand } from './artisan';
+import { withoutLightPools } from './light-pools';
 import * as art from './scenery';
 import { rng } from './lowpoly';
 
@@ -67,7 +68,7 @@ function shoot(obj: Object3D, elev = 0.32, azim = 0.55, pad = 1.08): string {
   camera.near = dist / 50; camera.far = dist * 4;
   camera.updateProjectionMatrix();
   camera.lookAt(s.center);
-  r.render(scene, camera);
+  withoutLightPools(() => r.render(scene, camera));
   const url = r.domElement.toDataURL('image/png');
   scene.remove(holder);
   scheduleDispose();

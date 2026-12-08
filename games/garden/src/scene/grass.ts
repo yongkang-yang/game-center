@@ -1,5 +1,6 @@
 // GPU-animated details: instanced grass blades that sway in the (real) wind, and shader helpers for the
 // sea (waves computed on the GPU instead of rewriting every vertex on the CPU each frame) and the pond.
+import { withLightPools } from './light-pools';
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, Quaternion, Vector3,
 } from 'three';
@@ -46,6 +47,8 @@ export function grassField(R: (a: number) => number, blocked: (x: number, z: num
     sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = normalize(mix(objectNormal, vec3(0.0, 1.0, 0.0), 0.7));');
     // both faces use the (mostly upward) vertex normal, so the back of a blade isn't lit from below
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);');
+    // blades under a lantern catch its warm pool of light, like the lawn they stand on
+    withLightPools(sh);
   };
   const geo = bladeGeometry();
   const mesh = new InstancedMesh(geo, mat, count);

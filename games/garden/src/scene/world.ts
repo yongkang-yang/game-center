@@ -62,7 +62,8 @@ import { BASE_MAT } from './artisan';
 import { GRASS_BY_SEASON } from './scenery';
 import type { TreeKind } from '../sim';
 import { WeatherFx } from './weatherfx';
-import { shadowFrame, wetnessStep, particleLight, moonStrength, frostCover, RAIN_STRENGTH, SHADOW_HALF_MAX, type ShadowFrame } from './sky-light';
+import { withLightPools, lightPools, POOL_COUNT } from './light-pools';
+import { shadowFrame, wetnessStep, particleLight, moonStrength, frostCover, lampFlicker, poolStrength, poolRadius, moonlight, RAIN_STRENGTH, SHADOW_HALF_MAX, type ShadowFrame } from './sky-light';
 import type { WeatherKind } from '../sim';
 import { NoteHints } from './note-hints';
 import { decorModel, problemModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
@@ -409,7 +410,7 @@ export class World {
     BASE_MAT.needsUpdate = true;
     this.groundMat.onBeforeCompile = this.groundMatSnow;
   }
-  private groundMatSnow = (sh: { uniforms: Record<string, unknown>; fragmentShader: string }) => {
+  private groundMatSnow = (sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => {
     {
       sh.uniforms.uSnow = this.snowU;
       sh.uniforms.uWet = this.wetU;
@@ -418,6 +419,7 @@ export class World {
         // rain darkens what faces the sky, slightly cooler, so wet grass and paths read as soaked, not as night
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.82, 0.86), uWet * smoothstep(0.5, 0.85, snowUp));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.85, 0.83), uSnow * smoothstep(0.5, 0.82, snowUp));`);
+      withLightPools(sh);
     };
   }
   private snowCover = 0;
@@ -2121,19 +2123,23 @@ export class World {
     const dir = new Vector3(Math.cos(az) * Math.cos(elev) * 0.9, Math.sin(elev), -0.55 + Math.sin(az) * 0.4).normalize();
     this.sunDir.copy(dir);
     this.frameShadows(true);
-    this.sun.color.set(p.sun);
-    this.sun.intensity = p.sunI;
+    // a clear night's key light is the moon: a touch brighter and cooler, so the island reads silver-blue
+    const moon = moonStrength(night, p.glow, this.overcast), ml = moonlight(p.sunI, moon);
+    this.sun.color.set(p.sun).lerp(MOON_LIGHT, ml.cool);
+    this.sun.intensity = ml.intensity;
     this.skyMat.uniforms.sunDir.value.copy(dir);
     this.skyMat.uniforms.sunCol.value.set(day ? p.sun : '#2a3360');
     this.skyMat.uniforms.glow.value = p.glow;
-    this.skyMat.uniforms.moon.value = moonStrength(night, p.glow, this.overcast);
+    this.skyMat.uniforms.moon.value = moon;
     this.wfx.setLight(particleLight(p.glow, this.overcast), p.skyHorizon);
     this.hemi.color.set(p.hemiSky);
     this.hemi.groundColor.set(p.hemiGround);
     this.hemi.intensity = p.hemiI;
     this.hemiBase = p.hemiI;
     this.back.intensity = 0.65 - 0.2 * p.glow;
-    this.under.intensity = (0.55 - 0.42 * p.glow) * (1 - 0.4 * this.overcast);
+    // from below: warm bounce by day; at night a soft blue glow off the sea lights the islands' undersides
+    this.under.color.copy(UNDER_DAY).lerp(UNDER_NIGHT, p.glow);
+    this.under.intensity = (0.55 - 0.42 * p.glow) * (1 - 0.4 * this.overcast) + 0.24 * p.glow * (1 - 0.5 * this.overcast);
     (this.sea.material as MeshStandardMaterial).color.set(p.sea);
     (this.sea.material as MeshStandardMaterial).emissive.set(p.sea);
     (this.stars.material as PointsMaterial).opacity = p.stars;
@@ -2153,6 +2159,73 @@ export class World {
     this.seasonFx?.setSparkle(this.season === 'winter' && !night && this.overcast < 0.2);
     if (this.isletLantern) this.isletLantern.intensity = p.glow * 5;
     if (cosy) this.windowMat.emissiveIntensity += 0.25;
+    this.nightGlow = p.glow;
+    this.updateNightLights(this.t);
+  }
+
+  /** The palette's night glow (0 day .. 1 night), kept for the per-frame lantern flicker and ground pools. */
+  private nightGlow = 0;
+  /** Everything that can leave a pool of light on the ground; rescanned every couple of seconds. */
+  private poolSrc: { o: Object3D; light: PointLight | null; color: Color; range: number }[] = [];
+  private poolScanAt = -Infinity;
+  private poolsLit = true;
+  private readonly poolV = new Vector3();
+  private readonly poolBest = Array.from({ length: POOL_COUNT }, () => ({ d: 0, i: 0, p: new Vector3() }));
+  private scanPoolSources() {
+    const src: typeof this.poolSrc = [];
+    const lamp = new Color('#ffc070');
+    // the four garden lanterns (only two carry a PointLight, for speed): their glow sprites stand in for all four
+    for (const sp of this.glowSprites) src.push({ o: sp, light: null, color: lamp, range: 8 });
+    this.scene.traverse((o) => {
+      const l = o as PointLight;
+      if (!l.isPointLight || this.lampLights.includes(l) || l.layers.isEnabled(HOME_LAYER)) return;
+      for (let a: Object3D | null = l; a; a = a.parent) if (a === this.home?.group) return; // the cottage's rooms
+      src.push({ o: l, light: l, color: l.color, range: l.distance });
+    });
+    this.poolSrc = src;
+  }
+  /**
+   * Night lamps: a gentle candle flicker on the garden's own lanterns, and warm pools of light on the ground
+   * under the nearest lamps on any island (light-pools.ts). Does nothing by day.
+   */
+  private updateNightLights(t: number) {
+    const g = this.nightGlow, pos = lightPools.pos, col = lightPools.col;
+    if (g < 0.02 || this.insideHome) {
+      if (this.poolsLit) { for (let i = 0; i < POOL_COUNT; i++) { pos[i].w = 0; col[i].setRGB(0, 0, 0); } this.poolsLit = false; }
+      return;
+    }
+    this.poolsLit = true;
+    // each PointLight flickers in step with the glow sprite of its own lantern (spots 2 and 0)
+    for (let i = 0; i < this.lampLights.length; i++) this.lampLights[i].intensity = g * 6 * lampFlicker(t, LAMP_SPOT[i] * 2);
+    for (let i = 0; i < this.glowSprites.length; i++) (this.glowSprites[i].material as SpriteMaterial).opacity = g * 0.3 * lampFlicker(t, i * 2);
+    if (this.porchLight) this.porchLight.intensity = g * (this.home.hasLv3Exterior ? 1.1 : 6) * lampFlicker(t, 11);
+    if (this.isletLantern) this.isletLantern.intensity = g * 5 * lampFlicker(t, 17);
+    if (t - this.poolScanAt > 2) { this.poolScanAt = t; this.scanPoolSources(); }
+    // keep the POOL_COUNT nearest lit lamps to what the camera looks at (insertion into a fixed list, no garbage)
+    const best = this.poolBest, target = this.controls.target;
+    let n = 0;
+    for (let i = 0; i < this.poolSrc.length; i++) {
+      const s = this.poolSrc[i];
+      if (s.light && s.light.intensity < 0.05) continue;
+      let shown = true;
+      for (let a: Object3D | null = s.o; a; a = a.parent) if (!a.visible) { shown = false; break; }
+      if (!shown) continue;
+      s.o.getWorldPosition(this.poolV);
+      const d = this.poolV.distanceToSquared(target);
+      if (d > 900 || (n === POOL_COUNT && d >= best[n - 1].d)) continue;
+      let k = Math.min(n, POOL_COUNT - 1);
+      const spare = best[k];
+      while (k > 0 && best[k - 1].d > d) { best[k] = best[k - 1]; k--; }
+      best[k] = spare; spare.d = d; spare.i = i; spare.p.copy(this.poolV);
+      if (n < POOL_COUNT) n++;
+    }
+    for (let k = 0; k < POOL_COUNT; k++) {
+      if (k >= n) { pos[k].w = 0; col[k].setRGB(0, 0, 0); continue; }
+      const s = this.poolSrc[best[k].i];
+      const intensity = s.light ? s.light.intensity : g * 6 * lampFlicker(t, best[k].i * 2);
+      pos[k].set(best[k].p.x, best[k].p.y, best[k].p.z, poolRadius(s.range));
+      col[k].copy(s.color).multiplyScalar(poolStrength(intensity) * POOL_GAIN * g);
+    }
   }
 
   private t = 0;
@@ -2257,6 +2330,7 @@ export class World {
     for (const f of this.fx.filter((x) => x.t >= x.life)) { this.scene.remove(f.obj); f.obj.traverse((o) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); }
     this.fx = this.fx.filter((x) => x.t < x.life);
     if (Math.floor(t) !== Math.floor(t - dt)) this.applyTime();
+    this.updateNightLights(t);
     this.draw();
   }
 
@@ -2312,6 +2386,14 @@ function heartMat() {
   heartM = new SpriteMaterial({ map: t, transparent: true, depthTest: false });
   return heartM;
 }
+
+/** Moonlight tint for the night key light, and the under-island fill by day and by night. */
+const MOON_LIGHT = new Color('#c2d2ff');
+const UNDER_DAY = new Color('#d8b48c'), UNDER_NIGHT = new Color('#6d8ccc');
+/** How strongly a lamp's pool of light shows on the ground (see light-pools.ts). */
+const POOL_GAIN = 0.55;
+/** Which garden lantern (glow sprite) each lamp PointLight sits in; see buildLanterns. */
+const LAMP_SPOT = [2, 0];
 
 function glowTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;

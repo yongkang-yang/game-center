@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { shadowFrame, rainDrift, wetnessStep, particleLight, moonStrength, frostCover, RAIN_STRENGTH, SHADOW_HALF_MIN, SHADOW_HALF_MAX } from '../src/scene/sky-light';
+import { shadowFrame, rainDrift, wetnessStep, particleLight, moonStrength, frostCover, lampFlicker, poolStrength, poolRadius, moonlight, RAIN_STRENGTH, SHADOW_HALF_MIN, SHADOW_HALF_MAX } from '../src/scene/sky-light';
 
 const sun = { x: 0.5, y: 0.8, z: -0.3 };
 const origin = { x: 0, y: 0, z: 0 };
@@ -86,5 +86,27 @@ assert.ok(dawn > noon && night > noon && noon > 0, 'frost thins through the day'
 assert.ok(night <= 0.17 && night < 0.42 * 0.5, 'frost stays a dusting, well below full snow');
 assert.equal(frostCover(8, 8.5, 16.5, 0.4), 0);
 assert.ok(frostCover(8, 8.5, 16.5, 0.1) < dawn);
+
+// lamp flicker: gentle, never dark, and two lamps don't pulse together
+let lo = 2, hi = 0, same = 0;
+for (let i = 0; i < 2000; i++) {
+  const a = lampFlicker(i * 0.05, 0), b = lampFlicker(i * 0.05, 1);
+  lo = Math.min(lo, a); hi = Math.max(hi, a);
+  if (Math.abs(a - b) < 0.005) same++;
+}
+assert.ok(lo > 0.92 && hi < 1.08 && hi - lo > 0.05, 'flicker is visible but gentle');
+assert.ok(same < 200, 'neighbouring lamps flicker out of step');
+
+// ground pools: brighter lamps leave brighter pools, capped; ranges stay local
+assert.equal(poolStrength(0), 0);
+assert.ok(poolStrength(1.1) > 0.4 && poolStrength(1.1) < poolStrength(6));
+assert.equal(poolStrength(6), 1);
+assert.equal(poolRadius(8), 3.3000000000000003);
+assert.ok(poolRadius(2.9) < poolRadius(5));
+assert.equal(poolRadius(0), poolRadius(6));
+
+// moonlight: unchanged without a moon, brighter and cooler with one
+assert.deepEqual(moonlight(0.8, 0), { intensity: 0.8, cool: 0 });
+assert.ok(moonlight(0.8, 1).intensity > 1 && moonlight(0.8, 1).cool > 0);
 
 console.log('sky-light ok');
