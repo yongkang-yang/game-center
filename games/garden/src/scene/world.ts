@@ -119,9 +119,6 @@ const PORCH_Y = 0.19; // the detailed cottage's porch floor (cottage-shell.json 
 /** Decorations drawn from Yongkang's models (models/decor/<kind>.glb); the rest stay code-built. */
 const MODEL_DECOR = new Set<DecorKind>(['arch', 'swing', 'windmill', 'scarecrow']);
 export const SEASON: 'spring' | 'summer' | 'autumn' | 'winter' = seasonAt().season;
-/** Leaves turn gradually: over a season's last weeks part of the canopy takes the next season's colours. */
-const LEAVES_NOW = (() => { const s = seasonAt(); return blendPalette(TREE_BY_SEASON[s.season], TREE_BY_SEASON[s.next], s.w); })();
-
 const flat = (opts: Record<string, unknown> = {}) => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0, ...opts });
 
 // ---------- time of day ----------
@@ -407,7 +404,14 @@ export class World {
   private hemiBase = 1;
   private low = false;
 
-  constructor(private canvasParent: HTMLElement) {
+  readonly season: art.Season;
+  private readonly leaves: string[];
+
+  constructor(private canvasParent: HTMLElement, season?: art.Season) {
+    const current = seasonAt();
+    this.season = season ?? current.season;
+    this.leaves = blendPalette(TREE_BY_SEASON[this.season], TREE_BY_SEASON[current.next], season ? 0 : current.w);
+    this.landscape = new Landscape(this.season, this.leaves);
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: true });
     this.renderer.setPixelRatio(this.pixelRatio(innerWidth, innerHeight));
     this.renderer.toneMapping = ACESFilmicToneMapping;
@@ -475,13 +479,13 @@ export class World {
     this.sea = this.makeSea();
     this.buildDistant();
     this.railway = new RailwayScene(this.scene, this.lanternMat);
-    this.airport = new AirportScene(this.scene, SEASON);
-    this.industry = new IndustryScene(() => this.islandGroup('factory'), this.groundMat, this.lanternMat, SEASON);
+    this.airport = new AirportScene(this.scene, this.season);
+    this.industry = new IndustryScene(() => this.islandGroup('factory'), this.groundMat, this.lanternMat, this.season);
     this.resourceIsland = new ResourceIslandScene(this.scene, this.lanternMat);
     this.volcanoIsland = new VolcanoIslandScene(this.scene, this.lanternMat);
     this.snowIsland = new SnowIslandScene(this.scene, this.lanternMat);
     this.tropicalIsland = new TropicalIslandScene(this.scene);
-    this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, SEASON, LEAVES_NOW);
+    this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, this.season, this.leaves);
     this.buildMilkCup();
     // No clouds (BD-294 follow-up): weather reads through the sky, fog, light and particles.
     this.scene.add(this.signs);
@@ -489,7 +493,7 @@ export class World {
     this.scene.add(this.birdFlights);
     this.scene.add(this.wfx.group);
     this.initSnow();
-    this.seasonFx = new SeasonFx(SEASON, SPOT_POS.chimney.p.clone(), [{ x: 5.2, y: 3.4, z: -3.5, r: 1.1, kind: 'tree', id: 'native-tree:large' }, { x: 6.6, y: 2.2, z: -1.2, r: 0.7, kind: 'tree', id: 'native-tree:small' }]);
+    this.seasonFx = new SeasonFx(this.season, SPOT_POS.chimney.p.clone(), [{ x: 5.2, y: 3.4, z: -3.5, r: 1.1, kind: 'tree', id: 'native-tree:large' }, { x: 6.6, y: 2.2, z: -1.2, r: 0.7, kind: 'tree', id: 'native-tree:small' }]);
     this.scene.add(this.seasonFx.group);
     this.post = new Post(this.renderer, this.scene, this.camera);
     this.resize();
@@ -503,7 +507,7 @@ export class World {
   private seasonFx!: SeasonFx;
   private grass!: import('three').InstancedMesh;
   private lawnDetail: Group | null = null;
-  readonly landscape = new Landscape(SEASON, LEAVES_NOW);
+  readonly landscape: Landscape;
   private clearedLandscape: readonly string[] = [];
   private regrownLandscape: ReadonlyMap<string, number> = new Map();
   private landscapeKey = '';
@@ -625,13 +629,13 @@ export class World {
     const R = homeOutline(1);
     // the island itself (its own material so snow can settle on it)
     const ground = new Geo();
-    art.island(ground, R, 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
+    art.island(ground, R, 0, 0, 0, 6.4, 89, this.season, { vines: 36, pillars: 34, stones: 0 });
     const gm = new Mesh(ground.geometry('all')!, this.groundMat);
     gm.receiveShadow = true; this.homeTerrain = gm;
     this.islandGroup(HOME).add(gm);
 
     // rock-and-grass chunks floating around the island
-    this.debris = new Debris(this.groundMat, SEASON, [Math.atan2(ISLET_C.z, ISLET_C.x), Math.atan2(12, 9)]);
+    this.debris = new Debris(this.groundMat, this.season, [Math.atan2(ISLET_C.z, ISLET_C.x), Math.atan2(12, 9)]);
     this.scene.add(this.debris.group);
 
     const g = new Geo();
@@ -684,7 +688,7 @@ export class World {
     // the wheelbarrow, barrel and watering can on the lawn are ordinary decorations now (sim.ts STARTER_DECOR)
     const blocked = landscapeBlocked;
     // swaying grass blades (GPU); fewer on slow devices
-    const [g1, g2, g3] = GRASS_BY_SEASON[SEASON];
+    const [g1, g2, g3] = GRASS_BY_SEASON[this.season];
     this.grass = grassField(R, blocked, LANDSCAPE_GRASS_COUNT, [g2, g3, '#a7bf66', g2, '#86a44f']);
     this.scene.add(this.grass);
     this.rebuildLawnDetail(1);
@@ -747,7 +751,7 @@ export class World {
     if (level !== this.homeTerrainLevel) {
       this.homeTerrainLevel = level;
       const ground = new Geo();
-      art.island(ground, level === 3 ? manorGrassOutline : homeOutline(level), 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
+      art.island(ground, level === 3 ? manorGrassOutline : homeOutline(level), 0, 0, 0, 6.4, 89, this.season, { vines: 36, pillars: 34, stones: 0 });
       this.homeTerrain.geometry.dispose(); this.homeTerrain.geometry = ground.geometry('all')!;
     }
     const isletK = isletScale(level);
@@ -799,7 +803,7 @@ export class World {
     const details = new Geo();
     art.lawnDetail(details, new Rand(4242), homeOutline(1), (x, z) =>
       landscapeBlocked(x, z) || (pondShape === 1 ? Math.hypot(x - POND_C.x, z - POND_C.z) < 2.3 : inPond(x, z, pondShape, .16)),
-    0, SEASON);
+    0, this.season);
     this.lawnDetail = this.addGeo(details);
   }
 
@@ -942,12 +946,12 @@ export class World {
   private isletTerrain!: Mesh;
   private isletGround(k: number) {
     const islet = new Geo();
-    art.island(islet, k === 1 ? isletOutline : a => isletOutline(a) * k, 0, 0, 0, 2.6 * k, 990, SEASON, { vines: 10, pillars: 9, stones: k === 1 ? 28 : 18 });
+    art.island(islet, k === 1 ? isletOutline : a => isletOutline(a) * k, 0, 0, 0, 2.6 * k, 990, this.season, { vines: 10, pillars: 9, stones: k === 1 ? 28 : 18 });
     return islet.geometry('all')!;
   }
   private buildGardenIslet() {
     if (this.islandGroups.has(GARDEN_ISLET)) return;
-    const { ground, detail } = gardenIslet(SEASON, TREE_BY_SEASON[SEASON]);
+    const { ground, detail } = gardenIslet(this.season, TREE_BY_SEASON[this.season]);
     const group = this.islandGroup(GARDEN_ISLET);
     const land = new Mesh(ground.geometry('all')!, this.groundMat);
     land.castShadow = land.receiveShadow = true;
@@ -965,16 +969,16 @@ export class World {
   private backgroundIslets: Group | null = null;
   private buildDistant() {
     const g = new Geo(), r = new Rand(77), lg = new Geo();
-    const leaves = TREE_BY_SEASON[SEASON];
+    const leaves = TREE_BY_SEASON[this.season];
     const isl = (x: number, y: number, z: number, s: number, seed: number, into = g) => {
       const R = (a: number) => (4 * s) * (1 + 0.08 * Math.sin(a * 3 + seed)) * Math.hypot(Math.cos(a), 0.85 * Math.sin(a));
-      art.island(into, R, x, z, y, 3.6 * s, seed, SEASON, { vines: 8, pillars: 10, stones: 22 });
+      art.island(into, R, x, z, y, 3.6 * s, seed, this.season, { vines: 8, pillars: 10, stones: 22 });
     };
     // the lighthouse island and its tree: the keeper's cottage belongs to LighthouseScene
     const lighthouseSite = ISLAND_DESIGN.lighthouse.at;
-    art.island(lg, lighthouseGrassRadius, lighthouseSite.x, lighthouseSite.z, lighthouseSite.y, 3.96, 11, SEASON,
+    art.island(lg, lighthouseGrassRadius, lighthouseSite.x, lighthouseSite.z, lighthouseSite.y, 3.96, 11, this.season,
       { vines: 8, pillars: 10, stones: 22 });
-    art.tree(lg, r, -36.4, -31.2, 0.6, leaves, SEASON === 'winter', -3);
+    art.tree(lg, r, -36.4, -31.2, 0.6, leaves, this.season === 'winter', -3);
     const lighthouseIsle = lg.toGroup({ glow: this.windowMat, cast: false, receive: false });
     lighthouseIsle.traverse((o) => { o.userData.lighthouse = true; });
     this.lighthouseIsle = lighthouseIsle;
@@ -982,12 +986,12 @@ export class World {
     // The bare far islet behind the farm, until the finished manor's garden islet takes its place.
     const far = new Geo();
     isl(31, -6, -33, 0.9, 23, far);
-    art.tree(far, r, 31, -33, 0.9, leaves, SEASON === 'winter', -6);
-    art.tree(far, r, 33, -32, 0.6, leaves, SEASON === 'winter', -6);
+    art.tree(far, r, 31, -33, 0.9, leaves, this.season === 'winter', -6);
+    art.tree(far, r, 33, -32, 0.6, leaves, this.season === 'winter', -6);
     this.farIslet.add(far.toGroup({ cast: false, receive: false }));
     this.distantScenery.add(this.farIslet);
     isl(38, -4, 8, 0.7, 31);
-    art.tree(g, r, 38, 8, 0.7, leaves, SEASON === 'winter', -4);
+    art.tree(g, r, 38, 8, 0.7, leaves, this.season === 'winter', -4);
     isl(-38, -8, 16, 0.8, 47);
     for (let k = 0; k < 3; k++) art.shrub(g, r, -38 + r.uniform(-1, 1), 16 + r.uniform(-1, 1), 2, -8);
     const grp = g.toGroup({ glow: this.windowMat, cast: false, receive: false });
@@ -1327,8 +1331,8 @@ export class World {
       const point = at(t);
       holder.position.set(point.x, point.y + placementElevation(t.island ?? HOME, t.x, t.z), point.z);
       // grown and young trees use the models (not in winter: the code-built ones lose their leaves); saplings stay code-built
-      const glb = t.stage && SEASON !== 'winter' ? cachedModel(`trees/${t.kind}`, redo, t.kind === 'maple' ? (o) => seasonMaple(o, SEASON) : undefined) : null;
-      const m = glb ? glb.clone(true) : treeModel(t.kind, t.stage, t.id.length * 31 + t.id.charCodeAt(0), SEASON);
+      const glb = t.stage && this.season !== 'winter' ? cachedModel(`trees/${t.kind}`, redo, t.kind === 'maple' ? (o) => seasonMaple(o, this.season) : undefined) : null;
+      const m = glb ? glb.clone(true) : treeModel(t.kind, t.stage, t.id.length * 31 + t.id.charCodeAt(0), this.season);
       if (glb) m.scale.setScalar(TREE_MODEL_SCALE[t.stage]);
       m.rotation.y = (t.id.charCodeAt(t.id.length - 1) % 12) * 0.5;
       holder.add(m);
@@ -1453,8 +1457,8 @@ export class World {
 
   /** The same model `setTrees` shows for this kind and stage (the code-built one until the model has loaded). */
   private treeGhost(kind: TreeKind, stage: 0 | 1 | 2) {
-    const glb = stage && SEASON !== 'winter' ? cachedModel(`trees/${kind}`, () => {}, kind === 'maple' ? (o) => seasonMaple(o, SEASON) : undefined) : null;
-    if (!glb) return treeModel(kind, stage, 1, SEASON);
+    const glb = stage && this.season !== 'winter' ? cachedModel(`trees/${kind}`, () => {}, kind === 'maple' ? (o) => seasonMaple(o, this.season) : undefined) : null;
+    if (!glb) return treeModel(kind, stage, 1, this.season);
     const m = glb.clone(true);
     m.scale.setScalar(TREE_MODEL_SCALE[stage]);
     const holder = new Group();
@@ -2092,7 +2096,7 @@ export class World {
     this.renderer.toneMappingExposure = p.exposure;
     gpu.day.value = Math.max(0, 1 - p.glow * 1.2) * (1 - 0.7 * this.overcast);
     // a fire in the hearth on winter days and autumn evenings: smoke, and warmer windows
-    const cosy = SEASON === 'winter' || (SEASON === 'autumn' && (hour >= 16.5 || hour < 9)) || ['snow', 'sleet', 'hail'].includes(this.weatherKind ?? '');
+    const cosy = this.season === 'winter' || (this.season === 'autumn' && (hour >= 16.5 || hour < 9)) || ['snow', 'sleet', 'hail'].includes(this.weatherKind ?? '');
     // The smoke uses the original cottage anchor, which misses the Lv.3 roof in the preview.
     this.seasonFx?.setSmoke(cosy && !this.demoMode);
     if (this.isletLantern) this.isletLantern.intensity = p.glow * 5;

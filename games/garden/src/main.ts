@@ -62,6 +62,7 @@ addEventListener('storage', (e) => {
   if (e.key === 'garden:code') {
     if (operator.active) return;
     code = e.newValue ?? '';
+    if (springDemo && code) { location.reload(); return; }
   }
   if (e.key === 'gamecenter:player' || e.key === null) { location.reload(); return; }
   syncMe(); garden = null; mysteriesUI.reset(); observationsUI.reset(); gardenObservations.reset(); dogFinds.sync('', '');
@@ -73,12 +74,18 @@ addEventListener('storage', (e) => {
 });
 const CODE_KEY = 'garden:code';
 const LAST_REGULAR_GARDEN_KEY = 'garden:last-regular-code';
+const PAIRED_KEY = 'garden:just-paired';
+const DEMO_ENTRY_KEY = 'garden:demo-entry';
+let code = '';
+try { code = localStorage.getItem(CODE_KEY) ?? ''; } catch { /* ignore */ }
 
 // ---------- 3D ----------
-const world = new World($('stage'));
+const q = new URLSearchParams(location.search);
+const joinCode = q.get('join')?.toUpperCase().replace(/[^0-9A-Z]/g, '');
+const springDemo = !operator.active && !code && !joinCode && !justPaired() && !q.has('month');
+const world = new World($('stage'), springDemo ? 'spring' : undefined);
 const dogFinds = setupDogFinds(world.dog, observationsUI);
 world.dog.onFindTime = (dt) => dogFinds.advance(dt);
-const q = new URLSearchParams(location.search);
 if (q.has('h')) { world.hourOverride = Number(q.get('h')); world.applyTime(true); }
 // ?lat=&lon= previews another place's sunrise/sunset; ?month= also previews that month's solar times
 const locPreview = q.has('lat') && q.has('lon');
@@ -93,14 +100,12 @@ const nav = navigator as Navigator & { deviceMemory?: number };
 if (q.has('low')) world.setQuality(true);
 
 // ---------- state ----------
-let code = '';
 let garden: Garden | null = null;
 const seenManorCelebrations = new Set<string>();
 let offset = 0; // server clock - local clock
 const now = () => Date.now() + offset;
 const manorCelebration = new ManorCelebration();
 let calendarFireworks = false;
-try { code = localStorage.getItem(CODE_KEY) ?? ''; } catch { /* ignore */ }
 
 function toast(msg: string, kind: '' | 'bad' | 'love' = '', ms = 3200) {
   const el = document.createElement('div');
@@ -2895,8 +2900,6 @@ $('pairLogin').addEventListener('click', () => {
   $('pairInput').focus();
 });
 $('pairBack').addEventListener('click', () => { switchTab('create'); });
-/** Set just before reloading after a pairing-code sign-in: the next boot looks up the player's garden. */
-const PAIRED_KEY = 'garden:just-paired';
 function justPaired() {
   try { return sessionStorage.getItem(PAIRED_KEY) === '1'; } catch { return false; }
 }
@@ -3038,6 +3041,16 @@ async function enter(reply: { garden: Garden; now: number; code?: string }, fres
     } catch { /* ignore */ }
   }
   history.replaceState(null, '', location.pathname + (q.has('h') ? `?h=${q.get('h')}` : ''));
+  if (springDemo && demoScene && fresh) {
+    // Rebuild the world with the real season while retaining the fresh-entry invitation or welcome.
+    try {
+      if (localStorage.getItem(CODE_KEY) === code) {
+        sessionStorage.setItem(DEMO_ENTRY_KEY, `${code}:${fresh}`);
+        location.reload();
+        return;
+      }
+    } catch { /* Continue in this page when storage is unavailable. */ }
+  }
   $('welcome').hidden = true;
   $('hud').hidden = false;
   adopt(reply);
@@ -3175,7 +3188,6 @@ function isCurrentGardenRequest(requestedCode: string) {
 (async () => {
   $('btnHome').hidden = !location.pathname.startsWith('/garden');
   setTool('look');
-  const joinCode = q.get('join')?.toUpperCase().replace(/[^0-9A-Z]/g, '');
   if (operator.active) { code = ''; await operatorBoot(); return; }
   if (code || joinCode || justPaired()) void checkIdentity();
   let requestedCode: string | null = null;
@@ -3186,7 +3198,14 @@ function isCurrentGardenRequest(requestedCode: string) {
     const reply = await api.get(requestedCode);
     if (!isCurrentGardenRequest(requestedCode)) return;
     loadProgress.set('garden', 1);
-    await enter(reply, null, false);
+    let fresh: 'created' | 'joined' | null = null;
+    try {
+      const entry = sessionStorage.getItem(DEMO_ENTRY_KEY);
+      if (entry === `${code}:created`) fresh = 'created';
+      if (entry === `${code}:joined`) fresh = 'joined';
+      sessionStorage.removeItem(DEMO_ENTRY_KEY);
+    } catch { /* Storage is optional. */ }
+    await enter(reply, fresh, false);
     if (!reply.garden.pet) loadProgress.skip('dog');
     // show the garden once the cottage (and the dog) have arrived and a couple of frames are drawn —
     // but never keep people waiting on a slow model: the simple stand-ins are fine to start with
