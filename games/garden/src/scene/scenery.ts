@@ -503,6 +503,8 @@ export { lantern };
 // darker underneath and lighter on top (five steps), so the crown reads as one rounded volume.
 export type Ramp = [string, string, string, string, string];
 const LOBE = new IcosahedronGeometry(1, 2);
+/** A coarser lobe (80 faces) for small, numerous things like ground-cover bushes. */
+const LOBE_SMALL = new IcosahedronGeometry(1, 1);
 const SNOW = '#eef2f6';
 const rampCache = new Map<string, Ramp>();
 /** Five shades around a base leaf colour: underside .. sunlit top, slightly richer than the base. */
@@ -519,8 +521,8 @@ export function leafRamp(base: string): Ramp {
 }
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3();
 /** One soft lobe: an icosphere with gentle per-vertex jitter, faces coloured by how much they look up. */
-export function lobe(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, snow = false, jitter = 0.045, under = 0.82) {
-  const pos = LOBE.getAttribute('position');
+export function lobe(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, snow = false, jitter = 0.045, under = 0.82, coarse = false) {
+  const pos = (coarse ? LOBE_SMALL : LOBE).getAttribute('position');
   const scale = new Map<string, number>();
   const v = (i: number): V3 => {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), k = `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`;
@@ -588,16 +590,35 @@ export function shrub(g: Geo, outer: Rand, x: number, z: number, s = 1, y = 0) {
   }
 }
 
-/** Wild flowers and little shrubs scattered on the grass, skipping places `blocked` says are taken. */
+/**
+ * Wild flowers and little shrubs scattered on the grass, skipping places `blocked` says are taken. Shrubs are one
+ * soft shaded lobe; flowers are a small clump: a couple of folded leaves and one or two stems with five-petal heads.
+ */
 export function groundCover(g: Geo, r: Rand, R: Outline, count: number, blocked: (x: number, z: number) => boolean, y = 0) {
   for (let k = 0; k < count; k++) {
     const a = r.random() * Math.PI * 2, f = r.uniform(0.35, 0.9), rad = R(a) * f;
     const x = rad * Math.cos(a), z = rad * Math.sin(a);
     if (blocked(x, z)) continue;
-    if (r.random() < 0.38) g.ell(x, y + 0.09, z, r.uniform(0.12, 0.26), r.uniform(0.13, 0.31), r.uniform(0.12, 0.27), r.choice([P.grass3, P.leaf2, P.leaf3]), 6, 4);
-    else {
-      g.cyl([x, y, z], [x, y + 0.24, z], 0.014, P.leaf, 4);
-      g.ell(x, y + 0.27, z, 0.075, 0.056, 0.075, r.choice([P.white, P.pink, P.purple, P.yellow]), 6, 3);
+    if (r.random() < 0.38) {
+      const s = r.uniform(0.12, 0.26), ramp = leafRamp(r.choice([P.grass3, P.leaf2, P.leaf3]));
+      lobe(g, r, [x, y + s * 0.55, z], [s, s * r.uniform(0.9, 1.15), s * r.uniform(0.85, 1)], ramp, false, 0.06, 0.6, true);
+    } else {
+      const color = r.choice([P.white, P.pink, P.purple, P.yellow]), ramp = leafRamp(P.leaf2);
+      for (let i = 0; i < 2; i++) {
+        const t = r.uniform(0, Math.PI * 2);
+        g.leaf([x, y, z], [x + Math.cos(t) * 0.11, y + 0.07, z + Math.sin(t) * 0.11], 0.035, ramp[2], ramp[0], ramp[1]);
+      }
+      const n = 1 + Math.floor(r.random() * 2);
+      for (let i = 0; i < n; i++) {
+        const top: V3 = [x + r.uniform(-0.06, 0.06), y + r.uniform(0.2, 0.3), z + r.uniform(-0.06, 0.06)];
+        g.cyl([x, y, z], top, 0.01, P.leaf, 3, 0.007);
+        // five rounded petals opening upward round a small centre
+        for (let p = 0; p < 5; p++) {
+          const a = p * 1.2566 + i;
+          g.ell(top[0] + Math.cos(a) * 0.035, top[1] + 0.008, top[2] + Math.sin(a) * 0.035, 0.034, 0.012, 0.034, color, 5, 2);
+        }
+        g.ell(top[0], top[1] + 0.018, top[2], 0.018, 0.014, 0.018, color === P.yellow ? P.sunmiddle : P.gold, 5, 2);
+      }
     }
   }
 }

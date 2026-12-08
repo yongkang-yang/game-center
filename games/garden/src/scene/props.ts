@@ -6,9 +6,10 @@ import {
   SRGBColorSpace, Object3D, Points, PointsMaterial, AdditiveBlending, DoubleSide, LineSegments, LineBasicMaterial,
 } from 'three';
 import { paint, place, merge, rng, Rng, jitter } from './lowpoly';
-import { Geo, Rand, P as AP, pottery, mushroom as amushroom, lantern, wateringCan, wheelbarrow } from './artisan';
+import { Geo, Rand, P as AP, type V3, pottery, mushroom as amushroom, lantern, wateringCan, wheelbarrow } from './artisan';
 import { plantedBarrel } from './scenery';
 import { ancientChest, twinStarLamp, crystalTree, roseArch } from './decor-fancy';
+import { critterModel } from './critters';
 import type { DecorKind, ProblemKind } from '../sim';
 
 const flat = (o: Record<string, unknown> = {}) => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, ...o });
@@ -73,18 +74,12 @@ export function decorModel(kind: DecorKind, seed = 1, glow?: MeshStandardMateria
       g.add(...grp.children);
       return g;
     }
-    case 'bench':
-      for (const z of [-0.12, 0, 0.12]) P.push(paint(place(new BoxGeometry(1.1, 0.05, 0.1), [0, 0.42, z]), wood, 0.08, r));
-      for (const y of [0.6, 0.74]) P.push(paint(place(new BoxGeometry(1.1, 0.08, 0.05), [0, y, -0.2], [-0.15, 0, 0]), wood, 0.08, r));
-      for (const x of [-0.48, 0.48]) for (const z of [-0.14, 0.14]) P.push(paint(place(new BoxGeometry(0.06, 0.42, 0.06), [x, 0.21, z]), dark, 0.05, r));
-      for (const x of [-0.48, 0.48]) P.push(paint(place(new BoxGeometry(0.06, 0.4, 0.06), [x, 0.62, -0.2]), dark, 0.05, r));
-      break;
-    case 'feeder':
-      P.push(paint(place(new CylinderGeometry(0.04, 0.05, 1.2, 5), [0, 0.6, 0]), dark, 0.05, r));
-      P.push(paint(place(new BoxGeometry(0.42, 0.05, 0.32), [0, 1.2, 0]), wood, 0.06, r));
-      P.push(paint(place(new ConeGeometry(0.34, 0.24, 4), [0, 1.45, 0], [0, Math.PI / 4, 0]), '#c85a3a', 0.06, r));
-      for (let k = 0; k < 6; k++) P.push(paint(place(new OctahedronGeometry(0.02, 0), [(r() - 0.5) * 0.3, 1.24, (r() - 0.5) * 0.2]), '#d8b46a', 0, r));
-      break;
+    case 'bench': case 'feeder': {
+      const a = new Geo(), ar = new Rand(seed);
+      if (kind === 'bench') gardenBench(a, ar); else birdFeeder(a, ar);
+      g.add(...a.toGroup().children);
+      return g;
+    }
     case 'scarecrow':
       P.push(paint(place(new CylinderGeometry(0.04, 0.05, 1.5, 5), [0, 0.75, 0]), dark, 0.05, r));
       P.push(paint(place(new CylinderGeometry(0.03, 0.03, 0.9, 5), [0, 1.1, 0], [0, 0, Math.PI / 2]), dark, 0.05, r));
@@ -127,57 +122,89 @@ export function decorModel(kind: DecorKind, seed = 1, glow?: MeshStandardMateria
   return g;
 }
 
-// ---------- problems ----------
-export function problemModel(kind: ProblemKind, seed: number): Group {
-  const r = rng(seed);
-  const g = new Group();
-  const P: BufferGeometry[] = [];
-  switch (kind) {
-    case 'aphids':
-      for (let k = 0; k < 14; k++) P.push(paint(place(new OctahedronGeometry(0.03, 0), [(r() - 0.5) * 0.5, 0.25 + r() * 0.8, (r() - 0.5) * 0.5]), r() < 0.5 ? '#3f6b1f' : '#1f2a12', 0.1, r));
-      break;
-    case 'weeds':
-      for (const [x, z] of [[-0.38, -0.36], [0.36, 0.34], [0.34, -0.38], [-0.3, 0.3]]) for (let k = 0; k < 4; k++)
-        P.push(paint(place(new ConeGeometry(0.035, 0.28 + r() * 0.2, 3), [x + (r() - 0.5) * 0.1, 0.14, z + (r() - 0.5) * 0.1], [(r() - 0.5) * 0.7, 0, (r() - 0.5) * 0.7]), '#9bb84a', 0.12, r));
-      break;
-    case 'snail':
-      P.push(paint(place(new IcosahedronGeometry(0.08, 0), [0.32, 0.1, 0.3]), '#a8743f', 0.08, r));
-      P.push(paint(place(new BoxGeometry(0.2, 0.05, 0.07), [0.34, 0.03, 0.3]), '#cfc28a', 0.05, r));
-      P.push(paint(place(new ConeGeometry(0.012, 0.07, 3), [0.44, 0.08, 0.3]), '#cfc28a', 0, r));
-      break;
-    case 'mildew':
-      for (let k = 0; k < 18; k++) P.push(paint(place(new OctahedronGeometry(0.025, 0), [(r() - 0.5) * 0.6, 0.2 + r() * 0.7, (r() - 0.5) * 0.6]), '#f2f2ee', 0.05, r));
-      break;
-    case 'bird':
-      P.push(paint(place(new IcosahedronGeometry(0.1, 0), [0.25, 0.12, 0.2], [0, 0, 0], [1.3, 1, 1]), '#6b5a4a', 0.08, r));
-      P.push(paint(place(new IcosahedronGeometry(0.065, 0), [0.37, 0.21, 0.2]), '#6b5a4a', 0.08, r));
-      P.push(paint(place(new ConeGeometry(0.02, 0.07, 3), [0.44, 0.21, 0.2], [0, 0, -Math.PI / 2]), '#e8a83a', 0, r));
-      P.push(paint(place(new ConeGeometry(0.05, 0.14, 3), [0.1, 0.14, 0.2], [0, 0, Math.PI / 2]), '#4e4236', 0.05, r));
-      break;
-    case 'rabbit': {
-      const fur = '#b9a58c', light = '#efe6d8';
-      P.push(paint(place(new IcosahedronGeometry(0.13, 0), [0.3, 0.13, 0.28], [0, 0, 0], [1, 0.9, 1.3]), fur, 0.06, r));
-      P.push(paint(place(new IcosahedronGeometry(0.085, 0), [0.3, 0.25, 0.42]), fur, 0.06, r));
-      for (const s of [-1, 1]) P.push(paint(place(new ConeGeometry(0.03, 0.2, 4), [0.3 + s * 0.035, 0.4, 0.4], [-0.25, 0, s * 0.15], [1, 1, 0.5]), fur, 0.05, r));
-      P.push(paint(place(new IcosahedronGeometry(0.045, 0), [0.3, 0.17, 0.12]), light, 0.03, r));
-      P.push(paint(place(new OctahedronGeometry(0.015, 0), [0.3, 0.25, 0.5]), '#3a2a20', 0, r));
-      break;
-    }
-    case 'squirrel': {
-      const fur = '#b5652d';
-      P.push(paint(place(new IcosahedronGeometry(0.09, 0), [0.32, 0.12, 0.3], [0.5, 0, 0], [0.9, 1.2, 0.9]), fur, 0.06, r));
-      P.push(paint(place(new IcosahedronGeometry(0.06, 0), [0.32, 0.25, 0.36]), fur, 0.06, r));
-      P.push(paint(place(new ConeGeometry(0.07, 0.3, 5), [0.32, 0.22, 0.16], [-0.4, 0, 0], [1, 1, 0.7]), '#c97a3a', 0.08, r));
-      P.push(paint(place(new IcosahedronGeometry(0.03, 0), [0.32, 0.13, 0.42]), '#7a4a22', 0.05, r)); // acorn
-      for (const s of [-1, 1]) P.push(paint(place(new ConeGeometry(0.018, 0.05, 3), [0.32 + s * 0.03, 0.31, 0.35]), fur, 0, r));
-      // a little hole it dug
-      P.push(paint(place(new CylinderGeometry(0.1, 0.12, 0.03, 6), [0.15, 0.015, 0.36]), '#5d4330', 0.05, r));
-      break;
-    }
-    default:
-      return g;
+/**
+ * A storybook garden bench (1.1 m wide, seat at 0.42 m): three rounded seat slats on curved side frames with
+ * scrolled arms, and a backrest of a top rail over slim spindles. Wood tones from the shared palette.
+ */
+function gardenBench(g: Geo, r: Rand) {
+  const slat = [AP.woodmid, AP.woodlight, AP.wood], frame = AP.wooddark;
+  for (const [i, z] of [-0.12, 0, 0.12].entries()) {
+    g.box(0, 0.4, z, 1.06, 0.045, 0.1, slat[i]);
+    g.cyl([-0.53, 0.43, z + 0.05], [0.53, 0.43, z + 0.05], 0.015, AP.woodlight, 5); // rounded front edge
   }
-  g.add(mesh(P, false));
+  for (const sx of [-1, 1]) {
+    const x = sx * 0.5;
+    // legs, splayed a touch, with a stretcher
+    g.cyl([x, 0, 0.16], [x, 0.4, 0.13], 0.035, frame, 6, 0.03);
+    g.cyl([x, 0, -0.18], [x, 0.42, -0.15], 0.035, frame, 6, 0.03);
+    g.cyl([x, 0.14, 0.15], [x, 0.14, -0.17], 0.02, frame, 5);
+    // back post leaning back, and the arm: a rail from the post to a scrolled front
+    g.cyl([x, 0.4, -0.16], [x, 0.86, -0.25], 0.032, frame, 6, 0.028);
+    g.cyl([x, 0.4, 0.13], [x, 0.6, 0.15], 0.026, frame, 6);
+    g.cyl([x, 0.6, -0.2], [x, 0.6, 0.16], 0.03, AP.wood, 6);
+    g.ell(x, 0.6, 0.18, 0.035, 0.035, 0.035, AP.wood, 6, 4);
+  }
+  // backrest: two rails with seven spindles, the top rail gently arched
+  const top = (t: number): V3 => [-0.5 + t, 0.82 + Math.sin((t / 1) * Math.PI) * 0.06, -0.24];
+  for (let k = 0; k < 8; k++) g.cyl(top(k / 8), top((k + 1) / 8), 0.035, AP.wood, 6);
+  g.cyl([-0.5, 0.56, -0.2], [0.5, 0.56, -0.2], 0.025, AP.wood, 6);
+  for (let k = 1; k < 8; k++) {
+    const t = k / 8, p = top(t);
+    g.cyl([p[0], 0.57, -0.2], [p[0], p[1] - 0.02, -0.235], 0.014, k % 2 ? AP.woodlight : AP.woodmid, 5);
+  }
+  // a couple of fallen leaves on the seat so it looks used
+  for (let k = 0; k < 2; k++) {
+    const x = r.uniform(-0.4, 0.4), z = r.uniform(-0.08, 0.08), a = r.uniform(0, Math.PI * 2);
+    g.leaf([x, 0.43, z], [x + Math.cos(a) * 0.09, 0.435, z + Math.sin(a) * 0.09], 0.03, r.choice([AP.leaf3, '#d9a24a']));
+  }
+}
+
+/**
+ * A little bird table about 1.55 m tall: a post on a cross foot, a seed tray with a raised rim and perches,
+ * and a pitched terracotta roof on corner posts. Seeds are heaped in the tray.
+ */
+function birdFeeder(g: Geo, r: Rand) {
+  const dark = AP.wooddark;
+  g.cyl([0, 0, 0], [0, 1.18, 0], 0.045, AP.wood, 7, 0.04);
+  for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+    g.cyl([0, 0.03, 0], [Math.cos(a) * 0.26, 0.02, Math.sin(a) * 0.26], 0.03, dark, 5, 0.022);
+    g.cyl([0, 0.24, 0], [Math.cos(a) * 0.16, 0.03, Math.sin(a) * 0.16], 0.016, dark, 5); // braces
+  }
+  // tray and rim
+  g.box(0, 1.18, 0, 0.46, 0.04, 0.36, AP.woodmid);
+  for (const z of [-0.17, 0.17]) g.box(0, 1.22, z, 0.46, 0.04, 0.025, AP.woodlight);
+  for (const x of [-0.22, 0.22]) g.box(x, 1.22, 0, 0.025, 0.04, 0.36, AP.woodlight);
+  // perches: a dowel on two short arms at each end of the tray
+  for (const sx of [-1, 1]) {
+    g.cyl([sx * 0.27, 1.2, -0.14], [sx * 0.27, 1.2, 0.14], 0.01, dark, 5);
+    for (const z of [-0.12, 0.12]) g.cyl([sx * 0.22, 1.2, z], [sx * 0.275, 1.2, z], 0.008, dark, 4);
+  }
+  // a low heap of seed in the tray
+  g.ell(0, 1.22, 0, 0.17, 0.022, 0.12, '#c9a35c', 8, 3);
+  for (let k = 0; k < 26; k++) {
+    const x = r.uniform(-0.15, 0.15), z = r.uniform(-0.1, 0.1), q = 1 - (x / 0.17) ** 2 - (z / 0.12) ** 2;
+    g.ell(x, 1.22 + 0.022 * Math.sqrt(Math.max(0, q)) + 0.002, z, 0.014, 0.008, 0.011, r.choice(['#d8b46a', '#c79a50', '#efd8a0', '#7a5a3a']), 5, 3);
+  }
+  // corner posts and a pitched roof with a ridge
+  for (const x of [-0.2, 0.2]) for (const z of [-0.15, 0.15]) g.cyl([x, 1.2, z], [x, 1.42, z], 0.014, dark, 5);
+  const eave = 1.4, ridge = 1.58, hw = 0.3, hd = 0.25;
+  g.quad([-hw, eave, -hd], [hw, eave, -hd], [hw, ridge, 0], [-hw, ridge, 0], AP.roof2);
+  g.quad([-hw, eave, hd], [-hw, ridge, 0], [hw, ridge, 0], [hw, eave, hd], AP.roof);
+  g.quad([-hw, eave - 0.03, -hd], [-hw, eave - 0.03, hd], [hw, eave - 0.03, hd], [hw, eave - 0.03, -hd], AP.roof3);
+  for (const z of [-hd, hd]) g.quad([-hw, eave - 0.03, z], [hw, eave - 0.03, z], [hw, eave, z], [-hw, eave, z], AP.roof3); // fascia
+  for (const x of [-hw, hw]) {
+    g.tri([x, eave, -hd], [x, ridge, 0], [x, eave, hd], AP.walls);
+    g.tri([x, eave - 0.03, -hd], [x, eave, -hd], [x, eave, hd], AP.roof3);
+  }
+  g.cyl([-hw - 0.02, ridge + 0.01, 0], [hw + 0.02, ridge + 0.01, 0], 0.02, AP.roof3, 6);
+}
+
+// ---------- problems ----------
+/** The marker drawn at a bed for a problem (see critters.ts); kinds without one get an empty group. */
+export function problemModel(kind: ProblemKind, seed: number, plantHeight?: number): Group {
+  const g = new Group();
+  const m = critterModel(kind, seed, plantHeight);
+  if (m) g.add(...m.children);
   return g;
 }
 
