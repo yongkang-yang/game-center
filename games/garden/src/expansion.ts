@@ -177,15 +177,19 @@ function blockingSite(expansion: Expansion, island: IslandId) {
 export function availableProjects(g: ProjectGarden) {
   return PROJECTS.filter(p => !blockingSite(g.expansion, p.island) && !projectStartError(g, p));
 }
-/** Surface actionable logistics gates only once the visible construction prerequisites are met. */
-export function constructionBlockers(g: ProjectGarden): string[] {
-  const hints = new Set<string>();
+/** Projects whose listed prerequisites are built but which still wait on a logistics gate, with the reason. */
+export function constructionWaiting(g: ProjectGarden): { project: ProjectInfo; reason: string }[] {
+  const out: { project: ProjectInfo; reason: string }[] = [];
   for (const p of PROJECTS) {
     if (blockingSite(g.expansion, p.island) || isBuilt(g, p.id) || projectClosed(g, p) || !p.requires.every(id => isBuilt(g, id))) continue;
     const reason = projectStartError(g, p);
-    if (reason) hints.add(reason);
+    if (reason) out.push({ project: p, reason });
   }
-  return [...hints];
+  return out;
+}
+/** Surface actionable logistics gates only once the visible construction prerequisites are met. */
+export function constructionBlockers(g: ProjectGarden): string[] {
+  return [...new Set(constructionWaiting(g).map(w => w.reason))];
 }
 /** Two working satellites and a real first delivery from the tier-three economy. */
 export function airportSupplyReady(g: Partial<Pick<Garden, 'islands' | 'warehouse' | 'freight' | 'tropicalIsland'>>) {

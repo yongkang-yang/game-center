@@ -1233,7 +1233,7 @@ export class World {
       else if (p.target === ALL) pos = this.plotsFinished ? this.isletAt.clone().setY(this.isletAt.y + 2.2) : new Vector3(0, 2.6, GARDEN_Z);
       else {
         const c = this.plotCenter(p.target);
-        const m = p.kind === 'bird' ? seedBird(p.id) : problemModel(p.kind, p.id.length * 31 + p.target);
+        const m = p.kind === 'bird' ? seedBird(p.id) : problemModel(p.kind, p.id.length * 31 + p.target, plantHeight(p.target));
         if (p.kind === 'bird') g.userData.birdAt = c.clone();
         m.position.copy(c);
         g.add(m);

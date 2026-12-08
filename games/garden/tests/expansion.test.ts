@@ -6,6 +6,8 @@ import { landscapeMaterials, warehouseCap, have, store } from '../src/materials'
 import { LANDSCAPE } from '../src/landscape';
 import { FARM } from '../src/islands';
 import { applyStoryRequest } from '../../../lib/garden-stories';
+import { nextStep, projectCosts, readiness, recommendedProject, waitingProjects, byRegion } from '../src/construction-guide';
+import { constructionWaiting } from '../src/expansion';
 
 const t0 = Date.UTC(2026, 9, 16, 9);
 const make = () => { const g = newGarden('扩建', { id: 'a', nick: '甲' }, t0); join(g, { id: 'b', nick: '乙' }, t0); return g; };
@@ -225,4 +227,54 @@ for (const order of [['factory', 'home_land'], ['home_land', 'factory']] as cons
 }
 
 assert.ok(PROJECTS.every((p) => p.hours >= 12 && p.hours <= 24), 'building takes half a day to a day');
+// ---- the construction page's next step follows the site, then the project closest to being paid for ----
+{
+  const g = make();
+  g.petals = 0; g.warehouse.stock = {};
+  let step = nextStep(g, 'a', t0);
+  assert.equal(step.kind, 'save');
+  assert.equal(step.project?.id, 'farm');
+  assert.match(step.detail ?? '', /花瓣.*原木.*石头/, 'names what is still short');
+  assert.match(step.detail ?? '', /原木从哪来/, 'and where the first missing material comes from');
+  const farm = projectOf('farm')!;
+  g.petals = farm.petals; store(g.warehouse, 'wood', farm.materials.wood!); store(g.warehouse, 'stone', farm.materials.stone!);
+  assert.equal(readiness(projectCosts(g, farm)), 1);
+  step = nextStep(g, 'a', t0);
+  assert.equal(step.kind, 'start');
+  apply(g, { op: 'layStone', project: 'farm' }, 'a', t0);
+  assert.equal(nextStep(g, 'a', t0).kind, 'deliver', 'my stone is down and the warehouse holds what the site needs');
+  assert.equal(nextStep(g, 'b', t0).kind, 'stone', 'the partner is asked for the second stone first');
+  for (const what of ['wood', 'stone', 'petals'] as const) apply(g, { op: 'deliver', what, n: 999 }, 'a', t0);
+  assert.equal(nextStep(g, 'a', t0).kind, 'partner');
+  apply(g, { op: 'layStone', project: 'farm' }, 'b', t0);
+  step = nextStep(g, 'a', t0 + HOUR);
+  assert.equal(step.kind, 'building');
+  assert.match(step.title, /农场岛正在施工，还要 11 小时/);
+}
+// ---- the recommendation prefers the project closest to ready, and groups follow the map's regions ----
+{
+  const g = make();
+  g.expansion.built.push({ project: 'farm', at: t0, by: ['a', 'b'], names: ['甲', '乙'] });
+  normalize(g, t0);
+  g.petals = 0; g.warehouse.stock = { egg: 6, wood: 20, stone: 10 };
+  // the pigsty needs eggs the garden already holds; the land expansion still needs stone and petals
+  assert.deepEqual(availableProjects(g).map(p => p.id).sort(), ['home_land', 'pigsty']);
+  assert.equal(recommendedProject(g)?.id, 'pigsty');
+  assert.deepEqual(byRegion(availableProjects(g)).map(group => group.label), ['庄园']);
+}
+// ---- waiting projects keep their names only once their island is on the map ----
+{
+  const g = make();
+  for (const project of ['farm', 'pigsty', 'barn', 'factory', 'sawmill', 'brick_kiln', 'sailboat_platform_1', 'resource-beach', 'glass_workshop', 'factory_2', 'volcano_anchor', 'resource-volcano', 'blacksmith'] as const) {
+    g.expansion.built.push({ project, at: t0, by: ['a', 'b'], names: ['甲', '乙'] });
+  }
+  normalize(g, t0);
+  const raw = constructionWaiting(g);
+  assert.ok(raw.length, 'a logistics gate is waiting');
+  for (const w of waitingProjects(g)) {
+    const project = raw.find(r => r.reason === w.reason)!.project;
+    if (!g.islands.some(i => i.id === project.island)) assert.equal(w.name, '新的岛屿工程', `${project.id} stays unnamed until its island is shown`);
+  }
+}
+
 console.log('expansion: warehouse, plan, foundation stones, deliveries, building time, blackboard fallback and pacing passed');
