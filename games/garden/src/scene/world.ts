@@ -62,6 +62,8 @@ import { BASE_MAT } from './artisan';
 import { GRASS_BY_SEASON } from './scenery';
 import type { TreeKind } from '../sim';
 import { WeatherFx } from './weatherfx';
+import { withLightPools, lightPools, POOL_COUNT } from './light-pools';
+import { shadowFrame, wetnessStep, particleLight, moonStrength, frostCover, lampFlicker, poolStrength, poolRadius, moonlight, RAIN_STRENGTH, SHADOW_HALF_MAX, type ShadowFrame } from './sky-light';
 import type { WeatherKind } from '../sim';
 import { NoteHints } from './note-hints';
 import { decorModel, problemModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
@@ -119,9 +121,6 @@ const PORCH_Y = 0.19; // the detailed cottage's porch floor (cottage-shell.json 
 /** Decorations drawn from Yongkang's models (models/decor/<kind>.glb); the rest stay code-built. */
 const MODEL_DECOR = new Set<DecorKind>(['arch', 'swing', 'windmill', 'scarecrow']);
 export const SEASON: 'spring' | 'summer' | 'autumn' | 'winter' = seasonAt().season;
-/** Leaves turn gradually: over a season's last weeks part of the canopy takes the next season's colours. */
-const LEAVES_NOW = (() => { const s = seasonAt(); return blendPalette(TREE_BY_SEASON[s.season], TREE_BY_SEASON[s.next], s.w); })();
-
 const flat = (opts: Record<string, unknown> = {}) => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0, ...opts });
 
 // ---------- time of day ----------
@@ -211,6 +210,17 @@ function weatherPal(p: Pal, o: number, night: boolean): Pal {
   return { ...p, skyTop: mix(p.skyTop, grey, o * 0.85), skyHorizon: mix(p.skyHorizon, greyH, o * 0.8), sun: mix(p.sun, '#efe6dc', o * 0.6),
     sunI: p.sunI * (1 - 0.68 * o), hemiSky: mix(p.hemiSky, '#d2cac3', o * 0.5), hemiI: p.hemiI * (1 - 0.06 * o), sea: mix(p.sea, night ? '#171b26' : '#6d727a', o * 0.7),
     stars: p.stars * (1 - o), exposure: p.exposure * (1 - 0.06 * o), glow: Math.max(p.glow, o > 0.7 && !night ? 0.25 : 0) };
+}
+
+/**
+ * Winter light: a paler, cooler blue sky over a soft rosy horizon, a warm low sun, cool bright fill (as if
+ * light bounces off frost), and a deeper blue night. Applied before the weather greys, so a grey day stays grey.
+ */
+function winterPal(p: Pal, night: boolean): Pal {
+  const mix = (a: string, b: string, k: number) => '#' + new Color(a).lerp(new Color(b), k).getHexString();
+  if (night) return { ...p, skyTop: mix(p.skyTop, '#0c1838', 0.35), skyHorizon: mix(p.skyHorizon, '#2a3d6e', 0.3), hemiSky: mix(p.hemiSky, '#8098cc', 0.3) };
+  return { ...p, skyTop: mix(p.skyTop, '#8fb3e2', 0.35), skyHorizon: mix(p.skyHorizon, '#f4e2df', 0.3), sun: mix(p.sun, '#ffd6a0', 0.3),
+    hemiSky: mix(p.hemiSky, '#e3edff', 0.35), hemiGround: mix(p.hemiGround, '#a4abb8', 0.3), exposure: p.exposure + 0.03 };
 }
 
 /**
@@ -390,24 +400,40 @@ export class World {
   private groundMat = flat({ side: DoubleSide });
   /** 0..1: how much snow lies on upward-facing ground (lit like the grass, so it never glows at night). */
   private snowU = { value: 0 };
+  /** 0..1: how wet upward-facing ground looks after rain (darker and a little glossier); dries off slowly. */
+  private wetU = { value: 0 };
+  private wetness = 0;
+  /** Winter frost target (snow-cover units), set in applyTime from the hour; see frostCover. */
+  private frostWant = 0;
   private initSnow() {
     BASE_MAT.onBeforeCompile = this.groundMatSnow;
     BASE_MAT.needsUpdate = true;
     this.groundMat.onBeforeCompile = this.groundMatSnow;
   }
-  private groundMatSnow = (sh: { uniforms: Record<string, unknown>; fragmentShader: string }) => {
+  private groundMatSnow = (sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => {
     {
       sh.uniforms.uSnow = this.snowU;
-      sh.fragmentShader = 'uniform float uSnow;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      sh.uniforms.uWet = this.wetU;
+      sh.fragmentShader = 'uniform float uSnow;\nuniform float uWet;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         float snowUp = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+        // rain darkens what faces the sky, slightly cooler, so wet grass and paths read as soaked, not as night
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.82, 0.86), uWet * smoothstep(0.5, 0.85, snowUp));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.85, 0.83), uSnow * smoothstep(0.5, 0.82, snowUp));`);
+      withLightPools(sh);
     };
   }
   private snowCover = 0;
   private hemiBase = 1;
   private low = false;
 
-  constructor(private canvasParent: HTMLElement) {
+  readonly season: art.Season;
+  private readonly leaves: string[];
+
+  constructor(private canvasParent: HTMLElement, season?: art.Season) {
+    const current = seasonAt();
+    this.season = season ?? current.season;
+    this.leaves = blendPalette(TREE_BY_SEASON[this.season], TREE_BY_SEASON[current.next], season ? 0 : current.w);
+    this.landscape = new Landscape(this.season, this.leaves);
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: true });
     this.renderer.setPixelRatio(this.pixelRatio(innerWidth, innerHeight));
     this.renderer.toneMapping = ACESFilmicToneMapping;
@@ -475,13 +501,13 @@ export class World {
     this.sea = this.makeSea();
     this.buildDistant();
     this.railway = new RailwayScene(this.scene, this.lanternMat);
-    this.airport = new AirportScene(this.scene, SEASON);
-    this.industry = new IndustryScene(() => this.islandGroup('factory'), this.groundMat, this.lanternMat, SEASON);
+    this.airport = new AirportScene(this.scene, this.season);
+    this.industry = new IndustryScene(() => this.islandGroup('factory'), this.groundMat, this.lanternMat, this.season);
     this.resourceIsland = new ResourceIslandScene(this.scene, this.lanternMat);
     this.volcanoIsland = new VolcanoIslandScene(this.scene, this.lanternMat);
     this.snowIsland = new SnowIslandScene(this.scene, this.lanternMat);
     this.tropicalIsland = new TropicalIslandScene(this.scene);
-    this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, SEASON, LEAVES_NOW);
+    this.farm = new FarmScene(() => this.islandGroup(FARM), this.groundMat, this.lanternMat, this.season, this.leaves);
     this.buildMilkCup();
     // No clouds (BD-294 follow-up): weather reads through the sky, fog, light and particles.
     this.scene.add(this.signs);
@@ -489,7 +515,7 @@ export class World {
     this.scene.add(this.birdFlights);
     this.scene.add(this.wfx.group);
     this.initSnow();
-    this.seasonFx = new SeasonFx(SEASON, SPOT_POS.chimney.p.clone(), [{ x: 5.2, y: 3.4, z: -3.5, r: 1.1, kind: 'tree', id: 'native-tree:large' }, { x: 6.6, y: 2.2, z: -1.2, r: 0.7, kind: 'tree', id: 'native-tree:small' }]);
+    this.seasonFx = new SeasonFx(this.season, SPOT_POS.chimney.p.clone(), [{ x: 5.2, y: 3.4, z: -3.5, r: 1.1, kind: 'tree', id: 'native-tree:large' }, { x: 6.6, y: 2.2, z: -1.2, r: 0.7, kind: 'tree', id: 'native-tree:small' }]);
     this.scene.add(this.seasonFx.group);
     this.post = new Post(this.renderer, this.scene, this.camera);
     this.resize();
@@ -503,7 +529,7 @@ export class World {
   private seasonFx!: SeasonFx;
   private grass!: import('three').InstancedMesh;
   private lawnDetail: Group | null = null;
-  readonly landscape = new Landscape(SEASON, LEAVES_NOW);
+  readonly landscape: Landscape;
   private clearedLandscape: readonly string[] = [];
   private regrownLandscape: ReadonlyMap<string, number> = new Map();
   private landscapeKey = '';
@@ -529,13 +555,17 @@ export class World {
   private makeSky() {
     const mat = new ShaderMaterial({
       side: BackSide, depthWrite: false, fog: false, toneMapped: false, // the sky shows its palette colours as authored
-      uniforms: { top: { value: new Color() }, horizon: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sunCol: { value: new Color() }, glow: { value: 0 } },
+      uniforms: { top: { value: new Color() }, horizon: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sunCol: { value: new Color() }, glow: { value: 0 }, flash: { value: 0 }, moon: { value: 0 } },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol; uniform float glow; varying vec3 vDir;
+      fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol; uniform float glow; uniform float flash; uniform float moon; varying vec3 vDir;
         void main(){ float h = clamp(vDir.y, -0.2, 1.0); vec3 c = mix(horizon, top, pow(max(h,0.0), 0.55));
           c = mix(c, horizon * vec3(0.9, 0.94, 1.03), smoothstep(0.0, 0.2, -vDir.y)); // a cooler haze under the islands
           float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
           c += sunCol * (pow(s, 600.0) * 1.6 + pow(s, 12.0) * 0.35 * (1.0 - glow*0.6));
+          // at night the "sun" direction is the moon: a soft pale disc with a faint halo
+          c += vec3(0.98, 0.95, 0.86) * moon * (smoothstep(0.99962, 0.99978, s) * 0.95 + pow(s, 220.0) * 0.12);
+          // lightning lights the whole cloud deck for a moment, a little brighter overhead
+          c += vec3(0.62, 0.66, 0.86) * min(flash, 1.0) * (0.3 + 0.25 * max(h, 0.0));
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -625,13 +655,13 @@ export class World {
     const R = homeOutline(1);
     // the island itself (its own material so snow can settle on it)
     const ground = new Geo();
-    art.island(ground, R, 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
+    art.island(ground, R, 0, 0, 0, 6.4, 89, this.season, { vines: 36, pillars: 34, stones: 0 });
     const gm = new Mesh(ground.geometry('all')!, this.groundMat);
     gm.receiveShadow = true; this.homeTerrain = gm;
     this.islandGroup(HOME).add(gm);
 
     // rock-and-grass chunks floating around the island
-    this.debris = new Debris(this.groundMat, SEASON, [Math.atan2(ISLET_C.z, ISLET_C.x), Math.atan2(12, 9)]);
+    this.debris = new Debris(this.groundMat, this.season, [Math.atan2(ISLET_C.z, ISLET_C.x), Math.atan2(12, 9)]);
     this.scene.add(this.debris.group);
 
     const g = new Geo();
@@ -684,7 +714,7 @@ export class World {
     // the wheelbarrow, barrel and watering can on the lawn are ordinary decorations now (sim.ts STARTER_DECOR)
     const blocked = landscapeBlocked;
     // swaying grass blades (GPU); fewer on slow devices
-    const [g1, g2, g3] = GRASS_BY_SEASON[SEASON];
+    const [g1, g2, g3] = GRASS_BY_SEASON[this.season];
     this.grass = grassField(R, blocked, LANDSCAPE_GRASS_COUNT, [g2, g3, '#a7bf66', g2, '#86a44f']);
     this.scene.add(this.grass);
     this.rebuildLawnDetail(1);
@@ -747,7 +777,7 @@ export class World {
     if (level !== this.homeTerrainLevel) {
       this.homeTerrainLevel = level;
       const ground = new Geo();
-      art.island(ground, level === 3 ? manorGrassOutline : homeOutline(level), 0, 0, 0, 6.4, 89, SEASON, { vines: 36, pillars: 34, stones: 0 });
+      art.island(ground, level === 3 ? manorGrassOutline : homeOutline(level), 0, 0, 0, 6.4, 89, this.season, { vines: 36, pillars: 34, stones: 0 });
       this.homeTerrain.geometry.dispose(); this.homeTerrain.geometry = ground.geometry('all')!;
     }
     const isletK = isletScale(level);
@@ -799,7 +829,7 @@ export class World {
     const details = new Geo();
     art.lawnDetail(details, new Rand(4242), homeOutline(1), (x, z) =>
       landscapeBlocked(x, z) || (pondShape === 1 ? Math.hypot(x - POND_C.x, z - POND_C.z) < 2.3 : inPond(x, z, pondShape, .16)),
-    0, SEASON);
+    0, this.season);
     this.lawnDetail = this.addGeo(details);
   }
 
@@ -935,16 +965,19 @@ export class World {
     art.lantern(lv3Beds, lx, lz, 0, .72);
     this.isletBedsLv3 = this.addGeo(lv3Beds, this.lanternMat, isletGroup);
     this.isletBedsLv3.visible = false;
+    this.isletLantern = new PointLight('#ffcf95', 0, 4.2, 2);
+    this.isletLantern.position.set(lx, .47, lz);
+    this.isletBedsLv3.add(this.isletLantern);
   }
   private isletTerrain!: Mesh;
   private isletGround(k: number) {
     const islet = new Geo();
-    art.island(islet, k === 1 ? isletOutline : a => isletOutline(a) * k, 0, 0, 0, 2.6 * k, 990, SEASON, { vines: 10, pillars: 9, stones: k === 1 ? 28 : 18 });
+    art.island(islet, k === 1 ? isletOutline : a => isletOutline(a) * k, 0, 0, 0, 2.6 * k, 990, this.season, { vines: 10, pillars: 9, stones: k === 1 ? 28 : 18 });
     return islet.geometry('all')!;
   }
   private buildGardenIslet() {
     if (this.islandGroups.has(GARDEN_ISLET)) return;
-    const { ground, detail } = gardenIslet(SEASON, TREE_BY_SEASON[SEASON]);
+    const { ground, detail } = gardenIslet(this.season, TREE_BY_SEASON[this.season]);
     const group = this.islandGroup(GARDEN_ISLET);
     const land = new Mesh(ground.geometry('all')!, this.groundMat);
     land.castShadow = land.receiveShadow = true;
@@ -953,6 +986,7 @@ export class World {
   }
   private isletBeds!: Group;
   private isletBedsLv3!: Group;
+  private isletLantern!: PointLight;
 
 
   private distantScenery = new Group();
@@ -961,16 +995,16 @@ export class World {
   private backgroundIslets: Group | null = null;
   private buildDistant() {
     const g = new Geo(), r = new Rand(77), lg = new Geo();
-    const leaves = TREE_BY_SEASON[SEASON];
+    const leaves = TREE_BY_SEASON[this.season];
     const isl = (x: number, y: number, z: number, s: number, seed: number, into = g) => {
       const R = (a: number) => (4 * s) * (1 + 0.08 * Math.sin(a * 3 + seed)) * Math.hypot(Math.cos(a), 0.85 * Math.sin(a));
-      art.island(into, R, x, z, y, 3.6 * s, seed, SEASON, { vines: 8, pillars: 10, stones: 22 });
+      art.island(into, R, x, z, y, 3.6 * s, seed, this.season, { vines: 8, pillars: 10, stones: 22 });
     };
     // the lighthouse island and its tree: the keeper's cottage belongs to LighthouseScene
     const lighthouseSite = ISLAND_DESIGN.lighthouse.at;
-    art.island(lg, lighthouseGrassRadius, lighthouseSite.x, lighthouseSite.z, lighthouseSite.y, 3.96, 11, SEASON,
+    art.island(lg, lighthouseGrassRadius, lighthouseSite.x, lighthouseSite.z, lighthouseSite.y, 3.96, 11, this.season,
       { vines: 8, pillars: 10, stones: 22 });
-    art.tree(lg, r, -36.4, -31.2, 0.6, leaves, SEASON === 'winter', -3);
+    art.tree(lg, r, -36.4, -31.2, 0.6, leaves, this.season === 'winter', -3);
     const lighthouseIsle = lg.toGroup({ glow: this.windowMat, cast: false, receive: false });
     lighthouseIsle.traverse((o) => { o.userData.lighthouse = true; });
     this.lighthouseIsle = lighthouseIsle;
@@ -978,12 +1012,12 @@ export class World {
     // The bare far islet behind the farm, until the finished manor's garden islet takes its place.
     const far = new Geo();
     isl(31, -6, -33, 0.9, 23, far);
-    art.tree(far, r, 31, -33, 0.9, leaves, SEASON === 'winter', -6);
-    art.tree(far, r, 33, -32, 0.6, leaves, SEASON === 'winter', -6);
+    art.tree(far, r, 31, -33, 0.9, leaves, this.season === 'winter', -6);
+    art.tree(far, r, 33, -32, 0.6, leaves, this.season === 'winter', -6);
     this.farIslet.add(far.toGroup({ cast: false, receive: false }));
     this.distantScenery.add(this.farIslet);
     isl(38, -4, 8, 0.7, 31);
-    art.tree(g, r, 38, 8, 0.7, leaves, SEASON === 'winter', -4);
+    art.tree(g, r, 38, 8, 0.7, leaves, this.season === 'winter', -4);
     isl(-38, -8, 16, 0.8, 47);
     for (let k = 0; k < 3; k++) art.shrub(g, r, -38 + r.uniform(-1, 1), 16 + r.uniform(-1, 1), 2, -8);
     const grp = g.toGroup({ glow: this.windowMat, cast: false, receive: false });
@@ -994,16 +1028,18 @@ export class World {
   }
 
   /** Real weather (or null for none): particles, sky, fog, wind. */
+  demoMode = false;
   private weatherSet = false;
-  setWeather(kind: WeatherKind | null, wind = 0) {
+  setWeather(kind: WeatherKind | null, wind = 0, immediate = false) {
     const wet = ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'];
     if (this.weatherKind && wet.includes(this.weatherKind) && (!kind || !wet.includes(kind))) this.dog.shake();
     this.weatherKind = kind;
-    if (!this.weatherSet) {
+    if (immediate || !this.weatherSet) {
       // first weather after opening the page: show it right away instead of fading in
       this.weatherSet = true;
       this.overcast = kind ? OVERCAST[kind] : 0;
-      this.snowCover = kind === 'snow' ? 0.42 : 0;
+      this.snowCover = kind === 'snow' ? 0.42 : kind === 'sleet' || kind === 'hail' ? 0.12 : 0;
+      this.snowU.value = this.snowCover / 0.42 * 0.85;
     }
     this.wind = wind;
     this.wfx.set(kind, wind, this.low);
@@ -1321,8 +1357,8 @@ export class World {
       const point = at(t);
       holder.position.set(point.x, point.y + placementElevation(t.island ?? HOME, t.x, t.z), point.z);
       // grown and young trees use the models (not in winter: the code-built ones lose their leaves); saplings stay code-built
-      const glb = t.stage && SEASON !== 'winter' ? cachedModel(`trees/${t.kind}`, redo, t.kind === 'maple' ? (o) => seasonMaple(o, SEASON) : undefined) : null;
-      const m = glb ? glb.clone(true) : treeModel(t.kind, t.stage, t.id.length * 31 + t.id.charCodeAt(0), SEASON);
+      const glb = t.stage && this.season !== 'winter' ? cachedModel(`trees/${t.kind}`, redo, t.kind === 'maple' ? (o) => seasonMaple(o, this.season) : undefined) : null;
+      const m = glb ? glb.clone(true) : treeModel(t.kind, t.stage, t.id.length * 31 + t.id.charCodeAt(0), this.season);
       if (glb) m.scale.setScalar(TREE_MODEL_SCALE[t.stage]);
       m.rotation.y = (t.id.charCodeAt(t.id.length - 1) % 12) * 0.5;
       holder.add(m);
@@ -1447,8 +1483,8 @@ export class World {
 
   /** The same model `setTrees` shows for this kind and stage (the code-built one until the model has loaded). */
   private treeGhost(kind: TreeKind, stage: 0 | 1 | 2) {
-    const glb = stage && SEASON !== 'winter' ? cachedModel(`trees/${kind}`, () => {}, kind === 'maple' ? (o) => seasonMaple(o, SEASON) : undefined) : null;
-    if (!glb) return treeModel(kind, stage, 1, SEASON);
+    const glb = stage && this.season !== 'winter' ? cachedModel(`trees/${kind}`, () => {}, kind === 'maple' ? (o) => seasonMaple(o, this.season) : undefined) : null;
+    if (!glb) return treeModel(kind, stage, 1, this.season);
     const m = glb.clone(true);
     m.scale.setScalar(TREE_MODEL_SCALE[stage]);
     const holder = new Group();
@@ -1922,7 +1958,7 @@ export class World {
     const building = g.expansion.site && projectOf(g.expansion.site.project)?.island === FARM && !g.islands.some((i) => i.id === FARM) ? FARM : null;
     this.observationGarden = g;
     this.syncBridges(shownIslands(g), building);
-    this.farm.sync(g, now);
+    this.farm.sync(g, now, this.demoMode);
     this.industry.sync(g, now);
     this.resourceIsland.sync(g, now);
     this.volcanoIsland.sync(g, now);
@@ -2034,6 +2070,29 @@ export class World {
     else if (this.framed && !this.userMoved && !this.insideHome) { this.frameScale = this.overviewScale(); this.flyTo('overview', true); } // keep the manor in frame
   }
 
+  /** Ground-to-sun direction from the last applyTime; the shadow square follows the view along it. */
+  private sunDir = new Vector3(0, 1, 0);
+  private shadowLast = { half: 0, x: NaN, y: 0, z: 0 };
+  private shadowOut: ShadowFrame = { half: 0, x: 0, y: 0, z: 0 };
+  /** True while the camera is on the far district: the shadow map is parked over the manor and not redrawn. */
+  private shadowsParked = false;
+  /**
+   * Aim the sun's shadow square at what the camera looks at and size it to the view: close views keep crisp
+   * shadows, a wide view of the expanded manor keeps them on the farm and flower islands too.
+   */
+  private frameShadows(force = false, home = this.insideHome || this.shadowsParked) {
+    const target = home ? OVERVIEW_TARGET : this.controls.target;
+    // low quality has half the shadow texels, so it keeps the square smaller to stay crisp
+    const f = shadowFrame(target, this.sunDir, home ? 0 : this.viewDist.value, this.sun.shadow.mapSize.x, this.low ? 19 : SHADOW_HALF_MAX, this.shadowOut);
+    const l = this.shadowLast;
+    if (!force && f.half === l.half && f.x === l.x && f.y === l.y && f.z === l.z) return;
+    l.half = f.half; l.x = f.x; l.y = f.y; l.z = f.z;
+    this.sun.target.position.set(f.x, f.y, f.z);
+    this.sun.position.set(f.x, f.y, f.z).addScaledVector(this.sunDir, 40);
+    const sc = this.sun.shadow.camera;
+    if (sc.right !== f.half) { sc.left = -f.half; sc.right = f.half; sc.top = f.half; sc.bottom = -f.half; sc.updateProjectionMatrix(); }
+  }
+
   private lastPal = -1;
   applyTime(force = false) {
     const d = new Date();
@@ -2043,37 +2102,44 @@ export class World {
     const { sr, ss } = this.solar();
     const night = hour >= ss + 1.5 || hour < sr - 0.5;
     const clear = night ? 0 : clearDay(hour, this.overcast, sr, ss);
-    const p = clearPal(weatherPal(palette(hour, keysFor(sr, ss)), this.overcast, night), clear);
+    const base = palette(hour, keysFor(sr, ss));
+    const p = clearPal(weatherPal(this.season === 'winter' ? winterPal(base, night) : base, this.overcast, night), clear);
+    this.frostWant = this.season === 'winter' ? frostCover(hour, sr, ss, this.wetness) : 0;
     const fog = this.weatherKind ? FOG[this.weatherKind] : undefined;
     // a soft haze always; on a clear day it sits much further out so island colours stay crisp
     const BASE: [number, number] = [45 + 40 * clear, 230 + 130 * clear];
     const fogTo: [number, number] = fog ? [Math.min(BASE[0], fog[0] + (BASE[0] - fog[0]) * (1 - this.overcast / Math.max(0.01, OVERCAST[this.weatherKind!]))), Math.min(BASE[1], fog[1])] : BASE;
     this.fogBase = fogTo;
     this.post?.mood(night ? 1 : hour > ss + 0.5 || hour < sr + 0.5 ? 0.4 : 0, this.overcast, clear);
-    const wet = this.weatherKind && ['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'].includes(this.weatherKind);
-    this.groundMat.roughness = wet ? 0.62 : 0.92;
     this.skyMat.uniforms.top.value.set(p.skyTop);
     this.skyMat.uniforms.horizon.value.set(p.skyHorizon);
     (this.scene.fog as Fog).color.set(p.skyHorizon);
     // sun path: rises in the east (+x), sets in the west; at night the "sun" is the moon, high and cool
     const day = hour >= sr && hour <= ss;
     const t = day ? (hour - sr) / Math.max(0.1, ss - sr) : ((hour - ss + 24) % 24) / Math.max(0.1, 24 - (ss - sr));
-    const elev = Math.sin(t * Math.PI) * (day ? 1.05 : 0.9) + 0.12;
+    // the winter sun stays low all day, so shadows run long across the snow-pale lawn
+    const elev = Math.sin(t * Math.PI) * (day ? (this.season === 'winter' ? 0.6 : 1.05) : 0.9) + 0.12;
     const az = (day ? 1 - t : t) * Math.PI - Math.PI / 2;
     const dir = new Vector3(Math.cos(az) * Math.cos(elev) * 0.9, Math.sin(elev), -0.55 + Math.sin(az) * 0.4).normalize();
-    this.sun.position.copy(dir).multiplyScalar(40);
-    this.sun.target.position.set(0, 0, 0);
-    this.sun.color.set(p.sun);
-    this.sun.intensity = p.sunI;
+    this.sunDir.copy(dir);
+    this.frameShadows(true);
+    // a clear night's key light is the moon: a touch brighter and cooler, so the island reads silver-blue
+    const moon = moonStrength(night, p.glow, this.overcast), ml = moonlight(p.sunI, moon);
+    this.sun.color.set(p.sun).lerp(MOON_LIGHT, ml.cool);
+    this.sun.intensity = ml.intensity;
     this.skyMat.uniforms.sunDir.value.copy(dir);
     this.skyMat.uniforms.sunCol.value.set(day ? p.sun : '#2a3360');
     this.skyMat.uniforms.glow.value = p.glow;
+    this.skyMat.uniforms.moon.value = moon;
+    this.wfx.setLight(particleLight(p.glow, this.overcast), p.skyHorizon);
     this.hemi.color.set(p.hemiSky);
     this.hemi.groundColor.set(p.hemiGround);
     this.hemi.intensity = p.hemiI;
     this.hemiBase = p.hemiI;
     this.back.intensity = 0.65 - 0.2 * p.glow;
-    this.under.intensity = (0.55 - 0.42 * p.glow) * (1 - 0.4 * this.overcast);
+    // from below: warm bounce by day; at night a soft blue glow off the sea lights the islands' undersides
+    this.under.color.copy(UNDER_DAY).lerp(UNDER_NIGHT, p.glow);
+    this.under.intensity = (0.55 - 0.42 * p.glow) * (1 - 0.4 * this.overcast) + 0.24 * p.glow * (1 - 0.5 * this.overcast);
     (this.sea.material as MeshStandardMaterial).color.set(p.sea);
     (this.sea.material as MeshStandardMaterial).emissive.set(p.sea);
     (this.stars.material as PointsMaterial).opacity = p.stars;
@@ -2086,9 +2152,80 @@ export class World {
     this.renderer.toneMappingExposure = p.exposure;
     gpu.day.value = Math.max(0, 1 - p.glow * 1.2) * (1 - 0.7 * this.overcast);
     // a fire in the hearth on winter days and autumn evenings: smoke, and warmer windows
-    const cosy = SEASON === 'winter' || (SEASON === 'autumn' && (hour >= 16.5 || hour < 9)) || ['snow', 'sleet', 'hail'].includes(this.weatherKind ?? '');
-    this.seasonFx?.setSmoke(cosy);
+    const cosy = this.season === 'winter' || (this.season === 'autumn' && (hour >= 16.5 || hour < 9)) || ['snow', 'sleet', 'hail'].includes(this.weatherKind ?? '');
+    // The smoke uses the original cottage anchor, which misses the Lv.3 roof in the preview.
+    this.seasonFx?.setSmoke(cosy && !this.demoMode);
+    // clear, cold winter days glitter with a little drifting diamond dust
+    this.seasonFx?.setSparkle(this.season === 'winter' && !night && this.overcast < 0.2);
+    if (this.isletLantern) this.isletLantern.intensity = p.glow * 5;
     if (cosy) this.windowMat.emissiveIntensity += 0.25;
+    this.nightGlow = p.glow;
+    this.updateNightLights(this.t);
+  }
+
+  /** The palette's night glow (0 day .. 1 night), kept for the per-frame lantern flicker and ground pools. */
+  private nightGlow = 0;
+  /** Everything that can leave a pool of light on the ground; rescanned every couple of seconds. */
+  private poolSrc: { o: Object3D; light: PointLight | null; color: Color; range: number }[] = [];
+  private poolScanAt = -Infinity;
+  private poolsLit = true;
+  private readonly poolV = new Vector3();
+  private readonly poolBest = Array.from({ length: POOL_COUNT }, () => ({ d: 0, i: 0, p: new Vector3() }));
+  private scanPoolSources() {
+    const src: typeof this.poolSrc = [];
+    const lamp = new Color('#ffc070');
+    // the four garden lanterns (only two carry a PointLight, for speed): their glow sprites stand in for all four
+    for (const sp of this.glowSprites) src.push({ o: sp, light: null, color: lamp, range: 8 });
+    this.scene.traverse((o) => {
+      const l = o as PointLight;
+      if (!l.isPointLight || this.lampLights.includes(l) || l.layers.isEnabled(HOME_LAYER)) return;
+      for (let a: Object3D | null = l; a; a = a.parent) if (a === this.home?.group) return; // the cottage's rooms
+      src.push({ o: l, light: l, color: l.color, range: l.distance });
+    });
+    this.poolSrc = src;
+  }
+  /**
+   * Night lamps: a gentle candle flicker on the garden's own lanterns, and warm pools of light on the ground
+   * under the nearest lamps on any island (light-pools.ts). Does nothing by day.
+   */
+  private updateNightLights(t: number) {
+    const g = this.nightGlow, pos = lightPools.pos, col = lightPools.col;
+    if (g < 0.02 || this.insideHome) {
+      if (this.poolsLit) { for (let i = 0; i < POOL_COUNT; i++) { pos[i].w = 0; col[i].setRGB(0, 0, 0); } this.poolsLit = false; }
+      return;
+    }
+    this.poolsLit = true;
+    // each PointLight flickers in step with the glow sprite of its own lantern (spots 2 and 0)
+    for (let i = 0; i < this.lampLights.length; i++) this.lampLights[i].intensity = g * 6 * lampFlicker(t, LAMP_SPOT[i] * 2);
+    for (let i = 0; i < this.glowSprites.length; i++) (this.glowSprites[i].material as SpriteMaterial).opacity = g * 0.3 * lampFlicker(t, i * 2);
+    if (this.porchLight) this.porchLight.intensity = g * (this.home.hasLv3Exterior ? 1.1 : 6) * lampFlicker(t, 11);
+    if (this.isletLantern) this.isletLantern.intensity = g * 5 * lampFlicker(t, 17);
+    if (t - this.poolScanAt > 2) { this.poolScanAt = t; this.scanPoolSources(); }
+    // keep the POOL_COUNT nearest lit lamps to what the camera looks at (insertion into a fixed list, no garbage)
+    const best = this.poolBest, target = this.controls.target;
+    let n = 0;
+    for (let i = 0; i < this.poolSrc.length; i++) {
+      const s = this.poolSrc[i];
+      if (s.light && s.light.intensity < 0.05) continue;
+      let shown = true;
+      for (let a: Object3D | null = s.o; a; a = a.parent) if (!a.visible) { shown = false; break; }
+      if (!shown) continue;
+      s.o.getWorldPosition(this.poolV);
+      const d = this.poolV.distanceToSquared(target);
+      if (d > 900 || (n === POOL_COUNT && d >= best[n - 1].d)) continue;
+      let k = Math.min(n, POOL_COUNT - 1);
+      const spare = best[k];
+      while (k > 0 && best[k - 1].d > d) { best[k] = best[k - 1]; k--; }
+      best[k] = spare; spare.d = d; spare.i = i; spare.p.copy(this.poolV);
+      if (n < POOL_COUNT) n++;
+    }
+    for (let k = 0; k < POOL_COUNT; k++) {
+      if (k >= n) { pos[k].w = 0; col[k].setRGB(0, 0, 0); continue; }
+      const s = this.poolSrc[best[k].i];
+      const intensity = s.light ? s.light.intensity : g * 6 * lampFlicker(t, best[k].i * 2);
+      pos[k].set(best[k].p.x, best[k].p.y, best[k].p.z, poolRadius(s.range));
+      col[k].copy(s.color).multiplyScalar(poolStrength(intensity) * POOL_GAIN * g);
+    }
   }
 
   private t = 0;
@@ -2142,6 +2279,13 @@ export class World {
     if (this.backgroundIslets) this.backgroundIslets.visible = !distantFocus;
     // The sunlight shadow map covers the manor only; avoid redrawing it for the far district.
     this.renderer.shadowMap.autoUpdate = !distantFocus;
+    if (distantFocus !== this.shadowsParked) {
+      // park the frozen map over the manor (as before this rig followed the view), drawn once, so moving
+      // things in the far district never keep a stale shadow
+      this.shadowsParked = distantFocus;
+      if (distantFocus) { this.frameShadows(true); this.renderer.shadowMap.needsUpdate = true; }
+    }
+    if (!distantFocus) this.frameShadows();
     this.animateExtras(t, dt);
     this.animateTrees(t, dt);
     this.fireworks.update(dt, this.night);
@@ -2154,9 +2298,17 @@ export class World {
     // weather: smooth sky changes, particles, lightning flash, snow settling on the ground
     const wantO = this.weatherKind ? OVERCAST[this.weatherKind] : 0;
     if (Math.abs(wantO - this.overcast) > 0.002) { this.overcast += (wantO - this.overcast) * Math.min(1, dt * 0.6); if (Math.floor(t * 4) !== Math.floor((t - dt) * 4)) this.applyTime(true); }
+    // Rain and snow fall around whatever the camera looks at, so the farm and flower islands get weather too.
+    this.wfx.precipitation.position.set(this.controls.target.x, 0, this.controls.target.z);
     this.wfx.update(dt, t);
     this.hemi.intensity = this.hemiBase + this.wfx.flash * 2.5;
-    const wantSnow = this.weatherKind === 'snow' ? 0.42 : this.weatherKind === 'sleet' || this.weatherKind === 'hail' ? 0.12 : 0;
+    this.skyMat.uniforms.flash.value = this.wfx.flash;
+    // wet ground soaks in during rain and dries slowly afterwards; the island gets a little glossier while wet
+    this.wetness = wetnessStep(this.wetness, RAIN_STRENGTH[this.weatherKind ?? ''] ?? 0, dt);
+    this.wetU.value = this.wetness * 0.85;
+    this.groundMat.roughness = 0.92 - 0.3 * this.wetness;
+    const wantSnow = Math.max(this.weatherKind === 'snow' ? 0.42 : this.weatherKind === 'sleet' || this.weatherKind === 'hail' ? 0.12 : 0,
+      this.wetness > 0.25 ? 0 : this.frostWant);
     this.snowCover += (wantSnow - this.snowCover) * Math.min(1, dt * (wantSnow > this.snowCover ? 0.03 : 0.08));
     this.snowU.value = Math.min(1, this.snowCover / 0.42) * 0.85;
     this.dog.update(dt, t);
@@ -2178,6 +2330,7 @@ export class World {
     for (const f of this.fx.filter((x) => x.t >= x.life)) { this.scene.remove(f.obj); f.obj.traverse((o) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); }
     this.fx = this.fx.filter((x) => x.t < x.life);
     if (Math.floor(t) !== Math.floor(t - dt)) this.applyTime();
+    this.updateNightLights(t);
     this.draw();
   }
 
@@ -2233,6 +2386,14 @@ function heartMat() {
   heartM = new SpriteMaterial({ map: t, transparent: true, depthTest: false });
   return heartM;
 }
+
+/** Moonlight tint for the night key light, and the under-island fill by day and by night. */
+const MOON_LIGHT = new Color('#c2d2ff');
+const UNDER_DAY = new Color('#d8b48c'), UNDER_NIGHT = new Color('#6d8ccc');
+/** How strongly a lamp's pool of light shows on the ground (see light-pools.ts). */
+const POOL_GAIN = 0.55;
+/** Which garden lantern (glow sprite) each lamp PointLight sits in; see buildLanterns. */
+const LAMP_SPOT = [2, 0];
 
 function glowTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;

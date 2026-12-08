@@ -238,12 +238,15 @@ export class Dog {
   private scene: Object3D | null = null;
   addTo(scene: Object3D) { this.scene = scene; scene.add(this.group, this.props, this.ball); }
 
+  private patrol = false;
+
   /** Age 0..1 (puppy → grown); puppies have bigger heads and shorter legs. */
-  setState(opts: { visible: boolean; age: number; hungry: boolean; night: boolean; waiting: boolean; mopey: boolean }) {
+  setState(opts: { visible: boolean; age: number; hungry: boolean; night: boolean; waiting: boolean; mopey: boolean; patrol?: boolean }) {
     if (!opts.visible || opts.hungry || opts.night || opts.waiting || opts.mopey) this.cancelFind();
     this.visible = opts.visible;
     if (!opts.visible) this.speed = this.movedSpeed = this.pointerTime = 0;
-    this.group.visible = this.props.visible = opts.visible;
+    this.group.visible = opts.visible;
+    this.props.visible = opts.visible && !opts.patrol;
     const size = 0.55 + 0.45 * opts.age;
     if (size !== this.size) {
       this.size = size;
@@ -256,7 +259,10 @@ export class Dog {
     if (opts.visible) this.loadModel();
     const food = this.props.getObjectByName('food');
     if (food) food.visible = !opts.hungry;
-    const changed = this.hungry !== opts.hungry || this.night !== opts.night || this.waiting !== opts.waiting || this.mopey !== opts.mopey;
+    const patrol = opts.patrol ?? false;
+    if (patrol && !this.patrol) this.position.copy(FETCH_RETURN);
+    const changed = this.patrol !== patrol || this.hungry !== opts.hungry || this.night !== opts.night || this.waiting !== opts.waiting || this.mopey !== opts.mopey;
+    this.patrol = patrol;
     this.hungry = opts.hungry; this.night = opts.night; this.waiting = opts.waiting; this.mopey = opts.mopey;
     if (!opts.visible || opts.hungry || opts.night || opts.mopey || changed) this.lifeAction = null;
     if (changed && !SPECIAL.includes(this.mode)) this.decide();
@@ -615,7 +621,7 @@ export class Dog {
   private randomSpot(minDist = 0): Vector3 {
     const from = this.group.position;
     // now and then a trip over a bridge to patrol another island (or back home from it)
-    const here = this.satelliteNear(from, 2), away = this.satellites();
+    const here = this.patrol ? null : this.satelliteNear(from, 2), away = this.patrol ? [] : this.satellites();
     if (here ? this.r() < 0.6 : away.length && this.r() < 0.12) {
       if (here) { for (let k = 0; k < 20; k++) { const a = this.r() * Math.PI * 2, d = Math.sqrt(this.r()); const p = new Vector3(Math.cos(a) * d * 6, 0, Math.sin(a) * d * 5); if (this.walkable(p.x, p.z) && p.distanceTo(from) > minDist) return p; } }
       else {
@@ -632,7 +638,7 @@ export class Dog {
       if (!this.walkable(p.x, p.z) || p.distanceTo(from) < minDist) continue;
       if (this.clearPath(from, p)) return p;
     }
-    return this.bedAt.clone().add(new Vector3(0.5, 0, 0.7));
+    return this.patrol ? FETCH_RETURN : this.bedAt.clone().add(new Vector3(0.5, 0, 0.7));
   }
 
   private clearPath(a: Vector3, b: Vector3) {
@@ -659,6 +665,7 @@ export class Dog {
   }
 
   private decide() {
+    if (this.patrol) { this.goTo(this.randomSpot(1.5)); this.mode = 'walk'; this.timer = 25; return; }
     if (this.feeding) { this.goTo(this.bowlSpot()); this.mode = 'walk'; this.timer = 30; return; }
     // Seeing someone off / welcoming them home keeps its old priority (commutes can be early or late).
     if (this.waiting) { this.goTo(this.doorWait); this.mode = 'walk'; this.timer = 30; return; }
@@ -734,7 +741,7 @@ export class Dog {
     this.pointerTime = Math.max(0, this.pointerTime - dt);
     this.movedSpeed = 0;
     this.reverseGait = false;
-    this.onFindTime?.(dt);
+    if (!this.patrol) this.onFindTime?.(dt);
     if (this.mode !== 'find_return') this.findDone = null;
     // A bark briefly plants the dog before the chase resumes. Ball-carrying and
     // other one-shot reactions retain their own mouth/pose animation.

@@ -47,12 +47,15 @@ export class FarmScene {
   private eggs = new Group();
   private marks = new Group();
   private garden: Garden | null = null;
+  private preview = false;
 
   constructor(private island: () => Group, private ground: Material, private glow: MeshStandardMaterial, private season: Season, private leaves: string[]) {}
 
   /** Bring the scene in line with the garden (cheap when nothing changed). */
-  sync(g: Garden, now: number) {
+  sync(g: Garden, now: number, preview = false) {
     this.garden = g;
+    this.preview = preview;
+    this.marks.visible = !preview;
     const level = g.islands.find((i) => i.id === FARM)?.level ?? 0;
     const site = g.expansion.site && projectOf(g.expansion.site.project)?.island === FARM ? g.expansion.site : null;
     const terrain = level ? 'farm' : site ? 'site' : '';
@@ -127,7 +130,7 @@ export class FarmScene {
         o.traverse((x) => { if ((x as Mesh).isMesh) { x.castShadow = true; x.receiveShadow = true; } });
         this.buildings[id] = o;
       } catch (e) { console.warn(`farm: ${id} model could not load`, e); }
-    })).then(() => { if (this.garden) { this.buildKey = ''; this.sync(this.garden, Date.now()); } });
+    })).then(() => { if (this.garden) { this.buildKey = ''; this.sync(this.garden, Date.now(), this.preview); } });
     await Promise.all((Object.keys(MODEL) as AnimalKind[]).map(async (k) => {
       try { this.models[k] = (await loadModel(`${base}${MODEL[k]}.glb`)).scene; }
       catch (e) { console.warn(`farm: ${k} model could not load`, e); } // no model: that animal just isn't shown
@@ -190,7 +193,7 @@ export class FarmScene {
   update(dt: number, t: number, now: number) {
     const g = this.garden;
     if (!g) return;
-    const inCoop = farmHas(g, 'coop') && !hensOut(g, now) && farmNight(g, now);
+    const inCoop = !this.preview && farmHas(g, 'coop') && !hensOut(g, now) && farmNight(g, now);
     for (const w of this.walkers) {
       const s = animalState(w.a, now), slow = s.sleepy ? 0.45 : 1;
       w.o.visible = !(w.a.kind === 'hen' && inCoop);
@@ -199,7 +202,7 @@ export class FarmScene {
         if (w.wait <= 0) {
           w.from.copy(w.o.position);
           // hens roam the whole island by day; after dark the un-herded ones wait at the coop door
-          const p = w.a.kind === 'hen' ? henNextSpot(w.o.position.x, w.o.position.z, built(g), hensOut(g, now), () => this.r.random())
+          const p = w.a.kind === 'hen' ? henNextSpot(w.o.position.x, w.o.position.z, built(g), !this.preview && hensOut(g, now), () => this.r.random())
             : roam(w.a.kind, () => this.r.random(), Number(w.a.id.slice(-1)) || 0);
           w.to.set(p.x, 0, p.z);
           w.t = 0; w.dur = Math.max(1.2, w.from.distanceTo(w.to) / ((w.a.kind === 'hen' ? 0.45 : 0.3) * slow)); w.wait = 2 + this.r.random() * (s.sleepy ? 9 : 5);
