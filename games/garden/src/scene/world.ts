@@ -1928,7 +1928,7 @@ export class World {
     const building = g.expansion.site && projectOf(g.expansion.site.project)?.island === FARM && !g.islands.some((i) => i.id === FARM) ? FARM : null;
     this.observationGarden = g;
     this.syncBridges(shownIslands(g), building);
-    this.farm.sync(g, now);
+    this.farm.sync(g, now, this.demoMode);
     this.industry.sync(g, now);
     this.resourceIsland.sync(g, now);
     this.volcanoIsland.sync(g, now);
