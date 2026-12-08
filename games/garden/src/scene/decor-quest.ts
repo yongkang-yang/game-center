@@ -84,7 +84,9 @@ const FRUIT_SHAPE = new LatheGeometry([[0, -0.05], [0.035, -0.045], [0.052, -0.0
 export function goldenTree(seed: number, glow?: Material): Group {
   const g = new Geo(), r = new Rand(seed * 19 + 11);
   const BARK = '#94643f', BARK2 = '#a8754a';
-  g.ell(0, 0.02, 0, 0.36, 0.06, 0.34, P.leaf3, 9, 3);
+  // a low mossy root mound, a few soft lumps rather than one flat disc
+  g.ell(0, 0.0, 0, 0.27, 0.07, 0.25, P.grass3, 8, 3);
+  for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.8; g.ell(Math.cos(a) * 0.18, 0.0, Math.sin(a) * 0.17, 0.1, 0.045, 0.09, r.choice([P.grass, P.grass3, P.lip]), 6, 3); }
   for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.3; g.cyl([0, 0.1, 0], [Math.cos(a) * 0.22, 0.01, Math.sin(a) * 0.2], 0.035, BARK, 5, 0.012); }
   const trunk: V3[] = linspace(0, 1, 6).map((t) => [Math.sin(t * 2.6) * 0.04, t * 0.72, Math.cos(t * 2.2) * 0.03 - 0.03] as V3);
   for (let i = 0; i < trunk.length - 1; i++) g.cyl(trunk[i], trunk[i + 1], 0.075 * (1 - i / 7), i % 2 ? BARK : BARK2, 7, 0.075 * (1 - (i + 1) / 7));
