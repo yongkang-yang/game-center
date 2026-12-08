@@ -6,9 +6,9 @@ import { projectMessageStyles, visibleNote } from './garden-message-styles.js';
 import { warehouseMemberView } from '../games/garden/src/warehouse.js';
 import { emptyMysteries, rainingNow, BOTTLE_TEXT_MAX, type QuestId, type QuestVerb, type QuestInstance, type Contribution, type MysteryItem, type QuestDefinition, type QuestPresentation, type QuestMark } from '../games/garden/src/mysteries.js';
 import type { Garden, DecorKind } from '../games/garden/src/sim.js';
-import { GardenError, dayOf, defaultPetBed } from '../games/garden/src/sim.js';
-import { homePondShape, pondCenter, pondPoint } from '../games/garden/src/home-expansion.js';
-import { LANDSCAPE, landscapeItem } from '../games/garden/src/landscape.js';
+import { GardenError, dayOf, defaultPetBed, ballSpotOk, wxz } from '../games/garden/src/sim.js';
+import { homePondShape, homeTerrainLevel, pondCenter, pondPoint } from '../games/garden/src/home-expansion.js';
+import { LANDSCAPE, landscapeItem, landscapePosition } from '../games/garden/src/landscape.js';
 import { HOME, pointWorld, type IslandId, type IslandPoint } from '../games/garden/src/islands.js';
 
 /** Where the old chest lies half-buried (under the big old tree) and where the treasure map's X is (between the pond and the path). */
@@ -20,7 +20,7 @@ export const DIG_RADIUS = 0.75;
 /** The dog's old letter points under the lighthouse: a loose heap of earth at the tower's foot (lighthouse island). */
 export const LETTER_AT = { island: 'lighthouse', x: 1.3, z: 0.95 } as const;
 /** The empty bottle lies on the lighthouse island's shore, by the port. */
-export const SHORE_BOTTLE_AT = { island: 'lighthouse', x: -0.9, z: 2.75 } as const;
+export const SHORE_BOTTLE_AT = { island: 'lighthouse', x: 2.6, z: 1.9 } as const;
 /** After the rain, the little rainbow stands on the main island's edge. */
 export const RAINBOW_AT = { island: HOME, x: 6.2, z: 1.6 } as const;
 export const MARK_RADIUS = 0.9;
@@ -126,6 +126,20 @@ function joinShared(g: Garden, id: QuestId, who: string, now: number) {
   if (!q.participants.includes(who)) q.participants.push(who);
   return q;
 }
+/** A clear patch of lawn beside the dog's bed for the envelope: where a ball could land, and out from under
+ *  the decorations and trees around it (the starter wheelbarrow stands right next to the default bed). */
+function envelopeSpot(g: Garden): IslandPoint {
+  const bed = g.pet?.bed ?? defaultPetBed(g), terrain = homeTerrainLevel(g), pond = homePondShape(g);
+  const clear = (w: { x: number; z: number }, list: { island?: IslandId; x: number; z: number }[], r: number) =>
+    list.every((o) => { const p = wxz(o, terrain); return Math.hypot(p.x - w.x, p.z - w.z) >= r; });
+  for (const [dx, dz] of [[1.05, 1.05], [1.4, 1.05], [0.7, 1.4], [-1.05, 0], [-1.05, -1.2], [0.7, -0.35], [-0.75, 0.55], [0.45, 0.8]]) {
+    const at = { island: bed.island, x: round2(bed.x + dx), z: round2(bed.z + dz) }, w = wxz(at, terrain);
+    const scenery = LANDSCAPE.filter((i) => i.kind !== 'grass' && i.kind !== 'flower' && !g.cleared.includes(i.id))
+      .every((i) => { const p = landscapePosition(i, pond, terrain); return Math.hypot(p.x - w.x, p.z - w.z) >= i.radius + 0.3; });
+    if (ballSpotOk(g, w.x, w.z) && scenery && clear(w, g.decor, 0.65) && clear(w, g.trees, 0.85)) return at;
+  }
+  return { island: bed.island, x: round2(bed.x + 1.05), z: round2(bed.z + 1.05) };
+}
 const slot = (q: QuestInstance, who: string) => (q.participants.indexOf(who) === 0 ? 'A' : 'B');
 const round2 = (v: number) => Math.round(v * 100) / 100;
 const hash01 = (text: string) => { let h = 2166136261; for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
@@ -167,8 +181,8 @@ export function mysteryEvent(g: Garden, kind: MysteryEventKind, who: string, now
     const n = Number(f.plays?.at ?? 0) + 1;
     f.plays = { memberId: who, eventId: 'count', at: n };
     if (hash01(`${g.createdAt}:${who}:${n}:letter`) < 0.3 || n >= 3) {
-      const q = unlock(g, 'dog_letter', who, now), bed = g.pet.bed ?? defaultPetBed(g);
-      q.spot = { island: bed.island, x: round2(bed.x - 0.25), z: round2(bed.z + 0.95) };
+      const q = unlock(g, 'dog_letter', who, now);
+      q.spot = envelopeSpot(g);
       mark(q, 'envelope', c);
     }
   }

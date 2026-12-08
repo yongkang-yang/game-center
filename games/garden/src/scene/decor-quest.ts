@@ -152,9 +152,9 @@ export function questObjectModel(kind: QuestMarkKind, seed = 1): Group {
     }
     case 'letter_mound': {
       // a heap of loose earth with the green top of something old showing
-      g.ell(0, 0.01, 0, 0.42, 0.1, 0.34, P.soil2, 9, 3);
-      for (let k = 0; k < 8; k++) g.ell(r.uniform(-0.32, 0.32), 0.05, r.uniform(-0.26, 0.26), r.uniform(0.04, 0.08), 0.035, r.uniform(0.04, 0.07), r.choice([P.soil, P.soil2, '#8a6a45']), 6, 3);
-      g.lathe(0.12, 0.06, -0.02, [[0.1, 0], [0.085, 0.04], [0.05, 0.07], [0, 0.08]], POST2, 9);
+      g.ell(0, 0.01, 0, 0.42, 0.16, 0.34, P.soil2, 9, 4);
+      for (let k = 0; k < 8; k++) g.ell(r.uniform(-0.3, 0.3), 0.08, r.uniform(-0.24, 0.24), r.uniform(0.04, 0.08), 0.035, r.uniform(0.04, 0.07), r.choice([P.soil, P.soil2, '#8a6a45']), 6, 3);
+      g.lathe(0.12, 0.11, -0.02, [[0.1, 0], [0.085, 0.04], [0.05, 0.07], [0, 0.08]], POST2, 9);
       return g.toGroup({ cast: true, receive: true });
     }
     case 'rainbow': {
