@@ -2784,7 +2784,7 @@ $('btnSpin').addEventListener('click', () => { setSpin(!world.spin); sfx.tap(); 
 $('btnReset').addEventListener('click', () => { if (world.dogObservation.active) world.stopFollowingDog(); else setView('overview'); sfx.tap(); });
 // zooming with the wheel or a pinch also counts as looking around freely
 world.onUserMove = () => {
-  if (demoScene) $('demoFlowers').setAttribute('aria-pressed', 'false');
+  if (demoScene) syncDemoView('overview');
   else if (garden && !down?.painting) { $('btnReset').hidden = false; setSpin(false); }
 };
 /** After the player drags the view themselves, no preset is selected any more. */
@@ -2951,10 +2951,14 @@ for (const button of demoWeather) button.addEventListener('click', () => {
   if (demoScene && kind) setDemoWeather(kind);
 });
 
-$('demoFlowers').addEventListener('click', () => {
-  const closeUp = $('demoFlowers').getAttribute('aria-pressed') !== 'true';
-  $('demoFlowers').setAttribute('aria-pressed', String(closeUp));
-  world.flyTo(closeUp ? 'garden' : 'overview');
+const demoViews = [...demoPanel.querySelectorAll<HTMLButtonElement>('[data-demo-view]')];
+function syncDemoView(view: CamView) {
+  for (const button of demoViews) button.setAttribute('aria-pressed', String(button.dataset.demoView === view));
+}
+for (const button of demoViews) button.addEventListener('click', () => {
+  const view = button.getAttribute('aria-pressed') === 'true' ? 'overview' : button.dataset.demoView as CamView;
+  syncDemoView(view);
+  world.flyTo(view);
 });
 $('demoNight').addEventListener('click', () => {
   const night = !world.night;
@@ -2968,7 +2972,7 @@ function openDemo() {
   world.hourOverride ??= 13;
   setDemoWeather(forcedWeather ?? 'clear');
   $('demoNight').setAttribute('aria-pressed', String(world.night));
-  $('demoFlowers').setAttribute('aria-pressed', 'false');
+  syncDemoView('overview');
   demoPanel.hidden = false;
   $('demoBack').hidden = false;
 }

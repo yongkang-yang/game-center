@@ -1,3 +1,5 @@
+import { settleFarm } from './farm';
+import { FARM, ISLAND_DESIGN } from './islands';
 import { HOME_PROJECTS, syncHomeProgress } from './home-expansion';
 import { boardToday, hiddenManorScenery, newGarden, PLOTS, shownIslands, type SpeciesId } from './sim';
 import { buildPlant } from './scene/plants';
@@ -11,8 +13,10 @@ export function createDemoScene(world: World) {
   const now = Date.now();
   const preview = newGarden('花园演示', { id: 'preview', nick: '访客' }, now);
   preview.isletOpen = true;
-  preview.expansion.built = HOME_PROJECTS.map(project => ({ project, at: now, by: [], names: [] }));
+  preview.islands.push({ ...ISLAND_DESIGN[FARM], level: 3 });
+  preview.expansion.built = ([...HOME_PROJECTS, 'farm', 'pigsty', 'barn'] as const).map(project => ({ project, at: now, by: [], names: [] }));
   syncHomeProgress(preview);
+  settleFarm(preview, now);
 
   const updateExpansion = () => {
     world.setIsletOpen(true);
