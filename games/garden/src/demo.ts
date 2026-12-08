@@ -27,6 +27,10 @@ export function createDemoScene(world: World) {
   world.syncManor(preview, now, false);
   world.setLandscape(hiddenManorScenery(preview));
   world.setFish(preview.fish, now, false, false, false);
+  world.dog.setLifeContext('preview', now);
+  world.dog.setGarden(preview);
+  const dogState = { visible: true, age: 1, hungry: false, night: false, waiting: false, mopey: false };
+  world.dog.setState({ ...dogState, patrol: true });
   world.board.set({ ...boardToday(preview, now), big: 'Duet Garden', small: '花园演示' }, preview.chalk);
 
   for (let i = 0; i < PLOTS; i++) {
@@ -44,6 +48,7 @@ export function createDemoScene(world: World) {
     },
     dispose() {
       world.demoMode = false;
+      world.dog.setState({ ...dogState, visible: false });
       world.wfx.precipitation.position.set(0, 0, 0);
       for (let i = 0; i < PLOTS; i++) world.setPlant(i, null);
       world.hourOverride = originalHour;
