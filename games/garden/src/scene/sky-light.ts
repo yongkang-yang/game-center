@@ -78,3 +78,13 @@ export function particleLight(glow: number, overcast: number): number {
 export function moonStrength(night: boolean, glow: number, overcast: number): number {
   return night ? Math.max(0, glow) * Math.max(0, 1 - overcast * 1.4) : 0;
 }
+
+/**
+ * Winter frost on upward-facing ground and roofs, in the same units as World's snow cover (0.42 = full snow):
+ * thickest overnight and at dawn, thin through the warm middle of the day, and melted away by rain.
+ */
+export function frostCover(hour: number, sunrise: number, sunset: number, wet: number): number {
+  const ramp = (x: number) => Math.min(1, Math.max(0, x));
+  const midday = ramp((hour - (sunrise + 1)) / 2) * ramp((sunset - 0.5 - hour) / 2);
+  return (0.17 - 0.1 * midday) * (1 - ramp(wet / 0.25));
+}

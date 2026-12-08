@@ -62,7 +62,7 @@ import { BASE_MAT } from './artisan';
 import { GRASS_BY_SEASON } from './scenery';
 import type { TreeKind } from '../sim';
 import { WeatherFx } from './weatherfx';
-import { shadowFrame, wetnessStep, particleLight, moonStrength, RAIN_STRENGTH, SHADOW_HALF_MAX, type ShadowFrame } from './sky-light';
+import { shadowFrame, wetnessStep, particleLight, moonStrength, frostCover, RAIN_STRENGTH, SHADOW_HALF_MAX, type ShadowFrame } from './sky-light';
 import type { WeatherKind } from '../sim';
 import { NoteHints } from './note-hints';
 import { decorModel, problemModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
@@ -209,6 +209,17 @@ function weatherPal(p: Pal, o: number, night: boolean): Pal {
   return { ...p, skyTop: mix(p.skyTop, grey, o * 0.85), skyHorizon: mix(p.skyHorizon, greyH, o * 0.8), sun: mix(p.sun, '#efe6dc', o * 0.6),
     sunI: p.sunI * (1 - 0.68 * o), hemiSky: mix(p.hemiSky, '#d2cac3', o * 0.5), hemiI: p.hemiI * (1 - 0.06 * o), sea: mix(p.sea, night ? '#171b26' : '#6d727a', o * 0.7),
     stars: p.stars * (1 - o), exposure: p.exposure * (1 - 0.06 * o), glow: Math.max(p.glow, o > 0.7 && !night ? 0.25 : 0) };
+}
+
+/**
+ * Winter light: a paler, cooler blue sky over a soft rosy horizon, a warm low sun, cool bright fill (as if
+ * light bounces off frost), and a deeper blue night. Applied before the weather greys, so a grey day stays grey.
+ */
+function winterPal(p: Pal, night: boolean): Pal {
+  const mix = (a: string, b: string, k: number) => '#' + new Color(a).lerp(new Color(b), k).getHexString();
+  if (night) return { ...p, skyTop: mix(p.skyTop, '#0c1838', 0.35), skyHorizon: mix(p.skyHorizon, '#2a3d6e', 0.3), hemiSky: mix(p.hemiSky, '#8098cc', 0.3) };
+  return { ...p, skyTop: mix(p.skyTop, '#8fb3e2', 0.35), skyHorizon: mix(p.skyHorizon, '#f4e2df', 0.3), sun: mix(p.sun, '#ffd6a0', 0.3),
+    hemiSky: mix(p.hemiSky, '#e3edff', 0.35), hemiGround: mix(p.hemiGround, '#a4abb8', 0.3), exposure: p.exposure + 0.03 };
 }
 
 /**
@@ -391,6 +402,8 @@ export class World {
   /** 0..1: how wet upward-facing ground looks after rain (darker and a little glossier); dries off slowly. */
   private wetU = { value: 0 };
   private wetness = 0;
+  /** Winter frost target (snow-cover units), set in applyTime from the hour; see frostCover. */
+  private frostWant = 0;
   private initSnow() {
     BASE_MAT.onBeforeCompile = this.groundMatSnow;
     BASE_MAT.needsUpdate = true;
@@ -2087,7 +2100,9 @@ export class World {
     const { sr, ss } = this.solar();
     const night = hour >= ss + 1.5 || hour < sr - 0.5;
     const clear = night ? 0 : clearDay(hour, this.overcast, sr, ss);
-    const p = clearPal(weatherPal(palette(hour, keysFor(sr, ss)), this.overcast, night), clear);
+    const base = palette(hour, keysFor(sr, ss));
+    const p = clearPal(weatherPal(this.season === 'winter' ? winterPal(base, night) : base, this.overcast, night), clear);
+    this.frostWant = this.season === 'winter' ? frostCover(hour, sr, ss, this.wetness) : 0;
     const fog = this.weatherKind ? FOG[this.weatherKind] : undefined;
     // a soft haze always; on a clear day it sits much further out so island colours stay crisp
     const BASE: [number, number] = [45 + 40 * clear, 230 + 130 * clear];
@@ -2100,7 +2115,8 @@ export class World {
     // sun path: rises in the east (+x), sets in the west; at night the "sun" is the moon, high and cool
     const day = hour >= sr && hour <= ss;
     const t = day ? (hour - sr) / Math.max(0.1, ss - sr) : ((hour - ss + 24) % 24) / Math.max(0.1, 24 - (ss - sr));
-    const elev = Math.sin(t * Math.PI) * (day ? 1.05 : 0.9) + 0.12;
+    // the winter sun stays low all day, so shadows run long across the snow-pale lawn
+    const elev = Math.sin(t * Math.PI) * (day ? (this.season === 'winter' ? 0.6 : 1.05) : 0.9) + 0.12;
     const az = (day ? 1 - t : t) * Math.PI - Math.PI / 2;
     const dir = new Vector3(Math.cos(az) * Math.cos(elev) * 0.9, Math.sin(elev), -0.55 + Math.sin(az) * 0.4).normalize();
     this.sunDir.copy(dir);
@@ -2133,6 +2149,8 @@ export class World {
     const cosy = this.season === 'winter' || (this.season === 'autumn' && (hour >= 16.5 || hour < 9)) || ['snow', 'sleet', 'hail'].includes(this.weatherKind ?? '');
     // The smoke uses the original cottage anchor, which misses the Lv.3 roof in the preview.
     this.seasonFx?.setSmoke(cosy && !this.demoMode);
+    // clear, cold winter days glitter with a little drifting diamond dust
+    this.seasonFx?.setSparkle(this.season === 'winter' && !night && this.overcast < 0.2);
     if (this.isletLantern) this.isletLantern.intensity = p.glow * 5;
     if (cosy) this.windowMat.emissiveIntensity += 0.25;
   }
@@ -2216,7 +2234,8 @@ export class World {
     this.wetness = wetnessStep(this.wetness, RAIN_STRENGTH[this.weatherKind ?? ''] ?? 0, dt);
     this.wetU.value = this.wetness * 0.85;
     this.groundMat.roughness = 0.92 - 0.3 * this.wetness;
-    const wantSnow = this.weatherKind === 'snow' ? 0.42 : this.weatherKind === 'sleet' || this.weatherKind === 'hail' ? 0.12 : 0;
+    const wantSnow = Math.max(this.weatherKind === 'snow' ? 0.42 : this.weatherKind === 'sleet' || this.weatherKind === 'hail' ? 0.12 : 0,
+      this.wetness > 0.25 ? 0 : this.frostWant);
     this.snowCover += (wantSnow - this.snowCover) * Math.min(1, dt * (wantSnow > this.snowCover ? 0.03 : 0.08));
     this.snowU.value = Math.min(1, this.snowCover / 0.42) * 0.85;
     this.dog.update(dt, t);

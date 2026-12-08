@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { shadowFrame, rainDrift, wetnessStep, particleLight, moonStrength, RAIN_STRENGTH, SHADOW_HALF_MIN, SHADOW_HALF_MAX } from '../src/scene/sky-light';
+import { shadowFrame, rainDrift, wetnessStep, particleLight, moonStrength, frostCover, RAIN_STRENGTH, SHADOW_HALF_MIN, SHADOW_HALF_MAX } from '../src/scene/sky-light';
 
 const sun = { x: 0.5, y: 0.8, z: -0.3 };
 const origin = { x: 0, y: 0, z: 0 };
@@ -79,5 +79,12 @@ assert.equal(shadowFrame(origin, sun, 200, 1024, 5).half, SHADOW_HALF_MIN);
 const out = { half: 0, x: 0, y: 0, z: 0 };
 assert.equal(shadowFrame({ x: 2, y: 0, z: 1 }, sun, 30, 2048, SHADOW_HALF_MAX, out), out);
 assert.deepEqual(out, shadowFrame({ x: 2, y: 0, z: 1 }, sun, 30, 2048));
+
+// winter frost: thick at dawn and at night, thin at noon, gone on wet ground, never more than light snow
+const dawn = frostCover(8, 8.5, 16.5, 0), noon = frostCover(12.5, 8.5, 16.5, 0), night = frostCover(22, 8.5, 16.5, 0);
+assert.ok(dawn > noon && night > noon && noon > 0, 'frost thins through the day');
+assert.ok(night <= 0.17 && night < 0.42 * 0.5, 'frost stays a dusting, well below full snow');
+assert.equal(frostCover(8, 8.5, 16.5, 0.4), 0);
+assert.ok(frostCover(8, 8.5, 16.5, 0.1) < dawn);
 
 console.log('sky-light ok');
