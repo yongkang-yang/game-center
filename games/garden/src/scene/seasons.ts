@@ -1,6 +1,6 @@
 // Seasons: which season it is (with a soft blend into the next one over its last weeks), seasonal
 // palettes, and the ambient touches — falling leaves in autumn, drifting blossom in spring, fireflies on
-// summer nights, chimney smoke when it's cold.
+// summer nights, chimney smoke when it's cold, glittering diamond dust on clear winter days.
 import {
   AdditiveBlending, BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshStandardMaterial,
   PlaneGeometry, Points, PointsMaterial, Quaternion, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, Color, Euler,
@@ -40,6 +40,21 @@ const LEAF: Record<Season, string[]> = {
 /** `id`: the landscape piece a fixed emitter belongs to (an original tree), so clearing it stops the leaves. */
 type Emitter = { x: number; y: number; z: number; r: number; kind?: 'sakura' | 'maple' | 'orange' | 'tree'; id?: string };
 
+/** A tiny four-point glint for the winter diamond dust. */
+function glintTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d')!;
+  const core = g.createRadialGradient(16, 16, 0, 16, 16, 7);
+  core.addColorStop(0, 'rgba(255,255,255,1)'); core.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = core; g.fillRect(0, 0, 32, 32);
+  g.fillStyle = 'rgba(255,255,255,0.7)';
+  g.beginPath(); g.moveTo(16, 1); g.lineTo(17.2, 16); g.lineTo(16, 31); g.lineTo(14.8, 16); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(1, 16); g.lineTo(16, 14.8); g.lineTo(31, 16); g.lineTo(16, 17.2); g.closePath(); g.fill();
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
+  return t;
+}
+const DUST = 90, DUST_X = 9, DUST_Z = 8, DUST_TOP = 5.5;
+
 function smokeTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d')!, gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -59,6 +74,9 @@ export class SeasonFx {
   private gone = new Set<string>();
   private smoke: { s: Sprite; age: number }[] = [];
   private smokeOn = false;
+  /** Winter diamond dust: a few ice glints drifting down through the low sun, each twinkling on its own beat. */
+  private dust: Points<BufferGeometry, PointsMaterial> | null = null;
+  private sparkleOn = false;
   private chimney: Vector3;
   private flies: Points;
   private m = new Matrix4(); private q = new Quaternion(); private one = new Vector3(1, 1, 1); private hidden = new Vector3(0, -999, 0);
@@ -86,6 +104,22 @@ export class SeasonFx {
     this.flies.userData.base = pts;
     this.flies.userData.noAO = true;
     this.group.add(this.flies);
+    if (season === 'winter') {
+      const pos = new Float32Array(DUST * 3), col = new Float32Array(DUST * 3), beat = new Float32Array(DUST * 2);
+      for (let k = 0; k < DUST; k++) {
+        pos.set([(Math.random() - 0.5) * DUST_X * 2, 0.4 + Math.random() * DUST_TOP, (Math.random() - 0.5) * DUST_Z * 2], k * 3);
+        beat.set([0.6 + Math.random() * 1.4, Math.random() * Math.PI * 2], k * 2);
+      }
+      const dg = new BufferGeometry();
+      dg.setAttribute('position', new Float32BufferAttribute(pos, 3));
+      dg.setAttribute('color', new Float32BufferAttribute(col, 3));
+      this.dust = new Points(dg, new PointsMaterial({ map: glintTexture(), size: 0.16, vertexColors: true, transparent: true, opacity: 0,
+        blending: AdditiveBlending, depthWrite: false }));
+      this.dust.userData.beat = beat;
+      this.dust.userData.noAO = true;
+      this.dust.frustumCulled = false;
+      this.group.add(this.dust);
+    }
     const tex = smokeTexture();
     for (let k = 0; k < 10; k++) {
       const s = new Sprite(new SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 }));
@@ -109,6 +143,8 @@ export class SeasonFx {
 
   /** Cold or late evening in autumn/winter: smoke from the chimney. */
   setSmoke(on: boolean) { this.smokeOn = on; }
+  /** Clear winter daylight: let the diamond dust glitter (it fades in and out over a few seconds). */
+  setSparkle(on: boolean) { this.sparkleOn = on; }
   setChimney(position: Vector3) { this.chimney.copy(position); }
 
   update(t: number, dt: number, night: boolean, wind: number) {
@@ -157,6 +193,25 @@ export class SeasonFx {
       const pos = this.flies.geometry.getAttribute('position'), base = this.flies.userData.base as number[];
       for (let k = 0; k < pos.count; k++) pos.setXYZ(k, base[k * 3] + Math.sin(t * 0.5 + k) * 0.5, base[k * 3 + 1] + Math.sin(t * 0.8 + k * 1.3) * 0.3, base[k * 3 + 2] + Math.cos(t * 0.45 + k) * 0.5);
       pos.needsUpdate = true;
+    }
+
+    if (this.dust) {
+      const dm = this.dust.material;
+      dm.opacity += ((this.sparkleOn ? 0.9 : 0) - dm.opacity) * Math.min(1, dt * 0.5);
+      if (dm.opacity > 0.01) {
+        const pa = this.dust.geometry.getAttribute('position') as Float32BufferAttribute, p = pa.array as Float32Array;
+        const ca = this.dust.geometry.getAttribute('color') as Float32BufferAttribute, c = ca.array as Float32Array;
+        const beat = this.dust.userData.beat as Float32Array, drift = 0.05 + Math.min(wind, 12) * 0.02;
+        for (let k = 0; k < DUST; k++) {
+          const i = k * 3;
+          p[i] += drift * dt; p[i + 1] -= 0.06 * dt; p[i + 2] += Math.sin(t * 0.3 + k) * 0.03 * dt;
+          if (p[i + 1] < 0.3 || p[i] > DUST_X) { p[i] = -DUST_X + Math.random() * 2; p[i + 1] = 0.6 + Math.random() * DUST_TOP; p[i + 2] = (Math.random() - 0.5) * DUST_Z * 2; }
+          // mostly dark, with a short sharp glint now and then, slightly cool or warm
+          const s = Math.sin(t * beat[k * 2] + beat[k * 2 + 1]), g = s > 0.82 ? (s - 0.82) / 0.18 : 0, b = g * g;
+          c[i] = b * 0.95; c[i + 1] = b * 0.97; c[i + 2] = b;
+        }
+        pa.needsUpdate = true; ca.needsUpdate = true;
+      }
     }
 
     // chimney smoke: puffs rise, grow, drift with the wind and fade

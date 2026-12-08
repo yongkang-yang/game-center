@@ -78,3 +78,40 @@ export function particleLight(glow: number, overcast: number): number {
 export function moonStrength(night: boolean, glow: number, overcast: number): number {
   return night ? Math.max(0, glow) * Math.max(0, 1 - overcast * 1.4) : 0;
 }
+
+/**
+ * Winter frost on upward-facing ground and roofs, in the same units as World's snow cover (0.42 = full snow):
+ * thickest overnight and at dawn, thin through the warm middle of the day, and melted away by rain.
+ */
+export function frostCover(hour: number, sunrise: number, sunset: number, wet: number): number {
+  const ramp = (x: number) => Math.min(1, Math.max(0, x));
+  const midday = ramp((hour - (sunrise + 1)) / 2) * ramp((sunset - 0.5 - hour) / 2);
+  return (0.17 - 0.1 * midday) * (1 - ramp(wet / 0.25));
+}
+
+/**
+ * A lantern's gentle candle flicker around 1 (about plus or minus 7%): three slow, unrelated waves, so
+ * neighbouring lamps (different seeds) never pulse in step and nothing ever strobes.
+ */
+export function lampFlicker(t: number, seed: number): number {
+  return 1 + 0.035 * Math.sin(t * 2.3 + seed * 1.7) + 0.025 * Math.sin(t * 5.9 + seed * 3.1) + 0.012 * Math.sin(t * 13.7 + seed * 5.3);
+}
+
+/**
+ * How bright a lamp's pool of light on the ground is, 0..1, from the PointLight's intensity. The scenes use
+ * different intensity scales (a garden lantern runs at 6, a pond lamp at 1.1), so this is a gentle square-root
+ * curve: small lamps still leave a visible pool, the big ones don't blow out.
+ */
+export function poolStrength(intensity: number): number {
+  return intensity > 0 ? Math.min(1, Math.sqrt(intensity / 5)) : 0;
+}
+
+/** Radius of a lamp's ground pool from its PointLight range (0 = unlimited), kept small so pools stay local. */
+export function poolRadius(distance: number): number {
+  return Math.min(distance > 0 ? distance : 6, 6) * 0.55;
+}
+
+/** Moonlight on clear nights: a little stronger and cooler than the plain night key light. */
+export function moonlight(sunI: number, moon: number): { intensity: number; cool: number } {
+  return { intensity: sunI * (1 + 0.35 * moon), cool: 0.5 * moon };
+}
