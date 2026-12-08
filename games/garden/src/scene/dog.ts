@@ -260,6 +260,7 @@ export class Dog {
     const food = this.props.getObjectByName('food');
     if (food) food.visible = !opts.hungry;
     const patrol = opts.patrol ?? false;
+    if (patrol && !this.patrol) this.position.copy(FETCH_RETURN);
     const changed = this.patrol !== patrol || this.hungry !== opts.hungry || this.night !== opts.night || this.waiting !== opts.waiting || this.mopey !== opts.mopey;
     this.patrol = patrol;
     this.hungry = opts.hungry; this.night = opts.night; this.waiting = opts.waiting; this.mopey = opts.mopey;
@@ -637,7 +638,7 @@ export class Dog {
       if (!this.walkable(p.x, p.z) || p.distanceTo(from) < minDist) continue;
       if (this.clearPath(from, p)) return p;
     }
-    return this.bedAt.clone().add(new Vector3(0.5, 0, 0.7));
+    return this.patrol ? FETCH_RETURN : this.bedAt.clone().add(new Vector3(0.5, 0, 0.7));
   }
 
   private clearPath(a: Vector3, b: Vector3) {
