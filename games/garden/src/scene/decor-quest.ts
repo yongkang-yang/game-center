@@ -105,13 +105,16 @@ export function goldenTree(seed: number, glow?: Material): Group {
 export const GLASS = new MeshStandardMaterial({ color: '#cdeee6', roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.5, flatShading: true, side: DoubleSide, depthWrite: false });
 // Bottle profile standing on y = 0: body, shoulder and neck (height 0.4, body radius 0.11).
 const BOTTLE_SHAPE = new LatheGeometry([[0, 0], [0.095, 0], [0.11, 0.02], [0.11, 0.22], [0.095, 0.27], [0.05, 0.31], [0.04, 0.34], [0.045, 0.37], [0.04, 0.38]].map(([x, y]) => new Vector2(x, y)), 10);
-/** A glass bottle with a cork and a rolled note tied with red string: standing, as a group around y = 0. */
-function bottle(seed: number, s = 1): Group {
+/** A glass bottle with a cork and, unless it is still empty, a rolled note tied with red string:
+ *  standing, as a group around y = 0. */
+function bottle(seed: number, s = 1, note = true): Group {
   const g = new Geo(), r = new Rand(seed);
   g.cyl([0, 0.37 * s, 0], [0, 0.43 * s, 0], 0.036 * s, P.woodlight, 7, 0.042 * s);
-  g.cyl([0.0, 0.05 * s, 0], [0.0, 0.26 * s, 0], 0.035 * s, P.petalwhite, 8);
-  g.cyl([0, 0.14 * s, 0], [0, 0.165 * s, 0], 0.038 * s, '#c8463c', 8);
-  g.ell(0.02 * s, 0.2 * s, 0.03 * s, 0.012 * s, 0.03 * s, 0.003 * s, r.choice(['#e8d8b6', '#f1e4c8']), 5, 3);
+  if (note) {
+    g.cyl([0.0, 0.05 * s, 0], [0.0, 0.26 * s, 0], 0.035 * s, P.petalwhite, 8);
+    g.cyl([0, 0.14 * s, 0], [0, 0.165 * s, 0], 0.038 * s, '#c8463c', 8);
+    g.ell(0.02 * s, 0.2 * s, 0.03 * s, 0.012 * s, 0.03 * s, 0.003 * s, r.choice(['#e8d8b6', '#f1e4c8']), 5, 3);
+  }
   const grp = g.toGroup({ cast: true, receive: false });
   const glass = new Mesh(BOTTLE_SHAPE, GLASS);
   glass.scale.setScalar(s); glass.renderOrder = 2;
@@ -189,7 +192,8 @@ export function questObjectModel(kind: QuestMarkKind, seed = 1): Group {
     }
     case 'bottle': case 'drift_bottle': {
       // lying on its side (on the sand, or afloat with its neck up out of the water)
-      const b = bottle(seed, kind === 'drift_bottle' ? 1.25 : 1);
+      // the shore bottle is still empty; the drifting one carries a note
+      const b = bottle(seed, kind === 'drift_bottle' ? 1.25 : 1, kind === 'drift_bottle');
       b.rotation.z = Math.PI / 2 - (kind === 'drift_bottle' ? 0.35 : 0.08);
       b.position.set(0.2, kind === 'drift_bottle' ? 0.0 : 0.11, 0);
       const grp = new Group(); grp.add(b);
