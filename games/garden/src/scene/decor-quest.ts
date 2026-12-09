@@ -60,13 +60,70 @@ function cloud(g: Geo, r: Rand, x: number, y: number, s: number) {
     g.ell(x + dx * s, y + dy * s, dz * s, s * k, s * k * 0.85, s * k, r.choice(['#fbf8f3', '#f1f4fa', '#fffdf8']), 7, 4);
 }
 
-/** Two little clouds holding up a pastel rainbow: a garden arch about 0.85 tall and 1.3 wide. */
+/** One solid rainbow band: the ring sector between radii rIn and rOut around (0, y0), `d` deep, from angle 0 to PI. */
+function bandArc(g: Geo, rIn: number, rOut: number, y0: number, d: number, color: string, n = 20) {
+  const at = (r: number, a: number, z: number): V3 => [Math.cos(a) * r, y0 + Math.sin(a) * r, z];
+  const as = linspace(0, Math.PI, n + 1), f = d / 2, b = -d / 2;
+  for (let i = 0; i < n; i++) {
+    const a0 = as[i], a1 = as[i + 1];
+    g.quad(at(rIn, a0, f), at(rOut, a0, f), at(rOut, a1, f), at(rIn, a1, f), color);
+    g.quad(at(rIn, a0, b), at(rIn, a1, b), at(rOut, a1, b), at(rOut, a0, b), color);
+    g.quad(at(rOut, a0, f), at(rOut, a0, b), at(rOut, a1, b), at(rOut, a1, f), color);
+    g.quad(at(rIn, a0, b), at(rIn, a0, f), at(rIn, a1, f), at(rIn, a1, b), color);
+  }
+  for (const a of [0, Math.PI]) g.quad(at(rIn, a, f), at(rIn, a, b), at(rOut, a, b), at(rOut, a, f), color);
+}
+
+/** A walk-through garden arch: two pairs of slim cream-painted posts on pale stone feet carrying a deep,
+ *  rounded arch of soft pastel rainbow bands with a cream rim, a flowering vine climbing the posts and a little
+ *  cloud tuft at each foot. About 1.95 tall and 1.4 wide, like the rose arch. */
 export function rainbowArch(seed: number, glow?: Material): Group {
   const g = new Geo(), r = new Rand(seed * 17 + 3);
-  arc(g, 0.56, 0.16, 0.052, 0.03);
-  for (const s of [-1, 1]) cloud(g, r, s * 0.43, 0.14, 0.15);
-  // a few clover tufts where the clouds touch the grass
-  for (let k = 0; k < 6; k++) { const x = r.uniform(-0.6, 0.6), z = r.uniform(-0.2, 0.2); g.ell(x, 0.01, z, 0.05, 0.02, 0.05, r.choice([P.grass2, P.leaf3]), 6, 3); }
+  const PAINT = '#f6ecda', PAINT2 = '#e4d6bf', HW = 0.56, TOP = 1.2, PZ = 0.08, SPRING = TOP + 0.06;
+  for (const sx of [-1, 1]) {
+    const x = sx * HW;
+    // a pale stone foot, the two posts with rungs and criss-cross lattice, and a capital the arch springs from
+    g.box(x, 0, 0, 0.28, 0.05, 0.32, P.stone2);
+    g.box(x, 0.05, 0, 0.22, 0.035, 0.26, P.stone);
+    for (const z of [-PZ, PZ]) g.box(x, 0.08, z, 0.085, TOP - 0.08, 0.085, PAINT);
+    for (const y of [0.16, 0.5, 0.84]) g.box(x, y, 0, 0.05, 0.035, PZ * 2 + 0.04, PAINT2);
+    for (const y0 of [0.195, 0.535, 0.875]) {
+      g.cyl([x, y0, -PZ], [x, y0 + 0.3, PZ], 0.012, PAINT2, 4);
+      g.cyl([x, y0, PZ], [x, y0 + 0.3, -PZ], 0.012, PAINT2, 4);
+    }
+    g.box(x, TOP, 0, 0.15, 0.035, 0.26, PAINT2);
+    g.box(x, TOP + 0.035, 0, 0.3, 0.025, 0.28, PAINT);
+    // a soft cloud tuft wrapped round the foot
+    for (const [dx, dy, dz, k] of [[0.15, 0.08, 0.11, 1], [0.2, 0.07, -0.1, 0.9], [0.0, 0.06, 0.2, 0.8], [0.1, 0.2, 0.04, 0.75], [-0.13, 0.05, 0.16, 0.6]] as const)
+      g.ell(x + sx * dx, dy, dz, 0.15 * k, 0.11 * k, 0.14 * k, r.choice(['#fbf8f3', '#f3f5fb', '#fffdf8']), 10, 6);
+  }
+  // the arch: six deep pastel bands under a cream rim
+  const rIn = HW - 0.13, band = 0.26 / BANDS.length, D = 0.2;
+  BANDS.forEach((c, i) => bandArc(g, HW + 0.13 - (i + 1) * band, HW + 0.13 - i * band, SPRING, D - (i % 2) * 0.016, c));
+  bandArc(g, HW + 0.13, HW + 0.155, SPRING, D + 0.03, PAINT);
+  bandArc(g, rIn - 0.018, rIn, SPRING, D + 0.02, PAINT2);
+  // a flowering vine climbing the left posts and over the shoulder, and a shorter one on the right
+  const flower = (x: number, y: number, z: number, s: number, col: string) => {
+    for (let k = 0; k < 5; k++) g.petal([x, y, z], k * 1.256 + r.random(), 0.04 * s, 0.026 * s, col, 0.02 * s, 0.008);
+    g.ell(x, y + 0.012, z, 0.014 * s, 0.012 * s, 0.014 * s, '#f6c95a', 6, 3);
+  };
+  const cols = ['#f4a7b0', P.petalwhite, '#c9b3f2', '#f8dc7c'];
+  const vine = (sx: number, top: number, over: boolean) => {
+    const path: V3[] = linspace(0.1, top, 11).map((y, i) => [sx * (HW + Math.sin(i * 1.9) * 0.06), y, Math.cos(i * 1.9) * (PZ + 0.04)] as V3);
+    if (over) path.push(...linspace(0.1, 0.75, 5).map((t, i) => { const a = sx < 0 ? Math.PI - t : t, rr = HW + 0.17; return [Math.cos(a) * rr, SPRING + Math.sin(a) * rr, (i % 2 ? 1 : -1) * 0.07] as V3; }));
+    g.tube(path, 0.012, '#5f7f3e', 4);
+    path.forEach(([x, y, z], i) => {
+      for (let k = 0; k < 3; k++) { const a = r.random() * Math.PI * 2; g.leaf([x, y, z], [x + Math.cos(a) * 0.11, y + r.uniform(-0.03, 0.06), z + Math.sin(a) * 0.11], 0.045, r.choice([P.leaf, P.leaf2, P.leaf3])); }
+      if (i % 2 === 1) flower(x + sx * 0.04, y + 0.02, z + (z > 0 ? 0.04 : -0.04), r.uniform(1.5, 1.8), cols[(i >> 1) % cols.length]);
+    });
+  };
+  vine(-1, TOP, true);
+  vine(1, 0.95, false);
+  // grass tufts round the feet
+  for (let k = 0; k < 10; k++) {
+    const sx = k % 2 ? 1 : -1, a = r.random() * Math.PI * 2, x = sx * HW + Math.cos(a) * 0.2, z = Math.sin(a) * 0.2;
+    g.leaf([x, 0, z], [x + Math.cos(a) * 0.05, r.uniform(0.08, 0.15), z + Math.sin(a) * 0.05], 0.025, r.choice([P.grass, P.grass2, P.leaf3]));
+  }
   return g.toGroup({ glow, cast: true, receive: true });
 }
 
