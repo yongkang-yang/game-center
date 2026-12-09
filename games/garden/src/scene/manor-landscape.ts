@@ -3,7 +3,7 @@ import { constructionSiteOn, deliveredShare, shownIslands, type Site } from '../
 import { homeComplete, homeLv3Complete, homePondShape, homeTerrainLevel, inPond, manorLv3Project, POND_FALL_ANGLE, pondCenter, pondPoint, type PondShape } from '../home-expansion';
 import { AMENITIES, amenityPlot, builtAmenities, type Amenity } from '../manor-amenities';
 import { HOME, homeOutline, bridgeLanding, linkEnds, linksFor, manorGrassOutline } from '../islands';
-import { COTTAGE_AT, cottagePoint, cottageShift, inCottage } from '../layout';
+import { COTTAGE_AT, cottagePoint, cottageShift, inCottage, wideDecor } from '../layout';
 import { manorGroundProps } from '../manor-grounds';
 import { flowerDrift } from './garden-islet';
 import { LANDSCAPE, LV2_RESERVED } from '../landscape';
@@ -64,7 +64,7 @@ export function manorPathSegments(g: Garden) {
     return curve.getSpacedPoints(Math.ceil(curve.getLength() / .25));
   });
   const footprints = [
-    ...g.decor.map(o => ({ ...o, radius: ['bench', 'swing', 'arch'].includes(o.kind) ? .85 : .50 })),
+    ...g.decor.map(o => ({ ...o, radius: wideDecor(o.kind) ? .85 : .50 })),
     ...g.trees.map(o => ({ ...o, radius: .75 })),
     ...(g.pet?.bed ? [{ ...g.pet.bed, radius: .5 }] : []),
   ].filter(o => (o.island ?? HOME) === HOME);
@@ -141,7 +141,7 @@ function furnish(geo: Geo, random: Rand, g: Garden) {
 }
 
 const placedOnLawn = (g: Garden) => [
-  ...g.decor.map(o => ({ ...o, r: ['bench', 'swing', 'arch'].includes(o.kind) ? .85 : .5 })),
+  ...g.decor.map(o => ({ ...o, r: wideDecor(o.kind) ? .85 : .5 })),
   ...g.trees.map(o => ({ ...o, r: .5 })),
   ...(g.pet?.bed ? [{ ...g.pet.bed, r: .5 }] : []),
 ].filter(o => (o.island ?? HOME) === HOME);

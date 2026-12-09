@@ -26,7 +26,7 @@ import {
 } from './message-styles.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
 import { starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb, type MysteryPolicy } from './mysteries.js';
-import { COTTAGE_AT, COTTAGE_UPGRADE_FOOTPRINT, COTTAGE_WIDE_FOOTPRINT, cottageCanWiden, cottagePoint, cottageShift, lv3Finished, inCottage, overlapsCottageWing, type CottageYard } from './layout.js';
+import { COTTAGE_AT, COTTAGE_UPGRADE_FOOTPRINT, COTTAGE_WIDE_FOOTPRINT, cottageCanWiden, cottagePoint, cottageShift, lv3Finished, inCottage, overlapsCottageWing, wideDecor, type CottageYard } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 import { LANDSCAPE, landscapeItem, landscapePosition, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
 import { avatarOk } from './avatars.js';
@@ -1468,7 +1468,7 @@ function pathClearIn(c: PetContext, a: PathPoint, b: PathPoint): boolean {
   if(g.decor.some(d=>circle(wxz(d, c.terrain).x,wxz(d, c.terrain).z,petDecorRadius(d.kind))) || g.trees.some(t=>circle(wxz(t, c.terrain).x,wxz(t, c.terrain).z,.75)))return false;
   return true;
 }
-export const petDecorRadius = (kind: DecorKind) => ['bench', 'swing', 'arch'].includes(kind) ? 0.85 : 0.55;
+export const petDecorRadius = (kind: DecorKind) => wideDecor(kind) ? 0.85 : 0.55;
 
 /** Shift only objects inside the relocated transport footprints, keeping every other saved field. */
 function repairMovedTransportPlacements(g: Garden) {

@@ -1,5 +1,6 @@
 import { AMENITIES, amenityPlot } from './manor-amenities.js';
 import { activeSites } from './construction-sites.js';
+import { wideDecor } from './layout.js';
 import type { Garden } from './sim.js';
 import { FARM, FLOWER_ISLET, HOME, ISLAND_DESIGN, manorIslandPose, type IslandId } from './islands.js';
 
@@ -155,7 +156,7 @@ export function homePondShape(g: State & PondOccupants): PondShape {
     if (oldFountain && oldFountainWet.has(shape)) return true;
     const nearBank = (o: { island?: string; x: number; z: number }, margin: number) =>
       (o.island ?? HOME) === HOME && inPond(o.x, o.z, shape, margin + .16);
-    return g.decor?.some(o => nearBank(o, ['bench', 'swing', 'arch'].includes(o.kind) ? .85 : .55))
+    return g.decor?.some(o => nearBank(o, wideDecor(o.kind) ? .85 : .55))
       || g.trees?.some(o => nearBank(o, .75))
       || (g.pet?.bed && nearBank(g.pet.bed, .5));
   };

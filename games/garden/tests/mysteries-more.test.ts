@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { Object3D } from 'three';
-import { newGarden, join, applyAll as coreApplyAll, normalize, DECOR, type Garden, type Action, type DecorKind } from '../src/sim';
+import { newGarden, join, applyAll as coreApplyAll, normalize, DECOR, petDecorRadius, type Garden, type Action, type DecorKind } from '../src/sim';
 import { memberView, mysteryPolicy, MYSTERY_ITEMS, QUESTS, LETTER_AT, SHORE_BOTTLE_AT, RAINBOW_AT } from '../../../lib/garden-mysteries';
 import { visibleMarks, BOTTLE_TEXT_MAX, type QuestId, type QuestVerb } from '../src/mysteries';
 import { pointWorld } from '../src/islands';
@@ -189,6 +189,7 @@ for (const kind of ['old_mailbox', 'rainbow_arch', 'golden_tree', 'glass_bottle'
   const model: Object3D = decorModel(kind);
   assert(model.children.length, `${kind} builds without network or DOM`);
 }
+assert.equal(petDecorRadius('rainbow_arch'), petDecorRadius('arch'), 'the rainbow arch keeps the same clearance as the rose arch');
 for (const kind of ['envelope', 'letter_mound', 'rainbow', 'golden_fruit', 'golden_sprout', 'bottle', 'drift_bottle'] as const) assert(questObjectModel(kind).children.length, kind);
 for (const it of MYSTERY_ITEMS) assert(existsSync(new URL(`../public/${it.icon}`, import.meta.url)), `${it.id} has a real icon`);
 for (const d of QUESTS) assert(d.rewards.every((id) => MYSTERY_ITEMS.some((it) => it.id === id)));
