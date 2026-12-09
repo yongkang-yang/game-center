@@ -3,7 +3,7 @@
 // in the garden (the dog's envelope, the heap of earth under the lighthouse, the rainbow after the rain, the
 // golden fruit and its sprout, the bottle on the shore and in the pond). Built with the artisan kit, sized
 // against the existing decorations (a lamp is ~1.6 tall, the old chest ~0.75 wide).
-import { DoubleSide, Group, LatheGeometry, Material, Mesh, MeshStandardMaterial, Vector2 } from 'three';
+import { DoubleSide, Group, LatheGeometry, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry, Vector2 } from 'three';
 import { Geo, Rand, P, linspace, type V3 } from './artisan';
 import { leafRamp, lobe } from './scenery';
 import type { QuestMarkKind } from '../mysteries';
@@ -222,7 +222,8 @@ function bottle(seed: number, s = 1, note = true): Group {
   return grp;
 }
 
-/** The two of you's message bottle, kept upright on a slice of driftwood with a few shells and pebbles. ~0.55 tall. */
+/** The two of you's message bottle, kept upright on a slice of driftwood with a few shells and pebbles.
+ *  About 0.36 tall and 0.38 across: smaller than the watering can. */
 export function glassBottle(seed: number, glow?: Material): Group {
   const g = new Geo(), r = new Rand(seed * 23 + 5);
   const DRIFT = '#c2b29a', DRIFT2 = '#a9987f';
@@ -234,12 +235,17 @@ export function glassBottle(seed: number, glow?: Material): Group {
     for (let k = 0; k < 4; k++) g.petal([x, 0.09, z], k * 0.5 - 0.75, 0.05, 0.03, c, 0.02, 0.004);
   }
   for (let k = 0; k < 4; k++) { const a = k * 1.4 + 0.6; g.ell(Math.cos(a) * 0.22, 0.1, Math.sin(a) * 0.2, 0.03, 0.022, 0.028, r.choice([P.stone, P.rock2, P.stone2]), 6, 3); }
-  const out = g.toGroup({ glow, cast: true, receive: true });
+  const inner = g.toGroup({ glow, cast: true, receive: true });
   const b = bottle(seed, 1.15); b.position.y = 0.085; b.rotation.z = 0.08;
-  out.add(b);
+  inner.add(b);
+  // modelled at the old size, shown as a small tabletop-scale ornament beside the watering can
+  inner.scale.setScalar(0.62);
+  const out = new Group(); out.add(inner);
   return out;
 }
 
+/** Draws nothing but still catches taps (picking skips only invisible objects). */
+const HIT_MAT = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
 const RAINBOW_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8, emissive: '#ffffff', emissiveIntensity: 0.12, transparent: true, opacity: 0.93, depthWrite: false });
 
 /** The things a quest leaves lying in the garden. Ground objects stand on y = 0, facing +z. */
@@ -297,13 +303,19 @@ export function questObjectModel(kind: QuestMarkKind, seed = 1): Group {
       return grp;
     }
     case 'bottle': case 'drift_bottle': {
-      // lying on its side (on the sand, or afloat with its neck up out of the water)
-      // the shore bottle is still empty; the drifting one carries a note
-      const b = bottle(seed, kind === 'drift_bottle' ? 1.25 : 1, kind === 'drift_bottle');
-      b.rotation.z = Math.PI / 2 - (kind === 'drift_bottle' ? 0.35 : 0.08);
-      b.position.set(0.2, kind === 'drift_bottle' ? 0.0 : 0.11, 0);
+      // lying on its side (on the sand, or afloat with its neck up out of the water), a little smaller than
+      // a pond fish; the shore bottle is still empty, the drifting one carries a note
+      const drift = kind === 'drift_bottle', s = drift ? 0.72 : 0.6;
+      const b = bottle(seed, s, drift);
+      b.rotation.z = Math.PI / 2 - (drift ? 0.35 : 0.08);
+      // the drifting bottle keeps its underside where the larger one floated, so it still sits in the water
+      b.position.set(0.2 * s / 1.25, drift ? -0.05 : 0.11 * s, 0);
       const grp = new Group(); grp.add(b);
-      if (kind === 'bottle') { g.ell(0, 0.005, 0, 0.3, 0.02, 0.2, '#e9dcb6', 8, 3); grp.add(...g.toGroup({ cast: false, receive: true }).children); }
+      if (!drift) { g.ell(0, 0.005, 0, 0.2, 0.015, 0.13, '#e9dcb6', 8, 3); grp.add(...g.toGroup({ cast: false, receive: true }).children); }
+      // an unseen, generous tap target around the small bottle
+      const hit = new Mesh(new SphereGeometry(drift ? 0.24 : 0.2, 8, 6), HIT_MAT);
+      hit.position.set(drift ? -0.03 : -0.05, drift ? 0.0 : 0.06, 0);
+      grp.add(hit);
       return grp;
     }
   }
