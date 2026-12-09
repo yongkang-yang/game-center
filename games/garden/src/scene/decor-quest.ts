@@ -4,7 +4,8 @@
 // golden fruit and its sprout, the bottle on the shore and in the pond). Built with the artisan kit, sized
 // against the existing decorations (a lamp is ~1.6 tall, the old chest ~0.75 wide).
 import { DoubleSide, Group, LatheGeometry, Material, Mesh, MeshStandardMaterial, Vector2 } from 'three';
-import { Geo, Rand, P, foliage, linspace, type V3 } from './artisan';
+import { Geo, Rand, P, linspace, type V3 } from './artisan';
+import { leafRamp, lobe } from './scenery';
 import type { QuestMarkKind } from '../mysteries';
 
 const POST = '#6f9a7c', POST2 = '#5c8569', POST_DARK = '#3f5c4a', BRASS = '#d1ab5c', RUST = '#a07a52';
@@ -128,7 +129,7 @@ export function rainbowArch(seed: number, glow?: Material): Group {
 }
 
 const GOLD_LEAVES = ['#f2c14e', '#e8ad3a', '#f7d774', '#dca13a'];
-const FRUIT_MAT = new MeshStandardMaterial({ color: '#ffcf3f', emissive: '#ffae2a', emissiveIntensity: 0.3, roughness: 0.45, metalness: 0.15, flatShading: true });
+const FRUIT_MAT = new MeshStandardMaterial({ color: '#ffc02e', emissive: '#ff9a1f', emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.3, flatShading: true });
 function fruit(at: V3, s = 1) {
   const m = new Mesh(FRUIT_SHAPE, FRUIT_MAT);
   m.position.set(...at); m.scale.setScalar(s); m.castShadow = true;
@@ -136,26 +137,68 @@ function fruit(at: V3, s = 1) {
 }
 const FRUIT_SHAPE = new LatheGeometry([[0, -0.05], [0.035, -0.045], [0.052, -0.015], [0.05, 0.02], [0.03, 0.045], [0.008, 0.05], [0, 0.048]].map(([x, y]) => new Vector2(x, y)), 8);
 
-/** A small tree with a crown of golden leaves in a few rounded masses and little golden fruit hanging
- *  from it, on a mossy root mound. About 1.4 tall: smaller than the shop trees. */
+/** A small golden-fruit tree in the style of the garden's broadleaf trees: a gently curved, tapering trunk
+ *  that forks into a few limbs, a rounded crown of soft shaded lobes in gold and amber with a couple of warm
+ *  green ones tucked underneath, shiny golden fruit hanging from short stalks under the crown, and low
+ *  moss and grass tufts at the foot that melt into the lawn. About 1.65 tall: well under a grown garden tree. */
 export function goldenTree(seed: number, glow?: Material): Group {
   const g = new Geo(), r = new Rand(seed * 19 + 11);
-  const BARK = '#94643f', BARK2 = '#a8754a';
-  // a low mossy root mound, a few soft lumps rather than one flat disc
-  g.ell(0, 0.0, 0, 0.27, 0.07, 0.25, P.grass3, 8, 3);
-  for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.8; g.ell(Math.cos(a) * 0.18, 0.0, Math.sin(a) * 0.17, 0.1, 0.045, 0.09, r.choice([P.grass, P.grass3, P.lip]), 6, 3); }
-  for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.3; g.cyl([0, 0.1, 0], [Math.cos(a) * 0.22, 0.01, Math.sin(a) * 0.2], 0.035, BARK, 5, 0.012); }
-  const trunk: V3[] = linspace(0, 1, 6).map((t) => [Math.sin(t * 2.6) * 0.04, t * 0.72, Math.cos(t * 2.2) * 0.03 - 0.03] as V3);
-  for (let i = 0; i < trunk.length - 1; i++) g.cyl(trunk[i], trunk[i + 1], 0.075 * (1 - i / 7), i % 2 ? BARK : BARK2, 7, 0.075 * (1 - (i + 1) / 7));
-  const top = trunk[trunk.length - 1];
-  for (const [dx, dz] of [[-0.22, 0.05], [0.22, -0.04], [0.02, 0.2]] as const) g.cyl([top[0], top[1] - 0.12, top[2]], [top[0] + dx, top[1] + 0.12, top[2] + dz], 0.03, BARK, 5, 0.018);
-  // the crown: one big rounded mass and four smaller ones, each faceted and gently shaded
-  const masses: [number, number, number, number][] = [[0, 1.0, 0, 0.36], [-0.27, 0.9, 0.06, 0.24], [0.28, 0.92, -0.05, 0.25], [0.04, 0.88, 0.26, 0.22], [-0.04, 1.2, -0.1, 0.22]];
-  masses.forEach(([x, y, z, s], i) => g.ell(x, y, z, s, s * 0.82, s, GOLD_LEAVES[i % GOLD_LEAVES.length], 8, 5));
-  for (let k = 0; k < 7; k++) { const [x, y, z, s] = r.choice(masses), a = r.random() * Math.PI * 2; foliage(g, r, x + Math.cos(a) * s * 0.8, y + r.uniform(-0.05, 0.12), z + Math.sin(a) * s * 0.8, 0.12, GOLD_LEAVES); }
+  const BARK = P.wood, BARK2 = P.wooddark;
+  // mossy foot: a few low, half-buried lumps and grass blades, no disc
+  const moss = leafRamp(P.grass3);
+  for (let k = 0; k < 5; k++) {
+    const a = k * 1.26 + r.uniform(-0.2, 0.2), d = r.uniform(0.1, 0.17), s = r.uniform(0.09, 0.13);
+    lobe(g, r, [Math.cos(a) * d, -0.025, Math.sin(a) * d], [s, s * 0.45, s * 0.9], moss, false, 0.06, 0.82, true);
+  }
+  for (let k = 0; k < 12; k++) {
+    const a = r.random() * Math.PI * 2, d = r.uniform(0.14, 0.27), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    g.leaf([x, 0, z], [x * 1.2, r.uniform(0.07, 0.14), z * 1.2], 0.022, r.choice([P.grass, P.grass2, P.leaf3]));
+  }
+  // root flares and a curved trunk that thins as it rises
+  for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.45; g.cyl([0, 0.13, 0], [Math.cos(a) * 0.15, 0.0, Math.sin(a) * 0.14], 0.045, BARK2, 5, 0.016); }
+  const trunk: V3[] = linspace(0, 1, 6).map((t) => [Math.sin(t * 2.2) * 0.07, t * 0.78, -Math.sin(t * 1.7) * 0.03] as V3);
+  const rad = (t: number) => 0.082 - t * 0.042;
+  for (let i = 0; i < trunk.length - 1; i++) g.cyl(trunk[i], trunk[i + 1], rad(i / 5), i % 2 ? BARK : BARK2, 8, rad((i + 1) / 5));
+  const top = trunk[trunk.length - 1], fork = trunk[3];
+  // three limbs reaching into the crown, one low side branch
+  const limbs: [V3, V3][] = [[top, [-0.26, 1.06, 0.08]], [top, [0.24, 1.1, -0.06]], [top, [0.04, 1.2, 0.2]], [fork, [-0.22, 0.86, -0.14]]];
+  for (const [a, b] of limbs) {
+    const mid: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.03, (a[2] + b[2]) / 2];
+    g.cyl(a, mid, 0.036, BARK, 6, 0.028); g.cyl(mid, b, 0.028, BARK, 6, 0.016);
+  }
+  // the crown: a lower ring of lobes, a smaller upper ring and a top lobe; golds and ambers with warm greens below
+  const GOLDS = ['#e3b847', '#ecc65a', '#d6a63c', '#e8bd4c'], GREENS = ['#a2a843', '#8f9f40'];
+  type L = [number, number, number, number, string];
+  const lobes: L[] = [];
+  const ph = r.uniform(0, 1);
+  for (let k = 0; k < 6; k++) {
+    const a = ((k + ph) / 6) * Math.PI * 2, green = k % 3 === 1;
+    const d = r.uniform(0.33, 0.39) * (green ? 0.85 : 1), s = r.uniform(0.22, 0.26) * (green ? 0.88 : 1);
+    lobes.push([Math.cos(a) * d, 1.03 + r.uniform(-0.05, 0.05) - (green ? 0.05 : 0), Math.sin(a) * d * 0.9, s, green ? GREENS[k % 2] : GOLDS[k % GOLDS.length]]);
+  }
+  for (let k = 0; k < 3; k++) {
+    const a = ((k + ph + 0.5) / 3) * Math.PI * 2, s = r.uniform(0.23, 0.27);
+    lobes.push([Math.cos(a) * 0.17, 1.28 + r.uniform(-0.03, 0.03), Math.sin(a) * 0.15, s, GOLDS[(k + 1) % GOLDS.length]]);
+  }
+  lobes.push([0.0, 1.44, 0.0, 0.2, '#e8c255']);
+  for (const [x, y, z, s, c] of lobes) lobe(g, r, [x, y, z], [s, s * 0.84, s], leafRamp(c), false, 0.05);
   const out = g.toGroup({ glow, cast: true, receive: true });
-  for (const [x, y, z] of [[-0.3, 0.72, 0.18], [0.3, 0.74, 0.16], [0.08, 0.7, 0.32], [-0.12, 0.76, -0.28], [0.34, 0.8, -0.2]] as V3[]) out.add(fruit([x, y, z]));
-  for (const [x, z] of [[0.26, 0.24], [-0.2, 0.28]] as const) out.add(fruit([x, 0.05, z], 0.9));
+  // golden fruit: some tucked into the sides of the crown, a few hanging on short stalks below it,
+  // and one fallen in the grass
+  const stalks = new Geo();
+  lobes.slice(0, 9).forEach(([x, y, z, s], i) => {
+    const len = Math.hypot(x, z) || 1, base = Math.atan2(z, x);
+    const a = base + r.uniform(-0.6, 0.6), el = r.uniform(-0.55, 0.25);
+    const fx = x + Math.cos(a) * Math.cos(el) * s * 0.98, fz = z + Math.sin(a) * Math.cos(el) * s * 0.98, fy = y + Math.sin(el) * s * 0.84;
+    if (len > 0.05) out.add(fruit([fx, fy, fz], r.uniform(0.85, 1.0)));
+    if (i < 6 && i % 2 === 0) {
+      const t = r.uniform(-0.5, 0.5), hx = x + Math.cos(base + t) * s * 0.7, hz = z + Math.sin(base + t) * s * 0.7, hy = y - s * 0.5, drop = r.uniform(0.02, 0.06);
+      stalks.cyl([hx, hy + 0.04, hz], [hx, hy - 0.03 - drop, hz], 0.006, P.wooddark, 4);
+      out.add(fruit([hx, hy - 0.075 - drop, hz], r.uniform(0.95, 1.08)));
+    }
+  });
+  out.add(...stalks.toGroup({ cast: false, receive: false }).children);
+  out.add(fruit([0.22, 0.045, 0.2], 0.95));
   return out;
 }
 
@@ -240,11 +283,17 @@ export function questObjectModel(kind: QuestMarkKind, seed = 1): Group {
       return grp;
     }
     case 'golden_sprout': {
-      g.ell(0, 0.01, 0, 0.17, 0.05, 0.15, P.soil2, 8, 3);
-      g.cyl([0, 0.03, 0], [0.01, 0.2, 0], 0.012, '#9a7a3a', 5);
-      for (const [x, y, z] of [[0.09, 0.22, 0.02], [-0.08, 0.2, 0.03], [0.01, 0.27, -0.07]] as V3[]) g.leaf([0.01, 0.17, 0], [x, y, z], 0.045, r.choice(GOLD_LEAVES));
+      // a soft mound of fresh earth with a tuft of moss, and a little curved stem with the golden tree's
+      // gold and warm-green leaves and its first tiny fruit
+      lobe(g, r, [0, -0.03, 0], [0.17, 0.07, 0.15], leafRamp(P.soil), false, 0.08, 0.82, true);
+      for (const [x, z] of [[0.13, 0.06], [-0.1, 0.1]] as const) lobe(g, r, [x, -0.01, z], [0.06, 0.03, 0.05], leafRamp(P.grass3), false, 0.06, 0.82, true);
+      const stem: V3[] = [[0, 0.02, 0], [0.012, 0.1, 0], [0.004, 0.17, 0.006], [0.014, 0.22, 0]];
+      g.tube(stem, 0.011, P.wood, 5);
+      const SPROUT_LEAVES = [GOLD_LEAVES[0], '#a2a843', GOLD_LEAVES[1], GOLD_LEAVES[3]];
+      ([[0.1, 0.21, 0.02], [-0.09, 0.19, 0.03], [0.02, 0.27, -0.08], [-0.03, 0.25, 0.09]] as V3[]).forEach((tip, i) =>
+        g.leaf(i < 2 ? stem[2] : stem[3], tip, 0.045, SPROUT_LEAVES[i]));
       const grp = g.toGroup({ cast: true, receive: true });
-      grp.add(fruit([0.01, 0.23, 0], 0.55));
+      grp.add(fruit([0.014, 0.245, 0], 0.55));
       return grp;
     }
     case 'bottle': case 'drift_bottle': {
