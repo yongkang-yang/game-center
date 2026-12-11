@@ -59,7 +59,7 @@ export async function GET(req: Request) {
     const viewAs = g.members[0]?.id;
     if (!viewAs) throw new HttpError(404, '这个花园还没有成员');
     applyAll(g, [], viewAs, at); // settle to now in memory only
-    return json({ garden: gardenClientView(g, viewAs, supportedSites), now: at, viewAs });
+    return json({ garden: gardenClientView(g, viewAs, supportedSites, at), now: at, viewAs });
   } catch (e) { return fail(e); }
 }
 

@@ -126,7 +126,7 @@ http.createServer(async (req, res) => {
     try { requireSupportedGardenSite(g, supportedSites, now); } catch (e) { return reply(fail(e)); }
     normalize(g, now); recordOperatorView(g, crypto.randomUUID(), now, reason);
     const view = structuredClone(g), viewAs = view.members[0].id; applyAll(view, [], viewAs, now);
-    return send(res, 200, { garden: gardenClientView(view, viewAs, supportedSites), now, viewAs });
+    return send(res, 200, { garden: gardenClientView(view, viewAs, supportedSites, now), now, viewAs });
   }
   if (url.pathname === '/api/garden') {
     const tg = gardens.get(String(req.method === 'GET' ? url.searchParams.get('code') : (() => { try { return JSON.parse(body).code; } catch { return ''; } })()));
@@ -150,10 +150,10 @@ http.createServer(async (req, res) => {
         requireSupportedGardenSite(g, supportedSites);
         if (g.loc && (!g.weather || now - g.weather.at > 600_000)) { const w = weatherFrom(feed(), g.loc.lat, g.loc.lon, now); if (w) applyWeather(g, w, now); }
         gardens.set(String(url.searchParams.get('code')), g);
-        return send(res, 200, { garden: gardenClientView(g, id, supportedSites), now });
+        return send(res, 200, { garden: gardenClientView(g, id, supportedSites, now), now });
       }
       const b = JSON.parse(body);
-      if (b.op === 'create') { const code = Math.random().toString(36).slice(2, 8).toUpperCase(); const g = newGarden(b.name, { id, nick: b.nick }, now, b.tz ?? 0); gardens.set(code, g); return send(res, 200, { code, garden: gardenClientView(g, id, supportedSites), now }); }
+      if (b.op === 'create') { const code = Math.random().toString(36).slice(2, 8).toUpperCase(); const g = newGarden(b.name, { id, nick: b.nick }, now, b.tz ?? 0); gardens.set(code, g); return send(res, 200, { code, garden: gardenClientView(g, id, supportedSites, now), now }); }
       const g = gardens.get(b.code); if (!g) return send(res, 404, { error: '找不到这个花园，检查一下配对码' });
       const copy = structuredClone(g);
       if (b.op === 'join') { normalize(copy, now); join(copy, { id, nick: b.nick }, now); }
@@ -161,7 +161,7 @@ http.createServer(async (req, res) => {
       const observations = b.op === 'join' ? [] : applyStoryRequest(copy, b.actions ?? [], id, String(b.requestId ?? ''), now);
       requireSupportedGardenSite(copy, supportedSites);
       gardens.set(b.code, copy);
-      return send(res, 200, { code: b.code, garden: gardenClientView(copy, id, supportedSites), now, observations });
+      return send(res, 200, { code: b.code, garden: gardenClientView(copy, id, supportedSites, now), now, observations });
     } catch (e) { return e instanceof HttpError ? reply(fail(e)) : send(res, 400, { error: (e as Error).message }); }
   }
   let p = pjoin(dist, decodeURIComponent(url.pathname)); if (existsSync(p) && statSync(p).isDirectory()) p = pjoin(p, 'index.html');

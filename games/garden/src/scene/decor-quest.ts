@@ -132,7 +132,7 @@ const GOLD_LEAVES = ['#f2c14e', '#e8ad3a', '#f7d774', '#dca13a'];
 const FRUIT_MAT = new MeshStandardMaterial({ color: '#ffc02e', emissive: '#ff9a1f', emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.3, flatShading: true });
 function fruit(at: V3, s = 1) {
   const m = new Mesh(FRUIT_SHAPE, FRUIT_MAT);
-  m.position.set(...at); m.scale.setScalar(s); m.castShadow = true;
+  m.position.set(...at); m.scale.setScalar(s); m.castShadow = true; m.userData.shared = true;
   return m;
 }
 const FRUIT_SHAPE = new LatheGeometry([[0, -0.05], [0.035, -0.045], [0.052, -0.015], [0.05, 0.02], [0.03, 0.045], [0.008, 0.05], [0, 0.048]].map(([x, y]) => new Vector2(x, y)), 8);
@@ -217,7 +217,7 @@ function bottle(seed: number, s = 1, note = true): Group {
   }
   const grp = g.toGroup({ cast: true, receive: false });
   const glass = new Mesh(BOTTLE_SHAPE, GLASS);
-  glass.scale.setScalar(s); glass.renderOrder = 2;
+  glass.scale.setScalar(s); glass.renderOrder = 2; glass.userData.shared = true;
   grp.add(glass);
   return grp;
 }
@@ -247,6 +247,11 @@ export function glassBottle(seed: number, glow?: Material): Group {
 /** Draws nothing but still catches taps (picking skips only invisible objects). */
 const HIT_MAT = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
 const RAINBOW_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8, emissive: '#ffffff', emissiveIntensity: 0.12, transparent: true, opacity: 0.93, depthWrite: false });
+function hitSphere(r: number, x = 0, y = 0.08, z = 0) {
+  const hit = new Mesh(new SphereGeometry(r, 8, 6), HIT_MAT);
+  hit.position.set(x, y, z);
+  return hit;
+}
 
 /** The things a quest leaves lying in the garden. Ground objects stand on y = 0, facing +z. */
 export function questObjectModel(kind: QuestMarkKind, seed = 1): Group {
@@ -259,7 +264,9 @@ export function questObjectModel(kind: QuestMarkKind, seed = 1): Group {
       g.tri(rot(-0.16, -0.11), rot(0.16, -0.11), rot(0, 0.02), '#e3cf9f');
       g.ell(...rot(0, 0.0), 0.035, 0.012, 0.035, '#b8433a', 7, 3);
       g.ell(0.18, 0.006, 0.1, 0.05, 0.01, 0.03, P.grass2, 6, 3);
-      return g.toGroup({ cast: true, receive: true });
+      const grp = g.toGroup({ cast: true, receive: true });
+      grp.add(hitSphere(0.24, 0, 0.08, 0));
+      return grp;
     }
     case 'letter_mound': {
       // a heap of loose earth with the green top of something old showing
@@ -285,7 +292,7 @@ export function questObjectModel(kind: QuestMarkKind, seed = 1): Group {
       g.ell(0, 0.005, 0, 0.16, 0.01, 0.14, P.leaf3, 7, 3);
       g.cyl([0, 0.1, 0], [0.01, 0.15, 0], 0.008, P.wooddark, 4);
       g.leaf([0.01, 0.14, 0], [0.09, 0.17, 0.03], 0.035, P.leaf2);
-      grp.add(...g.toGroup({ cast: true, receive: true }).children, fruit([0, 0.055, 0], 1.6));
+      grp.add(...g.toGroup({ cast: true, receive: true }).children, fruit([0, 0.055, 0], 1.6), hitSphere(0.22, 0, 0.1, 0));
       return grp;
     }
     case 'golden_sprout': {
@@ -299,7 +306,7 @@ export function questObjectModel(kind: QuestMarkKind, seed = 1): Group {
       ([[0.1, 0.21, 0.02], [-0.09, 0.19, 0.03], [0.02, 0.27, -0.08], [-0.03, 0.25, 0.09]] as V3[]).forEach((tip, i) =>
         g.leaf(i < 2 ? stem[2] : stem[3], tip, 0.045, SPROUT_LEAVES[i]));
       const grp = g.toGroup({ cast: true, receive: true });
-      grp.add(fruit([0.014, 0.245, 0], 0.55));
+      grp.add(fruit([0.014, 0.245, 0], 0.55), hitSphere(0.24, 0, 0.14, 0));
       return grp;
     }
     case 'bottle': case 'drift_bottle': {
@@ -313,9 +320,7 @@ export function questObjectModel(kind: QuestMarkKind, seed = 1): Group {
       const grp = new Group(); grp.add(b);
       if (!drift) { g.ell(0, 0.005, 0, 0.2, 0.015, 0.13, '#e9dcb6', 8, 3); grp.add(...g.toGroup({ cast: false, receive: true }).children); }
       // an unseen, generous tap target around the small bottle
-      const hit = new Mesh(new SphereGeometry(drift ? 0.24 : 0.2, 8, 6), HIT_MAT);
-      hit.position.set(drift ? -0.03 : -0.05, drift ? 0.0 : 0.06, 0);
-      grp.add(hit);
+      grp.add(hitSphere(drift ? 0.24 : 0.2, drift ? -0.03 : -0.05, drift ? 0.0 : 0.06, 0));
       return grp;
     }
   }

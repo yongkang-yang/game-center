@@ -49,14 +49,14 @@ export function setupMysteries(options: {
 }) {
   const button = $('btnQuests'), modal = $('questModal'), body = $('questBody'), receipt = $('questReward');
   receipt.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button')) receipt.hidden = true; });
-  let pending = false;
+  let pending = false, lastHtml = '';
   function close() { receipt.hidden = true; modal.hidden = true; button.setAttribute('aria-expanded', 'false'); button.focus(); }
   $('questClose').addEventListener('click', close);
   modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
   modal.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
     if (e.key === 'Tab') {
-      const list = Array.from(modal.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+      const list = Array.from(modal.querySelectorAll<HTMLElement>('button:not(:disabled), textarea:not(:disabled)'));
       const first = list[0], last = list[list.length - 1];
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
@@ -65,13 +65,13 @@ export function setupMysteries(options: {
   function card(q: QuestInstance, g: Garden, me: string) {
     const p = q.presentation;
     if (!p) return '';
-    const action = (verb: QuestVerb, label: string) => `<button class="primary small" data-quest="${esc(q.id)}" data-verb="${verb}" ${pending ? 'disabled' : ''}>${label}</button>`;
+    const action = (verb: QuestVerb, label: string) => `<button class="primary small" data-quest="${esc(q.id)}" data-verb="${verb}"${pending ? ' disabled' : ''}>${label}</button>`;
     const clues = p.clueItems.flatMap(id => { const it = knownItem(g, id); return it ? [itemIcon(it)] : []; }).join('');
     const level = p.hintLevel + 1;
     const help = q.status === 'active' && level <= 3
-      ? `<button class="pill" data-quest="${esc(q.id)}" data-help="${level}" data-help-key="${esc(p.helpKey)}" ${pending ? 'disabled' : ''}>${['', '想要一点轻提示', '再看看中提示', '明确查看直接答案'][level]}</button>` : '';
+      ? `<button class="pill" data-quest="${esc(q.id)}" data-help="${level}" data-help-key="${esc(p.helpKey)}"${pending ? ' disabled' : ''}>${['', '想要一点轻提示', '再看看中提示', '明确查看直接答案'][level]}</button>` : '';
     const write = p.write ? `<div class="quest-write"><textarea id="questText-${esc(q.id)}" maxlength="${BOTTLE_TEXT_MAX}" rows="2" placeholder="写一句话（最多 ${BOTTLE_TEXT_MAX} 个字）"></textarea>
-      <button class="primary small" data-quest="${esc(q.id)}" data-verb="${p.write}" data-write="1" ${pending ? 'disabled' : ''}>${p.write === 'throw' ? '扔进海里' : '扔回海里'}</button></div>` : '';
+      <button class="primary small" data-quest="${esc(q.id)}" data-verb="${p.write}" data-write="1"${pending ? ' disabled' : ''}>${p.write === 'throw' ? '扔进海里' : '扔回海里'}</button></div>` : '';
     const controls = q.status === 'claimable' ? action('claim', '收好这次的发现') : q.status === 'completed'
       ? '<p class="quest-done">✓ 已收好</p>' : help;
     const letter = p.letter ? `<blockquote class="quest-letter">${p.letter.map((line) => `<p>${esc(line)}</p>`).join('')}</blockquote>` : '';
@@ -94,11 +94,19 @@ export function setupMysteries(options: {
       const list = quests.filter((q) => q.status === status);
       return `<section><h3 class="sec">${['进行中', '可领取', '已完成'][i]} · ${list.length}</h3>${list.map((q) => card(q, g, me)).join('') || '<p class="muted small-print">这里暂时没有任务。</p>'}</section>`;
     }).join('') + (collectionHtml(g) ? `<h3 class="sec">秘境收藏</h3>${collectionHtml(g)}` : '') + ((g.mysteries?.grants ?? []).some(x => knownItem(g, x.itemId)?.placeable && !x.placedAt) ? '<button class="pill" data-quest-place>去装饰仓库</button>' : '');
-    if (body.innerHTML !== html) {
-      // keep a half-written bottle line across a refresh
+    // Compare against the previous template string rather than body.innerHTML, which the browser normalises
+    // (dropping trailing spaces and rewriting boolean attributes), otherwise every poll tears down the textarea.
+    if (html !== lastHtml) {
       const drafts = Array.from(body.querySelectorAll('textarea')).map((t) => [t.id, t.value] as const);
+      const active = document.activeElement instanceof HTMLTextAreaElement && body.contains(document.activeElement)
+        ? { id: document.activeElement.id, start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd } : null;
+      lastHtml = html;
       body.innerHTML = html;
       for (const [id, value] of drafts) { const t = document.getElementById(id) as HTMLTextAreaElement | null; if (t) t.value = value; }
+      if (active) {
+        const t = document.getElementById(active.id) as HTMLTextAreaElement | null;
+        if (t) { t.focus(); t.setSelectionRange(active.start, active.end); }
+      }
     }
   }
   async function open() {
@@ -133,7 +141,7 @@ export function setupMysteries(options: {
       }
     } finally { pending = false; render(); }
   });
-  return { render, open, reset: () => { modal.hidden = true; button.hidden = true; body.innerHTML = ''; receipt.innerHTML = ''; receipt.hidden = true; },
+  return { render, open, reset: () => { modal.hidden = true; button.hidden = true; lastHtml = ''; body.innerHTML = ''; receipt.innerHTML = ''; receipt.hidden = true; },
     discovery(before: Garden, after: Garden, at?: { x: number; y: number }) {
       // any new step I just found in the garden: the key, a starlight seed, a map piece, a dig
       const me = options.state().me;

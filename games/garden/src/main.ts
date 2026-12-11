@@ -671,7 +671,9 @@ async function performAct(actions: Action[], ok?: string, sound?: () => void): P
     let at: { x: number; y: number } | undefined;
     if (action?.op === 'clearLandscape') { const item = landscapeItem(action.id); if (item) at = world.toScreen(new Vector3(item.x, .8, item.z)); }
     if (action?.op === 'plant' || action?.op === 'water') at = world.toScreen(world.plantTop(action.op === 'plant' ? action.plot : action.plots[0]));
-    mysteriesUI.discovery(before, reply.garden, at);
+    // Skip the discovery toast/badge when the action opens the quest modal directly (bottle search/find).
+    const opensQuest = actions.some((a) => a.op === 'questSearch' || (a.op === 'quest' && (a.verb === 'find' || a.verb === 'read')));
+    if (!opensQuest) mysteriesUI.discovery(before, reply.garden, at);
   }
   catch (e) {
     busy = false;
@@ -1727,14 +1729,23 @@ function tap(x: number, y: number, pointer: string) {
       const k = visibleMarks(garden, now()).find((x) => x.id === hit.id);
       if (!k) return;
       const w = pointWorld(k.at, homeTerrainLevel(garden));
-      if (k.verb === 'dig') { act([{ op: 'questDig', x: w.x, z: w.z }], '挖到了！✨ 右上角旗帜里看看', sfx.harvest); return; }
+      // Quest actions are validated only on the server; play feedback after confirmation so refusals (e.g. a
+      // freshly planted sprout) never flash a success toast first.
+      if (k.verb === 'dig') {
+        void act([{ op: 'questDig', x: w.x, z: w.z }]).then((ok) => { if (ok) { toast('挖到了！✨ 右上角旗帜里看看'); sfx.harvest(); } });
+        return;
+      }
       if (k.verb === 'search') {
         // the empty bottle on the shore: pick it up, then write a line into it in the quest panel
-        void act([{ op: 'questSearch', x: w.x, z: w.z }], undefined, sfx.tap).then((ok) => { if (ok) mysteriesUI.open(); });
+        void act([{ op: 'questSearch', x: w.x, z: w.z }]).then((ok) => { if (ok) { sfx.tap(); mysteriesUI.open(); } });
         return;
       }
       const picked = k.verb === 'find' || k.verb === 'read';
-      void act([{ op: 'quest', instanceId: k.instanceId, verb: k.verb }], picked ? undefined : '✨ 右上角旗帜里看看', sfx.harvest).then((ok) => { if (ok && picked) mysteriesUI.open(); });
+      void act([{ op: 'quest', instanceId: k.instanceId, verb: k.verb }]).then((ok) => {
+        if (!ok) return;
+        sfx.harvest();
+        if (picked) mysteriesUI.open(); else toast('✨ 右上角旗帜里看看');
+      });
       return;
     }
     case 'chalk': showBoardCard(); return;

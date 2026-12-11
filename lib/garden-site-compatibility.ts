@@ -24,8 +24,8 @@ export function requireSupportedGardenSite(g: Pick<Garden, 'expansion'>, adverti
   }
 }
 
-export function gardenClientView(g: Garden, who: string, advertisedSites?: string | null) {
-  const view = memberView(g, who);
+export function gardenClientView(g: Garden, who: string, advertisedSites?: string | null, now?: number) {
+  const view = memberView(g, who, now);
   if (advertisedSites != null) return view;
   // Old pages read island.level and land project records for terrain. Preserve their view of legacy land.
   const home = view.islands.find(i => i.id === HOME);

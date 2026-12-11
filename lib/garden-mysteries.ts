@@ -8,6 +8,7 @@ import { emptyMysteries, rainingNow, BOTTLE_TEXT_MAX, type QuestId, type QuestVe
 import type { Garden, DecorKind } from '../games/garden/src/sim.js';
 import { GardenError, dayOf, defaultPetBed, ballSpotOk, wxz } from '../games/garden/src/sim.js';
 import { homePondShape, homeTerrainLevel, pondCenter, pondPoint } from '../games/garden/src/home-expansion.js';
+import { islandPlacementClear, placementIslands } from '../games/garden/src/island-placement.js';
 import { LANDSCAPE, landscapeItem, landscapePosition } from '../games/garden/src/landscape.js';
 import { HOME, pointWorld, type IslandId, type IslandPoint } from '../games/garden/src/islands.js';
 
@@ -21,16 +22,16 @@ export const DIG_RADIUS = 0.75;
 export const LETTER_AT = { island: 'lighthouse', x: 1.3, z: 0.95 } as const;
 /** The empty bottle lies on the lighthouse island's shore, by the port. */
 export const SHORE_BOTTLE_AT = { island: 'lighthouse', x: 2.6, z: 1.9 } as const;
-/** After the rain, the little rainbow stands on the main island's edge. */
-export const RAINBOW_AT = { island: HOME, x: 6.2, z: 1.6 } as const;
+/** After the rain, the little rainbow stands on the main island's eastern edge, clear of the woodshop. */
+export const RAINBOW_AT = { island: HOME, x: 6.4, z: 0.9 } as const;
 export const MARK_RADIUS = 0.9;
 const DAY = 24 * 3600_000;
 /** The start of the local day after `at`: a drifting bottle takes a night to arrive. */
 const nextDay = (g: Garden, at: number) => (dayOf(g, at) + 1) * DAY - g.tz * 60_000;
 const RAIN_KINDS = ['rain', 'storm', 'realrain'];
-/** A rainy local day: it is raining now, or rain fell earlier today. */
+/** A rainy local day: it is raining now, or rain fell earlier today (including an overnight shower). */
 export const rainyDay = (g: Garden, now: number) => rainingNow(g, now)
-  || g.happenings.some((h) => RAIN_KINDS.includes(h.kind) && h.at <= now && dayOf(g, h.at) === dayOf(g, now))
+  || g.happenings.some((h) => RAIN_KINDS.includes(h.kind) && h.at <= now && (dayOf(g, h.at) === dayOf(g, now) || (h.until > h.at && dayOf(g, Math.min(now, h.until) - 1) === dayOf(g, now))))
   || (g.rainAt > 0 && g.rainAt <= now && dayOf(g, g.rainAt) === dayOf(g, now));
 export const QUESTS: QuestDefinition[] = [
   { id: 'stone_secret', version: 2, title: '石头下的秘密', scope: 'personal', difficulty: '简单',
@@ -96,7 +97,7 @@ export const MYSTERY_ITEMS: MysteryItem[] = [
   item('golden_glint', '树梢的金光', 'clue', 'common', '摇树时树梢上闪了一下，好像有什么在等你。'),
   item('golden_fruit', '金色果子', 'clue', 'rare', '沉甸甸的一颗，表皮像涂了一层蜂蜜。'),
   item('golden_tree', '金果小树', 'decor', 'rare', '金色叶子的小树，枝头挂着几颗小金果，风一吹就轻轻摇。'),
-  item('drift_bottle', '漂流瓶', 'clue', 'rare', '透明的玻璃瓶，瓶塞塞得紧紧的，里面卷着一张纸条。'),
+  item('drift_bottle', '漂流瓶', 'clue', 'rare', '透明的玻璃瓶，木塞塞得紧紧的，装得下一张纸条。'),
   item('glass_bottle', '玻璃瓶摆件', 'decor', 'legendary', '立在漂流木上的玻璃瓶，里面卷着你们一来一回的两张纸条。'),
   item('pressed_leaf', '风中的叶笺', 'collection', 'common', '整理花园时留住的一片叶子。'),
   item('moon_pebble', '月光小石', 'collection', 'rare', '种花与浇水时偶然发现的蓝白色小石头。'),
@@ -139,6 +140,29 @@ function envelopeSpot(g: Garden): IslandPoint {
     if (ballSpotOk(g, w.x, w.z) && scenery && clear(w, g.decor, 0.65) && clear(w, g.trees, 0.85)) return at;
   }
   return { island: bed.island, x: round2(bed.x + 1.05), z: round2(bed.z + 1.05) };
+}
+/** A clear patch of ground beside the shaken tree for the fallen golden fruit and its sprout,
+ *  staying on the tree's island and out from under nearby decor, scenery and other trees. */
+function fruitSpot(g: Garden, t: Garden['trees'][number]): IslandPoint {
+  const islandId = t.island ?? HOME, terrain = homeTerrainLevel(g), pond = homePondShape(g);
+  const others = g.trees.filter((x) => x.id !== t.id);
+  // Exclude the shaken tree itself when testing home-island walkability so the fruit can rest right beside its trunk.
+  const withoutSelf: Garden = { ...g, trees: others };
+  const clear = (w: { x: number; z: number }, list: { island?: IslandId; x: number; z: number }[], r: number) =>
+    list.every((o) => { const p = wxz(o, terrain); return Math.hypot(p.x - w.x, p.z - w.z) >= r; });
+  const satellite = islandId === HOME ? null : placementIslands(g.islands).find((i) => i.id === islandId) ?? null;
+  for (const [dx, dz] of [[0.55, 0.6], [-0.55, 0.6], [0.65, -0.45], [-0.65, -0.45], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) {
+    const at = { island: islandId, x: round2(t.x + dx), z: round2(t.z + dz) }, w = wxz(at, terrain);
+    const groundOk = islandId === HOME
+      ? ballSpotOk(withoutSelf, w.x, w.z) && LANDSCAPE.filter((i) => i.kind !== 'grass' && i.kind !== 'flower' && !g.cleared.includes(i.id))
+        .every((i) => { const p = landscapePosition(i, pond, terrain); return Math.hypot(p.x - w.x, p.z - w.z) >= i.radius + 0.25; })
+      : !!satellite && islandPlacementClear(satellite, w.x, w.z, 0.25);
+    if (groundOk && clear(w, g.decor, 0.55) && clear(w, others, 0.75)) return at;
+  }
+  const len = Math.hypot(t.x, t.z);
+  return len > 0.8
+    ? { island: islandId, x: round2(t.x - (t.x / len) * 0.65), z: round2(t.z - (t.z / len) * 0.65) }
+    : { island: islandId, x: round2(t.x + 0.55), z: round2(t.z + 0.6) };
 }
 const slot = (q: QuestInstance, who: string) => (q.participants.indexOf(who) === 0 ? 'A' : 'B');
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -206,7 +230,7 @@ export function mysteryEvent(g: Garden, kind: MysteryEventKind, who: string, now
       if (best < 2) delete q.progress.shake2; else mark(q, 'shake2', c);
       if (runs[t.id].n >= 3) {
         mark(q, 'shake3', c);
-        q.spot = { island: t.island ?? HOME, x: round2(t.x + 0.55), z: round2(t.z + 0.6) };
+        q.spot = fruitSpot(g, t);
       }
     }
   }
@@ -323,7 +347,12 @@ const visible = discovered;
 const shoreBottle = (g: Garden) => g.members.length >= 2 && !(g.mysteries?.instances ?? []).some((q) => q.questId === 'message_bottle');
 const starStep = (q: QuestInstance, who: string, what: 'seed' | 'plant' | 'bloom') => `${what}${q.participants.indexOf(who) === 0 ? 'A' : 'B'}`;
 export const definition = (q: QuestInstance) => QUESTS.find(d => d.id === q.questId)!;
-const helpKey = (q: QuestInstance, who: string) => Object.keys(q.progress).filter(s => q.progress[s].memberId === who).sort().join(',');
+const afterRainReady = (q: QuestInstance) =>
+  q.questId === 'after_rain' && ['waterA', 'feedA', 'waterB', 'feedB'].every((s) => !!q.progress[s]);
+const helpKey = (q: QuestInstance, who: string) => {
+  const own = Object.keys(q.progress).filter(s => q.progress[s].memberId === who).sort().join(',');
+  return afterRainReady(q) ? `${own}|rainbow` : own;
+};
 
 // Each row describes ONLY the current clue, followed by opt-in hints of increasing strength.
 function presentation(g: Garden, q: QuestInstance, who: string): QuestPresentation {
@@ -411,6 +440,9 @@ function presentation(g: Garden, q: QuestInstance, who: string): QuestPresentati
         title = '池塘边的漂流瓶'; write = 'reply';
         lines = ['池塘边漂来一只玻璃瓶，里面卷着一张纸条。'];
         hints = ['纸条的背面还空着。', '可以写一句话回给 TA。', '在下面写一句回信，点「扔回海里」。'];
+      } else if (has('findA')) {
+        title = '漂回去的瓶子';
+        lines = ['瓶子漂回了对方身边，TA 已经看到你的回信了。'];
       } else {
         title = '扔回去的瓶子';
         lines = ['你写好回信，把瓶子扔回了海里。'];
@@ -434,9 +466,10 @@ function presentation(g: Garden, q: QuestInstance, who: string): QuestPresentati
     ...(letter ? { letter } : {}), ...(messages?.length ? { messages } : {}), ...(write && q.status === 'active' ? { write } : {}) };
 }
 
-/** The quest objects `who` can see and tap in the garden. A drifting bottle may reach a member before they
- *  know its quest; its mark carries no text, owner or progress. */
-function questMarks(g: Garden, who: string): QuestMark[] {
+/** The quest objects `who` can see and tap in the garden at `now`. A drifting bottle may reach a member
+ *  before they know its quest, but never crosses the wire before its arrival day; its mark carries no text,
+ *  owner or progress. */
+function questMarks(g: Garden, who: string, now: number): QuestMark[] {
   const marks: QuestMark[] = [], m = g.mysteries ?? emptyMysteries();
   const add = (q: QuestInstance | null, kind: QuestMark['kind'], at: QuestMark['at'], verb: QuestMark['verb'], from?: number) =>
     marks.push({ id: `${q?.id ?? kind}:${kind}`, kind, at, instanceId: q?.id ?? '', verb, ...(from ? { from } : {}) });
@@ -454,23 +487,32 @@ function questMarks(g: Garden, who: string): QuestMark[] {
       if (!p.plant) add(q, 'golden_fruit', q.spot, 'plant');
       else if (!p.grow) add(q, 'golden_sprout', q.spot, 'grow');
     }
-    if (q.questId === 'after_rain' && q.participants.includes(who) && ['waterA', 'feedA', 'waterB', 'feedB'].every((s) => p[s]) && !p[`tap${slot(q, who)}`])
+    if (afterRainReady(q) && q.participants.includes(who) && !p[`tap${slot(q, who)}`])
       add(q, 'rainbow', RAINBOW_AT, 'tap');
     if (q.questId === 'message_bottle') {
       const writer = q.participants[0] === who;
-      if (writer && p.replyB && !p.findA) add(q, 'drift_bottle', pond, 'find', nextDay(g, p.replyB.at));
-      if (!writer && g.members.some((x) => x.id === who) && p.throwA && !p.findB && q.participants.length < 2) add(q, 'drift_bottle', pond, 'find', nextDay(g, p.throwA.at));
+      if (writer && p.replyB && !p.findA) {
+        const at = nextDay(g, p.replyB.at);
+        if (now >= at) add(q, 'drift_bottle', pond, 'find', at);
+      }
+      if (!writer && g.members.some((x) => x.id === who) && p.throwA && !p.findB && q.participants.length < 2) {
+        const at = nextDay(g, p.throwA.at);
+        if (now >= at) add(q, 'drift_bottle', pond, 'find', at);
+      }
     }
   }
   return marks;
 }
 
 /** Sole exploration read boundary. Filter BEFORE computing titles, counts, dots or search pages. */
-export function memberView(g: Garden, who: string): Garden {
+export function memberView(g: Garden, who: string, now = Date.now()): Garden {
   if (!g.members.some(m => m.id === who)) throw new GardenError('你还不是这个花园的成员');
   const view = structuredClone(g), m = g.mysteries ?? emptyMysteries();
   const instances = m.instances.filter(q => discovered(q, who)).map(q => {
     const progress = Object.fromEntries(Object.entries(q.progress).filter(([, c]) => c.memberId === who));
+    const ownUpdatedAt = Math.max(...Object.values(progress).map(c => c.at));
+    // Once both members finish the rainy-day care, the rainbow appears for both and merits an unread dot.
+    const rainbowAt = afterRainReady(q) ? Math.max(...['waterA', 'feedA', 'waterB', 'feedB'].map(s => q.progress[s].at)) : 0;
     return { id: q.id, questId: q.questId, version: q.version, scope: q.scope, ownerMemberId: q.ownerMemberId,
       status: q.status, progress,
       // Old open pages derive their seed role from indexOf(who). Fixed anonymous slots
@@ -478,7 +520,7 @@ export function memberView(g: Garden, who: string): Garden {
       participants: q.status === 'completed' ? q.participants : q.scope === 'personal' ? [who]
         : q.progress.seedB?.memberId === who ? ['', who] : [who, ''],
       createdAt: Math.min(...Object.values(progress).map(c => c.at)),
-      updatedAt: q.status === 'active' ? Math.max(...Object.values(progress).map(c => c.at)) : q.updatedAt,
+      updatedAt: q.status === 'active' ? Math.max(ownUpdatedAt, rainbowAt) : q.updatedAt,
       presentation: presentation(g, q, who), ...(q.status === 'completed' ? { completedAt: q.completedAt, nicknameSnapshot: q.nicknameSnapshot } : {}) };
   });
   const ownSources = new Set(instances.map(q => q.id));
@@ -489,7 +531,7 @@ export function memberView(g: Garden, who: string): Garden {
       return own || x.scope === 'personal' ? grant : { ...grant, grantId: x.placement ? `placed:${x.placement.decorId}` : `shared:${x.itemId}`, sourceInstanceId: '', sourceQuest: null, nicknameSnapshot: undefined };
     });
   const ids = new Set([...instances.flatMap(q => q.presentation.clueItems), ...grants.map(x => x.itemId)]);
-  const marks = questMarks(g, who);
+  const marks = questMarks(g, who, now);
   const catalog = MYSTERY_ITEMS.filter(it => ids.has(it.id)).map(it => {
     const own = grants.some(x => x.itemId === it.id && (ownSources.has(x.sourceInstanceId) || x.ownerMemberId === who));
     return !own && it.category === 'decor' ? { ...it, description: '摆放在花园里的装饰。' } : it;

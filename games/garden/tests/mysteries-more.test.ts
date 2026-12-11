@@ -2,11 +2,12 @@
 // message bottle. Server rules, privacy of the member view, old saves and the procedural rewards.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { Object3D } from 'three';
-import { newGarden, join, applyAll as coreApplyAll, normalize, DECOR, petDecorRadius, type Garden, type Action, type DecorKind } from '../src/sim';
-import { memberView, mysteryPolicy, MYSTERY_ITEMS, QUESTS, LETTER_AT, SHORE_BOTTLE_AT, RAINBOW_AT } from '../../../lib/garden-mysteries';
+import { Mesh, Object3D } from 'three';
+import { newGarden, join, applyAll as coreApplyAll, normalize, DECOR, petDecorRadius, ballSpotOk, type Garden, type Action, type DecorKind } from '../src/sim';
+import { memberView, mysteryPolicy, MYSTERY_ITEMS, QUESTS, LETTER_AT, SHORE_BOTTLE_AT, RAINBOW_AT, rainyDay } from '../../../lib/garden-mysteries';
 import { visibleMarks, BOTTLE_TEXT_MAX, type QuestId, type QuestVerb } from '../src/mysteries';
 import { pointWorld } from '../src/islands';
+import { AMENITIES } from '../src/manor-amenities';
 import { decorModel } from '../src/scene/props';
 import { questObjectModel } from '../src/scene/decor-quest';
 
@@ -18,7 +19,7 @@ const act = (g: Garden, actions: Action[], who = 'a') => applyAll(g, actions, wh
 const make = () => { time = start; const g = newGarden('秘境二', { id: 'a', nick: '甲' }, time); join(g, { id: 'b', nick: '乙' }, time); g.loc = null; return g; };
 const quest = (g: Garden, id: QuestId, who = 'a') => g.mysteries?.instances.find((q) => q.questId === id && (q.scope === 'shared' || q.ownerMemberId === who));
 const verb = (g: Garden, id: QuestId, v: QuestVerb, who = 'a', text?: string) => act(g, [{ op: 'quest', instanceId: quest(g, id, who)!.id, verb: v, ...(text ? { text } : {}) }], who);
-const marks = (g: Garden, who: string, at = time) => visibleMarks(memberView(g, who), at);
+const marks = (g: Garden, who: string, at = time) => visibleMarks(memberView(g, who, at), at);
 /** Quest objects apart from the shore bottle (which waits in every two-member garden). */
 const own = (g: Garden, who: string) => marks(g, who).filter((k) => k.kind !== 'bottle');
 const nextDay = (hour = 10) => { time = Math.floor(time / DAY) * DAY + DAY + hour * HOUR; };
@@ -71,6 +72,10 @@ const nextDay = (hour = 10) => { time = Math.floor(time / DAY) * DAY + DAY + hou
   assert(quest(g, 'after_rain')!.progress.waterA, 'watering on a rainy day counts');
   assert(!memberView(g, 'b').mysteries!.instances.length, 'shared progress stays private until the partner joins in');
   act(g, [{ op: 'feed' }]);
+  // Member A opens all 3 hint levels while waiting for B, then marks the quest read.
+  const aBeforeRainbow = memberView(g, 'a', time).mysteries!.instances[0];
+  for (const level of [1, 2, 3]) act(g, [{ op: 'questHelp', instanceId: aBeforeRainbow.id, level, key: aBeforeRainbow.presentation!.helpKey }]);
+  act(g, [{ op: 'questRead', at: time }]);
   g.plots[1]!.wateredUntil = 0;
   act(g, [{ op: 'water', plots: [1] }], 'b');
   assert(!own(g, 'a').length, 'no rainbow before both have done their part');
@@ -78,7 +83,16 @@ const nextDay = (hour = 10) => { time = Math.floor(time / DAY) * DAY + DAY + hou
   act(g, [{ op: 'feed' }], 'b');
   const q = quest(g, 'after_rain')!;
   assert.deepEqual(q.participants, ['a', 'b']);
+  const aAtRainbow = memberView(g, 'a', time).mysteries!.instances[0];
+  assert.equal(aAtRainbow.presentation!.hintLevel, 0, 'hints reset when the rainbow stage opens instead of revealing level 3');
+  assert(aAtRainbow.updatedAt > memberView(g, 'a', time).mysteries!.seen.a, 'partner finishing lights up an unread dot for the rainbow');
   assert.deepEqual(own(g, 'a').map((k) => [k.kind, k.at]), [['rainbow', RAINBOW_AT]]);
+  assert(Math.hypot(RAINBOW_AT.x - AMENITIES.woodshop.x, RAINBOW_AT.z - AMENITIES.woodshop.z) > AMENITIES.woodshop.radius + 0.6, 'rainbow stays clear of the woodshop');
+  // overnight rain ending early today still counts as a rainy day after it stops
+  nextDay(6);
+  g.happenings.push({ id: 'overnight-rain', kind: 'storm', at: time - 7 * HOUR, until: time - HOUR, claimedBy: [] });
+  assert(rainyDay(g, time), 'overnight rain ending today counts as a rainy day');
+  g.happenings.pop();
   // a new shower hides the rainbow until it stops
   g.happenings.push({ id: 'rain-2', kind: 'rain', at: time, until: time + HOUR, claimedBy: [] });
   assert.equal(own(g, 'a').length, 0, 'no rainbow while it rains');
@@ -122,6 +136,12 @@ const nextDay = (hour = 10) => { time = Math.floor(time / DAY) * DAY + DAY + hou
   assert.equal(g.inventory.golden_tree, 1);
   nextDay(); shake('t1'); nextDay(); shake('t1'); nextDay(); shake('t1');
   assert.equal(g.mysteries!.instances.filter((x) => x.questId === 'golden_fruit').length, 1, 'once only');
+  // a tree near the south-east rim still drops the fruit on valid walkable grass rather than off the island
+  const edge = make();
+  edge.trees.push({ id: 'edge-t', kind: 'orange', island: 'home', x: 7.4, z: 2.3, plantedAt: time - 10 * DAY, by: 'a', shaken: {} });
+  for (let d = 0; d < 3; d++) { if (d) nextDay(); act(edge, [{ op: 'shakeTree', id: 'edge-t' }]); }
+  const edgeSpot = quest(edge, 'golden_fruit')!.spot!;
+  assert(ballSpotOk({ ...edge, trees: [] }, edgeSpot.x, edgeSpot.z), 'golden fruit avoids falling off the island edge');
 }
 
 // ---------- 两个人的漂流瓶 (hard, shared): shore bottle → A writes → B finds it next day by the pond and replies → back to A ----------
@@ -145,7 +165,8 @@ const nextDay = (hour = 10) => { time = Math.floor(time / DAY) * DAY + DAY + hou
   verb(g, 'message_bottle', 'throw', 'a', `今天的云像棉花糖\u0007${'。'.repeat(80)}`);
   assert.equal([...q.texts!.throwA].length, BOTTLE_TEXT_MAX, 'one plain line, cut to the bottle size');
   assert(!q.texts!.throwA.includes('\u0007'));
-  assert(!JSON.stringify(memberView(g, 'b')).includes('棉花糖'), 'the line stays in the bottle until it is found');
+  assert(!JSON.stringify(memberView(g, 'b', time)).includes('棉花糖'), 'the line stays in the bottle until it is found');
+  assert(!(memberView(g, 'b', time).mysteries!.marks ?? []).length, 'raw memberView withholds the drifting bottle mark until arrival day');
   assert.equal(marks(g, 'b').length, 0, 'the bottle takes a night to drift');
   assert.throws(() => act(g, [{ op: 'quest', instanceId: q.id, verb: 'find' }], 'b'), /无法访问/);
   nextDay(7);
@@ -156,17 +177,19 @@ const nextDay = (hour = 10) => { time = Math.floor(time / DAY) * DAY + DAY + hou
   assert.equal(marks(g, 'a').length, 0, 'the writer does not find their own bottle');
   assert.throws(() => act(g, [{ op: 'quest', instanceId: q.id, verb: 'find' }]), /不能/);
   act(g, [{ op: 'quest', instanceId: q.id, verb: 'find' }], 'b');
-  const bView = memberView(g, 'b').mysteries!.instances[0].presentation!;
+  const bView = memberView(g, 'b', time).mysteries!.instances[0].presentation!;
   assert.deepEqual(bView.messages, [{ mine: false, text: q.texts!.throwA }]);
   assert.equal(bView.write, 'reply');
   verb(g, 'message_bottle', 'reply', 'b', '那我们明天一起看云');
-  assert(!JSON.stringify(memberView(g, 'a')).includes('一起看云'), 'the reply is a surprise until it drifts back');
+  assert(!JSON.stringify(memberView(g, 'a', time)).includes('一起看云'), 'the reply is a surprise until it drifts back');
+  assert(!(memberView(g, 'a', time).mysteries!.marks ?? []).length, 'raw memberView withholds the reply mark until arrival day');
   assert.equal(marks(g, 'a').length, 0);
   nextDay(7);
   assert.equal(marks(g, 'a')[0].kind, 'drift_bottle');
   verb(g, 'message_bottle', 'find');
   assert.equal(q.status, 'claimable');
-  assert.deepEqual(memberView(g, 'a').mysteries!.instances[0].presentation!.messages!.map((m) => m.mine), [true, false]);
+  assert.deepEqual(memberView(g, 'a', time).mysteries!.instances[0].presentation!.messages!.map((m) => m.mine), [true, false]);
+  assert(memberView(g, 'b', time).mysteries!.instances[0].presentation!.lines.some((l) => l.includes('看到')), 'partner view updates once the reply is found');
   verb(g, 'message_bottle', 'claim');
   assert.equal(g.inventory.glass_bottle, 1);
   assert(!marks(g, 'a').length && !marks(g, 'b').length, 'no second bottle on the shore');
@@ -190,6 +213,26 @@ for (const kind of ['old_mailbox', 'rainbow_arch', 'golden_tree', 'glass_bottle'
   assert(model.children.length, `${kind} builds without network or DOM`);
 }
 assert.equal(petDecorRadius('rainbow_arch'), petDecorRadius('arch'), 'the rainbow arch keeps the same clearance as the rose arch');
+// Shared geometries reused across instances must carry userData.shared so World.clearGroup never disposes them.
+{
+  const seen = new Map<unknown, Mesh>();
+  const models: Object3D[] = [
+    decorModel('golden_tree'), decorModel('golden_tree'),
+    decorModel('glass_bottle'), decorModel('glass_bottle'),
+    questObjectModel('golden_fruit'), questObjectModel('golden_sprout'),
+    questObjectModel('bottle'), questObjectModel('drift_bottle'),
+  ];
+  for (const root of models) {
+    root.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      const prior = seen.get(o.geometry);
+      if (prior) {
+        assert.equal(prior.userData.shared, true, 'first mesh using a shared geometry must set userData.shared');
+        assert.equal(o.userData.shared, true, 'every mesh reusing a shared geometry must set userData.shared');
+      } else seen.set(o.geometry, o);
+    });
+  }
+}
 for (const kind of ['envelope', 'letter_mound', 'rainbow', 'golden_fruit', 'golden_sprout', 'bottle', 'drift_bottle'] as const) assert(questObjectModel(kind).children.length, kind);
 for (const it of MYSTERY_ITEMS) assert(existsSync(new URL(`../public/${it.icon}`, import.meta.url)), `${it.id} has a real icon`);
 for (const d of QUESTS) assert(d.rewards.every((id) => MYSTERY_ITEMS.some((it) => it.id === id)));
