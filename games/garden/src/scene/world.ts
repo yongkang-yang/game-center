@@ -48,7 +48,7 @@ import { DogObservation, type DogObservationSuggestion } from './dog-observation
 import { safeDogCamera } from './dog-camera-safety';
 import { Post } from './post';
 import { Debris } from './debris';
-import { treeModel, treeTop, TREE_MODEL_SCALE, seasonMaple } from './trees';
+import { treeModel, treeTop, TREE_MODEL_SCALE, prepareTreeModel } from './trees';
 import { cachedModel } from './model-cache';
 import { Blackboard, Fireworks } from './blackboard';
 import { Mailbox } from './mailbox';
@@ -1386,8 +1386,8 @@ export class World {
       const holder = new Group();
       const point = at(t);
       holder.position.set(point.x, point.y + placementElevation(t.island ?? HOME, t.x, t.z), point.z);
-      // grown and young trees use the models (not in winter: the code-built ones lose their leaves); saplings stay code-built
-      const glb = t.stage && this.season !== 'winter' ? cachedModel(`trees/${t.kind}`, redo, t.kind === 'maple' ? (o) => seasonMaple(o, this.season) : undefined) : null;
+      // grown and young trees use the models in every season (winter adds snow cover on the canopy); saplings stay code-built
+      const glb = t.stage ? cachedModel(`trees/${t.kind}`, redo, (o) => prepareTreeModel(o, t.kind, this.season)) : null;
       const m = glb ? glb.clone(true) : treeModel(t.kind, t.stage, t.id.length * 31 + t.id.charCodeAt(0), this.season);
       if (glb) m.scale.setScalar(TREE_MODEL_SCALE[t.stage]);
       m.rotation.y = (t.id.charCodeAt(t.id.length - 1) % 12) * 0.5;
@@ -1513,7 +1513,7 @@ export class World {
 
   /** The same model `setTrees` shows for this kind and stage (the code-built one until the model has loaded). */
   private treeGhost(kind: TreeKind, stage: 0 | 1 | 2) {
-    const glb = stage && this.season !== 'winter' ? cachedModel(`trees/${kind}`, () => {}, kind === 'maple' ? (o) => seasonMaple(o, this.season) : undefined) : null;
+    const glb = stage ? cachedModel(`trees/${kind}`, () => {}, (o) => prepareTreeModel(o, kind, this.season)) : null;
     if (!glb) return treeModel(kind, stage, 1, this.season);
     const m = glb.clone(true);
     m.scale.setScalar(TREE_MODEL_SCALE[stage]);

@@ -1,6 +1,6 @@
 // Trees the two of you plant on the grass: sakura, maple, orange. Three sizes (sapling, young, grown),
 // coloured by season. Built with the same Geo toolkit as the island so they match the scenery.
-import { Color, Group, type Mesh } from 'three';
+import { Color, Group, Vector3, type Mesh, type Object3D } from 'three';
 import { Geo, P, Rand } from './artisan';
 import * as art from './scenery';
 import type { Season } from './scenery';
@@ -70,24 +70,74 @@ export const treeTop = (stage: 0 | 1 | 2) => (stage === 0 ? 0.9 : SIZE[stage] * 
 
 /** Size of the grown-tree model for each stage (models/trees/*.glb are 2.6 tall: the grown tree). */
 export const TREE_MODEL_SCALE = [0, 0.6, 1] as const;
+const SNOW_TOP = new Color('#eef2f6');
+const SNOW_SHADE = new Color('#d5e0ec');
+const _pos = new Vector3();
+const _norm = new Vector3();
+
+function smoothstep(edge0: number, edge1: number, x: number) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 /**
  * The maple model is painted in its autumn reds; outside autumn its leaves (the strongly red-orange vertices above
  * the trunk) take the season's colours instead, keeping each vertex's light and shade.
  */
-export function seasonMaple(o: import('three').Object3D, season: Season) {
+export function seasonMaple(o: Object3D, season: Season) {
   if (season === 'autumn') return;
   const sa = seasonAt();
   const pal = (sa.season === season ? blendPalette(LEAVES.maple[season], LEAVES.maple[sa.next], sa.w) : LEAVES.maple[season]).map((c) => new Color(c));
+  o.updateMatrixWorld(true);
   o.traverse((x) => {
     const m = x as Mesh;
     const col = m.isMesh ? m.geometry.getAttribute('color') : null, pos = m.isMesh ? m.geometry.getAttribute('position') : null;
     if (!col || !pos) return;
     for (let i = 0; i < col.count; i++) {
+      _pos.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
       const r = col.getX(i), g = col.getY(i), b = col.getZ(i), hi = Math.max(r, g, b), lo = Math.min(r, g, b);
-      if (pos.getY(i) < 0.9 || r !== hi || hi - lo < 0.6 * hi || r < 0.08) continue; // trunk, bark and pale bits stay
+      if (_pos.y < 0.9 || (_pos.y < 1.15 && Math.hypot(_pos.x, _pos.z) < 0.42) || r !== hi || hi - lo < 0.6 * hi || r < 0.08) continue; // trunk, bark and pale bits stay
       const c = pal[i % pal.length], k = (r + g + b) / 3 / ((c.r + c.g + c.b) / 3 || 1);
-      col.setXYZ(i, c.r * Math.min(1.4, k), c.g * Math.min(1.4, k), c.b * Math.min(1.4, k));
+      col.setXYZ(i, Math.min(1, c.r * Math.min(1.4, k)), Math.min(1, c.g * Math.min(1.4, k)), Math.min(1, c.b * Math.min(1.4, k)));
     }
     col.needsUpdate = true;
   });
+}
+
+/**
+ * Dust upward-facing canopy surfaces of a planted tree GLB with winter snow while keeping the trunk,
+ * sides and undersides in the species' own colours so each sculpted tree stays recognizable.
+ */
+export function winterTreeSnow(o: Object3D) {
+  o.updateMatrixWorld(true);
+  o.traverse((x) => {
+    const m = x as Mesh;
+    const col = m.isMesh ? m.geometry.getAttribute('color') : null;
+    const pos = m.isMesh ? m.geometry.getAttribute('position') : null;
+    const norm = m.isMesh ? m.geometry.getAttribute('normal') : null;
+    if (!col || !pos || !norm) return;
+    for (let i = 0; i < col.count; i++) {
+      _pos.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      if (_pos.y < 0.62 || (_pos.y < 1.15 && Math.hypot(_pos.x, _pos.z) < 0.42)) continue; // keep trunk and inner stem snow-free
+      _norm.fromBufferAttribute(norm, i).transformDirection(m.matrixWorld);
+      const heightBias = Math.max(0, Math.min(1, (_pos.y - 0.85) / 1.55));
+      const ripple = 0.065 * Math.sin(_pos.x * 5.3 + _pos.z * 4.7) + 0.045 * Math.cos(_pos.y * 6.1 - _pos.x * 3.9);
+      const t = smoothstep(0.40, 0.72, _norm.y + heightBias * 0.14 + ripple);
+      if (t <= 0) continue;
+      const shade = smoothstep(0.45, 0.92, _norm.y) * (0.35 + 0.65 * heightBias);
+      const sr = SNOW_SHADE.r + (SNOW_TOP.r - SNOW_SHADE.r) * shade;
+      const sg = SNOW_SHADE.g + (SNOW_TOP.g - SNOW_SHADE.g) * shade;
+      const sb = SNOW_SHADE.b + (SNOW_TOP.b - SNOW_SHADE.b) * shade;
+      const amount = t * 0.94;
+      const r = col.getX(i), g = col.getY(i), b = col.getZ(i);
+      col.setXYZ(i, r + (sr - r) * amount, g + (sg - g) * amount, b + (sb - b) * amount);
+    }
+    col.needsUpdate = true;
+  });
+}
+
+/** Apply seasonal foliage colour and winter snow cover to a loaded planted-tree GLB. */
+export function prepareTreeModel(o: Object3D, kind: TreeKind, season: Season) {
+  if (kind === 'maple') seasonMaple(o, season);
+  if (season === 'winter') winterTreeSnow(o);
 }
