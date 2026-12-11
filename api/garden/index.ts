@@ -56,13 +56,13 @@ export async function gardenGET(req: Request, database: () => Sql) {
     applyAll(probe, [], id, at);
     requireSupportedGardenSite(probe, supportedSites);
     const w = await freshGardenWeather(g, at);
-    if (!w && !economicChange(g, probe)) return json({ garden: gardenClientView(probe, id, supportedSites), now: at });
+    if (!w && !economicChange(g, probe)) return json({ garden: gardenClientView(probe, id, supportedSites, at), now: at });
     const { g: current, now } = await update(sql, code, (x, now) => {
       applyAll(x, [], id, now);
       requireSupportedGardenSite(x, supportedSites);
       commitGardenWeather(x, w, now);
     });
-    return json({ garden: gardenClientView(current, id, supportedSites), now });
+    return json({ garden: gardenClientView(current, id, supportedSites, now), now });
   } catch (e) { return fail(e instanceof GardenError ? new HttpError(403, e.message) : e); }
 }
 
@@ -89,7 +89,7 @@ export async function gardenPOST(req: Request, database: () => Sql) {
         const code = newCode();
         const rows = await sql`INSERT INTO gardens (code, state, version) VALUES (${code}, ${JSON.stringify(g)}::jsonb, 1)
           ON CONFLICT (code) DO NOTHING RETURNING code`;
-        if (rows.length) return json({ code, garden: gardenClientView(g, id, supportedSites), now });
+        if (rows.length) return json({ code, garden: gardenClientView(g, id, supportedSites, now), now });
       }
       throw new HttpError(500, '生成配对码失败，请再试一次');
     }
@@ -102,7 +102,7 @@ export async function gardenPOST(req: Request, database: () => Sql) {
         join(g, { id, nick }, now);
         requireSupportedGardenSite(g, supportedSites);
       }));
-      return json({ code, garden: gardenClientView(g, id, supportedSites), now });
+      return json({ code, garden: gardenClientView(g, id, supportedSites, now), now });
     }
     if (body.op === 'act') {
       const actions = Array.isArray(body.actions) ? body.actions.slice(0, 40) : [];
@@ -114,7 +114,7 @@ export async function gardenPOST(req: Request, database: () => Sql) {
         observations = applyStoryRequest(g, actions, id, String(body.requestId ?? ''), now);
         requireSupportedGardenSite(g, supportedSites);
       }));
-      return json({ garden: gardenClientView(g, id, supportedSites), now, observations });
+      return json({ garden: gardenClientView(g, id, supportedSites, now), now, observations });
     }
     throw new HttpError(400, '未知操作');
   } catch (e) { return fail(e instanceof GardenError ? new HttpError(403, e.message) : e); }

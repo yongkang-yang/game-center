@@ -1,4 +1,8 @@
 // Shared coordinates for scenery, placement rules and pet navigation. No renderer dependency.
+/** Decorations with a wide footprint (bench, swing and the two walk-through arches): other things keep
+ *  0.85 from them instead of the small-decor default. */
+export const wideDecor = (kind?: string) => kind === 'bench' || kind === 'swing' || kind === 'arch' || kind === 'rainbow_arch';
+
 export const COTTAGE_AT = { x: -5.6, z: -3.3, rot: 0.1, halfW: 1.92, back: -1.55, front: 3.05 };
 // The upgraded eaves remain inside the original decoration exclusion margin.
 export const COTTAGE_UPGRADE_WIDTH_SCALE = 1.14;
@@ -66,7 +70,7 @@ export function overlapsCottageWing(x: number, z: number, radius: number) {
 export function cottageCanWiden(g: CottageYard) {
   const shift = cottageShift(g);
   const overlaps = (p: YardPoint, radius: number) => onHome(p) && overlapsCottageWing(p.x - shift.x, p.z - shift.z, radius);
-  return !(g.decor ?? []).some(o => overlaps(o, ['bench', 'swing', 'arch'].includes(o.kind ?? '') ? .85 : .55))
+  return !(g.decor ?? []).some(o => overlaps(o, wideDecor(o.kind) ? .85 : .55))
     && !(g.trees ?? []).some(o => overlaps(o, .75))
     && !(g.pet?.bed && overlaps(g.pet.bed, .5));
 }

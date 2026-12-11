@@ -2,7 +2,7 @@ import { inPond, type PondShape } from '../home-expansion';
 import { alongLink, GARDEN_ISLET_PROPS, linksFor, toWorld, type Island } from '../islands';
 import { LANDSCAPE, landscapePosition, sceneryThinned } from '../landscape';
 import { hiddenManorScenery, wxz, type Garden } from '../sim';
-import { lv3Finished } from '../layout';
+import { lv3Finished, wideDecor } from '../layout';
 import { manorGroundProps } from '../manor-grounds';
 import { DOG_MODEL_SCALE } from './dog-motion';
 
@@ -57,7 +57,7 @@ export function dogScenery(garden: Pick<Garden, 'decor' | 'cleared'> & Partial<P
       scenery.push({ x, z, radius: .33 },
         { x: x + Math.cos(decor.rot) * .43, z: z - Math.sin(decor.rot) * .43, radius: .15 });
     } else {
-      const radius = decor.kind === 'bench' || decor.kind === 'swing' || decor.kind === 'arch' ? .68
+      const radius = wideDecor(decor.kind) ? .68
         : decor.kind === 'windmill' || decor.kind === 'ancient_chest' ? .46 : .34;
       scenery.push({ x, z, radius });
     }

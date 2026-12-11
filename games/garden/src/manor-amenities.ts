@@ -1,4 +1,5 @@
 import { activeSites } from './construction-sites.js';
+import { wideDecor } from './layout.js';
 
 /** Optional facilities. Plot markers alone leave these footprints usable. */
 export const AMENITIES = {
@@ -60,7 +61,7 @@ export function amenityOccupied(g: {
   if (amenityNeighbour(g, kind)) return true;
   const overlaps = (o: PlacedPoint, margin: number) =>
     (o.island ?? 'home') === 'home' && inAmenity(o.x, o.z, kind, margin);
-  return g.decor.some(o => overlaps(o, ['bench', 'swing', 'arch'].includes(o.kind ?? '') ? .85 : .5))
+  return g.decor.some(o => overlaps(o, wideDecor(o.kind) ? .85 : .5))
     || g.trees.some(o => overlaps(o, .9))
     || (!!g.pet?.bed && overlaps(g.pet.bed, .5));
 }

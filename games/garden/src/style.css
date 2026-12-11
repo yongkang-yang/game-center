@@ -629,6 +629,14 @@ body[data-pet-interaction] .reset-view, body:has(#subBar:not([hidden]) [data-not
 .quest-seed { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; }
 .quest-seed .mystery-icon { width: 40px; height: 40px; }
 .island-map { display: block; width: 100%; max-width: 360px; margin: 8px auto; }
+.quest-letter { margin: 10px 0; padding: 12px 16px; border-left: 4px solid #c9a66b; border-radius: 6px 12px 12px 6px; background: #fffaf0; font-family: "Kaiti SC", "STKaiti", KaiTi, serif; color: #5b4630; }
+.quest-letter p { margin: 2px 0; }
+.quest-notes { display: grid; gap: 6px; margin: 10px 0; }
+.quest-note { margin: 0; padding: 8px 12px; border-radius: 12px; background: #eef6f4; border: 1px solid #bcdad3; }
+.quest-note.mine { background: #fff6e3; border-color: #e3cf9f; }
+.quest-note small { display: block; color: #7a6a52; font-size: 12px; }
+.quest-write { display: flex; gap: 8px; align-items: flex-end; margin: 10px 0; }
+.quest-write textarea { flex: 1; resize: none; padding: 8px 10px; border: 1px solid #cfbb92; border-radius: 10px; background: #fffdf7; font: inherit; }
 .seed.starlight { background: linear-gradient(180deg, #fff8e1, #e9f2ff); border-color: #e3c97a; }
 
 .chip.water { background: #e7f2fb; color: #2f6f9a; border-color: #b9d7ee; }

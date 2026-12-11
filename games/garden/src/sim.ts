@@ -26,7 +26,7 @@ import {
 } from './message-styles.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
 import { starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb, type MysteryPolicy } from './mysteries.js';
-import { COTTAGE_AT, COTTAGE_UPGRADE_FOOTPRINT, COTTAGE_WIDE_FOOTPRINT, cottageCanWiden, cottagePoint, cottageShift, lv3Finished, inCottage, overlapsCottageWing, type CottageYard } from './layout.js';
+import { COTTAGE_AT, COTTAGE_UPGRADE_FOOTPRINT, COTTAGE_WIDE_FOOTPRINT, cottageCanWiden, cottagePoint, cottageShift, lv3Finished, inCottage, overlapsCottageWing, wideDecor, type CottageYard } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
 import { LANDSCAPE, landscapeItem, landscapePosition, LANDSCAPE_SPOTS, LANDSCAPE_VERSION, type LandscapeItem } from './landscape.js';
 import { avatarOk } from './avatars.js';
@@ -133,12 +133,16 @@ export const MAX_FISH = 10;
  *  so the two of you together keep them fed all day. */
 export const FISH_FEED_HOURS = 12, FISH_FEEDS_PER_DAY = 1;
 
-export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom' | 'barrel' | 'can' | 'wheelbarrow' | 'ancient_chest' | 'twin_star_lamp' | 'crystal_tree';
+export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom' | 'barrel' | 'can' | 'wheelbarrow' | 'ancient_chest' | 'twin_star_lamp' | 'crystal_tree' | 'old_mailbox' | 'rainbow_arch' | 'golden_tree' | 'glass_bottle';
 export interface DecorInfo { kind: DecorKind; name: string; price: number; blurb: string; questOnly?: boolean }
 export const DECOR: DecorInfo[] = [
   { kind: 'ancient_chest', name: '木箱', price: 0, blurb: '花园里的木箱', questOnly: true },
   { kind: 'twin_star_lamp', name: '花灯', price: 0, blurb: '花园里的花灯', questOnly: true },
   { kind: 'crystal_tree', name: '晶体装饰', price: 0, blurb: '花园里的晶体装饰', questOnly: true },
+  { kind: 'old_mailbox', name: '邮筒', price: 0, blurb: '花园里的邮筒', questOnly: true },
+  { kind: 'rainbow_arch', name: '拱门', price: 0, blurb: '花园里的拱门', questOnly: true },
+  { kind: 'golden_tree', name: '小树', price: 0, blurb: '花园里的小树', questOnly: true },
+  { kind: 'glass_bottle', name: '玻璃瓶', price: 0, blurb: '花园里的玻璃瓶', questOnly: true },
   { kind: 'pot', name: '花盆', price: 10, blurb: '一盆小花' },
   { kind: 'mushroom', name: '蘑菇', price: 8, blurb: '红顶白点的小蘑菇' },
   { kind: 'lamp', name: '花园灯', price: 15, blurb: '晚上会亮' },
@@ -757,7 +761,8 @@ export type Action =
   /** Legacy wire action: explicitly rejected so an older client cannot mint sand. */
   | { op: 'gatherSand' }
   | { op: 'observe'; place: import('./stories.js').ObservationPlace }
-  | { op: 'quest'; instanceId: string; verb: QuestVerb }
+  /** `text` is the line written into the message bottle (verbs throw/reply). */
+  | { op: 'quest'; instanceId: string; verb: QuestVerb; text?: string }
   | { op: 'questHelp'; instanceId: string; level: number; key: string }
   | { op: 'questRead'; at: number }
   | { op: 'questDig'; x: number; z: number }
@@ -1463,7 +1468,7 @@ function pathClearIn(c: PetContext, a: PathPoint, b: PathPoint): boolean {
   if(g.decor.some(d=>circle(wxz(d, c.terrain).x,wxz(d, c.terrain).z,petDecorRadius(d.kind))) || g.trees.some(t=>circle(wxz(t, c.terrain).x,wxz(t, c.terrain).z,.75)))return false;
   return true;
 }
-export const petDecorRadius = (kind: DecorKind) => ['bench', 'swing', 'arch'].includes(kind) ? 0.85 : 0.55;
+export const petDecorRadius = (kind: DecorKind) => wideDecor(kind) ? 0.85 : 0.55;
 
 /** Shift only objects inside the relocated transport footprints, keeping every other saved field. */
 function repairMovedTransportPlacements(g: Garden) {
@@ -1668,7 +1673,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       care('observe', `observe:${a.place}:${dayOf(g, now)}`, 1, [a.place], [a.place]);
       break;
     case 'questHelp': mysteries?.help(g, a.instanceId, a.level, a.key, who, now); break;
-    case 'quest': mysteries?.action(g, a.instanceId, a.verb, who, now); break;
+    case 'quest': mysteries?.action(g, a.instanceId, a.verb, who, now, typeof a.text === 'string' ? a.text : undefined); break;
     case 'questSearch': {
       if (!Number.isFinite(a.x) || !Number.isFinite(a.z)) throw new GardenError('这里无法探索');
       mysteries?.search(g, who, a.x, a.z, now);
@@ -2016,6 +2021,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       t.shaken[who] = shakenDay;
       care('shake', `shake:${t.id}:${shakenDay}`, 1, [t.kind], [t.id]);
       g.petals += got;
+      mysteries?.event(g, 'shake', who, now, { objectId: t.id });
       // a twig or two falls with the petals; a full warehouse never blocks the petals
       recordOverflow({ wood: 1 }, { wood: store(g.warehouse, 'wood', 1) }, a.op, who, now);
       pushLog(g, { by: who, kind: 'tree', at: now, what: `shake:${got}` });
@@ -2183,6 +2189,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         p.affection = Math.min(100, p.affection + 5);
         p.health = Math.min(100, petHealth(p) + PLAY_HEALTH);
         care('ball', `ball:${dayOf(g, now)}:${n}`);
+        mysteries?.event(g, 'ball', who, now);
         pushLog(g, { by: who, kind: 'pet', at: now, what: 'ball' });
         fact?.({ source: 'pet', place: 'door' });
       }

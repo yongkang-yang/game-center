@@ -2,7 +2,7 @@
 // Furniture never reserves land: a piece simply steps aside (is not drawn and does not block) while something
 // the players placed, a facility or the water needs its spot.
 import { homeComplete, homePondShape, inPond, type PondShape } from './home-expansion.js';
-import { cottageShift, inCottage, lv3Finished, COTTAGE_WIDE_FOOTPRINT } from './layout.js';
+import { cottageShift, inCottage, lv3Finished, wideDecor, COTTAGE_WIDE_FOOTPRINT } from './layout.js';
 import { amenityClear } from './manor-amenities.js';
 import { secondaryCottageBlocks } from './secondary-cottage.js';
 import type { Garden } from './sim.js';
@@ -36,7 +36,7 @@ export function groundPropDistance(p: GroundProp, x: number, z: number) {
 function standing(g: GroundState, p: GroundProp, shape: PondShape) {
   const near = (o: { island?: string; x: number; z: number }, room: number) =>
     (o.island ?? 'home') === 'home' && groundPropDistance(p, o.x, o.z) < p.radius + room;
-  if (g.decor.some(o => near(o, ['bench', 'swing', 'arch'].includes(o.kind) ? .85 : .55))) return false;
+  if (g.decor.some(o => near(o, wideDecor(o.kind) ? .85 : .55))) return false;
   if (g.trees.some(o => near(o, .75)) || (g.pet?.bed && near(g.pet.bed, .5))) return false;
   const shift = cottageShift(g);
   const ends = p.kind === 'fence' ? [p, { x: p.x2, z: p.z2 }, { x: (p.x + p.x2) / 2, z: (p.z + p.z2) / 2 }] : [p];
