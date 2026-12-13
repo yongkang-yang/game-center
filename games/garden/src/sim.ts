@@ -97,22 +97,26 @@ const WINDOW = 6 * HOUR;
 export type SpeciesId = 'daisy' | 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'rainbow' | 'bluerose' | 'sakura' | 'starlight';
 export interface Species { id: SpeciesId; name: string; hours: number; colors: string[]; blurb: string; price: number; yield: number; look: SpeciesId }
 
-/** Hours of wet soil needed to bloom: a few hours, so there is something to come back for during the day. */
+/** Hours of wet soil needed to bloom: each bloom takes three waterings.
+ * Free seeds pay 2–7 petals for 3–8 wet hours, then 8 for 10h. Short cycles pay sooner,
+ * long cycles pay more per visit. Rainbow pays one extra over lily; blue rose tops out
+ * at 11 for 12h. Both unlocks out-earn every free seed per wet hour, so they stay worth
+ * buying. Unlocks are permanent. Dry time and delayed picking never inflate yield. */
 export const SPECIES: Species[] = [
   { id: 'daisy', name: '雏菊', hours: 3, colors: ['#fff3d7', '#ffefdf', '#f7c6cf'], blurb: '一小丛白色小花，最快开', price: 0, yield: 2, look: 'daisy' },
-  { id: 'tulip', name: '郁金香', hours: 4, colors: ['#e8475a', '#f48fb1', '#ffd54f', '#9c6ade', '#fafafa'], blurb: '杯子一样的花', price: 0, yield: 2, look: 'tulip' },
-  { id: 'lavender', name: '薰衣草', hours: 5, colors: ['#8e7cc3', '#a58ad6', '#7a6bb8'], blurb: '一丛紫色花穗，随风摇', price: 0, yield: 3, look: 'lavender' },
-  { id: 'lily', name: '百合', hours: 6, colors: ['#fdfbf5', '#f8c8d4', '#ffd9a8'], blurb: '六瓣星形大花', price: 0, yield: 3, look: 'lily' },
-  { id: 'hydrangea', name: '绣球', hours: 8, colors: ['#8fa8e8', '#b39ddb', '#f3a6c8', '#a7c7f2'], blurb: '圆滚滚的一团小花', price: 0, yield: 4, look: 'hydrangea' },
-  { id: 'rose', name: '玫瑰', hours: 10, colors: ['#c2185b', '#e53935', '#f8bbd0', '#fff3e0'], blurb: '慢，但值得等', price: 0, yield: 5, look: 'rose' },
-  { id: 'sunflower', name: '向日葵', hours: 10, colors: ['#ffc928', '#ffb300'], blurb: '最高的花，朝着太阳', price: 0, yield: 5, look: 'sunflower' },
-  { id: 'rainbow', name: '彩虹郁金香', hours: 6, colors: ['#ff6b6b', '#ffd54f', '#6ad48a', '#5fa8ff', '#b18cff'], blurb: '每一瓣颜色都不一样', price: 40, yield: 5, look: 'tulip' },
-  { id: 'bluerose', name: '蓝玫瑰', hours: 12, colors: ['#3f6fd8', '#5b8cf0', '#2f55b8'], blurb: '传说中的蓝色玫瑰', price: 60, yield: 7, look: 'rose' },
+  { id: 'tulip', name: '郁金香', hours: 4, colors: ['#e8475a', '#f48fb1', '#ffd54f', '#9c6ade', '#fafafa'], blurb: '杯子一样的花', price: 0, yield: 3, look: 'tulip' },
+  { id: 'lavender', name: '薰衣草', hours: 5, colors: ['#8e7cc3', '#a58ad6', '#7a6bb8'], blurb: '一丛紫色花穗，随风摇', price: 0, yield: 4, look: 'lavender' },
+  { id: 'lily', name: '百合', hours: 6, colors: ['#fdfbf5', '#f8c8d4', '#ffd9a8'], blurb: '六瓣星形大花', price: 0, yield: 5, look: 'lily' },
+  { id: 'hydrangea', name: '绣球', hours: 8, colors: ['#8fa8e8', '#b39ddb', '#f3a6c8', '#a7c7f2'], blurb: '圆滚滚的一团小花', price: 0, yield: 7, look: 'hydrangea' },
+  { id: 'rose', name: '玫瑰', hours: 10, colors: ['#c2185b', '#e53935', '#f8bbd0', '#fff3e0'], blurb: '慢，但值得等', price: 0, yield: 8, look: 'rose' },
+  { id: 'sunflower', name: '向日葵', hours: 10, colors: ['#ffc928', '#ffb300'], blurb: '最高的花，朝着太阳', price: 0, yield: 8, look: 'sunflower' },
+  { id: 'rainbow', name: '彩虹郁金香', hours: 6, colors: ['#ff6b6b', '#ffd54f', '#6ad48a', '#5fa8ff', '#b18cff'], blurb: '每一瓣颜色都不一样', price: 40, yield: 6, look: 'tulip' },
+  { id: 'bluerose', name: '蓝玫瑰', hours: 12, colors: ['#3f6fd8', '#5b8cf0', '#2f55b8'], blurb: '传说中的蓝色玫瑰', price: 60, yield: 11, look: 'rose' },
 ];
 /** Sakura used to be a bed plant; old logs and albums still mention it. It is a tree on the grass now. */
 const LEGACY: Species[] = [{ id: 'sakura', name: '樱花树', hours: 144, colors: ['#f9c5d5', '#f6b0c8', '#fde0ea'], blurb: '', price: 0, yield: 0, look: 'sakura' }];
 /** Quest-only: the starlight from the 两颗星星 mystery (never in the shop). */
-export const STARLIGHT: Species = { id: 'starlight', name: '发光的小花', hours: 4, colors: ['#ffe9a8', '#cfe6ff', '#fff6d6'], blurb: '夜里会发光的星形小花', price: 0, yield: 3, look: 'starlight' };
+export const STARLIGHT: Species = { id: 'starlight', name: '发光的小花', hours: 4, colors: ['#ffe9a8', '#cfe6ff', '#fff6d6'], blurb: '夜里会发光的星形小花', price: 0, yield: 4, look: 'starlight' };
 export const speciesOf = (id: string) => (SPECIES.find((s) => s.id === id) ?? (id === 'starlight' ? STARLIGHT : undefined) ?? LEGACY.find((s) => s.id === id))!;
 
 export type FishKind = 'kohaku' | 'sanke' | 'ogon' | 'ranchu' | 'ryukin' | 'guppy' | 'betta' | 'angel';

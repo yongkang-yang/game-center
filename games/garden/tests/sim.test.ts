@@ -1,11 +1,39 @@
 import assert from 'node:assert/strict';
 import {
-  newGarden, join, apply, applyAll, progress, HOUR, isThirsty, isWet, partnerSummary, GardenError, speciesOf, tick, normalize,
+  newGarden, join, apply, applyAll, progress, HOUR, isThirsty, isWet, partnerSummary, GardenError, SPECIES, speciesOf, tick, normalize,
   signVisible, fishFeedsLeft, fishFeedNeed, PLOTS, ISLET_PRICE, Garden, PROBLEMS, petHealth, petSick, petLonely, petWaiting, PLAY_HEALTH, VET_PRICE, giftReady, dailyGift, dayOf, boardToday, upcomingMemos, nextMilestone,
   bloomsLeftOf, wxz, DEFAULT_PET_BED, PET_DOOR, petWalkable, STARTER_DECOR, treeSpotOk,
 } from '../src/sim';
 
 const t0 = Date.UTC(2026, 9, 14, 8);
+// Compare every catalogue pair, including the unlocked varieties. Harvest both
+// cycles in one batch per round, with a duplicate plot and a delayed pick.
+{
+  const bed = newGarden('Test', { id: 'a', nick: 'A' }, t0, 120);
+  const plots = SPECIES.map((s, i) => {
+    for (const other of SPECIES) {
+      if (s.hours > other.hours) assert.ok(s.yield > other.yield, `${s.id} should pay more than ${other.id}`);
+    }
+    assert.ok(Number.isInteger(s.yield) && s.yield > 0 && s.yield <= s.hours);
+    // An unlock must out-earn every free seed per wet hour, or buying it is a loss.
+    if (s.price > 0) for (const free of SPECIES.filter(o => o.price === 0)) {
+      assert.ok(s.yield / s.hours > free.yield / free.hours, `${s.id} should out-earn ${free.id} per hour`);
+    }
+    if (!bed.species.includes(s.id)) bed.species.push(s.id);
+    apply(bed, { op: 'plant', plot: i, species: s.id, seed: i + 1 }, 'a', t0);
+    return i;
+  });
+  const expected = SPECIES.reduce((sum, s) => sum + s.yield, 0);
+  for (const round of [1, 2]) {
+    const before = bed.petals;
+    for (const i of plots) bed.plots[i]!.growth = SPECIES[i].hours;
+    apply(bed, { op: 'harvest', plots: [...plots, 0] }, 'a', t0 + round * 24 * HOUR);
+    assert.equal(bed.petals - before, expected);
+    assert.equal(bed.album.harvested, round * plots.length);
+  }
+  assert.ok(plots.every(i => !bed.plots[i]));
+}
+
 const g = newGarden('小岛', { id: 'a', nick: '小松果' }, t0, 120);
 join(g, { id: 'b', nick: '小橡树' }, t0 + 1);
 assert.equal(g.plots.length, PLOTS);
