@@ -4,6 +4,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-13-flower-beds', date: '2026-12-13', title: '从小芽到花开', items: [
+    '花圃里的小苗长出了各自的叶形。看着花苞慢慢染上颜色，猜猜哪一朵会先开？',
+    '选种时就能看到每茬能收多少花瓣。生长时间越长的花，每茬收获越多。',
+  ] },
   { id: '2026-12-11-winter-planted-trees', date: '2026-12-11', title: '冬天种下的树也披上了白雪', items: [
     '冬天里，在草地上种下的樱花树、枫树和橘子树会保留原本的树冠造型，枝头轻轻覆上一层白雪。',
   ] },

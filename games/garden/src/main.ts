@@ -755,7 +755,7 @@ function renderSeeds() {
     const locked = !owned.includes(s.id);
     return `<button class="seed${s.id === seed ? ' on' : ''}${locked ? ' locked' : ''}" data-seed="${s.id}">
       ${img(flowerThumb(s.id), s.name)}
-      <b>${s.name}</b><small>${locked ? `✿ ${s.price} 解锁` : `约 ${s.hours} 小时开花`}</small>
+      <b>${s.name}</b><small>${locked ? `✿ ${s.price} 解锁` : `约${s.hours}小时 · ✿${s.yield}`}</small>
     </button>`;
   }).join('') + saplingCards();
 }
@@ -906,7 +906,7 @@ function showPlot(i: number) {
         : `<span class="warn">口渴了</span>，${pr.stage === 4 ? '浇点水让花开得更精神' : '浇水后才会继续长'}`;
       const eta = pr.stage === 4 ? `<p class="muted">可以收获 ✿ ${sp.yield} 片花瓣。${!capped ? '收完会剪回一小丛，再浇 3 次水又会开。' : bloomsLeft <= 1 ? '这是最后一茬，收完这株就谢了，这块地又能重新种。' : `收完会剪回一小丛，再浇 3 次水又会开（还能再开 ${bloomsLeft - 1} 次）。`}</p>`
         : rate === 0 ? '<p class="warn">有麻烦没处理，现在不长了。</p>'
-        : `<p class="muted">保持土壤湿润，大约还要 ${left < 1 ? `${Math.max(5, Math.round(left * 60))} 分钟` : `${left.toFixed(1)} 小时`}开花。</p>`;
+        : `<p class="muted">保持土壤湿润，大约还要 ${left < 1 ? `${Math.max(5, Math.round(left * 60))} 分钟` : `${left.toFixed(1)} 小时`}开花。每茬可收 ${sp.yield} 片花瓣。</p>`;
       html = `<h3>${sp.name}<small>${status}</small></h3>
         <div class="bar"><i style="width:${Math.round(pr.t * 100)}%"></i></div>
         <p>${water}</p>${eta}${(() => { if (pr.stage === 4) return ''; const more = Math.max(0, Math.ceil((sp.hours - growthAt(p, t) - Math.max(0, p.wateredUntil - t) / HOUR) / waterHours(p) - 0.01)); return `<p class="muted small-print">每次浇水够长 ${Math.round(waterHours(p) * 10) / 10} 小时，${more ? `这一轮还要再浇大约 ${more} 次。` : '这一轮的水已经够了。'}</p>`; })()}
@@ -1865,7 +1865,7 @@ function renderShop() {
     case 'seeds':
       html = SPECIES.filter((s) => s.price > 0).map((s) => {
         const owned = g.species.includes(s.id);
-        return card(s.name, `${s.blurb} · 约 ${s.hours} 小时开花 · 收获 ✿ ${s.yield}`, owned ? 0 : s.price, owned ? '已解锁' : '解锁', `data-unlock="${s.id}"`, owned,
+        return card(s.name, `${s.blurb} · 约 ${s.hours} 小时开花 · 每茬 ✿ ${s.yield}`, owned ? 0 : s.price, owned ? '已解锁' : '解锁', `data-unlock="${s.id}"`, owned,
           img(flowerThumb(s.id), s.name));
       }).join('') + `<p class="muted small-print">基础花种（雏菊、郁金香、薰衣草、百合、绣球、玫瑰、向日葵）一直免费。</p>`;
       break;
