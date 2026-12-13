@@ -29,5 +29,22 @@
     "world": "industry",
     "geometry_budget_triangles": 10000,
     "animation": "Additive platform upgrades; no skeleton."
+  },
+  {
+    "id": "garden-bed-flower-parts",
+    "name": "Folded leaves and petals for garden beds",
+    "category": "plant",
+    "file": "games/garden/src/scene/flower-parts.json",
+    "game_path": "games/garden/src/scene/plants.ts",
+    "status": "candidate",
+    "license": "own-work",
+    "source": "Existing procedural bed flowers refined with seven original Blender surfaces. Rebuild with Blender 5.0.1 via scripts/blender/garden_flower_parts.py. Indexed Y-up geometry is embedded in the garden bundle and merged into each seeded plant.",
+    "source_file": "scripts/blender/garden_flower_parts.py",
+    "preview": null,
+    "preview_note": "Compare the garden demo flower view at 13:00 and 22:00. Review captures stay outside Git.",
+    "world": "manor",
+    "geometry_budget_triangles": 4000,
+    "runtime_draw_calls": 1,
+    "animation": "Procedural growth, regrowth and thirst, with existing bed sway."
   }
 ]
