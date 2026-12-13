@@ -15,6 +15,10 @@ const t0 = Date.UTC(2026, 9, 14, 8);
       if (s.hours > other.hours) assert.ok(s.yield > other.yield, `${s.id} should pay more than ${other.id}`);
     }
     assert.ok(Number.isInteger(s.yield) && s.yield > 0 && s.yield <= s.hours);
+    // An unlock must out-earn every free seed per wet hour, or buying it is a loss.
+    if (s.price > 0) for (const free of SPECIES.filter(o => o.price === 0)) {
+      assert.ok(s.yield / s.hours > free.yield / free.hours, `${s.id} should out-earn ${free.id} per hour`);
+    }
     if (!bed.species.includes(s.id)) bed.species.push(s.id);
     apply(bed, { op: 'plant', plot: i, species: s.id, seed: i + 1 }, 'a', t0);
     return i;
