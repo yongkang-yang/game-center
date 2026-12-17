@@ -136,6 +136,7 @@
     <p class="sc-hint">也可以自己逛：拖动旋转，滚轮缩放，用下方按钮切换时间和天气。</p>
   </header>
 
+  <p class="sr-only" id="tourAnnounce" aria-live="polite"></p>
   <aside class="sc-tour card" id="scTour" aria-label="花园导览" hidden>
     <div class="sc-tour-head">
       <span class="sc-step" id="tourStep">1 / 6</span>
@@ -143,7 +144,6 @@
       <span class="spacer"></span>
       <button type="button" class="sc-x" id="tourClose" aria-label="结束导览">×</button>
     </div>
-    <p class="sr-only" id="tourAnnounce" aria-live="polite"></p>
     <div id="tourLive">
       <h2 id="tourTitle"></h2>
       <p class="sc-body" id="tourBody"></p>

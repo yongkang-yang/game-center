@@ -163,6 +163,7 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
     if (tour.hidden) return;
     tour.hidden = true;
     hovering = false;
+    el('tourAnnounce').textContent = '';
     hero.hidden = false;
     stop = -1;
     cancelAnimationFrame(tickRaf);
@@ -196,7 +197,8 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
       (last ? el('tourEnd').querySelector<HTMLElement>('[data-start]') : el('tourNext'))?.focus({ preventScroll: true });
     }
     // A steady live region (toggling aria-live right before a change can swallow it); only visitor-chosen stops speak.
-    if (manual) el('tourAnnounce').textContent = `第 ${stop + 1} 站，${s.title}。${s.body}`;
+    // Clearing on automatic stops keeps stale text out and makes a revisited stop a real change again.
+    el('tourAnnounce').textContent = manual ? `第 ${stop + 1} 站，${s.title}。${s.body}` : '';
     elapsed = 0;
     // With reduced motion the tour starts and moves on only when asked; a visitor's own "continue" still holds.
     paused = manual && reduceMotion.matches;
@@ -303,6 +305,7 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
       scene = null;
       stop = -1;
       hovering = false;
+      el('tourAnnounce').textContent = '';
       shift = { x: 0, y: 0 };
       world.setFrameShift(0, 0);
       panel.hidden = true;
