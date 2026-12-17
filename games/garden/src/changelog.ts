@@ -4,6 +4,10 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-17-guest-tour', date: '2026-12-17', title: '首页多了花园导览和设计手记', items: [
+    '第一次打开 Duet Garden，可以跟着导览逛一圈：花圃、小屋、池塘、农场和夜景，每一站都写着这样设计的原因。',
+    '演示里能切换清晨、白天、黄昏和夜晚；「设计手记」讲了这座花园要解决的问题、设计原则和成长路线。',
+  ] },
   { id: '2026-12-13-flower-beds', date: '2026-12-13', title: '从小芽到花开', items: [
     '花圃里的小苗长出了各自的叶形。看着花苞慢慢染上颜色，猜猜哪一朵会先开？',
     '选种时就能看到每茬能收多少花瓣。生长时间越长的花，每茬收获越多。',

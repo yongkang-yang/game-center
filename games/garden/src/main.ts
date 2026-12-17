@@ -1,4 +1,4 @@
-import { createDemoScene } from './demo';
+import { setupShowcase } from './showcase';
 import { setupTropical } from './tropical-island-ui';
 import { setupAirport, airportPostcardsHtml } from './airport-ui';
 import { airportFishReserved } from './airport-operations';
@@ -496,7 +496,7 @@ function adopt(reply: { garden: Garden; now: number }) {
   syncMe();
   if (firstAdopt) { firstAdopt = false; for (const h of reply.garden.happenings ?? []) if (h.kind === 'chase' && reply.now - h.at > 30 * 60_000) seenChase.add(h.id); }
   if (!reply.garden.members.some((m) => m.id === me)) return;
-  const leavingDemo = !!demoScene;
+  const leavingDemo = showcase.active;
   if (leavingDemo) closeDemo();
   $('hud').hidden = false;
   garden = reply.garden;
@@ -2816,7 +2816,7 @@ $('btnSpin').addEventListener('click', () => { setSpin(!world.spin); sfx.tap(); 
 $('btnReset').addEventListener('click', () => { if (world.dogObservation.active) world.stopFollowingDog(); else setView('overview'); sfx.tap(); });
 // zooming with the wheel or a pinch also counts as looking around freely
 world.onUserMove = () => {
-  if (demoScene) syncDemoView('overview');
+  if (showcase.active) showcase.userMoved();
   else if (garden && !down?.painting) { $('btnReset').hidden = false; setSpin(false); }
 };
 /** After the player drags the view themselves, no preset is selected any more. */
@@ -2967,63 +2967,26 @@ $('copyLink').addEventListener('click', async () => {
   catch { ($('joinLink') as HTMLInputElement).select(); }
 });
 
-let demoScene: ReturnType<typeof createDemoScene> | null = null;
 const demoPanel = $('gardenDemo');
-const demoWeather = [...$('demoWeather').querySelectorAll<HTMLButtonElement>('[data-weather]')];
-
-function setDemoWeather(kind: NonNullable<ReturnType<typeof forcedWeatherKind>>) {
-  world.setWeather(kind, kind === 'clear' || kind === 'fog' ? 0 : 6);
-  demoScene?.setWet(['drizzle', 'rain', 'heavy', 'thunder', 'sleet', 'hail'].includes(kind));
-  for (const button of demoWeather) button.setAttribute('aria-pressed', String(button.dataset.weather === kind));
-}
-for (const button of demoWeather) button.addEventListener('click', () => {
-  const kind = forcedWeatherKind(button.dataset.weather ?? null);
-  if (demoScene && kind) setDemoWeather(kind);
-});
-
-const demoViews = [...demoPanel.querySelectorAll<HTMLButtonElement>('[data-demo-view]')];
-function syncDemoView(view: CamView) {
-  for (const button of demoViews) button.setAttribute('aria-pressed', String(button.dataset.demoView === view));
-}
-for (const button of demoViews) button.addEventListener('click', () => {
-  const view = button.getAttribute('aria-pressed') === 'true' ? 'overview' : button.dataset.demoView as CamView;
-  syncDemoView(view);
-  world.flyTo(view);
-});
-$('demoNight').addEventListener('click', () => {
-  const night = !world.night;
-  $('demoNight').setAttribute('aria-pressed', String(night));
-  world.hourOverride = night ? 22 : 13;
-  world.applyTime(true);
-});
-
-function openDemo() {
-  demoScene = createDemoScene(world);
-  world.hourOverride ??= 13;
-  setDemoWeather(forcedWeather ?? 'clear');
-  $('demoNight').setAttribute('aria-pressed', String(world.night));
-  syncDemoView('overview');
-  demoPanel.hidden = false;
-  $('demoBack').hidden = false;
-}
-function closeDemo() {
-  demoScene?.dispose();
-  demoScene = null;
-  demoPanel.hidden = true;
-  demoPanel.inert = false;
-  $('demoBack').hidden = true;
-  $('welcome').hidden = true;
-}
-$('demoStart').addEventListener('click', () => {
+const showcase = setupShowcase(world, () => {
   openWelcome();
   switchTab('create');
   $('cName').focus();
   void checkIdentity();
 });
+function openDemo() {
+  showcase.open(forcedWeather);
+  $('demoBack').hidden = false;
+}
+function closeDemo() {
+  showcase.close();
+  $('demoBack').hidden = true;
+  $('welcome').hidden = true;
+}
 function returnToDemo() {
   $('welcome').hidden = true;
   demoPanel.inert = false;
-  $('demoStart').focus();
+  showcase.focusStart();
 }
 $('demoBack').addEventListener('click', returnToDemo);
 
@@ -3068,7 +3031,7 @@ async function enter(reply: { garden: Garden; now: number; code?: string }, fres
     } catch { /* ignore */ }
   }
   history.replaceState(null, '', location.pathname + (q.has('h') ? `?h=${q.get('h')}` : ''));
-  if (springDemo && demoScene && fresh) {
+  if (springDemo && showcase.active && fresh) {
     // Rebuild the world with the real season while retaining the fresh-entry invitation or welcome.
     try {
       if (localStorage.getItem(CODE_KEY) === code) {
@@ -3120,7 +3083,7 @@ for (const m of document.querySelectorAll<HTMLElement>('.modal')) {
   });
 }
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && demoScene && !$('welcome').hidden && !inactiveDialog.open) {
+  if (e.key === 'Escape' && showcase.active && !$('welcome').hidden && !inactiveDialog.open) {
     e.preventDefault();
     returnToDemo();
     return;
@@ -3189,7 +3152,7 @@ function frame(t: number) {
     else {
       world.setQuality(true);
       if (garden) world.setHomeExpansion(garden);
-      else demoScene?.updateExpansion();
+      else showcase.updateExpansion();
       console.info('[garden] switched to low quality');
     }
     pacer.hold(60);
