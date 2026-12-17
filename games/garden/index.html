@@ -112,24 +112,188 @@
 <div id="toasts" class="toasts" aria-live="polite"></div>
 
 <section id="gardenDemo" aria-labelledby="demoTitle" hidden>
-  <header class="card demo-heading">
-    <h1 id="demoTitle">Duet Garden</h1>
-    <p>主岛 Lv.3 · 花园演示</p>
-  </header>
-  <button type="button" class="primary demo-start" id="demoStart">创建或加入花园</button>
-  <div class="demo-toolbar">
-    <div class="card demo-controls" id="demoWeather" role="group" aria-label="演示天气">
-      <button type="button" class="pill" data-weather="clear" aria-pressed="true"><span aria-hidden="true">☀</span> 晴天</button>
-      <button type="button" class="pill" data-weather="rain" aria-pressed="false"><span aria-hidden="true">☂</span> 下雨</button>
-      <button type="button" class="pill" data-weather="snow" aria-pressed="false"><span aria-hidden="true">❄</span> 下雪</button>
-      <button type="button" class="pill" data-weather="fog" aria-pressed="false"><span aria-hidden="true">≋</span> 薄雾</button>
+  <div class="sc-vignette" aria-hidden="true"></div>
+
+  <div class="sc-top">
+    <button type="button" class="pill sc-notes-link" data-notes>设计手记</button>
+    <button type="button" class="primary" id="demoStart" data-start>创建或加入花园</button>
+  </div>
+
+  <header class="sc-hero card" id="scHero">
+    <div class="sc-eyebrow">双人异步养成 · 3D 浮空花园</div>
+    <h1 id="demoTitle">Duet Garden<svg class="sc-leaf" viewBox="0 0 32 32" aria-hidden="true"><path d="M13 28Q2 14 10 2q15 9 3 26Z" fill="#cadb82"/><path d="M14 27Q15 9 31 12q-1 16-17 15Z" fill="#a8c47a"/><path d="M13 30 11 10m2 18 12-10" stroke="#91ad62" fill="none" stroke-width="1.6"/></svg></h1>
+    <p class="sc-lede">给两个人的浮空小花园。<span class="sc-long">不用同时在线：</span>各自有空时来浇水、种花、藏纸条，下次打开就能看到 TA 来过的痕迹。</p>
+    <ul class="sc-facts">
+      <li><b>真实时间</b><span>花要长几个小时</span></li>
+      <li><b>真实天气</b><span>可同步当地气象站</span></li>
+      <li><b>一起建造</b><span>从小岛到庄园</span></li>
+    </ul>
+    <div class="sc-actions">
+      <button type="button" class="primary" id="tourStart"><span aria-hidden="true">▶</span> <span class="sc-long">跟着导览逛一圈</span><span class="sc-short">开始导览</span></button>
+      <button type="button" class="pill sc-narrow" data-notes>设计手记</button>
+      <button type="button" class="pill sc-narrow" data-start>创建或加入</button>
     </div>
-    <div class="card demo-controls" role="group" aria-label="演示视角和时间">
-      <button type="button" class="pill" id="demoFlowers" data-demo-view="garden" aria-pressed="false">近看花圃</button>
-      <button type="button" class="pill" data-demo-view="island:farm" aria-pressed="false">近看农场</button>
-      <button type="button" class="pill" id="demoNight" aria-pressed="false">夜景</button>
+    <p class="sc-hint">也可以自己逛：拖动旋转，滚轮缩放，用下方按钮切换时间和天气。</p>
+  </header>
+
+  <p class="sr-only" id="tourAnnounce" aria-live="polite"></p>
+  <aside class="sc-tour card" id="scTour" aria-label="花园导览" hidden>
+    <div class="sc-tour-head">
+      <span class="sc-step" id="tourStep">1 / 6</span>
+      <span class="sc-tag" id="tourTag"></span>
+      <span class="spacer"></span>
+      <button type="button" class="sc-x" id="tourClose" aria-label="结束导览">×</button>
+    </div>
+    <div id="tourLive">
+      <h2 id="tourTitle"></h2>
+      <p class="sc-body" id="tourBody"></p>
+      <p class="sc-why"><b>为什么这样设计</b><span id="tourWhy"></span></p>
+    </div>
+    <div class="sc-progress" aria-hidden="true"><i id="tourBar"></i></div>
+    <div class="sc-tour-nav">
+      <div class="sc-dots" id="tourDots"></div>
+      <span class="spacer"></span>
+      <button type="button" class="pill" id="tourPrev">上一站</button>
+      <button type="button" class="pill" id="tourPause" aria-pressed="false">暂停</button>
+      <button type="button" class="primary" id="tourNext">下一站</button>
+      <span class="sc-tour-end" id="tourEnd" hidden>
+        <button type="button" class="pill" id="tourNotes">设计手记</button>
+        <button type="button" class="primary" data-start>创建我们的花园</button>
+      </span>
+    </div>
+  </aside>
+
+  <div class="sc-dock card" role="toolbar" aria-label="演示控制">
+    <div class="sc-tabs" role="group" aria-label="控制分组">
+      <button type="button" data-group-tab="time" aria-pressed="true">时间</button>
+      <button type="button" data-group-tab="weather" aria-pressed="false">天气</button>
+      <button type="button" data-group-tab="view" aria-pressed="false">视角</button>
+    </div>
+    <div class="sc-group" data-group="time" role="group" aria-label="时间">
+      <span class="sc-label">时间</span>
+      <button type="button" data-time="dawn" aria-pressed="false">清晨</button>
+      <button type="button" data-time="day" aria-pressed="true">白天</button>
+      <button type="button" data-time="dusk" aria-pressed="false">黄昏</button>
+      <button type="button" data-time="night" aria-pressed="false">夜晚</button>
+    </div>
+    <div class="sc-group" data-group="weather" id="demoWeather" role="group" aria-label="天气">
+      <span class="sc-label">天气</span>
+      <button type="button" data-weather="clear" aria-pressed="true"><span aria-hidden="true">☀</span>晴</button>
+      <button type="button" data-weather="rain" aria-pressed="false"><span aria-hidden="true">☂</span>雨</button>
+      <button type="button" data-weather="snow" aria-pressed="false"><span aria-hidden="true">❄</span>雪</button>
+      <button type="button" data-weather="fog" aria-pressed="false"><span aria-hidden="true">≋</span>雾</button>
+    </div>
+    <div class="sc-group" data-group="view" role="group" aria-label="视角">
+      <span class="sc-label">视角</span>
+      <button type="button" data-view="overview" aria-pressed="true">全景</button>
+      <button type="button" data-view="garden" aria-pressed="false">花圃</button>
+      <button type="button" data-view="pond" aria-pressed="false">池塘</button>
+      <button type="button" data-view="island:farm" aria-pressed="false">农场</button>
     </div>
   </div>
+
+  <article class="sc-notes" id="scNotes" role="dialog" aria-modal="false" aria-labelledby="notesTitle" hidden>
+    <header class="sc-notes-head">
+      <div>
+        <div class="sc-eyebrow">设计手记</div>
+        <h2 id="notesTitle">Duet Garden 是怎么设计出来的</h2>
+        <p class="muted" id="notesSince"></p>
+      </div>
+      <button type="button" class="sc-x" id="notesClose" aria-label="关闭设计手记">×</button>
+    </header>
+
+    <dl class="sc-stats">
+      <div><dt>公开更新</dt><dd><b id="statUpdates">0</b> 次</dd></div>
+      <div><dt>平均每周</dt><dd><b id="statPace">0</b> 次</dd></div>
+      <div><dt>自动化测试</dt><dd><b>70+</b> 组</dd></div>
+      <div><dt>3D 模型</dt><dd><b>近 100</b> 个</dd></div>
+    </dl>
+
+    <section>
+      <h3><i>01</i>要解决的问题</h3>
+      <p>各自忙碌、作息错开或身处异地的两个人，常用的联系方式几乎都是「同步」的：聊天要即时回应，合作游戏要约好时间一起上线。</p>
+      <p>我想做一种<strong>不打扰的陪伴</strong>：各自有空时做一点小事，对方之后能看到，并接着做下去。</p>
+    </section>
+
+    <section>
+      <h3><i>02</i>四条设计原则</h3>
+      <ul class="sc-principles">
+        <li><b>异步优先</b>每个玩法都能各自完成。需要两人合作的任务，也拆成两半，各做各的那一半。</li>
+        <li><b>慢节奏，不惩罚</b>花按真实小时生长，一天来一两次就够；花开后不摘也不会枯萎。</li>
+        <li><b>安静地发现</b>注意到的小事只轻声提示一句，几秒后自己消失，不打断照料；秘密藏在日常里，等你自己发现。</li>
+        <li><b>和现实同步</b>真实的时间、季节和日出日落；设置所在地后还会同步当地天气（目前支持荷兰的气象站）。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3><i>03</i>核心循环</h3>
+      <svg class="sc-loop" viewBox="0 0 360 300" role="img" aria-labelledby="loopTitle">
+        <title id="loopTitle">核心循环：照料，收获，共建，被看见，回应，再回到照料</title>
+        <defs><marker id="scArrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" fill="#9bbf7a"/></marker></defs>
+        <circle cx="180" cy="150" r="98" fill="none" stroke="#dfe9cf" stroke-width="14"/>
+        <g fill="none" stroke="#9bbf7a" stroke-width="2.2" marker-end="url(#scArrow)">
+          <path d="M214 60 A98 98 0 0 1 270 116"/>
+          <path d="M276 186 A98 98 0 0 1 236 232"/>
+          <path d="M150 244 A98 98 0 0 1 98 210"/>
+          <path d="M84 142 A98 98 0 0 1 104 88"/>
+          <path d="M132 64 A98 98 0 0 1 150 56"/>
+        </g>
+        <g class="sc-loop-nodes" text-anchor="middle">
+          <g transform="translate(180 52)"><rect x="-46" y="-22" width="92" height="44" rx="22"/><text y="-2">照料</text><text class="s" y="13">浇水 · 种花 · 陪狗</text></g>
+          <g transform="translate(282 150)"><rect x="-46" y="-22" width="92" height="44" rx="22"/><text y="-2">收获</text><text class="s" y="13">花瓣 · 材料</text></g>
+          <g transform="translate(222 252)"><rect x="-46" y="-22" width="92" height="44" rx="22"/><text y="-2">共建</text><text class="s" y="13">扩建 · 装饰</text></g>
+          <g transform="translate(104 238)"><rect x="-46" y="-22" width="92" height="44" rx="22"/><text y="-2">被看见</text><text class="s" y="13">TA 打开时看到</text></g>
+          <g transform="translate(78 108)"><rect x="-46" y="-22" width="92" height="44" rx="22"/><text y="-2">回应</text><text class="s" y="13">留言 · 藏纸条</text></g>
+        </g>
+        <text x="180" y="146" text-anchor="middle" class="sc-loop-core">各自来</text>
+        <text x="180" y="168" text-anchor="middle" class="sc-loop-core">一起长</text>
+      </svg>
+    </section>
+
+    <section>
+      <h3><i>04</i>成长路线</h3>
+      <ol class="sc-route">
+        <li><b>一座小岛</b><span>几块花圃、一池小鱼，还可以领养一只金毛。先学会照料同一座花园。</span></li>
+        <li><b>花圃小岛</b><span>攒 80 片花瓣买下第二块地。小黑板、纸条和许愿板让两个人多了表达的方式。</span></li>
+        <li><b>农场</b><span>第一个两人一起出力的建设目标：各放一块奠基石，凑齐材料，等工期结束。</span></li>
+        <li><b>二级、三级庄园</b><span>小屋扩建、池塘改造、喷泉和花园小岛；需要的木板和砖块来自自己建的工坊。</span></li>
+        <li><b>港口与更多小岛</b><span>留给长期玩家的远方：运输、加工和新的岛屿。</span></li>
+      </ol>
+    </section>
+
+    <section>
+      <h3><i>05</i>怎么迭代</h3>
+      <ol class="sc-flow">
+        <li>玩家许愿<br>或反馈</li>
+        <li>写需求<br>定验收标准</li>
+        <li>AI 智能体<br>实现</li>
+        <li>多模型评审<br>截图验收</li>
+        <li>上线<br>写更新日志</li>
+      </ol>
+      <blockquote>一位玩家在许愿板上写：清理杂物应该能换花瓣，越难清理奖励越高，最好还能挖到惊喜。这条愿望后来变成了花园里的探索任务。</blockquote>
+      <p>数值不靠感觉：收益、价格和工期的约束写成自动化测试；反馈只附上玩家自己填写的内容，不带昵称和设备信息。</p>
+    </section>
+
+    <section>
+      <h3><i>06</i>我的角色与 AI 分工</h3>
+      <div class="sc-roles">
+        <div><b>我负责</b><span>产品定位、玩法与数值设计、优先级、验收标准、美术方向，以及每一次上线前的取舍。</span></div>
+        <div><b>AI 负责</b><span>代码由 Claude、Codex、Gemini 等编码智能体实现并交叉评审；部分 3D 模型先由 AI 生成草模，再在 Blender 里整理。</span></div>
+      </div>
+      <p>最大的体会：需求写得越清楚、验收越严格，AI 做出来的东西越可靠。</p>
+    </section>
+
+    <section>
+      <h3><i>07</i>技术栈</h3>
+      <p class="sc-chips"><span>TypeScript</span><span>Three.js</span><span>Vite</span><span>Vercel Serverless</span><span>Neon Postgres</span><span>Blender</span></p>
+      <p class="muted">客户端和服务器共用同一套规则代码，服务器校验每一次操作，两个人同时操作也不会互相覆盖。</p>
+    </section>
+
+    <footer class="sc-notes-foot">
+      <button type="button" class="pill" id="notesTour"><span aria-hidden="true">▶</span> 看导览</button>
+      <button type="button" class="primary" data-start>创建我们的花园</button>
+    </footer>
+  </article>
 </section>
 
 <!-- First run: create or join a garden -->

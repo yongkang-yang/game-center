@@ -2081,12 +2081,26 @@ export class World {
   }
 
   // ---------- frame ----------
+  private frameShift = { x: 0, y: 0 };
+  /** Slides the picture by these fractions of the canvas size (+x moves it right, +y up) to leave room for panels.
+   *  The camera does not move, so orbiting, picking and the preset views keep working unchanged. */
+  setFrameShift(x: number, y = 0) {
+    this.frameShift = { x, y };
+    this.applyFrameShift();
+  }
+  private applyFrameShift() {
+    const w = this.canvasParent.clientWidth, h = this.canvasParent.clientHeight, { x, y } = this.frameShift;
+    if ((Math.abs(x) < 1e-4 && Math.abs(y) < 1e-4) || !w || !h) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(w, h, -x * w, y * h, w, h);
+  }
+
   resize() {
     const w = this.canvasParent.clientWidth, h = this.canvasParent.clientHeight;
     this.renderer.setPixelRatio(this.pixelRatio(w, h));
     this.renderer.setSize(w, h);
     this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
+    if (this.frameShift.x || this.frameShift.y) this.applyFrameShift();
     if (this.insideHome || this.dogObservation.active) { this.camera.updateProjectionMatrix();return; }
     // keep roughly the same slice of island in view on any screen shape: portrait screens move the camera back
     this.camera.fov = w < h ? 40 : 32;
