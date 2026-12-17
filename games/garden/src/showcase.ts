@@ -169,13 +169,12 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
     reframe();
     el('tourStart').focus({ preventScroll: true });
   }
-  /** `manual`: the visitor asked for this stop, so screen readers announce it; automatic advances stay quiet. */
+  /** `manual`: the visitor asked for this stop, so screen readers hear it; automatic advances stay quiet. */
   function go(i: number, manual = true) {
     if (i < 0 || i >= STOPS.length) return;
     const focused = document.activeElement;
     stop = i;
     const s = STOPS[stop], last = stop === STOPS.length - 1;
-    el('tourLive').setAttribute('aria-live', manual ? 'polite' : 'off');
     el('tourStep').textContent = `${stop + 1} / ${STOPS.length}`;
     el('tourTag').textContent = s.tag;
     el('tourTitle').textContent = s.title;
@@ -193,10 +192,14 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
     setTime(s.time);
     setWeather(s.weather);
     // Hiding or disabling the focused button would drop keyboard focus to the page.
-    if (last && focused === el('tourNext')) el('tourEnd').querySelector<HTMLElement>('[data-start]')?.focus({ preventScroll: true });
-    if (stop === 0 && focused === el('tourPrev')) el('tourNext').focus({ preventScroll: true });
+    if (focused instanceof HTMLButtonElement && tour.contains(focused) && (focused.disabled || focused.closest('[hidden]'))) {
+      (last ? el('tourEnd').querySelector<HTMLElement>('[data-start]') : el('tourNext'))?.focus({ preventScroll: true });
+    }
+    // A steady live region (toggling aria-live right before a change can swallow it); only visitor-chosen stops speak.
+    if (manual) el('tourAnnounce').textContent = `第 ${stop + 1} 站，${s.title}。${s.body}`;
     elapsed = 0;
-    paused = reduceMotion.matches; // with reduced motion the camera only moves when the visitor asks
+    // With reduced motion the tour starts and moves on only when asked; a visitor's own "continue" still holds.
+    paused = manual && reduceMotion.matches;
     syncPause();
     lastTick = performance.now();
     cancelAnimationFrame(tickRaf);
