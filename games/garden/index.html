@@ -125,7 +125,7 @@
     <p class="sc-lede">给两个人的浮空小花园。<span class="sc-long">不用同时在线：</span>各自有空时来浇水、种花、藏纸条，下次打开就能看到 TA 来过的痕迹。</p>
     <ul class="sc-facts">
       <li><b>真实时间</b><span>花要长几个小时</span></li>
-      <li><b>真实天气</b><span>外面下雨，这里也下</span></li>
+      <li><b>真实天气</b><span>可同步当地气象站</span></li>
       <li><b>一起建造</b><span>从小岛到庄园</span></li>
     </ul>
     <div class="sc-actions">
@@ -143,7 +143,7 @@
       <span class="spacer"></span>
       <button type="button" class="sc-x" id="tourClose" aria-label="结束导览">×</button>
     </div>
-    <div aria-live="polite">
+    <div id="tourLive" aria-live="polite">
       <h2 id="tourTitle"></h2>
       <p class="sc-body" id="tourBody"></p>
       <p class="sc-why"><b>为什么这样设计</b><span id="tourWhy"></span></p>
@@ -219,8 +219,8 @@
       <ul class="sc-principles">
         <li><b>异步优先</b>每个玩法都能各自完成。需要两人合作的任务，也拆成两半，各做各的那一半。</li>
         <li><b>慢节奏，不惩罚</b>花按真实小时生长，一天来一两次就够；花开后不摘也不会枯萎。</li>
-        <li><b>安静地发现</b>小秘密和小事件不弹窗、不分稀有度、不催着领奖，看到了就是看到了。</li>
-        <li><b>和现实同步</b>真实的时间、天气、日出日落和季节，让花园和两个人的生活连在一起。</li>
+        <li><b>安静地发现</b>注意到的小事只轻声提示一句，几秒后自己消失，不打断照料；秘密藏在日常里，等你自己发现。</li>
+        <li><b>和现实同步</b>真实的时间、季节和日出日落；设置所在地后还会同步当地天气（目前支持荷兰的气象站）。</li>
       </ul>
     </section>
 

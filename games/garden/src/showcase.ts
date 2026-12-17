@@ -34,12 +34,12 @@ const STOPS: Stop[] = [
   },
   {
     view: 'pond', time: 'day', weather: 'rain', tag: '真实世界', title: '和现实共享一片天空',
-    body: '花园同步所在地的真实天气（目前接入荷兰气象站数据）：外面下雨，花园里也下雨，雨水还会帮花浇水。日出日落按所在地计算，季节跟着日历走。',
+    body: '设置所在地后，花园会同步当地的真实天气（目前接入荷兰气象站数据）：外面下雨，花园里也下雨，雨水还会帮花浇水。日出日落按所在地计算，季节跟着日历走。',
     why: '两个人即使不在一起，打开花园时看到的也是同一场雨。现实世界的变化让每天打开都有一点不同。',
   },
   {
     view: 'island:farm', time: 'day', weather: 'clear', tag: '长线目标', title: '一起把小岛建成庄园',
-    body: '攒下的花瓣和材料用来扩建：从一座小岛，到花圃小岛、农场和三级庄园。每项工程都要两个人各放一块奠基石。',
+    body: '攒下的花瓣和材料用来扩建：从一座小岛，到花圃小岛、农场和三级庄园。大多数工程要两个人各放一块奠基石才会开工。',
     why: '共同的长期目标给两个人持续的话题和期待。建设页总会写清楚下一步做什么、还差什么、从哪里来，降低理解成本。',
   },
   {
@@ -151,6 +151,7 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
   dotButtons.forEach((b, i) => b.addEventListener('click', () => go(i)));
 
   function startTour(at = 0) {
+    hovering = false;
     hero.hidden = true;
     tour.hidden = false;
     closeNotes(false);
@@ -161,15 +162,20 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
   function endTour() {
     if (tour.hidden) return;
     tour.hidden = true;
+    hovering = false;
     hero.hidden = false;
     stop = -1;
     cancelAnimationFrame(tickRaf);
     reframe();
     el('tourStart').focus({ preventScroll: true });
   }
-  function go(i: number) {
-    stop = Math.max(0, Math.min(STOPS.length - 1, i));
+  /** `manual`: the visitor asked for this stop, so screen readers announce it; automatic advances stay quiet. */
+  function go(i: number, manual = true) {
+    if (i < 0 || i >= STOPS.length) return;
+    const focused = document.activeElement;
+    stop = i;
     const s = STOPS[stop], last = stop === STOPS.length - 1;
+    el('tourLive').setAttribute('aria-live', manual ? 'polite' : 'off');
     el('tourStep').textContent = `${stop + 1} / ${STOPS.length}`;
     el('tourTag').textContent = s.tag;
     el('tourTitle').textContent = s.title;
@@ -186,8 +192,11 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
     setView(s.view);
     setTime(s.time);
     setWeather(s.weather);
+    // Hiding or disabling the focused button would drop keyboard focus to the page.
+    if (last && focused === el('tourNext')) el('tourEnd').querySelector<HTMLElement>('[data-start]')?.focus({ preventScroll: true });
+    if (stop === 0 && focused === el('tourPrev')) el('tourNext').focus({ preventScroll: true });
     elapsed = 0;
-    paused = false;
+    paused = reduceMotion.matches; // with reduced motion the camera only moves when the visitor asks
     syncPause();
     lastTick = performance.now();
     cancelAnimationFrame(tickRaf);
@@ -195,11 +204,13 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
   }
   /** Auto-advance; the progress bar fills while nobody is reading the card or steering the scene. */
   function tick(now: number) {
-    const dt = now - lastTick;
+    const dt = Math.min(100, now - lastTick); // a tab coming back from the background must not skip a stop
     lastTick = now;
     if (!paused && !hovering && !document.hidden && stop < STOPS.length - 1) elapsed += dt;
-    el('tourBar').style.transform = `scaleX(${stop === STOPS.length - 1 ? 1 : Math.min(1, elapsed / STOP_MS)})`;
-    if (elapsed >= STOP_MS) { go(stop + 1); return; }
+    const last = stop === STOPS.length - 1;
+    el('tourBar').style.transform = `scaleX(${last ? 1 : Math.min(1, elapsed / STOP_MS)})`;
+    if (last) return; // the final stop waits for the visitor
+    if (elapsed >= STOP_MS) { go(stop + 1, false); return; }
     tickRaf = requestAnimationFrame(tick);
   }
   function syncPause() {
@@ -234,6 +245,7 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
   let notesReturn: HTMLElement | null = null;
   function openNotes() {
     holdTour();
+    hovering = false;
     notesReturn = document.activeElement as HTMLElement | null;
     notes.hidden = false;
     notes.scrollTop = 0;
@@ -260,7 +272,7 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
     if (e.key === 'Escape') { e.preventDefault(); endTour(); setView('overview'); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); go(stop + 1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); go(stop - 1); }
-    else if (e.key === ' ' && (e.target === document.body || e.target instanceof HTMLCanvasElement)) { e.preventDefault(); paused = !paused; syncPause(); }
+    else if (e.key === ' ' && stop < STOPS.length - 1 && (e.target === document.body || e.target instanceof HTMLCanvasElement)) { e.preventDefault(); paused = !paused; syncPause(); }
   });
 
   return {
@@ -268,7 +280,8 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
     open(weather) {
       scene = createDemoScene(world);
       world.hourOverride ??= HOURS.day;
-      const time = (Object.keys(HOURS) as TimeOfDay[]).reduce((a, b) => Math.abs(HOURS[b] - world.hourOverride!) < Math.abs(HOURS[a] - world.hourOverride!) ? b : a);
+      const gap = (t: TimeOfDay) => { const d = Math.abs(HOURS[t] - world.hourOverride!) % 24; return Math.min(d, 24 - d); };
+      const time = (Object.keys(HOURS) as TimeOfDay[]).reduce((a, b) => gap(b) < gap(a) ? b : a);
       press(timeButtons, (b) => b.dataset.time === time);
       setWeather(weather ?? 'clear', true);
       press(viewButtons, (b) => b.dataset.view === 'overview');
@@ -286,12 +299,14 @@ export function setupShowcase(world: World, onStart: () => void): Showcase {
       scene?.dispose();
       scene = null;
       stop = -1;
+      hovering = false;
       shift = { x: 0, y: 0 };
       world.setFrameShift(0, 0);
       panel.hidden = true;
       panel.inert = false;
     },
     userMoved() {
+      world.view = 'overview'; // free looking: a resize must not snap back to the last preset
       press(viewButtons, () => false);
       holdTour();
     },
