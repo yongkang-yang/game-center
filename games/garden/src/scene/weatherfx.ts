@@ -1,8 +1,8 @@
 // Weather effects around the island: rain streaks, snowflakes, hail, low mist, lightning bolts.
 // The sky, light and fog changes live in World.applyTime; this only owns the particles, the mist and the bolt.
 import {
-  BufferGeometry, Float32BufferAttribute, LineSegments, LineBasicMaterial, Points, PointsMaterial, Group, CanvasTexture,
-  Mesh, MeshBasicMaterial, CylinderGeometry, Quaternion, Vector3, AdditiveBlending, Color, Sprite, SpriteMaterial, SRGBColorSpace,
+  BufferGeometry, Float32BufferAttribute, Points, PointsMaterial, Group, CanvasTexture,
+  Mesh, MeshBasicMaterial, CylinderGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, ShaderMaterial, Quaternion, Vector3, AdditiveBlending, Color, Sprite, SpriteMaterial, SRGBColorSpace,
 } from 'three';
 import type { WeatherKind } from '../sim';
 import { rainDrift } from './sky-light';
@@ -43,19 +43,85 @@ function mistTexture() {
   return t;
 }
 
+/** Falling rain: thin ribbons turned toward the camera, moved entirely on the GPU. */
+function rainCurtain(n: number, len: number, speed: number) {
+  const g = new InstancedBufferGeometry(), at = new Float32Array(n * 4);
+  g.setAttribute('position', new Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+  for (let i = 0; i < n; i++) at.set([(Math.random() - 0.5) * AREA_X * 2, Math.random() * TOP, (Math.random() - 0.5) * AREA_Z * 2, Math.random()], i * 4);
+  g.setAttribute('at', new InstancedBufferAttribute(at, 4));
+  g.instanceCount = n;
+  const mat = new ShaderMaterial({
+    uniforms: { t: { value: 0 }, len: { value: len }, speed: { value: speed }, drift: { value: 0 }, color: { value: new Color() }, opacity: { value: 0.5 } },
+    vertexShader: `attribute vec4 at; uniform float t, len, speed, drift; varying float vTail; varying float vSeed; varying float vNear;
+      void main() {
+        float span = ${(TOP + 1).toFixed(1)}, pace = speed * (0.85 + 0.3 * at.w);
+        float y = mod(at.y - t * pace, span) - 1.0;
+        // leaning with the wind; the whole curtain is centred on the island half way down
+        vec3 axis = normalize(vec3(-drift / speed, 1.0, 0.0));
+        vec3 p = vec3(at.x, y, at.z); p.x += (${(TOP / 2).toFixed(1)} - y) * drift / speed;
+        vec4 w = modelMatrix * vec4(p + axis * len * (0.7 + 0.6 * at.w) * position.y, 1.0);
+        vec3 toEye = cameraPosition - w.xyz;
+        // never thinner than about a pixel, so far streaks stay visible without glittering
+        float width = max(0.009, length(toEye) * 0.0008);
+        w.xyz += normalize(cross(axis, toEye)) * position.x * width * (1.0 - position.y);
+        vTail = 1.0 - position.y; vSeed = at.w; vNear = smoothstep(2.5, 7.0, length(toEye)); // none smear across the lens
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `uniform vec3 color; uniform float opacity; varying float vTail; varying float vSeed; varying float vNear;
+      void main() { gl_FragColor = vec4(color, opacity * vNear * vTail * (0.55 + 0.45 * vSeed));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    transparent: true, depthWrite: false, side: DoubleSide,
+  });
+  const m = new Mesh(g, mat);
+  m.frustumCulled = false; m.renderOrder = 3; m.name = 'rain';
+  return m;
+}
+
+/** Drops bursting on the lawn and paths: a flat ring that opens and fades, each spot in its own rhythm. */
+function splashField(n: number) {
+  const g = new InstancedBufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0, -1], 3));
+  g.setAttribute('at', new InstancedBufferAttribute(new Float32Array(n * 3), 3));
+  g.instanceCount = 0;
+  const mat = new ShaderMaterial({
+    uniforms: { t: { value: 0 }, color: { value: new Color() }, opacity: { value: 0.5 } },
+    vertexShader: `attribute vec3 at; uniform float t; varying vec2 vAt; varying float vLife;
+      void main() {
+        float beat = t * (1.5 + at.z) + at.z * 9.0; vLife = fract(beat);
+        vAt = position.xz;
+        vec3 p = vec3(at.x + sin(floor(beat) * 12.9) * 0.22, 0.055, at.y + cos(floor(beat) * 7.3) * 0.22) + position * 0.17 * (0.7 + 0.6 * at.z);
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `uniform vec3 color; uniform float opacity; varying vec2 vAt; varying float vLife;
+      void main() {
+        float d = length(vAt), ring = smoothstep(0.16, 0.0, abs(d - 0.15 - vLife * 0.75)) * (1.0 - vLife);
+        float drop = smoothstep(0.22, 0.0, d) * smoothstep(0.35, 0.0, vLife);
+        gl_FragColor = vec4(color, opacity * max(ring, drop));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    transparent: true, depthWrite: false, side: DoubleSide,
+  });
+  const m = new Mesh(g, mat);
+  m.frustumCulled = false; m.renderOrder = 3; m.name = 'rain-splashes';
+  return m;
+}
+
 /** `mist`: banks of low cloud drifting through the scene, with their peak opacity. */
 interface Recipe { rain: number; len: number; speed: number; snow: number; hail: number; bolts: boolean; mist: number; mistOpacity: number }
 const RECIPES: Partial<Record<WeatherKind, Recipe>> = {
   fog: { rain: 0, len: 0, speed: 0, snow: 0, hail: 0, bolts: false, mist: 16, mistOpacity: 0.34 },
-  drizzle: { rain: 700, len: 0.25, speed: 14, snow: 0, hail: 0, bolts: false, mist: 0, mistOpacity: 0 },
-  rain: { rain: 1600, len: 0.38, speed: 19, snow: 0, hail: 0, bolts: false, mist: 0, mistOpacity: 0 },
-  heavy: { rain: 3000, len: 0.5, speed: 24, snow: 0, hail: 0, bolts: false, mist: 6, mistOpacity: 0.16 },
-  thunder: { rain: 2600, len: 0.5, speed: 24, snow: 0, hail: 0, bolts: true, mist: 6, mistOpacity: 0.16 },
+  drizzle: { rain: 1100, len: 0.32, speed: 14, snow: 0, hail: 0, bolts: false, mist: 0, mistOpacity: 0 },
+  rain: { rain: 2400, len: 0.55, speed: 19, snow: 0, hail: 0, bolts: false, mist: 0, mistOpacity: 0 },
+  heavy: { rain: 4200, len: 0.8, speed: 24, snow: 0, hail: 0, bolts: false, mist: 6, mistOpacity: 0.16 },
+  thunder: { rain: 3800, len: 0.75, speed: 24, snow: 0, hail: 0, bolts: true, mist: 6, mistOpacity: 0.16 },
   sleet: { rain: 1000, len: 0.3, speed: 16, snow: 500, hail: 0, bolts: false, mist: 0, mistOpacity: 0 },
   snow: { rain: 0, len: 0, speed: 0, snow: 1600, hail: 0, bolts: false, mist: 0, mistOpacity: 0 },
   hail: { rain: 700, len: 0.4, speed: 20, snow: 0, hail: 900, bolts: false, mist: 0, mistOpacity: 0 },
 };
-const HAZE = new Color(), RAIN_COLOR = new Color('#cfe2f2'), SNOW_COLOR = new Color('#ffffff'), NIGHT_SNOW = new Color('#a9b4cf');
+const HAZE = new Color(), RAIN_COLOR = new Color('#e3eefa'), SNOW_COLOR = new Color('#ffffff'), NIGHT_SNOW = new Color('#a9b4cf');
 
 export class WeatherFx {
   group = new Group();
@@ -64,7 +130,9 @@ export class WeatherFx {
   constructor() {
     this.group.add(this.precipitation, this.mistLayer);
   }
-  private rain: LineSegments<BufferGeometry, LineBasicMaterial> | null = null;
+  private rain: ReturnType<typeof rainCurtain> | null = null;
+  private splashes: ReturnType<typeof splashField> | null = null;
+  private ground: { key: number; radius: (a: number) => number } | null = null;
   private snow: Points<BufferGeometry, PointsMaterial> | null = null;
   /** A sparser layer of bigger flakes, so snowfall has depth instead of one even dot size. */
   private snowBig: Points<BufferGeometry, PointsMaterial> | null = null;
@@ -100,26 +168,19 @@ export class WeatherFx {
     if (r === this.recipe && this.lowMode === low) return;
     this.recipe = r;
     this.lowMode = low;
-    for (const o of [this.rain, this.snow, this.snowBig, this.hail]) if (o) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); }
+    for (const o of [this.rain, this.splashes, this.snow, this.snowBig, this.hail]) if (o) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); }
+    this.splashes = null;
     this.rain = this.snow = this.snowBig = this.hail = null;
     this.fadingMist.push(...this.mist);
     this.mist = [];
     if (!r) return;
     const k = low ? 0.45 : 1;
     if (r.rain) {
-      // each streak fades in from its tail (vertex alpha), and leans with the wind
-      const n = Math.round(r.rain * k), pos = new Float32Array(n * 6), col = new Float32Array(n * 8);
-      const lean = rainDrift(this.wind) / r.speed * r.len;
-      for (let i = 0; i < n; i++) {
-        const x = (Math.random() - 0.5) * AREA_X * 2, y = Math.random() * TOP, z = (Math.random() - 0.5) * AREA_Z * 2;
-        pos.set([x - lean, y, z, x, y - r.len, z], i * 6);
-        col.set([1, 1, 1, 0.05, 1, 1, 1, 1], i * 8);
-      }
-      const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-      g.setAttribute('color', new Float32BufferAttribute(col, 4));
-      this.rain = new LineSegments(g, new LineBasicMaterial({ color: '#cfe2f2', vertexColors: true, transparent: true, opacity: 0.62, depthWrite: false }));
-      this.rain.frustumCulled = false;
+      this.rain = rainCurtain(Math.round(r.rain * k), r.len, r.speed);
       this.precipitation.add(this.rain);
+      this.splashes = splashField(Math.round(r.rain * k * 0.35));
+      this.group.add(this.splashes);
+      this.placeSplashes();
     }
     const pts = (n: number, size: number, color: string, map = this.tex) => {
       const pos = new Float32Array(n * 3);
@@ -154,6 +215,23 @@ export class WeatherFx {
     this.tint();
   }
 
+  /** The lawn splashes may land on: the main island's outline at terrain level `key`. */
+  setGround(key: number, radius: (a: number) => number) {
+    if (this.ground?.key === key) return;
+    this.ground = { key, radius };
+    this.placeSplashes();
+  }
+  private placeSplashes() {
+    if (!this.splashes || !this.ground) return;
+    const at = this.splashes.geometry.getAttribute('at') as InstancedBufferAttribute;
+    for (let i = 0; i < at.count; i++) {
+      const a = Math.random() * Math.PI * 2, q = this.ground.radius(a) * 0.95 * Math.sqrt(Math.random());
+      at.setXYZ(i, Math.cos(a) * q, Math.sin(a) * q, Math.random());
+    }
+    at.needsUpdate = true;
+    this.splashes.geometry.instanceCount = at.count;
+  }
+
   /** Daylight level for the unlit particles and the haze colour the mist takes on (World.applyTime). */
   setLight(level: number, haze: string) {
     HAZE.set(haze);
@@ -164,7 +242,8 @@ export class WeatherFx {
   }
   private tint() {
     const night = Math.min(1, Math.max(0, (1 - this.light) / 0.58));
-    if (this.rain) { this.rain.material.color.copy(RAIN_COLOR).multiplyScalar(this.light); this.rain.material.opacity = 0.62 - 0.18 * night; }
+    if (this.rain) { const u = this.rain.material.uniforms; u.color.value.copy(RAIN_COLOR).multiplyScalar(this.light); u.opacity.value = 0.85 - 0.3 * night; }
+    if (this.splashes) { const u = this.splashes.material.uniforms; u.color.value.copy(RAIN_COLOR).multiplyScalar(this.light); u.opacity.value = 0.8 - 0.3 * night; }
     for (const o of [this.snow, this.snowBig, this.hail]) if (o) o.material.color.copy(SNOW_COLOR).lerp(NIGHT_SNOW, night);
     // mist is the haze itself, a touch lighter so banks read against the fogged background
     for (const m of this.mist) m.material.color.copy(this.haze).lerp(SNOW_COLOR, 0.35 * this.light).multiplyScalar(0.55 + 0.45 * this.light);
@@ -174,20 +253,8 @@ export class WeatherFx {
   update(dt: number, t: number) {
     const r = this.recipe;
     const drift = this.wind * 0.08;
-    if (this.rain && r) {
-      const a = this.rain.geometry.getAttribute('position') as Float32BufferAttribute, p = a.array as Float32Array;
-      const vx = rainDrift(this.wind), dy = r.speed * dt, dx = vx * dt, lean = vx / r.speed * r.len;
-      // drops start upwind by about half their fall's drift, so the leaning curtain stays over the island
-      const upwind = vx * (TOP / r.speed) * 0.5;
-      for (let i = 0; i < p.length; i += 6) {
-        p[i + 1] -= dy; p[i + 4] -= dy; p[i] += dx; p[i + 3] += dx;
-        if (p[i + 4] < -1) {
-          const x = (Math.random() - 0.5) * AREA_X * 2 - upwind, z = (Math.random() - 0.5) * AREA_Z * 2, y = TOP + Math.random() * 2;
-          p[i] = x - lean; p[i + 1] = y; p[i + 2] = z; p[i + 3] = x; p[i + 4] = y - r.len; p[i + 5] = z;
-        }
-      }
-      a.needsUpdate = true;
-    }
+    if (this.rain) { this.rain.material.uniforms.t.value = t % 600; this.rain.material.uniforms.drift.value = rainDrift(this.wind); }
+    if (this.splashes) this.splashes.material.uniforms.t.value = t % 600;
     // mist banks drift downwind, swell and thin slowly, and wrap around the view
     const cx = this.precipitation.position.x, cz = this.precipitation.position.z;
     for (const m of this.mist) {

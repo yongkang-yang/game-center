@@ -3,7 +3,8 @@
 // everything collects into one vertex-coloured geometry (plus optional metal / glow parts) so a whole
 // scene piece is a single draw call.
 import {
-  BufferGeometry, BoxGeometry, CylinderGeometry, SphereGeometry, Color, Float32BufferAttribute, Quaternion, Vector3,
+  BufferAttribute,
+  BufferGeometry, BoxGeometry, CylinderGeometry, SphereGeometry, Color, Quaternion, Vector3,
   Mesh, MeshStandardMaterial, DoubleSide, Group, Material,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -158,24 +159,33 @@ export class Geo {
 
   /** All triangles as one flat-shaded, vertex-coloured geometry. `kind` filters glow/metal/base parts. */
   geometry(kind: 'all' | 'base' | 'glow' | 'metal' = 'all', tint?: (c: Color) => Color): BufferGeometry | null {
-    const pos: number[] = [], col: number[] = [];
-    const c = new Color();
-    for (const [hex, arr] of this.g) {
-      const k = GLOW.has(hex) ? 'glow' : METAL.has(hex) ? 'metal' : 'base';
-      if (kind !== 'all' && k !== kind) continue;
+    const kindOf = (hex: string) => GLOW.has(hex) ? 'glow' : METAL.has(hex) ? 'metal' : 'base';
+    const parts = [...this.g].filter(([hex]) => kind === 'all' || kindOf(hex) === kind);
+    const size = parts.reduce((sum, [, arr]) => sum + arr.length, 0);
+    if (!size) return null;
+    // written straight into typed arrays: whole gardens are rebuilt with this while someone is playing
+    const pos = new Float32Array(size), col = new Float32Array(size), nor = new Float32Array(size), c = new Color();
+    let o = 0;
+    for (const [hex, arr] of parts) {
       c.set(hex);
       if (tint) tint(c);
-      for (let i = 0; i < arr.length; i += 9) {
+      pos.set(arr, o);
+      for (let i = 0; i < arr.length; i += 9, o += 9) {
         // tiny per-face shade jitter keeps the faceted look lively
         const j = 1 + (((i * 2654435761) >>> 0) % 1000 / 1000 - 0.5) * 0.035;
-        for (let v = 0; v < 3; v++) { pos.push(arr[i + v * 3], arr[i + v * 3 + 1], arr[i + v * 3 + 2]); col.push(c.r * j, c.g * j, c.b * j); }
+        const ax = arr[i + 3] - arr[i], ay = arr[i + 4] - arr[i + 1], az = arr[i + 5] - arr[i + 2];
+        const bx = arr[i + 6] - arr[i], by = arr[i + 7] - arr[i + 1], bz = arr[i + 8] - arr[i + 2];
+        const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        for (let v = o; v < o + 9; v += 3) {
+          col[v] = c.r * j; col[v + 1] = c.g * j; col[v + 2] = c.b * j;
+          nor[v] = nx / len; nor[v + 1] = ny / len; nor[v + 2] = nz / len;
+        }
       }
     }
-    if (!pos.length) return null;
     const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new Float32BufferAttribute(col, 3));
-    g.computeVertexNormals();
+    g.setAttribute('position', new BufferAttribute(pos, 3));
+    g.setAttribute('color', new BufferAttribute(col, 3));
+    g.setAttribute('normal', new BufferAttribute(nor, 3));
     return g;
   }
 
@@ -281,12 +291,27 @@ export function foliage(g: Geo, r: Rand, x: number, y: number, z: number, w = 0.
   }
 }
 
-/** The pack's lantern: dark post, tiled cap, glass box with a warm core. Glass parts glow. */
+/** Height of the light in a garden lantern of size `h`. */
+export const lanternGlowY = (h: number) => h * 1.35 - 0.15 * lampHead(h);
+/** Small lamps have small heads: a slim post carrying its light, never a hut on a stump. */
+const lampHead = (h: number) => Math.min(1.25, 0.42 + h * 0.5);
+
+/**
+ * A garden lamp post: stepped foot, slim dark timber post with a collar and little brackets, a four-paned glass box
+ * with a warm core and a red tiled cap with a brass finial. Glass parts glow. It stands about 1.6 × h tall.
+ */
 export function lantern(g: Geo, x: number, z: number, y = 0, h = 1.75) {
-  g.box(x, y, z, 0.17, h, 0.17, P.wooddark);
-  g.box(x, y + h, z, 0.4, 0.12, 0.4, P.roof3);
-  g.cone(x, y + h + 0.08, z, 0.33, 0.34, P.roof2, 4);
-  for (const xx of [-0.14, 0.14]) for (const zz of [-0.14, 0.14]) g.box(x + xx, y + h - 0.47, z + zz, 0.045, 0.5, 0.044, P.wooddark);
-  g.box(x, y + h - 0.46, z, 0.31, 0.43, 0.31, P.window);
-  g.ell(x, y + h - 0.25, z, 0.13, 0.15, 0.14, P.window2, 7, 3);
+  const k = lampHead(h), top = y + h * 1.35, dark = '#4a3128', w = 0.105 * k, box = 0.3 * k;
+  g.box(x, y, z, 0.24 * k, 0.05 * k, 0.24 * k, P.stone);
+  g.box(x, y + 0.05 * k, z, 0.17 * k, 0.1 * k, 0.17 * k, dark);
+  g.box(x, y, z, w, top - box - y, w, dark);
+  g.box(x, top - box - 0.12 * k, z, 0.15 * k, 0.03 * k, 0.15 * k, P.wood);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) g.cyl([x + dx * w * 0.4, top - box - 0.13 * k, z + dz * w * 0.4], [x + dx * 0.11 * k, top - box - 0.01 * k, z + dz * 0.11 * k], 0.013 * k, dark, 4);
+  g.box(x, top - box - 0.015 * k, z, 0.27 * k, 0.03 * k, 0.27 * k, dark);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.cyl([x + sx * 0.1 * k, top - box, z + sz * 0.1 * k], [x + sx * 0.12 * k, top, z + sz * 0.12 * k], 0.013 * k, dark, 4);
+  g.cyl([x, top - box + 0.012, z], [x, top - 0.005, z], 0.118 * k, P.window, 4, 0.142 * k);
+  g.ell(x, top - box * 0.55, z, 0.055 * k, 0.085 * k, 0.055 * k, P.window2, 6, 4);
+  g.box(x, top - 0.01, z, 0.31 * k, 0.03 * k, 0.31 * k, dark);
+  g.lathe(x, top + 0.02 * k, z, [[0.245 * k, 0], [0.13 * k, 0.1 * k], [0.05 * k, 0.21 * k], [0, 0.24 * k]], P.roof2, 9);
+  g.ell(x, top + 0.27 * k, z, 0.024 * k, 0.04 * k, 0.024 * k, P.gold, 5, 3);
 }

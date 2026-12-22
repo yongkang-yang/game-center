@@ -7,6 +7,9 @@ import { loadModel, loadProgress } from '../loading';
 import { COTTAGE_UPGRADE_WIDTH_SCALE, COTTAGE_WIDE_LEFT_SCALE } from '../layout';
 import { Geo, P, Rand } from './artisan';
 import { cottage, cypress } from './scenery';
+import { IVY, ivyLeaf, starFlower } from './island-mesh';
+import { flowerClump, leafyBush, plantingSeason } from './planting';
+import { growWallIvy } from './wall-ivy';
 import { addCottageOpenings, frontDoor, LV2_OPENINGS, LV3_OPENINGS } from './cottage-openings';
 import { InteriorInteractions, type InteriorInteraction } from './interior-interactions';
 import { HomeNavigation, type WalkRoom } from './indoor-walk';
@@ -67,6 +70,11 @@ function addLv2ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[], 
 
   // Slender twining climbing vines tightly hugging the porch columns and arching over the porch eaves
   const foliageGeo = new Geo(), rand = new Rand(208);
+  growWallIvy(foliageGeo, shell, 209, [
+    { x: 0, z: 1, u: -1.62, half: .2, foot: .1, top: 1.02 }, { x: 0, z: 1, u: -.78, half: .19, foot: .1, top: 1.35 },
+    { x: 0, z: 1, u: .74, half: .17, foot: .1, top: 1.2 }, { x: 0, z: 1, u: 1.6, half: .18, foot: .1, top: .95 },
+    { x: -1, z: 0, u: .5, half: .32, foot: .1, top: 1.1 }, { x: 1, z: 0, u: .5, half: .3, foot: .1, top: 1.0 },
+  ], LV2_OPENINGS);
   const vinePaths: Vector3[][] = [
     // Left column spiral climbing up and arching right over the porch gable
     [
@@ -93,13 +101,10 @@ function addLv2ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[], 
         if (side === 1 && i % 2 === 0) continue;
         const out = new Vector3(-dir.y * side, dir.x * side * .5 + .22, .65).normalize();
         const leafLen = rand.uniform(.055, .082);
-        foliageGeo.leaf([b.x, b.y, b.z],
-          [b.x + out.x * leafLen, b.y + out.y * leafLen, b.z + out.z * leafLen],
-          rand.uniform(.028, .042), rand.choice([P.leaf, P.leaf2, P.leaf3, '#638f47']));
+        ivyLeaf(foliageGeo, [b.x, b.y, b.z], [out.x, out.y, out.z], [0, .3, 1], leafLen * 1.15, rand.choice(IVY[plantingSeason()]), rand.choice(IVY[plantingSeason()]));
       }
       if (i % 4 === 0) {
-        foliageGeo.ell(b.x, b.y + .02, b.z + .035,
-          .022, .022, .016, rand.choice([P.white, P.pink, '#fff3c4']), 5, 3);
+        if (plantingSeason() !== 'winter') starFlower(foliageGeo, rand, [b.x, b.y + .02, b.z + .035], [0, .3, 1], .034, rand.choice([P.white, P.pink, '#fff3c4']));
       }
     }
   }
@@ -115,8 +120,7 @@ function addLv2ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[], 
       [.72, .22, 1.58], [1.06, .22, 1.58], [1.42, .22, 1.56],
       [-1.78, .18, 1.25], [1.78, .18, 1.25],
     ] as const) {
-      foliageGeo.ell(fx, fy, fz, .13, .09, .12, rand.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-      foliageGeo.ell(fx, fy + .07, fz, .055, .045, .055, rand.choice([P.pink, P.white, P.yellow, P.purple]), 5, 3);
+      flowerClump(foliageGeo, rand, fx, fz, fy - .06, .62);
     }
   }
   const foliage = foliageGeo.toGroup({ receive: true });
@@ -131,6 +135,11 @@ function addLv3ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[]) 
 
   // Twining flowering vines framing the front gable and doorway + terrace flowerbeds + rear cypresses
   const foliageGeo = new Geo(), rand = new Rand(312);
+  growWallIvy(foliageGeo, shell, 313, [
+    { x: 0, z: 1, u: -1.12, half: .19, foot: .1, top: 1.0 }, { x: 0, z: 1, u: -.42, half: .15, foot: .1, top: 1.3 },
+    { x: 0, z: 1, u: .52, half: .2, foot: .1, top: 1.5 }, { x: 0, z: 1, u: 1.72, half: .15, foot: .1, top: .95 },
+    { x: -1, z: 0, u: .1, half: .32, foot: .1, top: 1.05 }, { x: 1, z: 0, u: .05, half: .34, foot: .1, top: 1.1 },
+  ], LV3_OPENINGS);
   const vinePaths: Vector3[][] = [
     [
       new Vector3(dx - .42, .22, 1.04 + vz), new Vector3(dx - .46, .48, 1.01 + vz), new Vector3(dx - .42, .74, 1.03 + vz),
@@ -152,13 +161,10 @@ function addLv3ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[]) 
         if (side === 1 && i % 2 === 0) continue;
         const out = new Vector3(-dir.y * side, dir.x * side * .5 + .22, .65).normalize();
         const leafLen = rand.uniform(.052, .078);
-        foliageGeo.leaf([b.x, b.y, b.z],
-          [b.x + out.x * leafLen, b.y + out.y * leafLen, b.z + out.z * leafLen],
-          rand.uniform(.026, .038), rand.choice([P.leaf, P.leaf2, P.leaf3, '#638f47']));
+        ivyLeaf(foliageGeo, [b.x, b.y, b.z], [out.x, out.y, out.z], [0, .3, 1], leafLen * 1.15, rand.choice(IVY[plantingSeason()]), rand.choice(IVY[plantingSeason()]));
       }
       if (i % 4 === 0) {
-        foliageGeo.ell(b.x, b.y + .02, b.z + .032, .022, .022, .016,
-          rand.choice([P.white, P.pink, '#fff3c4']), 5, 3);
+        if (plantingSeason() !== 'winter') starFlower(foliageGeo, rand, [b.x, b.y + .02, b.z + .032], [0, .3, 1], .034, rand.choice([P.white, P.pink, '#fff3c4']));
       }
     }
   }
@@ -166,8 +172,8 @@ function addLv3ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[]) 
     [-1.35, .20, 1.48], [-.98, .20, 1.52], [-.66, .20, 1.52],
     [.76, .20, 1.52], [1.10, .20, 1.50], [1.44, .20, 1.46],
   ] as const) {
-    foliageGeo.ell(fx, fy, fz, .13, .09, .12, rand.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-    foliageGeo.ell(fx, fy + .07, fz, .055, .045, .055, rand.choice([P.pink, P.white, P.yellow, P.purple]), 5, 3);
+    leafyBush(foliageGeo, rand, [fx, fy, fz], [.13, .1, .11], undefined, ['#fffaf0', '#f28fae']);
+    flowerClump(foliageGeo, rand, fx + .15, fz + .03, fy - .08, .62);
   }
   for (const [x, z, s] of [
     [-2.05, -.32, .56], [-1.50, -.86, .64], [1.92, -.42, .56], [1.30, -.88, .50],
@@ -204,7 +210,10 @@ function lightLv3Panes(mesh: Mesh, material: MeshStandardMaterial, widePivot: nu
   const cottageFromMesh = mesh.matrixWorld.clone();
   material.emissive.set('#ffbf70');
   material.emissiveIntensity = 0;
-  material.onBeforeCompile = shader => {
+  const settle = material.onBeforeCompile;
+  material.customProgramCacheKey = () => 'lv3-panes';
+  material.onBeforeCompile = (shader, renderer) => {
+    settle.call(material, shader, renderer);
     shader.uniforms.cottageFromMesh = { value: cottageFromMesh };
     shader.uniforms.cottageWidth = { value: widePivot === undefined
       ? new Vector3(0, 1, 1)
@@ -260,6 +269,7 @@ export class CottageHome {
   private displayedWide = false;
   private shellRevision = 0;
   private displayedShell: 'base' | 'lv2' | 'lv3' | 'lv3-lod' | null = null;
+  get hasLv2Exterior() { return this.displayedShell === 'lv2'; }
   get hasLv3Exterior() { return this.displayedShell === 'lv3' || this.displayedShell === 'lv3-lod'; }
   onExteriorChanged: (() => void) | null = null;
 

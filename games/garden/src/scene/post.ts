@@ -53,22 +53,24 @@ const GradeShader = {
     lift: { value: new Color('#3a2a26') },
     vignette: { value: 0.22 },
     vigColor: { value: new Color('#243348') },
-    saturation: { value: 0.93 },
+    saturation: { value: 1 },
+    contrast: { value: 0.12 },
     aspect: { value: 1 },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
     uniform sampler2D tDiffuse; uniform float warmth; uniform vec3 lift; uniform float vignette; uniform vec3 vigColor;
-    uniform float saturation; uniform float aspect; varying vec2 vUv;
+    uniform float saturation; uniform float contrast; uniform float aspect; varying vec2 vUv;
     void main() {
       vec3 c = texture2D(tDiffuse, vUv).rgb;
-      // lift the shadows toward a warm brown, roll the highlights off a little (less "crisp")
-      c = lift * 0.11 * warmth + c * (1.0 - 0.11 * warmth);
-      c = mix(c, c - 0.05 * c * c, warmth);
-      // warm tint, a touch less saturated
-      c *= mix(vec3(1.0), vec3(1.035, 1.0, 0.955), warmth);
+      // a whisper of warm lift in the darks, then a gentle S-curve so forms keep their volume
+      c = mix(c, lift * 0.06 + c * 0.94, warmth);
+      c = mix(c, c * c * (3.0 - 2.0 * c), contrast);
+      c *= mix(vec3(1.0), vec3(1.02, 1.0, 0.975), warmth);
+      // vibrance: dull colours gain more than colours that are already strong
       float l = dot(c, vec3(0.299, 0.587, 0.114));
-      c = mix(vec3(l), c, mix(1.0, saturation, warmth));
+      float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+      c = mix(vec3(l), c, 1.0 + (saturation - 1.0) * (1.0 - 0.6 * sat));
       // soft vignette toward a dusky blue
       vec2 d = (vUv - 0.5) * vec2(aspect, 1.0);
       float v = smoothstep(0.35, 1.05, length(d) * 1.15);
@@ -106,13 +108,14 @@ export class Post {
   }
   /** Keep lamp glow and colour separation through the day/night cycle. */
   mood(night: number, overcast: number, clear = 0) {
-    this.bloom.strength = 0.14 + 0.18 * night;
-    this.bloom.threshold = 0.92 - 0.1 * night;
-    this.grade.uniforms.warmth.value = 1 - 0.35 * night - 0.25 * overcast - 0.22 * clear;
-    // Daylight keeps a light, warm vignette and full color; a dusky blue frame and softer color only at night.
-    this.grade.uniforms.vignette.value = 0.1 + 0.18 * night - 0.04 * clear;
+    this.bloom.strength = 0.12 + 0.3 * night;
+    this.bloom.threshold = 0.96 - 0.18 * night;
+    this.grade.uniforms.warmth.value = 0.65 - 0.2 * night - 0.35 * overcast;
+    // Clear days have no dark frame at all; night keeps a dusky blue one.
+    this.grade.uniforms.vignette.value = 0.06 + 0.16 * night - 0.06 * clear;
     this.grade.uniforms.vigColor.value.set('#5a4a3c').lerp(VIG_NIGHT, night);
-    this.grade.uniforms.saturation.value = 1.02 - 0.08 * night + 0.06 * clear;
+    this.grade.uniforms.saturation.value = 1.1 + 0.08 * clear - 0.2 * night;
+    this.grade.uniforms.contrast.value = 0.14 - 0.06 * overcast;
   }
   render() { this.composer.render(); }
 }

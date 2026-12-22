@@ -1,5 +1,6 @@
 import { Box3, Group, Mesh, MeshStandardMaterial, PointLight, Vector3, type Object3D } from 'three';
-import { Geo, GLOW_MAT, P, Rand, lantern } from './artisan';
+import { Geo, GLOW_MAT, P, Rand, lantern, lanternGlowY } from './artisan';
+import { flowerClump, leafyBush } from './planting';
 import { cypress } from './scenery';
 import { glassMask } from './home';
 import { finishManorFacade } from './manor-model';
@@ -99,12 +100,12 @@ export class SecondaryCottage {
    for (const [fx, fz] of [
      [-1.24, .54], [-1.18, .88], [-.82, .98], [-.50, .98], [.50, .98], [.84, .98], [1.22, .52],
    ] as const) {
-     detailGeo.ell(fx, .09, fz, .12, .085, .11, rand.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-     detailGeo.ell(fx, .16, fz, .052, .042, .052, rand.choice([P.pink, P.purple, P.white, P.yellow]), 5, 3);
+     flowerClump(detailGeo, rand, fx, fz, 0, .72);
+     leafyBush(detailGeo, rand, [fx + .1, .07, fz - .08], [.11, .09, .1], undefined, ['#fffaf0', '#f28fae']);
    }
    this.group.add(detailGeo.toGroup({ glow: this.glow, receive: true }));
    const light = new PointLight('#ffd08a', this.night ? 2.2 : 0, 5.2, 1.4);
-   light.position.set(.12, .78, .92);
+   light.position.set(1.12, lanternGlowY(.42), .90);
    this.group.add(light);
    this.porchLight = light;
  }

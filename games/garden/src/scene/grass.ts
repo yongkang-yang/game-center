@@ -10,6 +10,9 @@ import { grassPatchId, grassBlades } from '../landscape';
 /** Shared clock + wind for every animated material. */
 export const gpu = { time: { value: 0 }, wind: { value: 0.05 }, day: { value: 1 } };
 
+/** 0..1 how much snow lies on upward faces; surface.ts shares it with every outdoor material. */
+export const snowOnGround = { value: 0 };
+
 function bladeGeometry() {
   // a tapered blade: two quads and a tip, slightly curved forward; y from 0 to 1 (scaled per instance)
   const w = 0.5;
@@ -49,6 +52,10 @@ export function grassField(R: (a: number) => number, blocked: (x: number, z: num
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);');
     // blades under a lantern catch its warm pool of light, like the lawn they stand on
     withLightPools(sh);
+    // snow weighs on the blades: they sink into it and whiten from the tip
+    sh.uniforms.uSnow = snowOnGround;
+    sh.vertexShader = 'uniform float uSnow; varying float vFrost;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.y *= 1.0 - 0.55 * uSnow; vFrost = uSnow * smoothstep(0.1, 0.9, position.y);');
+    sh.fragmentShader = 'varying float vFrost;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), vFrost * 0.9);');
   };
   const geo = bladeGeometry();
   const mesh = new InstancedMesh(geo, mat, count);
@@ -84,13 +91,14 @@ export function grassField(R: (a: number) => number, blocked: (x: number, z: num
 }
 
 /** Compact from the immutable source: switching quality or refreshing never grows removed blades back. */
-export function setGrassCleared(mesh: InstancedMesh, ids: readonly string[], low: boolean, back: ReadonlyMap<string, number> = new Map(), pondShape: PondShape = 1) {
+export function setGrassCleared(mesh: InstancedMesh, ids: readonly string[], low: boolean, back: ReadonlyMap<string, number> = new Map(), pondShape: PondShape = 1, covered: (x: number, z: number) => boolean = () => false) {
   const source = mesh.userData.grassSource as { matrices: Float32Array; colors: Float32Array; patches: string[] };
   const cleared = new Set(ids);
   let n = 0;
   source.patches.forEach((patch, i) => {
     const regrown = cleared.has(patch) ? back.get(patch) : 1;
     if (!regrown) return;
+    if (covered(source.matrices[i * 16 + 12], source.matrices[i * 16 + 14])) return;
     if (pondShape !== 1 && inPond(source.matrices[i * 16 + 12], source.matrices[i * 16 + 14], pondShape, .06)) return;
     mesh.instanceMatrix.array.set(source.matrices.subarray(i * 16, i * 16 + 16), n * 16);
     // a lawn patch growing back: shorter blades (scale the blade's up axis)

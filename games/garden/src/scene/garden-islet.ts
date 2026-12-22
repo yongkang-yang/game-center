@@ -4,16 +4,11 @@ import { GARDEN_ISLET_WALK } from '../island-placement';
 import { GARDEN_ISLET_PROPS as AT, gardenIsletOutline } from '../islands';
 import { Geo, P, Rand, lantern } from './artisan';
 import * as art from './scenery';
+import { IVY, ivyLeaf, starFlower } from './island-mesh';
+import { flowerDrift, layPath, paveStones, type PavingStone } from './planting';
 import type { Season } from './scenery';
 
-/** A low drift: leaves first, then blossoms clearly above them. */
-export function flowerDrift(g: Geo, r: Rand, x: number, z: number, n = 4, spread = .22, y = 0) {
-  for (let k = 0; k < n; k++) {
-    const px = x + r.uniform(-spread, spread), pz = z + r.uniform(-spread, spread), color = r.choice([P.pink, P.yellow, P.white, P.purple]);
-    g.ell(px, y + .07, pz, .13, .09, .12, r.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-    for (let b = 0; b < 3; b++) g.ell(px + r.uniform(-.08, .08), y + r.uniform(.17, .23), pz + r.uniform(-.08, .08), .05, .04, .05, color, 5, 3);
-  }
-}
+export { flowerDrift };
 
 export function gardenIslet(season: Season, leaves: string[]) {
   const ground = new Geo(), detail = new Geo(), r = new Rand(23), winter = season === 'winter';
@@ -29,8 +24,11 @@ export function gardenIslet(season: Season, leaves: string[]) {
     const t = k / 22, a = Math.PI * (t - .25) / .5;
     const [vx, vy] = t < .25 ? [mid - half, t / .25 * 1.4] : t > .75 ? [mid + half, (1 - t) / .25 * 1.4]
       : [mid - Math.cos(a) * half, 1.4 + Math.sin(a) * .55];
-    detail.ell(vx, vy, az, .15, .13, .22, r.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-    detail.ell(vx + r.uniform(-.06, .06), vy + .08, az + .20, .08, .075, .06, r.choice([P.pink, '#ff98b6', P.white]), 6, 3);
+    for (let i = 0; i < 16; i++) {
+      const u = r.uniform(0, 6.283), v = r.uniform(-.17, .17), out: [number, number, number] = [Math.cos(u), Math.sin(u) * .7, v * 4];
+      ivyLeaf(detail, [vx + Math.cos(u) * .07, vy + Math.sin(u) * .07, az + v], [r.uniform(-.6, .6), -.7, r.uniform(-.5, .5)], out, r.uniform(.09, .14), r.choice(IVY[season]), r.choice(IVY[season]));
+    }
+    if (!winter) for (let i = 0; i < 3; i++) starFlower(detail, r, [vx + r.uniform(-.1, .1), vy + r.uniform(-.07, .1), az + .2], [r.uniform(-.4, .4), .3, 1], r.uniform(.07, .1), r.choice([P.pink, '#ff98b6', '#fff1f2']));
   }
   const { x: bx, z: bz } = AT.bench;
   detail.box(bx, .26, bz, .34, .06, .95, P.woodlight);
@@ -38,10 +36,9 @@ export function gardenIslet(season: Season, leaves: string[]) {
   for (const s of [-.36, .36]) detail.box(bx, 0, bz + s, .28, .26, .07, P.wooddark);
 
   // From the bridge landing, through the middle and under the arch.
-  for (const [x, z] of GARDEN_ISLET_WALK) {
-    detail.ell(x, .022, z, .27, .03, .21, r.choice(['#dfd5c0', '#d5cab4', '#e7dec9']), 7, 3);
-    detail.ell(x + r.uniform(.28, .36), .02, z + r.uniform(-.1, .1), .15, .026, .13, r.choice(['#dfd5c0', '#d5cab4']), 6, 3);
-  }
+  const walk: PavingStone[] = [];
+  layPath(walk, r, GARDEN_ISLET_WALK.map(([x, z]) => ({ x, z })), .26);
+  paveStones(detail, r, walk);
   // Beds hug the rim, leaving the middle open.
   for (let k = 0; k < 24; k++) {
     const a = k * Math.PI / 12 + .13;

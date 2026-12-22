@@ -7,7 +7,8 @@ import { SecondaryCottage } from './secondary-cottage';
 import { secondaryCottageVisible } from '../secondary-cottage';
 import { cottageCanWiden, cottageShift } from '../layout';
 import { GARDEN_Z, PITCH, plotPlace } from '../plot-layout';
-import { flowerDrift, gardenIslet } from './garden-islet';
+import { gardenIslet } from './garden-islet';
+import { flowerDrift, leafyBush, paveStones, setPlantingSeason, type PavingStone } from './planting';
 import { HOME_MODEL_SLOTS } from '../home-model-slots';
 import { seedBird } from './seed-bird';
 import { AirportScene } from './airport-scene';
@@ -29,7 +30,7 @@ import {
   BoxGeometry, CylinderGeometry, Shape, ExtrudeGeometry, ConeGeometry, IcosahedronGeometry, DodecahedronGeometry, PlaneGeometry, SphereGeometry,
   OctahedronGeometry, BufferGeometry, Color, Vector3, DirectionalLight, HemisphereLight, PointLight, Fog,
   ShaderMaterial, BackSide, Points, PointsMaterial, Float32BufferAttribute, Raycaster, Vector2, DoubleSide,
-  MOUSE, TOUCH, ACESFilmicToneMapping, VSMShadowMap, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
+  MOUSE, TOUCH, NeutralToneMapping, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
 } from 'three';
 import { pixelRatioFor, RES_STEP } from '../pacing';
 import { solarTimes } from '../solar';
@@ -37,7 +38,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { paint, jitter, place, merge, rng } from './lowpoly';
 import { ROWS, COLS, PLOTS, MAIN_PLOTS, DecorKind, ProblemKind, HappeningKind, FishKind, POND, ALL, COTTAGE_AT, cottagePoint } from '../sim';
 import { Pond, POND_C } from './pond';
-import { Geo, Rand, P } from './artisan';
+import { Geo, lanternGlowY, Rand, P } from './artisan';
 import * as art from './scenery';
 import { TREE_BY_SEASON } from './scenery';
 import { HOME, FLOWER_ISLET, FARM, FACTORY_R, ISLAND_DESIGN, LINKS, linksFor, homeOutline, manorGrassOutline, BRIDGE_BOARD_HEIGHT, bridgeLanding, linkDeckY, isletOutline, manorIslandPose, toLocal, toWorld, isletScale, ISLET_BEDS_LV3, GARDEN_ISLET, linkEnds, pointWorld, islandDisc, defaultIslands, type Island, type IslandId } from '../islands';
@@ -59,6 +60,7 @@ import { porchFacade } from './decor-fancy';
 import { CottageHome, HOME_LAYER } from './home';
 import { IndoorWalk } from './indoor-walk';
 import { grassField, setGrassCleared, gpuSea, gpu } from './grass';
+import { surface, weathered } from './surface';
 import { seasonAt, blendPalette, SeasonFx } from './seasons';
 import { BASE_MAT } from './artisan';
 import { GRASS_BY_SEASON } from './scenery';
@@ -126,17 +128,18 @@ export const SEASON: 'spring' | 'summer' | 'autumn' | 'winter' = seasonAt().seas
 const flat = (opts: Record<string, unknown> = {}) => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0, ...opts });
 
 // ---------- time of day ----------
-interface Pal { skyTop: string; skyHorizon: string; sun: string; sunI: number; hemiSky: string; hemiGround: string; hemiI: number; sea: string; glow: number; stars: number; exposure: number }
+interface Pal { skyTop: string; skyHorizon: string; /** Air under the islands, what the overview mostly sees. */ skyBelow: string; sun: string; sunI: number; hemiSky: string; hemiGround: string; hemiI: number; sea: string; glow: number; stars: number; exposure: number }
+const NIGHT: Pal = { skyTop: '#131d47', skyHorizon: '#5562a3', skyBelow: '#27356c', sun: '#a9c0ff', sunI: 1.9, hemiSky: '#7f97e0', hemiGround: '#454c7c', hemiI: 1.25, sea: '#16284a', glow: 1, stars: 1, exposure: 1 };
 const KEYS: [number, Pal][] = [
-  [0, { skyTop: '#101834', skyHorizon: '#2e3666', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
-  [5, { skyTop: '#121c3e', skyHorizon: '#3a3f6e', sun: '#a9b8ff', sunI: 0.75, hemiSky: '#7383b8', hemiGround: '#2a2c44', hemiI: 0.95, sea: '#1b2c50', glow: 1, stars: 0.7, exposure: 1.05 }],
-  [6.5, { skyTop: '#6a7fb8', skyHorizon: '#f5b196', sun: '#ffbf95', sunI: 1.7, hemiSky: '#d6c4de', hemiGround: '#6a5648', hemiI: 1.25, sea: '#6c84ae', glow: 0.4, stars: 0, exposure: 1.05 }],
-  [9, { skyTop: '#7d9fd0', skyHorizon: '#efe2d5', sun: '#ffe6c4', sunI: 2.3, hemiSky: '#d9e8ff', hemiGround: '#937659', hemiI: 1.55, sea: '#7f9dbd', glow: 0, stars: 0, exposure: 1.02 }],
-  [15.5, { skyTop: '#7c9bcd', skyHorizon: '#f2ddca', sun: '#ffe0b8', sunI: 2.3, hemiSky: '#d9e6fb', hemiGround: '#937659', hemiI: 1.5, sea: '#8099b8', glow: 0, stars: 0, exposure: 1.04 }],
-  [18, { skyTop: '#8c86bc', skyHorizon: '#fbc6a2', sun: '#ffcc96', sunI: 2.5, hemiSky: '#f2d2bc', hemiGround: '#8a674f', hemiI: 1.35, sea: '#7f8fb2', glow: 0.25, stars: 0, exposure: 1.12 }],
-  [19.5, { skyTop: '#4b4f86', skyHorizon: '#eb8e7c', sun: '#ff9a6a', sunI: 1.3, hemiSky: '#b39ab8', hemiGround: '#433648', hemiI: 1.0, sea: '#46557e', glow: 0.8, stars: 0.2, exposure: 1.08 }],
-  [21, { skyTop: '#121a3a', skyHorizon: '#333a6c', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
-  [24, { skyTop: '#101834', skyHorizon: '#2e3666', sun: '#9fb4ff', sunI: 0.8, hemiSky: '#6a7fb8', hemiGround: '#262c48', hemiI: 0.95, sea: '#16284a', glow: 1, stars: 1, exposure: 1.05 }],
+  [0, NIGHT],
+  [5, { ...NIGHT, skyHorizon: '#6d62a0', skyBelow: '#303b76', stars: 0.7 }],
+  [6.5, { skyTop: '#7f93cf', skyHorizon: '#ffc4a3', skyBelow: '#a7aed8', sun: '#ffb98a', sunI: 2.1, hemiSky: '#dccbe8', hemiGround: '#8a6f62', hemiI: 1.25, sea: '#6c84ae', glow: 0.4, stars: 0, exposure: 1 }],
+  [9, { skyTop: '#86acdf', skyHorizon: '#f6e3d2', skyBelow: '#a6c4e8', sun: '#fff0d8', sunI: 2.7, hemiSky: '#d9e6ff', hemiGround: '#b3a48c', hemiI: 1.4, sea: '#7f9dbd', glow: 0, stars: 0, exposure: 1 }],
+  [15.5, { skyTop: '#86a8dc', skyHorizon: '#f8dfc8', skyBelow: '#a8c0e6', sun: '#ffeac8', sunI: 2.7, hemiSky: '#d9e4fb', hemiGround: '#b3a28a', hemiI: 1.35, sea: '#8099b8', glow: 0, stars: 0, exposure: 1 }],
+  [18, { skyTop: '#9a90cc', skyHorizon: '#ffcf9f', skyBelow: '#c3b0d6', sun: '#ffc386', sunI: 3.7, hemiSky: '#f4dcd8', hemiGround: '#b89878', hemiI: 1.85, sea: '#7f8fb2', glow: 0.25, stars: 0, exposure: 1 }],
+  [19.5, { skyTop: '#4d528f', skyHorizon: '#f39a86', skyBelow: '#6a639f', sun: '#ff9a6a', sunI: 1.5, hemiSky: '#a596cf', hemiGround: '#56425c', hemiI: 1.0, sea: '#46557e', glow: 0.8, stars: 0.2, exposure: 1 }],
+  [21, { ...NIGHT, skyTop: '#121b42' }],
+  [24, NIGHT],
 ];
 const ca = new Color(), cb = new Color();
 /**
@@ -157,7 +160,7 @@ function palette(hour: number, keys: [number, Pal][] = KEYS): Pal {
   const mix = (x: string, y: string) => '#' + ca.set(x).lerp(cb.set(y), t).getHexString();
   const num = (x: number, y: number) => x + (y - x) * t;
   return {
-    skyTop: mix(a.skyTop, b.skyTop), skyHorizon: mix(a.skyHorizon, b.skyHorizon), sun: mix(a.sun, b.sun), sunI: num(a.sunI, b.sunI),
+    skyTop: mix(a.skyTop, b.skyTop), skyHorizon: mix(a.skyHorizon, b.skyHorizon), skyBelow: mix(a.skyBelow, b.skyBelow), sun: mix(a.sun, b.sun), sunI: num(a.sunI, b.sunI),
     hemiSky: mix(a.hemiSky, b.hemiSky), hemiGround: mix(a.hemiGround, b.hemiGround), hemiI: num(a.hemiI, b.hemiI), sea: mix(a.sea, b.sea),
     glow: num(a.glow, b.glow), stars: num(a.stars, b.stars), exposure: num(a.exposure, b.exposure),
   };
@@ -207,11 +210,12 @@ const FOG: Partial<Record<WeatherKind, [number, number]>> = { fog: [10, 70], hea
 function weatherPal(p: Pal, o: number, night: boolean): Pal {
   if (o <= 0.001) return p;
   const mix = (a: string, b: string, k: number) => '#' + new Color(a).lerp(new Color(b), k).getHexString();
-  // warm greys, so a rainy day still feels cosy rather than cold
-  const grey = night ? '#1f2230' : '#a3a2a4', greyH = night ? '#30333f' : '#d4d0ca';
-  return { ...p, skyTop: mix(p.skyTop, grey, o * 0.85), skyHorizon: mix(p.skyHorizon, greyH, o * 0.8), sun: mix(p.sun, '#efe6dc', o * 0.6),
-    sunI: p.sunI * (1 - 0.68 * o), hemiSky: mix(p.hemiSky, '#d2cac3', o * 0.5), hemiI: p.hemiI * (1 - 0.06 * o), sea: mix(p.sea, night ? '#171b26' : '#6d727a', o * 0.7),
-    stars: p.stars * (1 - o), exposure: p.exposure * (1 - 0.06 * o), glow: Math.max(p.glow, o > 0.7 && !night ? 0.25 : 0) };
+  // Pearl and slate blues rather than putty: a rainy day reads as weather, and the lamps have something to glow against.
+  const grey = night ? '#1c2136' : '#8d9bb0', greyH = night ? '#343a56' : '#d9dce0', greyB = night ? '#1b2036' : '#a3b1c4';
+  return { ...p, skyTop: mix(p.skyTop, grey, o * 0.9), skyHorizon: mix(p.skyHorizon, greyH, o * 0.85), skyBelow: mix(p.skyBelow, greyB, o * 0.92),
+    sun: mix(p.sun, '#e6ebf2', o * 0.7), sunI: p.sunI * (1 - 0.72 * o), hemiSky: mix(p.hemiSky, '#c9d6e8', o * 0.6), hemiGround: mix(p.hemiGround, '#8b8d92', o * 0.4),
+    hemiI: p.hemiI * (1 + (night ? 0 : 0.22) * o), sea: mix(p.sea, night ? '#171b26' : '#6d727a', o * 0.7),
+    stars: p.stars * (1 - o), exposure: p.exposure, glow: Math.max(p.glow, o > 0.7 && !night ? 0.35 : 0) };
 }
 
 /**
@@ -221,8 +225,8 @@ function weatherPal(p: Pal, o: number, night: boolean): Pal {
 function winterPal(p: Pal, night: boolean): Pal {
   const mix = (a: string, b: string, k: number) => '#' + new Color(a).lerp(new Color(b), k).getHexString();
   if (night) return { ...p, skyTop: mix(p.skyTop, '#0c1838', 0.35), skyHorizon: mix(p.skyHorizon, '#2a3d6e', 0.3), hemiSky: mix(p.hemiSky, '#8098cc', 0.3) };
-  return { ...p, skyTop: mix(p.skyTop, '#8fb3e2', 0.35), skyHorizon: mix(p.skyHorizon, '#f4e2df', 0.3), sun: mix(p.sun, '#ffd6a0', 0.3),
-    hemiSky: mix(p.hemiSky, '#e3edff', 0.35), hemiGround: mix(p.hemiGround, '#a4abb8', 0.3), exposure: p.exposure + 0.03 };
+  return { ...p, skyTop: mix(p.skyTop, '#8fb3e2', 0.35), skyHorizon: mix(p.skyHorizon, '#f7e4e4', 0.5), skyBelow: mix(p.skyBelow, '#bcd3ec', 0.5), sun: mix(p.sun, '#ffdcb0', 0.4),
+    hemiSky: mix(p.hemiSky, '#e3edff', 0.35), hemiGround: mix(p.hemiGround, '#aab2c2', 0.5) };
 }
 
 /**
@@ -239,13 +243,10 @@ function clearDay(hour: number, overcast: number, sr: number, ss: number): numbe
 function clearPal(p: Pal, k: number): Pal {
   if (k <= 0.001) return p;
   const mix = (a: string, b: string, t: number) => '#' + new Color(a).lerp(new Color(b), t).getHexString();
-  // The downward-facing garden camera mostly sees the horizon/lower dome, not skyTop.
-  // Keep that part blue through ACES and the warm grade; blending pale blue with the
-  // warm daytime horizon left too little blue and rendered nearly grey in high quality.
-  return { ...p, skyTop: mix(p.skyTop, '#3a78d0', k * 0.74), skyHorizon: mix(p.skyHorizon, '#76b1e6', k),
-    sun: mix(p.sun, '#ffdcb0', k * 0.5), sunI: p.sunI * (1 - 0.05 * k), hemiSky: mix(p.hemiSky, '#d2e3fb', k * 0.6),
-    hemiGround: mix(p.hemiGround, '#ab9277', k * 0.46), hemiI: p.hemiI * (1 + 0.1 * k),
-    sea: mix(p.sea, '#4a7cb0', k * 0.62), exposure: p.exposure + 0.005 * k };
+  // The reference painting: a peach-cream horizon over clear periwinkle air, a warm key and a cool sky fill.
+  return { ...p, skyTop: mix(p.skyTop, '#6d9fe0', k * 0.6), skyHorizon: mix(p.skyHorizon, '#fbe4cf', k * 0.6), skyBelow: mix(p.skyBelow, '#9cc0ec', k * 0.7),
+    sun: mix(p.sun, '#fff4e2', k * 0.5), hemiSky: mix(p.hemiSky, '#cfe2ff', k * 0.6), hemiGround: mix(p.hemiGround, '#bcae94', k * 0.5),
+    sea: mix(p.sea, '#4a7cb0', k * 0.62) };
 }
 
 function giftBox(): Group {
@@ -402,31 +403,15 @@ export class World {
   /** Fog distances for a close view; a wider view pushes them out so far views are not washed out. */
   private fogBase: [number, number] = [45, 230];
   private groundMat = flat({ side: DoubleSide });
-  /** 0..1: how much snow lies on upward-facing ground (lit like the grass, so it never glows at night). */
-  private snowU = { value: 0 };
-  /** 0..1: how wet upward-facing ground looks after rain (darker and a little glossier); dries off slowly. */
-  private wetU = { value: 0 };
   private wetness = 0;
   /** Winter frost target (snow-cover units), set in applyTime from the hour; see frostCover. */
   private frostWant = 0;
   private initSnow() {
-    BASE_MAT.onBeforeCompile = this.groundMatSnow;
-    BASE_MAT.needsUpdate = true;
-    this.groundMat.onBeforeCompile = this.groundMatSnow;
-  }
-  private groundMatSnow = (sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => {
-    {
-      sh.uniforms.uSnow = this.snowU;
-      sh.uniforms.uWet = this.wetU;
-      sh.fragmentShader = 'uniform float uSnow;\nuniform float uWet;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        float snowUp = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-        // rain darkens what faces the sky, slightly cooler, so wet grass and paths read as soaked, not as night
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.82, 0.86), uWet * smoothstep(0.5, 0.85, snowUp));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.85, 0.83), uSnow * smoothstep(0.5, 0.82, snowUp));`);
-      withLightPools(sh);
-    };
+    weathered(BASE_MAT);
+    weathered(this.groundMat, true);
   }
   private snowCover = 0;
+  private oldSnow = 0;
   private hemiBase = 1;
   private low = false;
 
@@ -436,14 +421,16 @@ export class World {
   constructor(private canvasParent: HTMLElement, season?: art.Season) {
     const current = seasonAt();
     this.season = season ?? current.season;
+    setPlantingSeason(this.season);
     this.leaves = blendPalette(TREE_BY_SEASON[this.season], TREE_BY_SEASON[current.next], season ? 0 : current.w);
     this.landscape = new Landscape(this.season, this.leaves);
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: true });
     this.renderer.setPixelRatio(this.pixelRatio(innerWidth, innerHeight));
-    this.renderer.toneMapping = ACESFilmicToneMapping;
+    // Neutral keeps the painted vertex colours as authored; ACES greyed the lawn, the roofs and the sky.
+    this.renderer.toneMapping = NeutralToneMapping;
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = VSMShadowMap;
+    this.renderer.shadowMap.type = PCFShadowMap;
     canvasParent.appendChild(this.renderer.domElement);
 
     this.camera = new PerspectiveCamera(32, 1, 0.5, 900);
@@ -479,14 +466,13 @@ export class World {
     this.under.position.set(-4, -12, 6);
     this.back.position.set(9, 12, -15);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
     const sc = this.sun.shadow.camera;
     sc.left = -13; sc.right = 13; sc.top = 13; sc.bottom = -13; sc.near = 1; sc.far = 80;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.02;
-    // soft, blurred shadow edges (VSM) — part of the warm diorama look
-    this.sun.shadow.radius = 6;
-    this.sun.shadow.blurSamples = 12;
+    // A wide percentage-closer filter: soft edges that still ground every post and pot, without light bleeding.
+    this.sun.shadow.radius = SHADOW_SOFTNESS;
 
     { const [gx, gz] = cottagePoint(1.25, 3.4); this.giftObj.position.set(gx, 0, gz); }
     // the chalkboard by the door, angled toward the garden path
@@ -545,7 +531,7 @@ export class World {
     this.landscapeKey = key;
     this.clearedLandscape = [...ids]; this.regrownLandscape = new Map(back);
     this.landscape.setCleared(ids, back, treeKinds);
-    setGrassCleared(this.grass, ids, this.low, back, this.pond.currentShape);
+    setGrassCleared(this.grass, ids, this.low, back, this.pond.currentShape, this.manorLandscape.covers);
     this.seasonFx?.setGone(ids.filter((id) => !back.has(id))); // a cleared original tree stops dropping leaves
   }
   private debris!: Debris;
@@ -559,11 +545,14 @@ export class World {
   private makeSky() {
     const mat = new ShaderMaterial({
       side: BackSide, depthWrite: false, fog: false, toneMapped: false, // the sky shows its palette colours as authored
-      uniforms: { top: { value: new Color() }, horizon: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sunCol: { value: new Color() }, glow: { value: 0 }, flash: { value: 0 }, moon: { value: 0 } },
+      uniforms: { top: { value: new Color() }, below: { value: new Color() }, horizon: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sunCol: { value: new Color() }, glow: { value: 0 }, flash: { value: 0 }, moon: { value: 0 } },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol; uniform float glow; uniform float flash; uniform float moon; varying vec3 vDir;
+      fragmentShader: `uniform vec3 top; uniform vec3 below; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol; uniform float glow; uniform float flash; uniform float moon; varying vec3 vDir;
         void main(){ float h = clamp(vDir.y, -0.2, 1.0); vec3 c = mix(horizon, top, pow(max(h,0.0), 0.55));
-          c = mix(c, horizon * vec3(0.9, 0.94, 1.03), smoothstep(0.0, 0.2, -vDir.y)); // a cooler haze under the islands
+          // The garden is usually seen from above, so most of the picture is this lower half: the warm horizon
+          // glow eases into open blue air under the islands, a painted gradient instead of one flat tone.
+          c = mix(c, below, smoothstep(0.08, 0.62, -vDir.y));
+          c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; // no banding
           float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
           c += sunCol * (pow(s, 600.0) * 1.6 + pow(s, 12.0) * 0.35 * (1.0 - glow*0.6));
           // at night the "sun" direction is the moon: a soft pale disc with a faint halo
@@ -619,7 +608,8 @@ export class World {
     if (!porch) return;
     this.facade.decorations.visible = false;
     const lv3 = this.home.hasLv3Exterior;
-    this.facade.sign.position.copy(this.home.exteriorPoint(porch.door.x, lv3 ? 1.16 : 1.56, porch.door.z + (lv3 ? .12 : .95)));
+    const [signY, signOut] = lv3 ? [1.16, .12] : this.home.hasLv2Exterior ? [1.18, -.09] : [1.56, .95]; // Lv2: under the gable window, over the porch
+    this.facade.sign.position.copy(this.home.exteriorPoint(porch.door.x, signY, porch.door.z + signOut));
     const light = lv3 ? this.home.exteriorPoint(-.44, 1.35, 1.75) : this.home.exteriorPoint(0, 1.6, 2.3);
     this.porchLight?.position.copy(this.home.group.localToWorld(light));
     const board = this.home.exteriorPoint(-.92, porch.floorY, 1.98);
@@ -731,11 +721,12 @@ export class World {
 
   private porchBarrels = new Group();
   private mainGardenGroup = new Group();
+  private lawnStale = false;
   /** Rebuild only terrain geometry; saved objects, cottage and navigation origins are untouched. */
   setHomeExpansion(g: Garden) {
     const low = this.low;
     this.amenities.sync(g, low);
-    this.manorLandscape.sync(g);
+    if (this.manorLandscape.sync(g)) this.lawnStale = true;
     const level = homeTerrainLevel(g), pondLevel = homePondLevel(g);
     const lv3Complete = homeLv3Complete(g);
     this.mainGardenGroup.visible = !lv3Complete;
@@ -754,10 +745,6 @@ export class World {
     this.pond.setLevel(pondLevel, low, pondShape);
     const water = pondCenter(pondShape);
     this.pond.group.position.set(water.x, 0, water.z);
-    if (shapeChanged) {
-      setGrassCleared(this.grass, this.clearedLandscape, this.low, this.regrownLandscape, pondShape);
-      this.rebuildLawnDetail(pondShape);
-    }
     const cottageLevel = lv3Complete ? 3 : homeDone(g, 'home_cottage') ? 2 : 1;
     const wideCottage = cottageLevel >= 2 && cottageCanWiden(g);
     const shift = cottageShift(g), homeX = COTTAGE_AT.x + shift.x, homeZ = COTTAGE_AT.z + shift.z;
@@ -780,9 +767,16 @@ export class World {
     this.landscape.setHomeLevels(level, pondShape);
     if (level !== this.homeTerrainLevel) {
       this.homeTerrainLevel = level;
+      this.lawnStale = true;
       const ground = new Geo();
       art.island(ground, level === 3 ? manorGrassOutline : homeOutline(level), 0, 0, 0, 6.4, 89, this.season, { vines: 36, pillars: 34, stones: 0 });
       this.homeTerrain.geometry.dispose(); this.homeTerrain.geometry = ground.geometry('all')!;
+    }
+    if (shapeChanged || this.lawnStale) {
+      // grass and daisies keep off the water, the paths and the earth lots
+      this.lawnStale = false;
+      setGrassCleared(this.grass, this.clearedLandscape, this.low, this.regrownLandscape, pondShape, this.manorLandscape.covers);
+      this.rebuildLawnDetail(pondShape);
     }
     const isletK = isletScale(level);
     if (isletK !== this.isletK) {
@@ -831,8 +825,9 @@ export class World {
     this.lawnDetail?.removeFromParent();
     this.lawnDetail?.traverse(node => { if (node instanceof Mesh) node.geometry.dispose(); });
     const details = new Geo();
-    art.lawnDetail(details, new Rand(4242), homeOutline(1), (x, z) =>
-      landscapeBlocked(x, z) || (pondShape === 1 ? Math.hypot(x - POND_C.x, z - POND_C.z) < 2.3 : inPond(x, z, pondShape, .16)),
+    const level = this.homeTerrainLevel, R = level === 3 ? manorGrassOutline : homeOutline(level);
+    art.lawnDetail(details, new Rand(4242), R, (x, z) =>
+      (level < 3 && landscapeBlocked(x, z)) || this.manorLandscape.covers(x, z) || (pondShape === 1 ? Math.hypot(x - POND_C.x, z - POND_C.z) < 2.3 : inPond(x, z, pondShape, .16)),
     0, this.season);
     this.lawnDetail = this.addGeo(details);
   }
@@ -859,14 +854,14 @@ export class World {
     const tex = glowTexture();
     for (const [x, z] of spots) {
       const sp = new Sprite(new SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0 }));
-      sp.position.set(x, 1.29, z);
+      sp.position.set(x, lanternGlowY(0.86), z);
       sp.scale.set(1.2, 1.2, 1);
       this.mainGardenGroup.add(sp);
       this.glowSprites.push(sp);
     }
     for (const [x, z] of [spots[2], spots[0]]) {
       const l = new PointLight('#ffc070', 0, 8, 1.5);
-      l.position.set(x, 1.29, z);
+      l.position.set(x, lanternGlowY(0.86), z);
       this.mainGardenGroup.add(l);
       this.lampLights.push(l);
     }
@@ -924,11 +919,13 @@ export class World {
       }
     }
     // Cross-shaped pale stone walkway between the four beds
+    const walk: PavingStone[] = [];
     for (let k = -5; k <= 5; k++) {
       for (const [sx, sz] of k ? [[0, k * .4], [k * .4, 0]] : [[0, 0]]) {
-        lv3Beds.ell(sx, .022, sz, .165, .026, .15, fRand.choice(['#dcd2be', '#d3c8b2', '#e4dcc9']), 7, 3);
+        walk.push({ x: sx + fRand.uniform(-.03, .03), z: sz + fRand.uniform(-.03, .03), r: .2 });
       }
     }
+    paveStones(lv3Beds, fRand, walk);
     // Everything else stands on the rim, outside the dog's ring around the beds.
     const rim = (a: number, inset = .34): [number, number] => {
       const d = isletOutline(a) * 1.4 - inset;
@@ -951,8 +948,9 @@ export class World {
     for (const y of [.35, .68, 1.0]) lv3Beds.cyl([tx0, y, tz0], [tx1, y, tz1], .022, P.woodmid, 5);
     for (let k = 0; k < 9; k++) {
       const t = (k + .5) / 9, x = tx0 + (tx1 - tx0) * t, z = tz0 + (tz1 - tz0) * t;
-      lv3Beds.ell(x, .28 + (k * 37 % 10) * .07, z, .13, .16, .09, fRand.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-      lv3Beds.ell(x, .36 + (k * 37 % 10) * .07, z + .11, .05, .05, .04, k % 2 ? P.yellow : '#e8873f', 6, 3);
+      const y = .28 + (k * 37 % 10) * .07;
+      leafyBush(lv3Beds, fRand, [x, y, z], [.13, .16, .09]);
+      lv3Beds.ell(x, y + .08, z + .11, .05, .05, .04, k % 2 ? P.yellow : '#e8873f', 6, 3);
     }
     // Stone bollards, rope and flowers around the open front
     let last: [number, number] | null = null;
@@ -970,7 +968,7 @@ export class World {
     this.isletBedsLv3 = this.addGeo(lv3Beds, this.lanternMat, isletGroup);
     this.isletBedsLv3.visible = false;
     this.isletLantern = new PointLight('#ffcf95', 0, 4.2, 2);
-    this.isletLantern.position.set(lx, .47, lz);
+    this.isletLantern.position.set(lx, lanternGlowY(.72), lz);
     this.isletBedsLv3.add(this.isletLantern);
   }
   private isletTerrain!: Mesh;
@@ -1043,7 +1041,7 @@ export class World {
       this.weatherSet = true;
       this.overcast = kind ? OVERCAST[kind] : 0;
       this.snowCover = kind === 'snow' ? 0.42 : kind === 'sleet' || kind === 'hail' ? 0.12 : 0;
-      this.snowU.value = this.snowCover / 0.42 * 0.85;
+      surface.snow.value = this.snowCover / 0.42 * 0.85;
     }
     this.wind = wind;
     this.wfx.set(kind, wind, this.low);
@@ -1911,12 +1909,12 @@ export class World {
     if (this.low === low) return;
     this.low = low;
     this.renderer.setPixelRatio(this.pixelRatio(this.canvasParent.clientWidth, this.canvasParent.clientHeight));
-    this.renderer.shadowMap.type = low ? PCFShadowMap : VSMShadowMap;
-    this.sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);
+    this.sun.shadow.mapSize.set(low ? 1024 : SHADOW_MAP, low ? 1024 : SHADOW_MAP);
+    this.sun.shadow.radius = low ? 1 : SHADOW_SOFTNESS;
     this.sun.shadow.map?.dispose();
     (this.sun.shadow as { map: unknown }).map = null;
     this.wfx.set(this.weatherKind, this.wind, low);
-    if (this.grass) setGrassCleared(this.grass, this.clearedLandscape, low, this.regrownLandscape, this.pond.currentShape);
+    if (this.grass) setGrassCleared(this.grass, this.clearedLandscape, low, this.regrownLandscape, this.pond.currentShape, this.manorLandscape.covers);
     // only the drawing buffers change size here; a full resize() would reframe the camera mid-session
     const w = this.canvasParent.clientWidth, h = this.canvasParent.clientHeight;
     this.renderer.setSize(w, h);
@@ -2158,15 +2156,26 @@ export class World {
     this.post?.mood(night ? 1 : hour > ss + 0.5 || hour < sr + 0.5 ? 0.4 : 0, this.overcast, clear);
     this.skyMat.uniforms.top.value.set(p.skyTop);
     this.skyMat.uniforms.horizon.value.set(p.skyHorizon);
-    (this.scene.fog as Fog).color.set(p.skyHorizon);
+    this.skyMat.uniforms.below.value.set(p.skyBelow);
+    (this.scene.fog as Fog).color.set(p.skyHorizon).lerp(ca.set(p.skyBelow), 0.6);
+    surface.sky.value.copy((this.scene.fog as Fog).color);
     // sun path: rises in the east (+x), sets in the west; at night the "sun" is the moon, high and cool
     const day = hour >= sr && hour <= ss;
     const t = day ? (hour - sr) / Math.max(0.1, ss - sr) : ((hour - ss + 24) % 24) / Math.max(0.1, 24 - (ss - sr));
     // the winter sun stays low all day, so shadows run long across the snow-pale lawn
-    const elev = Math.sin(t * Math.PI) * (day ? (this.season === 'winter' ? 0.6 : 1.05) : 0.9) + 0.12;
-    const az = (day ? 1 - t : t) * Math.PI - Math.PI / 2;
-    const dir = new Vector3(Math.cos(az) * Math.cos(elev) * 0.9, Math.sin(elev), -0.55 + Math.sin(az) * 0.4).normalize();
-    this.sunDir.copy(dir);
+    const elev = Math.sin(t * Math.PI) * (day ? (this.season === 'winter' ? 0.52 : 0.84) : 0.9) + 0.14;
+    // By day the sun crosses the front of the garden, over the camera's shoulder: walls, roofs and flowers facing the
+    // view are lit, and shadows fall back across the lawn. The moon stays behind the island and rims it from there.
+    const dir = this.sunDir;
+    if (day) {
+      const swing = Math.cos(t * Math.PI);
+      dir.set(swing * 0.95 - 0.28 * Math.sin(t * Math.PI), 0, 0.42 + 0.5 * Math.sin(t * Math.PI)).normalize()
+        .multiplyScalar(Math.cos(elev)).setY(Math.sin(elev));
+    } else {
+      const az = t * Math.PI - Math.PI / 2;
+      dir.set(Math.cos(az) * Math.cos(elev) * 0.9, Math.sin(elev), -0.55 + Math.sin(az) * 0.4);
+    }
+    dir.normalize();
     this.frameShadows(true);
     // a clear night's key light is the moon: a touch brighter and cooler, so the island reads silver-blue
     const moon = moonStrength(night, p.glow, this.overcast), ml = moonlight(p.sunI, moon);
@@ -2184,7 +2193,7 @@ export class World {
     this.back.intensity = 0.65 - 0.2 * p.glow;
     // from below: warm bounce by day; at night a soft blue glow off the sea lights the islands' undersides
     this.under.color.copy(UNDER_DAY).lerp(UNDER_NIGHT, p.glow);
-    this.under.intensity = (0.55 - 0.42 * p.glow) * (1 - 0.4 * this.overcast) + 0.24 * p.glow * (1 - 0.5 * this.overcast);
+    this.under.intensity = (0.95 - 0.82 * p.glow) * (1 - 0.4 * this.overcast) + 0.24 * p.glow * (1 - 0.5 * this.overcast);
     (this.sea.material as MeshStandardMaterial).color.set(p.sea);
     (this.sea.material as MeshStandardMaterial).emissive.set(p.sea);
     (this.stars.material as PointsMaterial).opacity = p.stars;
@@ -2192,8 +2201,8 @@ export class World {
     this.windowMat.emissiveIntensity = 0.3 + p.glow * 0.9;
     this.lanternMat.emissiveIntensity = 0.25 + p.glow * 1.0;
     for (const sp of this.glowSprites) (sp.material as SpriteMaterial).opacity = p.glow * 0.3;
-    for (const l of this.lampLights) l.intensity = p.glow * 6;
-    if (this.porchLight) this.porchLight.intensity = p.glow * (this.home.hasLv3Exterior ? 1.1 : 6);
+    for (const l of this.lampLights) l.intensity = p.glow * 3.4;
+    if (this.porchLight) this.porchLight.intensity = p.glow * (this.home.hasLv3Exterior ? 1.1 : 2);
     this.renderer.toneMappingExposure = p.exposure;
     gpu.day.value = Math.max(0, 1 - p.glow * 1.2) * (1 - 0.7 * this.overcast);
     // a fire in the hearth on winter days and autumn evenings: smoke, and warmer windows
@@ -2243,7 +2252,7 @@ export class World {
     // each PointLight flickers in step with the glow sprite of its own lantern (spots 2 and 0)
     for (let i = 0; i < this.lampLights.length; i++) this.lampLights[i].intensity = g * 6 * lampFlicker(t, LAMP_SPOT[i] * 2);
     for (let i = 0; i < this.glowSprites.length; i++) (this.glowSprites[i].material as SpriteMaterial).opacity = g * 0.3 * lampFlicker(t, i * 2);
-    if (this.porchLight) this.porchLight.intensity = g * (this.home.hasLv3Exterior ? 1.1 : 6) * lampFlicker(t, 11);
+    if (this.porchLight) this.porchLight.intensity = g * (this.home.hasLv3Exterior ? 1.1 : 2) * lampFlicker(t, 11);
     if (this.isletLantern) this.isletLantern.intensity = g * 5 * lampFlicker(t, 17);
     if (t - this.poolScanAt > 2) { this.poolScanAt = t; this.scanPoolSources(); }
     // keep the POOL_COUNT nearest lit lamps to what the camera looks at (insertion into a fixed list, no garbage)
@@ -2345,17 +2354,20 @@ export class World {
     if (Math.abs(wantO - this.overcast) > 0.002) { this.overcast += (wantO - this.overcast) * Math.min(1, dt * 0.6); if (Math.floor(t * 4) !== Math.floor((t - dt) * 4)) this.applyTime(true); }
     // Rain and snow fall around whatever the camera looks at, so the farm and flower islands get weather too.
     this.wfx.precipitation.position.set(this.controls.target.x, 0, this.controls.target.z);
+    this.wfx.setGround(this.homeTerrainLevel, this.homeTerrainLevel === 3 ? manorGrassOutline : homeOutline(this.homeTerrainLevel));
     this.wfx.update(dt, t);
     this.hemi.intensity = this.hemiBase + this.wfx.flash * 2.5;
     this.skyMat.uniforms.flash.value = this.wfx.flash;
     // wet ground soaks in during rain and dries slowly afterwards; the island gets a little glossier while wet
     this.wetness = wetnessStep(this.wetness, RAIN_STRENGTH[this.weatherKind ?? ''] ?? 0, dt);
-    this.wetU.value = this.wetness * 0.85;
-    this.groundMat.roughness = 0.92 - 0.3 * this.wetness;
+    surface.wet.value = this.wetness * 0.85;
+    surface.rain.value = RAIN_STRENGTH[this.weatherKind ?? ''] ?? 0;
     const wantSnow = Math.max(this.weatherKind === 'snow' ? 0.42 : this.weatherKind === 'sleet' || this.weatherKind === 'hail' ? 0.12 : 0,
       this.wetness > 0.25 ? 0 : this.frostWant);
     this.snowCover += (wantSnow - this.snowCover) * Math.min(1, dt * (wantSnow > this.snowCover ? 0.03 : 0.08));
-    this.snowU.value = Math.min(1, this.snowCover / 0.42) * 0.85;
+    // between snowfalls a winter garden keeps a broken blanket; rain washes it off
+    this.oldSnow = this.season === 'winter' ? 0.38 * Math.max(0, 1 - this.wetness / 0.3) : 0;
+    surface.snow.value = Math.max(this.oldSnow, Math.min(1, this.snowCover / 0.42) * 0.85);
     this.dog.update(dt, t);
     for (const flight of [...this.birdFlights.children]) {
       flight.userData.flight += dt;
@@ -2436,6 +2448,8 @@ function heartMat() {
   return heartM;
 }
 
+/** Shadow map size and filter width in high quality. */
+const SHADOW_MAP = 4096, SHADOW_SOFTNESS = 2.2;
 /** Moonlight tint for the night key light, and the under-island fill by day and by night. */
 const MOON_LIGHT = new Color('#c2d2ff');
 const UNDER_DAY = new Color('#d8b48c'), UNDER_NIGHT = new Color('#6d8ccc');
