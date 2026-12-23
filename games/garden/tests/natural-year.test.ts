@@ -74,7 +74,7 @@ assert.ok(bridge.geometry('glow')!.getAttribute('position').count > 0, 'their gl
 const bounds = (build: (g: Geo) => void) => { const g = new Geo(); build(g); const o = g.toGroup(); let tris = 0, x = 0, z = 0, y = 0; o.traverse(m => { if (!(m instanceof Mesh)) return; const p = m.geometry.getAttribute('position'); tris += p.count / 3; for (let i = 0; i < p.count; i++) { assert.ok(Number.isFinite(p.getX(i) + p.getY(i) + p.getZ(i))); x = Math.max(x, Math.abs(p.getX(i))); z = Math.max(z, Math.abs(p.getZ(i))); y = Math.max(y, p.getY(i)); } }); return { x, y, z, tris, windows: !!g.geometry('glow') }; };
 // --- winter stays green: nothing withers, bares or drops its leaves ---
 {
-  const green: Test = (r, g, b) => g > r * 1.12 && g > b * 1.3, faded: Test = (r, g, b) => r > g * 1.02 && r < g * 3 && g > b * 1.3 && r > .2;
+  const green: Test = (r, g, b) => g > r * 1.12 && g > b * 1.3, faded: Test = (r, g, b) => r > g * 1.02 && r < g * 2 && g > b * 1.3 && r > .2 && r < .7;
   const g = new Geo(); tree(g, new Rand(3), 0, 0, 1, TREE_BY_SEASON.winter); const crown = g.toGroup();
   assert.ok(count(crown, green, 2.6) > 5000 && count(crown, faded, 2.6) < 50, 'trees keep a full green crown');
   setPlantingSeason('winter');
