@@ -2,11 +2,11 @@ import { RAIL_CONTROL_POINTS } from '../rail-layout';
 // Metres, rail contact plane; the same arc-length curve drives track, axles and coupling tests.
 import { CatmullRomCurve3, Vector3, Quaternion, Matrix4 } from 'three';
 export const GAUGE=.72, WHEEL_RADIUS=.19, AXLE_Z=.64, COUPLER_Y=.32;
-export const CAR_LENGTH={locomotive:2.8,cargo_wagon:2.1,flower_wagon:2.1};
-// Coupler anchors sit just past each body's measured ends so the cars run close (set-train-couplers.mjs).
-export const COUPLER_Z={locomotive:1.22,cargo_wagon:.95,flower_wagon:1.04};
-/** Measured body ends of each GLB (front, rear), for clearance checks. */
-export const BODY_Z={locomotive:[1.11,1.14],cargo_wagon:[.87,.87],flower_wagon:[.89,.99]} as const;
+export const CAR_LENGTH={locomotive:3.0,cargo_wagon:2.24,flower_wagon:2.24};
+// Coupler anchors sit just past each body's ends (train-model.ts) so the cars run close.
+export const COUPLER_Z={locomotive:1.5,cargo_wagon:1.12,flower_wagon:1.12};
+/** Body ends of each car (front, rear), for clearance checks. */
+export const BODY_Z={locomotive:[1.4,1.38],cargo_wagon:[1.0,1.0],flower_wagon:[1.0,1.0]} as const;
 export type RailModel=keyof typeof CAR_LENGTH;
 // From the 南天门 islet off the main island's left rim, out over the clouds along the industrial port's front edge.
 export const RAIL_CURVE = new CatmullRomCurve3(RAIL_CONTROL_POINTS.map(([x, y, z]) => new Vector3(x, y, z)), false, 'centripetal');
@@ -73,9 +73,9 @@ export function railRunProgress(elapsed:number,leg:number):number {
   return t*t*(3-2*t);
 }
 /** Each axle follows the rail independently; suspension absorbs the body's chord sag on curves. */
-export function railWheel(s:number,x:number) {
+export function railWheel(s:number,x:number,radius=WHEEL_RADIUS) {
   const position=railPoint(s),forward=RAIL_CURVE.getTangentAt(Math.max(0,Math.min(1,s/RAIL_LENGTH))).normalize();
   const right=new Vector3(0,1,0).cross(forward).normalize(),up=forward.clone().cross(right);
-  position.addScaledVector(right,x).addScaledVector(up,WHEEL_RADIUS);
+  position.addScaledVector(right,x).addScaledVector(up,radius);
   return {position,rotation:new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(right,up,forward))};
 }

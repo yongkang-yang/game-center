@@ -9,18 +9,20 @@ import * as art from './scenery';
 import { seasonAt } from './seasons';
 
 /** Stations on the open side of the line, away from the manor and the factory, each on its own islet; y is the platform top. */
-const PIER_ROCK:art.Ramp=['#8d8379','#a19588','#b4a899','#c5baab','#d4cabb'];
 // The main island has no platform: the train runs in through 南天门 (BD-232), which is the stop.
 export const STATIONS=[
   {name:FACTORY_STATION_NAME,...FACTORY_PLATFORM,toward:-1}, // the track lies on its -z side
 ] as const;
-import { railPoint, railWheel, inRailCorridor, trainPoses, railRunProgress, RAIL_LENGTH, RAIL_CURVE, GATE_S, homePark, GAUGE, COUPLER_Y, COUPLER_Z, type RailModel } from './rail-path';
+import { AXLES, CRANK, showLoad, trainCar, type TrainCar } from './train-model';
+import { boulder, CLIFF_RAMPS } from './island-mesh';
+import { railPoint, railWheel, inRailCorridor, trainPoses, railRunProgress, RAIL_LENGTH, RAIL_CURVE, GATE_S, homePark, GAUGE, type RailModel } from './rail-path';
 import { NanTianMenScene } from './nantianmen';
+const SIDE=new Vector3(1,0,0),ROLL=new Quaternion();
 export class RailwayScene {
   readonly gate: NanTianMenScene;
   readonly root=new Group(); readonly pickables:Object3D[]=[];
   readonly cars=new Group(); private staticRoot=new Group(); private stations=new Group();
-  private g:Garden|null=null;private models:RailModel[]=[];private park=GATE_S;private clock=0;private built=false;private key='';
+  private g:Garden|null=null;private models:RailModel[]=[];private stock:TrainCar[]=[];private park=GATE_S;private clock=0;private built=false;private key='';
   private previousHead:number|null=null;
   private trainGeneration=0; private trainPoseKey=''; private leadRotation=new Quaternion();
   private stationPlaque?: MeshStandardMaterial;
@@ -42,11 +44,19 @@ export class RailwayScene {
       const a=railPoint(s),b=railPoint(Math.min(RAIL_LENGTH,s+.43)),t=b.clone().sub(a).normalize(),right=new Vector3(t.z,0,-t.x);
       geo.box(a.x,a.y-.12,a.z,1.14,.1,.18,P.wooddark,Math.atan2(t.x,t.z));
       for(const side of [-1,1]) {const d=right.clone().multiplyScalar(side*GAUGE/2);geo.cyl(a.clone().add(d).setY(a.y-.035).toArray() as [number,number,number],b.clone().add(d).setY(b.y-.035).toArray() as [number,number,number],.035,P.metal2,5);}
+      // two long timbers carry the sleepers, braced below wherever the line hangs over open air
+      const yaw=Math.atan2(t.x,t.z),off=(q:number)=>a.clone().add(right.clone().multiplyScalar(q)),mid=a.clone().add(b).multiplyScalar(.5);
+      for(const q of [-.3,.3]) {const m=mid.clone().add(right.clone().multiplyScalar(q));geo.box(m.x,m.y-.27,m.z,.1,.16,.46,P.wood,yaw);}
+      if(s>3.4&&s<13.4&&Math.round(s/.42)%2===0) {
+        const c=railPoint(Math.min(RAIL_LENGTH,s+.84)),low=(p:Vector3,q:number)=>{const e=p.clone().add(right.clone().multiplyScalar(q));return [e.x,e.y-.6,e.z] as [number,number,number];},top=(p:Vector3,q:number)=>{const e=p.clone().add(right.clone().multiplyScalar(q));return [e.x,e.y-.2,e.z] as [number,number,number];};
+        for(const q of [-.3,.3]) {geo.cyl(top(a,q),low(a,q),.034,P.wooddark,5);geo.cyl(low(a,q),low(c,q),.03,P.woodmid,5);geo.cyl(low(a,q),top(c,q),.022,P.woodmid,4);}
+        geo.cyl(low(a,-.3),low(a,.3),.026,P.woodmid,4);
+      }
       if(Math.round(s/.42)%14===0&&s>3&&s<13) {
-        // a mossy rock pier under the track, in the island rim's style
-        const pr=new Rand(Math.round(s*7));
-        art.lobe(geo,pr,[a.x,a.y-1.15,a.z],[.62,.55,.55],PIER_ROCK,false,.1,.6);art.lobe(geo,pr,[a.x+.2,a.y-.62,a.z-.1],[.38,.4,.36],PIER_ROCK,false,.1,.6);
-        art.lobe(geo,pr,[a.x,a.y-.32,a.z],[.42,.16,.36],art.leafRamp(P.grass3),false,.08,.5);
+        // a floating crag under the trestle, turfed where the timbers rest on it
+        const pr=new Rand(Math.round(s*7)),p=off(0);
+        for(const [dx,dy,dz,w] of [[0,-1.05,0,.62],[.34,-1.2,.2,.44],[-.36,-1.16,-.16,.46],[.05,-1.62,.05,.4],[-.1,-2.02,-.04,.22]] as const)boulder(geo,pr,[p.x+dx,p.y+dy,p.z+dz],[w,w*.78,w*.86],pr.choice(CLIFF_RAMPS),16);
+        art.lobe(geo,pr,[p.x,p.y-.68,p.z],[.7,.14,.6],art.leafRamp(P.grass3),false,.08,.5);
       }
     }
     // Each station stands on its own small floating islet on the outer side of the line, clear of the
@@ -83,40 +93,18 @@ export class RailwayScene {
     for(let i=0;i<6;i++){const puff=this.mesh(smokeGeo);puff.userData.phase=i/6;this.smoke.add(puff);}
   }
   private clear(group:Group) {for(const c of [...group.children]){group.remove(c);c.traverse(o=>{if((o as Mesh).isMesh&&!o.userData.shared)(o as Mesh).geometry.dispose();});}}
-  private rebuild(lod:boolean, stationLod:boolean) {
+  private rebuild(stationLod:boolean) {
     this.clear(this.cars);this.clear(this.stations);this.cargoLights=[];
-    const models:RailModel[]=['locomotive','cargo_wagon','flower_wagon'];
+    const level=this.g?.railway.level??1,models:RailModel[]=['locomotive','cargo_wagon','flower_wagon'];
     // Lv3 adds a module to this train, never a second vehicle.
-    if(this.g?.railway.level===3)models.push('cargo_wagon');
-    for(const name of models) {
-      const car=new Group();car.userData.model=name;
-      const model = cachedLodModel(`industry/${name}`, !lod, () => { this.key = ''; });
-      car.userData.modelReady = !!model;
-      if (!model) { this.cars.add(car); continue; }
-      car.add(model.clone(true));
-      if((this.g?.railway.level??1)>=2&&name==='cargo_wagon') {
-        const module=new Geo();
-        for(const x of [-.44,.44])for(const z of [-.69,.69])module.box(x,.48,z,.055,.5,.055,P.woodmid);
-        for(const x of [-.44,.44])module.box(x,.95,0,.065,.065,1.45,P.woodlight);
-        car.add(this.mesh(module));
-      }
-      // Compatible coupler geometry sits at explicit, shared exported anchor coordinates.
-      const coupling=new Geo();for(const sign of [-1,1])coupling.cyl([0,COUPLER_Y,sign*(name==='locomotive'?.9:.65)],[0,COUPLER_Y,sign*COUPLER_Z[name]],.045,P.metal,6);
-      car.add(this.mesh(coupling));
-      for(const kind of ['wood','stone','sand','plank','brick','glass','metal','fuel']) {
-        const payload=new Geo();
-        const color=kind==='glass'?P.blue:kind==='metal'?P.metal2:kind==='brick'?P.terra:kind==='stone'?P.stone:kind==='fuel'?P.tin:P.woodlight;
-        for(const dx of [-.22,.22])for(const dz of [-.35,.25]) {
-          if(kind==='wood'||kind==='plank')for(let k=0;k<3;k++)payload.box(dx,.57+k*.09,dz,.35,.065,.55,color);
-          else if(kind==='fuel')payload.cyl([dx,.55,dz],[dx,.87,dz],.16,color,8);
-          else payload.box(dx,.55,dz,.35,.28,.43,color);
-        }
-        const cargo=this.mesh(payload);cargo.name=`load-${kind}`;car.add(cargo);
-      }
-      if(name!=='locomotive'){const light=new PointLight('#ffe0b4',0,3,1.5);light.position.set(0,1.3,0);car.add(light);this.cargoLights.push(light);}
+    if(level===3)models.push('cargo_wagon');
+    this.stock=models.map((name,i)=>trainCar(name,level,this.glow,i));
+    this.stock.forEach((built,i)=>{
+      const car=built.group;car.userData.model=models[i];
+      if(i){const light=new PointLight('#ffe0b4',0,3,1.5);light.position.set(0,1.3,0);car.add(light);this.cargoLights.push(light);}
+      else {car.add(this.light);this.light.position.set(0,1.2,1.5);}
       car.traverse(o=>o.userData.industry='railway');this.cars.add(car);
-    }
-    const front=this.cars.children[0],lampGeo=new Geo();lampGeo.ell(0,1.05,1.1,.1,.1,.065,P.window2,8,4);front.add(this.mesh(lampGeo));front.add(this.light);this.light.position.set(0,1.05,1.2);
+    });
     for(const st of STATIONS) {
       const {x,z}=st,y=st.y+.06;
       const model = cachedLodModel('industry/train_station', !stationLod, () => { this.key = ''; });
@@ -136,7 +124,6 @@ export class RailwayScene {
         this.stations.add(label);
       }
     }
-    this.cars.visible = this.cars.children.every(car => car.userData.modelReady);
     this.pickables.splice(0,this.pickables.length,this.staticRoot,this.cars,this.stations,this.gate.group);
     this.models=this.cars.children.map(c=>c.userData.model as RailModel);this.park=homePark(this.models);
     this.trainGeneration++;
@@ -144,14 +131,11 @@ export class RailwayScene {
   update(dt:number,time:number,camera:PerspectiveCamera,target:Vector3,low:boolean,night:boolean) {
     if(!this.root.visible||!this.g)return;
     this.gate.update(camera,target,low);
-    const close = camera.position.distanceTo(this.headPosition) < 24 && target.distanceTo(this.headPosition) < 12 ||
-      target.distanceTo(railPoint(RAIL_LENGTH - 4)) < 16;
-    const lod = low || !close || camera.position.distanceTo(this.headPosition) > 30;
     const station = STATIONS[0];
     const stationLod = low || Math.hypot(camera.position.x - station.x, camera.position.y - station.y, camera.position.z - station.z) >= 24
       || Math.hypot(target.x - station.x, target.y - station.y, target.z - station.z) >= 12;
-    const key = `${lod}:${stationLod}:${this.g.railway.level}`;
-    if (key !== this.key) { this.key = key; this.rebuild(lod, stationLod); }
+    const key = `${stationLod}:${this.g.railway.level}`;
+    if (key !== this.key) { this.key = key; this.rebuild(stationLod); }
     const trip=this.g.railway.trip,now=Date.now()+this.clock;
     // The leg's timing stays the sim's (cargo counts on arrivesAt), but the train itself runs the line at a
     // steady visible pace and then waits at the far platform until it unloads, instead of crawling for 30 minutes.
@@ -161,34 +145,33 @@ export class RailwayScene {
     const models=this.models,park=this.park;
     const head=this.previewDistance??(park+(RAIL_LENGTH-2-park)*along);
     const moving=(!!trip&&progress<1)||this.previewDistance!==null;
-    const loadKind=this.previewCargo??(trip?Object.keys(trip.cargo).find(id=>(trip.cargo[id as keyof typeof trip.cargo]??0)>0):null);
+    // each wagon shows one of the goods aboard, the fullest first
+    const loads=this.previewCargo?this.previewCargo.split('+'):trip?Object.entries(trip.cargo).filter(([,n])=>(n??0)>0).sort((a,b)=>b[1]!-a[1]!).map(([id])=>id):[];
     // A parked consist keeps its last solved pose. Re-solve when the head, cargo, or rebuilt cars change.
-    const poseKey=`${this.trainGeneration}\0${head}\0${loadKind??''}`;
+    const poseKey=`${this.trainGeneration}\0${head}\0${loads.join()}`;
     if(poseKey!==this.trainPoseKey){
       this.trainPoseKey=poseKey;
       const poses=trainPoses(head,models);
       if(this.previousHead!==null)this.travel+=head-this.previousHead;this.previousHead=head;
       for(let i=0;i<poses.length;i++) {
         const car=this.cars.children[i],pose=poses[i];car.position.copy(pose.position);car.quaternion.copy(pose.rotation);
-        const loaded=!!loadKind;
-        car.traverse(o=>{
-          if(o.name.startsWith('wheel-')) {
-            const [,side,index]=o.name.split('-');const z=pose.model==='locomotive'?[-.64,0,.64][Number(index)]:[-.64,.64][Number(index)];
-            const wheel=railWheel(pose.s+z,side==='left'?-.405:.405),inverse=pose.rotation.clone().invert();
-            o.position.copy(wheel.position).sub(pose.position).applyQuaternion(inverse);
-            o.quaternion.copy(inverse.multiply(wheel.rotation)).multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),this.travel/.19));
-          }
-          if(o.name==='cargo')o.visible=loaded&&i>0&&pose.model==='flower_wagon';
-          if(o.name.startsWith('load-'))o.visible=loaded&&i>0&&o.name===`load-${loadKind}`&&(pose.model!=='flower_wagon'||!car.userData.modelReady);
+        const built=this.stock[i],inverse=pose.rotation.clone().invert();
+        AXLES[pose.model].forEach((axle,k)=>{
+          // each axle follows the rail; the drivers turn together so the rods stay level with them
+          const wheel=railWheel(pose.s+axle.z,0,axle.r),o=built.axles[k];
+          o.position.copy(wheel.position).sub(pose.position).applyQuaternion(inverse);
+          o.quaternion.copy(inverse).multiply(wheel.rotation).multiply(ROLL.setFromAxisAngle(SIDE,this.travel/axle.r));
         });
+        if(built.rods) {const turn=this.travel/.25,drive=built.axles[1].position;built.rods.position.set(0,drive.y-Math.sin(turn)*CRANK,Math.cos(turn)*CRANK);}
+        if(i)showLoad(built,pose.model,loads.length?loads[(i-1)%loads.length]:null);
       }
       this.leadRotation.copy(poses[0]?.rotation??this.root.quaternion);
       this.headPosition.copy(poses[0]?.position??railPoint(park));
     }
     this.light.intensity=night?2.8:0;for(const lamp of this.stationLights)lamp.intensity=night?1.8:0;for(const lamp of this.cargoLights)lamp.intensity=night?.7:0;
     for(const puff of this.smoke.children) {
-      const t=(time*.45+puff.userData.phase)%1;puff.visible=moving && this.cars.visible;
-      puff.position.copy(new Vector3(0,1.45,.65).applyQuaternion(this.leadRotation).add(this.headPosition));
+      const t=(time*.45+puff.userData.phase)%1;puff.visible=moving;
+      puff.position.copy(new Vector3(0,1.62,1.1).applyQuaternion(this.leadRotation).add(this.headPosition));
       puff.position.y+=t*1.5;puff.position.x-=t*.7;puff.scale.setScalar(.45+t*1.4);
     }
   }

@@ -121,6 +121,10 @@ export function goodsPile(g: Geo, stock: Record<string, number | undefined>, det
       else { const rot = r.uniform(-.2, .2); g.box(x + dx, y, dz, .22, .19, .2, r.choice(['#b9e0ee', '#cdebf4', '#a6d3e6']), rot); g.box(x + dx, y + .19, dz, .2, .012, .18, '#f2fafc', rot); }
     }
     else if (id === 'crude' || id === 'fuel') for (const [dx, dz] of many ? [[-.15, -.1], [.15, -.1], [0, .16]] : [[-.13, 0], [.14, .05]]) barrel(g, x + dx, 0, dz, .52);
+    else if (id === 'plank') plankStack(g, r, x, 0, 0, .54, .42, many ? 4 : 2);
+    else if (id === 'brick') for (const l of range(many ? 4 : 2)) for (const i of range(3)) for (const j of range(2)) g.box(x + (l % 2 ? (j - .5) * .23 : (i - 1) * .15), l * .085, l % 2 ? (i - 1) * .15 : (j - .5) * .23, l % 2 ? .21 : .135, .078, l % 2 ? .135 : .21, r.choice(['#c4623f', '#b5553a', '#d17651']));
+    else if (id === 'glass') { crate(g, x, 0, 0, .4); for (const k of range(4)) g.box(x - .12 + k * .08, .1, 0, .022, .46, .3, r.choice(['#a9dbe6', '#c6ecf0', '#8fcbdc'])); }
+    else if (id === 'metal') for (const l of range(many ? 3 : 2)) for (const i of range(3 - l)) g.box(x + (i - (2 - l) / 2) * .17, l * .09, 0, .145, .08, .44, i % 2 ? P.metal2 : P.tin2);
     else if (ROUGH[id]) {
       // loose finds travel in an open crate
       crate(g, x, 0, 0, .34); for (const [dx, dz, s] of [[-.08, -.07, .1], [.08, -.05, .09], [-.02, .08, .11], [.07, .09, .07]] as const) g.ell(x + dx, .34, dz, s, s * (id === 'herb' ? .7 : .85), s, r.choice(ROUGH[id]), 6, 3);
