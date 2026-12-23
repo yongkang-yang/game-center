@@ -1285,7 +1285,7 @@ export class World {
     marks.forEach((k, i) => {
       const w = toWorld(manorIslandPose(k.at.island, this.homeTerrainLevel), k.at.x, k.at.z);
       // the pond bottle floats on the water; everything else lies on the grass
-      const y = w.y + (k.kind === 'drift_bottle' ? 0.13 : placementElevation(k.at.island, k.at.x, k.at.z));
+      const y = w.y + (k.kind === 'drift_bottle' ? this.pond.surface - 0.04 : placementElevation(k.at.island, k.at.x, k.at.z));
       const o = questObjectModel(k.kind, i + 3);
       o.position.set(w.x, y, w.z);
       o.rotation.y = k.kind === 'rainbow' ? -0.35 : 0.4 + i;

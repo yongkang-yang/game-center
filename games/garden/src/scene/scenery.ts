@@ -23,6 +23,7 @@ export const TREE_BY_SEASON: Record<Season, string[]> = {
 export type Outline = (a: number) => number;
 
 import { grassTuft, ivyLeaf, mixHex, starFlower } from './island-mesh';
+import { limb, spray, unit } from './wood';
 import { flowerClump, leafyBush, paveStones, type PavingStone } from './planting';
 export { island, islandSteps } from './island-mesh';
 
@@ -454,36 +455,33 @@ function crownBlossom(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp, size:
 }
 /** Leaves that never fell: tan, russet and dull gold. */
 export const WITHERED = ['#b07c3f', '#c4924a', '#99623a', '#a8763c', '#8d5a38'];
-/**
- * Bare winter wood through one crown lobe: a branch from `from` to its heart and forked twigs reaching for its edge.
- * Calls `tip` at the end of every twig, for buds, blossom or a last leaf.
- */
-export function twigs(g: Geo, r: Rand, from: V3, l: Lobe, thick: number, bark: readonly string[], n = 5, tip?: (at: V3, out: V3) => void) {
-  g.cyl(from, l.c, thick, bark[1], 5, thick * .55);
-  const turn = r.uniform(0, 6.283);
-  const reach = (d: V3, q: number, lift = 0): V3 => [l.c[0] + d[0] * l.rad[0] * q, l.c[1] + (d[1] * q + lift) * l.rad[1], l.c[2] + d[2] * l.rad[2] * q];
-  /** A twig that swings out and then turns up to the light, blunt at the end. */
-  const bow = (a: V3, d: V3, q: number, w: number) => {
-    const end = reach(d, q, .12), mid: V3 = [a[0] + (end[0] - a[0]) * .62, a[1] + (end[1] - a[1]) * .36, a[2] + (end[2] - a[2]) * .62];
-    g.cyl(a, mid, w, bark[2], 4, w * .82); g.cyl(mid, end, w * .82, bark[2], 4, w * .6);
-    if (tip) tip(end, d);
-  };
-  for (let i = 0; i < n; i++) {
-    const y = .95 - 1.25 * (i + .5) / n, a = turn + i * 2.399963 + r.uniform(-.3, .3), q = Math.sqrt(1 - y * y), d: V3 = [q * Math.cos(a), y, q * Math.sin(a)];
-    const knee = reach([d[0] + r.uniform(-.15, .15), d[1] * .5, d[2] + r.uniform(-.15, .15)], .5);
-    g.cyl(l.c, knee, thick * .5, bark[1], 4, thick * .36); bow(knee, d, r.uniform(.88, 1), thick * .3);
-    for (const s of [-1, 1]) {
-      const b = a + s * r.uniform(.4, .8), up = Math.min(.97, y + r.uniform(-.1, .3)), w = Math.sqrt(1 - up * up);
-      bow(knee, [w * Math.cos(b), up, w * Math.sin(b)], r.uniform(.74, .94), thick * .24);
-    }
-  }
-}
 /** Red berries in twos and threes over the sunny side of a bush or crown. */
 export function berries(g: Geo, r: Rand, c: V3, rad: V3, n: number, size: number) {
   for (let i = 0; i < n; i++) {
     const y = r.uniform(-.1, .9), a = r.uniform(0, 6.283), q = Math.sqrt(1 - y * y), at: V3 = [c[0] + q * Math.cos(a) * rad[0] * 1.08, c[1] + y * rad[1] * 1.08, c[2] + q * Math.sin(a) * rad[2] * 1.08];
     for (let k = 0; k < 2 + i % 2; k++) g.ell(at[0] + r.uniform(-1, 1) * size, at[1] + r.uniform(-1, 1) * size, at[2] + r.uniform(-1, 1) * size, size * .62, size * .62, size * .62, k ? '#c8382f' : '#dc4b3a', 5, 3);
   }
+}
+/** An old tree at rest: a leaning, bent trunk, boughs that sag and turn up again, and the last withered leaves. */
+function bareTree(g: Geo, r: Rand, x: number, y: number, z: number, s: number): Lobe[] {
+  const bark = ['#5b4030', '#745239', '#8d6a4b'], lean = r.uniform(0, 6.283), c = Math.cos(lean), d = Math.sin(lean);
+  const on = (out: number, side: number, up: number): V3 => [x + (c * out - d * side) * s, y + up * s, z + (d * out + c * side) * s];
+  const trunk = [on(0, 0, 0), on(.09, .04, .55), on(.03, .12, 1.1), on(-.12, .05, 1.6), on(-.1, -.08, 2.1), on(.06, -.08, 2.55)];
+  limb(g, r, trunk, .25 * s, .08 * s, bark, 9, .55, 4);
+  const hang = (at: V3, out: V3, size: number) => { const a = Math.atan2(out[2], out[0]) + r.uniform(-1, 1), t = r.choice(WITHERED); ivyLeaf(g, at, [Math.cos(a) * .45, -.89, Math.sin(a) * .45], [out[0] * .8, .5, out[2] * .8], size, t, mixHex(t, '#6a4526', .5)); };
+  const tip = (at: V3, out: V3) => {
+    if (r.random() < .34) for (let k = 0; k < (r.random() < .4 ? 2 : 1); k++) hang([at[0] + k * .06 * s, at[1] - k * .07 * s, at[2]], out, r.uniform(.12, .18) * s);
+    else g.ell(at[0], at[1], at[2], .018 * s, .026 * s, .018 * s, '#a9714c', 4, 3);
+  };
+  // the lowest bough reaches far out to one side, the others answer it higher up and close the crown
+  for (const [turn, from, up, len, thick] of [[.2, 2, .75, 1.42, .1], [2.5, 3, .5, 1.36, .1], [4.4, 3, .55, 1.3, .095], [1.3, 4, .5, 1.24, .085], [3.4, 4, .62, 1.16, .08], [5.4, 4, .55, 1.2, .08]]) {
+    const a = lean + turn + r.uniform(-.2, .2), h = Math.cos(up);
+    spray(g, r, trunk[from], [Math.cos(a) * h, Math.sin(up), Math.sin(a) * h], len * s, thick * s, bark, 2, tip);
+  }
+  spray(g, r, trunk[5], unit([c * .25, 1, d * .25]), .95 * s, .08 * s, bark, 2, tip);
+  // the rest of the leaves lie round the foot
+  for (let k = 0; k < 24; k++) { const a = r.uniform(0, 6.283), q = r.uniform(.4, 1.9) * s, t = r.uniform(0, 6.283), tone = r.choice(WITHERED); ivyLeaf(g, [x + Math.cos(a) * q, y + .02, z + Math.sin(a) * q], [Math.cos(t), 0, Math.sin(t)], [0, 1, 0], r.uniform(.1, .16) * Math.min(1, s + .2), tone, tone); }
+  return [{ c: [x, y + 2.9 * s, z], rad: [1.7 * s, 1.1 * s, 1.6 * s] }];
 }
 /**
  * A broadleaf tree. `leaves` is the season's palette: each tree takes one colour from it (so autumn mixes
@@ -494,6 +492,7 @@ export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leave
   const r = new Rand(Math.floor(outer.random() * 4294967296)); // one draw from the caller, so its later layout is stable
   const base = r.choice(leaves), ramp = leafRamp(base), tint = new Color(base), inFlower = tint.b > tint.g; // a pink tree is one in flower
   const bare = winter && r.random() < .5; // half the wood sleeps in winter, half is holly in berry
+  if (bare) return bareTree(g, r, x, y, z, s);
   const bark = P.wood, barkDark = P.wooddark;
   g.cyl([x, y, z], [x + 0.03 * s, y + 1.35 * s, z], 0.3 * s, bark, 9, 0.2 * s);
   for (let k = 0; k < 6; k++) {
@@ -501,15 +500,14 @@ export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leave
     g.cyl([x, y + 0.36 * s, z], [x + 0.52 * s * Math.cos(a), y + 0.02, z + 0.46 * s * Math.sin(a)], 0.1 * s, barkDark, 5, 0.035 * s);
   }
   // four curved limbs reaching most of the way to the crown's edge
-  const turn = r.uniform(0, Math.PI * 2), forks: V3[] = [];
+  const turn = r.uniform(0, Math.PI * 2);
   for (let k = 0; k < 4; k++) {
     const a = turn + k * (Math.PI / 2) + r.uniform(-0.3, 0.3), ca = Math.cos(a), sa = Math.sin(a) * 0.9;
     const mid: V3 = [x + ca * 0.5 * s, y + 1.75 * s, z + sa * 0.5 * s];
     g.cyl([x, y + 1.15 * s, z], mid, 0.15 * s, bark, 6, 0.1 * s);
-    const fork: V3 = [x + ca * 1.05 * s, y + 2.3 * s, z + sa * 1.05 * s];
-    g.cyl(mid, fork, 0.1 * s, bark, 6, 0.05 * s); forks.push(fork);
+    g.cyl(mid, [x + ca * 1.05 * s, y + 2.3 * s, z + sa * 1.05 * s], 0.1 * s, bark, 6, 0.05 * s);
   }
-  const crowns: Lobe[] = [], crown = (c: V3, rad: V3) => { crowns.push({ c, rad }); if (!inFlower && !bare) lobe(g, r, c, rad, ramp, 0.045, 0.82, false, LEAFY); };
+  const crowns: Lobe[] = [], crown = (c: V3, rad: V3) => { crowns.push({ c, rad }); if (!inFlower) lobe(g, r, c, rad, ramp, 0.045, 0.82, false, LEAFY); };
   const cy = y + 2.75 * s, ph = r.uniform(0, 1);
   for (let k = 0; k < 6; k++) {
     const a = ((k + ph) / 6) * Math.PI * 2 + r.uniform(-0.2, 0.2), d = r.uniform(1.1, 1.25) * s, sz = r.uniform(0.72, 0.82) * s;
@@ -524,17 +522,6 @@ export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leave
     const puffs = crowns.flatMap(l => blossomPuffs(r, l));
     for (const p of puffs) lobe(g, r, p.c, p.rad, ramp, .05, .84, true, LEAFY);
     crownBlossom(g, r, puffs, ramp, .12 * s);
-  }
-  else if (bare) {
-    // the last withered leaves still hang on, and the rest lie round the foot
-    const hang = (at: V3, out: V3, size: number) => { const a = Math.atan2(out[2], out[0]) + r.uniform(-1, 1), c = r.choice(WITHERED); ivyLeaf(g, at, [Math.cos(a) * .45, -.89, Math.sin(a) * .45], [out[0] * .8, .5, out[2] * .8], size, c, mixHex(c, '#6a4526', .5)); };
-    // the outer branches go on from the four limbs, the inner ones from the trunk
-    const near = (c: V3) => forks.reduce((a, b) => Math.hypot(a[0] - c[0], a[2] - c[2]) < Math.hypot(b[0] - c[0], b[2] - c[2]) ? a : b);
-    for (const [i, l] of crowns.entries()) twigs(g, r, i < 6 ? near(l.c) : [x + (l.c[0] - x) * .3, y + 1.6 * s, z + (l.c[2] - z) * .3], l, .06 * s, [barkDark, bark, '#8a6248'], 6, (at, out) => {
-      if (r.random() < .42) for (let k = 0; k < (r.random() < .35 ? 2 : 1); k++) hang([at[0] + k * .05 * s, at[1] - k * .06 * s, at[2]], out, r.uniform(.15, .23) * s);
-      else g.ell(at[0], at[1], at[2], .026 * s, .034 * s, .026 * s, '#a9714c', 5, 3);
-    });
-    for (let k = 0; k < 24; k++) { const a = r.uniform(0, 6.283), q = r.uniform(.4, 1.9) * s, t = r.uniform(0, 6.283), c = r.choice(WITHERED); ivyLeaf(g, [x + Math.cos(a) * q, y + .02, z + Math.sin(a) * q], [Math.cos(t), 0, Math.sin(t)], [0, 1, 0], r.uniform(.1, .16) * Math.min(1, s + .2), c, c); }
   }
   else {
     crownLeaves(g, r, crowns, ramp, .22 * s, 66);
