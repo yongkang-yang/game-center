@@ -4,6 +4,7 @@
 import { Color, Vector3 } from 'three';
 import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js';
 import { Geo, P, Rand, V3 } from './artisan';
+import { SNOW_ROLL } from './snow-field';
 import { GRASS_BY_SEASON, type Outline, type Ramp, type Season } from './scenery';
 
 /** A hex colour part way from a to b. */
@@ -42,7 +43,10 @@ export function boulder(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, points = 18
   }
 }
 
-/** A light folded leaf: two facets either side of a sunken mid-rib. Meant for ivy and shrubs, where there are hundreds. */
+/**
+ * A light leaf: an oval with a blunt tip, folded a little along its rib. Meant for ivy and shrubs, where there are
+ * hundreds: it takes the light of the surface it grows on (`out`), so a bush shades as one round mass.
+ */
 export function ivyLeaf(g: Geo, at: V3, dir: V3, out: V3, size: number, color: string, shade: string) {
   // dir = where the tip points, out = away from the surface it grows on
   const s: V3 = [dir[1] * out[2] - dir[2] * out[1], dir[2] * out[0] - dir[0] * out[2], dir[0] * out[1] - dir[1] * out[0]];
@@ -50,12 +54,14 @@ export function ivyLeaf(g: Geo, at: V3, dir: V3, out: V3, size: number, color: s
     at[0] + (dir[0] * along + s[0] * side + out[0] * lift) * size,
     at[1] + (dir[1] * along + s[1] * side + out[1] * lift) * size,
     at[2] + (dir[2] * along + s[2] * side + out[2] * lift) * size];
-  const base = p(0, 0, 0), tip = p(1, 0, 0.12);
-  g.tri(base, p(0.42, 0.46, 0.26), tip, color);
-  g.tri(base, tip, p(0.42, -0.46, 0.26), shade);
+  const base = p(0, 0, 0), tip = p(0.98, 0, 0.1), dark = leafShade(color, shade);
+  // the light leans a little with each leaf, enough to tell them apart
+  const n = (side: number): V3 => [out[0] + dir[0] * 0.16 + s[0] * side, out[1] + dir[1] * 0.16 + s[1] * side + 0.12, out[2] + dir[2] * 0.16 + s[2] * side];
+  g.softPoly([base, p(0.27, 0.36, 0.17), p(0.74, 0.37, 0.2), tip], color, n(0.2));
+  g.softPoly([base, tip, p(0.74, -0.37, 0.2), p(0.27, -0.36, 0.17)], dark, n(-0.2));
 }
 
-/** A small open flower facing `out`: five pointed petals round a yellow eye (7 triangles). */
+/** A small open flower facing `out`: five rounded petals round a yellow eye (17 triangles). */
 export function starFlower(g: Geo, r: Rand, c: V3, out: V3, size: number, color: string, eye: string = P.gold) {
   const n = new Vector3(...out).normalize(), u = new Vector3(0, 1, 0).cross(n);
   if (u.lengthSq() < 0.01) u.set(1, 0, 0);
@@ -65,16 +71,25 @@ export function starFlower(g: Geo, r: Rand, c: V3, out: V3, size: number, color:
     c[i] + (u.getComponent(i) * Math.cos(a) + v.getComponent(i) * Math.sin(a)) * q * size + n.getComponent(i) * h * size) as V3;
   for (let k = 0; k < 5; k++) {
     const a = turn + k * 1.2566;
-    g.quad(at(a, 0.08, 0), at(a - 0.42, 0.7, 0.2), at(a, 1.05, 0.12), at(a + 0.42, 0.7, 0.2), color);
+    g.softPoly([at(a, 0.08, 0), at(a - 0.5, 0.62, 0.18), at(a - 0.27, 0.98, 0.14), at(a + 0.27, 0.98, 0.14), at(a + 0.5, 0.62, 0.18)], color, at(a, 0.35, 1).map((v, i) => v - c[i]) as V3);
   }
   g.poly([0, 1, 2, 3].map(k => at(turn + k * 1.57, 0.26, 0.16)), eye);
+}
+
+/** The far half of a leaf: only a touch darker than the near one. */
+const shades = new Map<string, string>();
+function leafShade(color: string, shade: string) {
+  const key = color + shade;
+  let mid = shades.get(key);
+  if (!mid) { mid = mixHex(color, shade, 0.4); shades.set(key, mid); }
+  return mid;
 }
 
 export const IVY: Record<Season, string[]> = {
   spring: ['#5f9a45', '#76ad4f', '#8cbd59', '#4f8840'],
   summer: ['#4f8a40', '#649a45', '#7bad4e', '#417a3b'],
   autumn: ['#a65a32', '#c2773a', '#8f8a3f', '#b4492f'],
-  winter: ['#5d7c5a', '#6d8b66', '#4e6d50', '#7c9775'],
+  winter: ['#5f7d43', '#74884a', '#8a6b45', '#4f6d3c'], // evergreen, bronzed by the cold
 };
 const VINE_BLOOM: Record<Season, string[]> = {
   spring: ['#fff8ef', '#ffe0ea', '#fff8ef'],
@@ -112,13 +127,39 @@ export function ivyFall(g: Geo, r: Rand, at: V3, a: number, width: number, lengt
   }
 }
 
-/** A tuft of grass: a few narrow blades leaning out from one spot. */
+/**
+ * Snow lying over the rim: it swells a little above the lawn, rolls over the edge and hangs in uneven scallops. It
+ * sits just outside the turf lip, whose thickness is `lip`.
+ */
+function snowRoll(g: Geo, r: Rand, R: Outline, cx: number, cz: number, top: number, lip: number, size: number, n: number, keepOut?: (x: number, z: number) => boolean) {
+  const ph = [r.uniform(0, 6.28), r.uniform(0, 6.28), r.uniform(0, 6.28)], lobes = Math.max(4, Math.round(n / 11));
+  const hang = (a: number) => {
+    const s = 0.5 + 0.28 * Math.sin(a * lobes + ph[0] + 1.3 * Math.sin(a * 2 + ph[1])) + 0.22 * Math.sin(a * lobes * 2.3 + ph[2]);
+    return 0.1 + 0.5 * Math.max(0, s) ** 1.5;
+  };
+  const rows = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2, d = hang(a), q = R(a), fat = r.uniform(0.9, 1.1) * size;
+    const p = (off: number, y: number): V3 => [cx + (q + off * size) * Math.cos(a), top + y, cz + (q + off * size) * Math.sin(a)];
+    // full tongues bulge, thin places lie close to the turf
+    return [p(-0.5, 0.004), p(-0.2, 0.05 * fat), p(0.0, 0.05 * fat), p(0.09 + 0.05 * d, 0.0), p(0.12 + 0.14 * d, -lip * d * 0.5), p(0.11 + 0.16 * d, -lip * d * 0.9), p(0.06 + 0.12 * d, -lip * d * 1.02), p(0.0, -lip * d * 0.92)];
+  });
+  for (let i = 0; i < n; i++) {
+    const a = rows[i], b = rows[(i + 1) % n];
+    if (keepOut?.(a[2][0], a[2][2]) || keepOut?.(b[2][0], b[2][2])) continue;
+    for (let k = 0; k < a.length - 1; k++) {
+      if ((i + k) % 2) { g.tri(a[k], b[k], a[k + 1], SNOW_ROLL); g.tri(a[k + 1], b[k], b[k + 1], SNOW_ROLL); }
+      else { g.tri(a[k], b[k + 1], a[k + 1], SNOW_ROLL); g.tri(a[k], b[k], b[k + 1], SNOW_ROLL); }
+    }
+  }
+}
+
+/** A tuft of grass: a few soft blades with rounded tips, bowing out from one spot. */
 export function grassTuft(g: Geo, r: Rand, c: V3, h: number, tones: readonly string[]) {
   const n = 5 + Math.floor(r.random() * 3);
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * 6.283 + r.uniform(-0.3, 0.3), q = h * r.uniform(0.25, 0.5), w = h * 0.1, ca = Math.cos(a), sa = Math.sin(a);
-    const tip: V3 = [c[0] + ca * q, c[1] + h * r.uniform(0.75, 1.1), c[2] + sa * q];
-    g.tri([c[0] - sa * w, c[1], c[2] + ca * w], [c[0] + sa * w, c[1], c[2] - ca * w], tip, r.choice(tones));
+    const a = (i / n) * 6.283 + r.uniform(-0.3, 0.3), q = h * r.uniform(0.25, 0.5), w = h * 0.105, ca = Math.cos(a), sa = Math.sin(a), tall = h * r.uniform(0.75, 1.1) * 0.94;
+    const at = (out: number, y: number, side: number): V3 => [c[0] + ca * q * out - sa * w * side, c[1] + tall * y, c[2] + sa * q * out + ca * w * side], light: V3 = [ca * 0.45, 1, sa * 0.45];
+    g.softPoly([at(0, 0, -0.8), at(0, 0, 0.8), at(0.42, 0.62, 1), at(0.82, 0.92, 0.72), at(1, 1, 0), at(0.82, 0.92, -0.72), at(0.42, 0.62, -1)], r.choice(tones), light);
   }
 }
 
@@ -205,6 +246,8 @@ export function* islandSteps(g: Geo, R: Outline, cx: number, cz: number, top: nu
   }
   yield;
 
+  if (season === 'winter') snowRoll(g, new Rand(seed + 7001), R, cx, cz, top, lip, size, Math.round(n * 1.4), opts.keepOut);
+
   // ---- the core behind the boulders, so no gap shows the sky
   const core: V3[][] = [turf[turf.length - 1]];
   const small = Math.min(1, reach / 4);
@@ -267,14 +310,14 @@ export function* islandSteps(g: Geo, R: Outline, cx: number, cz: number, top: nu
   if (opts.rim === false) return;
   yield;
   const blades = [G3, LIP, mixHex(G3, '#4d7a33', 0.45), G2];
-  const petals = season === 'winter' ? [] : season === 'autumn' ? ['#f0b64a', '#e98a4a', '#fff1d8', '#c77fa8'] : ['#fffaf0', '#ffd257', '#f59ab4', '#b59ae0', '#fffaf0'];
+  const petals = season === 'winter' ? ['#fdfaf0', '#fdfaf0', '#e7b3c4'] : season === 'autumn' ? ['#f0b64a', '#e98a4a', '#fff1d8', '#c77fa8'] : ['#fffaf0', '#ffd257', '#f59ab4', '#b59ae0', '#fffaf0'];
   const spots = Math.round(around / (0.62 * (opts.rim ?? 1)));
   for (let k = 0; k < spots; k++) {
     if (k % 24 === 23) yield;
     const a = ((k + r.uniform(-0.4, 0.4)) / spots) * 6.283, [x, z] = at(a, near + r.uniform(-0.01, 0.03) * Math.min(1, 4 / reach)), roll = r.random();
     if (opts.keepOut?.(x, z) || roll > 0.8) continue;
     grassTuft(g, r, [x, top - 0.01, z], r.uniform(0.12, 0.26), blades);
-    if (roll > 0.42 || !petals.length) continue;
+    if (roll > (season === 'winter' ? 0.14 : 0.42)) continue;
     const color = r.choice(petals), m = 2 + Math.floor(r.random() * 4);
     for (let i = 0; i < m; i++) {
       const c: V3 = [x + r.uniform(-0.2, 0.2), top + r.uniform(0.07, 0.2), z + r.uniform(-0.2, 0.2)];

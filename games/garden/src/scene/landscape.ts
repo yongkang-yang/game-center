@@ -86,7 +86,7 @@ export class Landscape {
       const kinds: Group[] = [];
       for (let v = 0; v < 4; v++) {
         const geo = new Geo(), r = new Rand(item.seed + v);
-        if (v === 1) art.cypress(geo, r, 0, 0, item.size * 1.1, winter);
+        if (v === 1) art.cypress(geo, r, 0, 0, item.size * 1.1);
         else if (v === 2) speciesTree(geo, r, { kind: 'sakura', season, leaves: CHERRY, stage: 2, size: item.size * 1.5 });
         else art.tree(geo, r, 0, 0, item.size * (v ? 0.9 : 1), v === 3 ? GOLDEN : leaves, winter);
         const tree = geo.toGroup();

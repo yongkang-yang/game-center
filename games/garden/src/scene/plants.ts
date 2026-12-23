@@ -10,7 +10,7 @@ import { CROP_BUILDERS } from './vegetables';
 
 /** Plants are modelled in the art-study units; this maps them onto our slightly tighter plot grid. */
 export const PLANT_SCALE = 0.86;
-export const plantMaterial = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.78, side: DoubleSide });
+export const plantMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side: DoubleSide });
 
 export interface Look { species: SpeciesId; seed: number; t: number; stage: Stage; thirsty: boolean; cut?: boolean }
 

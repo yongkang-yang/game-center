@@ -98,9 +98,9 @@ function snail(g: Geo, r: Rand) {
     // a long soft foot that rises into the neck, with a pale sole
     const body = leafRamp('#cfae80'), sole = '#ead9b8';
     g.ell(0, 0.012, 0, 0.165, 0.012, 0.045, sole, 12, 3);
-    lobe(g, r, [-0.02, 0.026, 0], [0.145, 0.03, 0.042], body, false, 0.03, 0.6, true);
+    lobe(g, r, [-0.02, 0.026, 0], [0.145, 0.03, 0.042], body, 0.03, 0.6, true);
     g.cyl([0.07, 0.03, 0], [0.135, 0.085, 0], 0.036, body[2], 8, 0.027);
-    lobe(g, r, [0.145, 0.1, 0], [0.036, 0.032, 0.031], body, false, 0.02, 0.9, true);
+    lobe(g, r, [0.145, 0.1, 0], [0.036, 0.032, 0.031], body, 0.02, 0.9, true);
     for (const side of [-1, 1]) {
       const tip: V3 = [0.178, 0.178, side * 0.034];
       g.cyl([0.155, 0.115, side * 0.013], tip, 0.0065, body[1], 5, 0.005);
@@ -142,9 +142,9 @@ function mildew(g: Geo, r: Rand, plant: number) {
 function rabbit(g: Geo, r: Rand) {
   // a round brown rabbit sitting beside the bed, nibbling a leaf it pulled out
   const x = 0.3, z = 0.28, fur = leafRamp('#c3a888'), light = '#f1e8da', pink = '#e9a6a6';
-  lobe(g, r, [x, 0.13, z - 0.03], [0.13, 0.12, 0.15], fur, false, 0.03, 0.9); // body
-  for (const sx of [-1, 1]) lobe(g, r, [x + sx * 0.085, 0.08, z - 0.08], [0.055, 0.07, 0.085], fur, false, 0.03, 0.9); // haunches
-  lobe(g, r, [x, 0.27, z + 0.1], [0.085, 0.08, 0.085], fur, false, 0.03, 0.9); // head
+  lobe(g, r, [x, 0.13, z - 0.03], [0.13, 0.12, 0.15], fur, 0.03, 0.9); // body
+  for (const sx of [-1, 1]) lobe(g, r, [x + sx * 0.085, 0.08, z - 0.08], [0.055, 0.07, 0.085], fur, 0.03, 0.9); // haunches
+  lobe(g, r, [x, 0.27, z + 0.1], [0.085, 0.08, 0.085], fur, 0.03, 0.9); // head
   g.ell(x, 0.13, z + 0.06, 0.07, 0.08, 0.05, light, 9, 6); // chest
   for (const sx of [-1, 1]) {
     g.ell(x + sx * 0.036, 0.25, z + 0.165, 0.035, 0.03, 0.03, light, 8, 5); // cheeks
@@ -168,8 +168,8 @@ function rabbit(g: Geo, r: Rand) {
 function squirrel(g: Geo, r: Rand) {
   // a red squirrel upright with an acorn, its bushy tail curling up behind, next to the hole it dug
   const x = 0.32, z = 0.3, fur = leafRamp('#c06a2c'), tail = leafRamp('#d07f3c'), light = '#f3dcc0';
-  lobe(g, r, [x, 0.12, z], [0.07, 0.11, 0.065], fur, false, 0.03, 0.9);
-  lobe(g, r, [x, 0.25, z + 0.03], [0.058, 0.055, 0.06], fur, false, 0.03, 0.9);
+  lobe(g, r, [x, 0.12, z], [0.07, 0.11, 0.065], fur, 0.03, 0.9);
+  lobe(g, r, [x, 0.25, z + 0.03], [0.058, 0.055, 0.06], fur, 0.03, 0.9);
   g.ell(x, 0.12, z + 0.045, 0.045, 0.075, 0.03, light, 6, 4); // belly
   for (const sx of [-1, 1]) {
     g.cone(x + sx * 0.032, 0.285, z + 0.02, 0.02, 0.06, fur[1], 5); // ears
@@ -183,8 +183,8 @@ function squirrel(g: Geo, r: Rand) {
   g.cyl([x, 0.205, z + 0.08], [x, 0.225, z + 0.08], 0.005, '#6b4a2e', 4);
   // tail: three big overlapping lobes rising and curling forward, fuller at the top, with a pale tip
   const tailPath: [number, number, number][] = [[0.07, -0.1, 0.06], [0.18, -0.15, 0.085], [0.3, -0.11, 0.09]];
-  for (const [y, dz, sz] of tailPath) lobe(g, r, [x, y, z + dz], [sz * 0.8, sz * 1.05, sz], tail, false, 0.07, 0.9);
-  lobe(g, r, [x, 0.36, z - 0.04], [0.05, 0.045, 0.05], leafRamp('#e9b27a'), false, 0.07, 0.9);
+  for (const [y, dz, sz] of tailPath) lobe(g, r, [x, y, z + dz], [sz * 0.8, sz * 1.05, sz], tail, 0.07, 0.9);
+  lobe(g, r, [x, 0.36, z - 0.04], [0.05, 0.045, 0.05], leafRamp('#e9b27a'), 0.07, 0.9);
 }
 
 function squirrelHole(g: Geo, r: Rand) {

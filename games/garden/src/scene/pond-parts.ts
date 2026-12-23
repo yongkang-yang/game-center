@@ -134,13 +134,13 @@ export function pondBank(g: Geo, shape: PondShape, water: number, seed = 341) {
   return (a: number, m: number) => pondPoint(shape, a, m + wob(a));
 }
 
-/** A curved blade from the ground: three narrowing panels. */
+/** A curved blade from the ground: narrowing panels and a rounded tip, lit as one soft strap. */
 export function blade(g: Geo, base: V3, tip: V3, bow: V3, width: number, tone: string, dark: string) {
   const at = (t: number): V3 => [0, 1, 2].map(i => (1 - t) ** 2 * base[i] + 2 * t * (1 - t) * bow[i] + t * t * tip[i]) as V3;
-  const dx = tip[0] - base[0], dz = tip[2] - base[2], len = Math.hypot(dx, dz) || 1, s = [-dz / len, dx / len], w = [width, width * .92, width * .6];
+  const dx = tip[0] - base[0], dz = tip[2] - base[2], len = Math.hypot(dx, dz) || 1, s = [-dz / len, dx / len], w = [width, width, width * .78], n: V3 = [dx / len * .5, 1, dz / len * .5];
   const edge = (t: number, q: number, side: number): V3 => { const p = at(t); return [p[0] + s[0] * q * side, p[1], p[2] + s[1] * q * side]; };
-  for (const k of range(2)) g.quad(edge(k * .38, w[k], -1), edge(k * .38, w[k], 1), edge((k + 1) * .38, w[k + 1], 1), edge((k + 1) * .38, w[k + 1], -1), k ? tone : dark);
-  g.tri(edge(.76, w[2], -1), edge(.76, w[2], 1), at(1), tone);
+  for (const k of range(2)) g.softPoly([edge(k * .38, w[k], -1), edge(k * .38, w[k], 1), edge((k + 1) * .38, w[k + 1], 1), edge((k + 1) * .38, w[k + 1], -1)], k ? tone : dark, n);
+  g.softPoly([edge(.76, w[2], -1), edge(.76, w[2], 1), edge(.94, width * .42, 1), at(1), edge(.94, width * .42, -1)], tone, n);
 }
 const reedTones = { spring: ['#7fa84a', '#5f8c3c'], summer: ['#6d9a42', '#4f7d38'], autumn: ['#b9a04c', '#8f8440'], winter: ['#b7a878', '#94865f'] } as const;
 /** A stand of cattails: arching leaves with a few brown heads above them. */

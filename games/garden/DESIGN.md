@@ -29,7 +29,7 @@
 
 - **Daylight:** gently warm key light, soft sky fill, readable contact shadows, and recognizable material color even on surfaces facing away from the sun.
 - **Night:** retain an unmistakably nighttime environment. Windows, lanterns, and lights serve as localized warm highlights rather than indiscriminately brightening the entire scene.
-- **Weather and seasons:** preserve current rain, snow, fog, and seasonal systems. Visual changes must not introduce blown highlights, abrupt brightness jumps, crushed black shadows, or unreadable interactable objects.
+- **Weather and seasons:** preserve current rain, snow, fog, and seasonal systems. Winter models are snow-free (resting lawn, withered leaves, berries, a few winter flowers); snow comes only from the weather shader in `surface.ts` while the real weather brings it, so never bake white into a model. Visual changes must not introduce blown highlights, abrupt brightness jumps, crushed black shadows, or unreadable interactable objects.
 - **Current implementation baseline:** the P palette in src/scene/artisan.ts and lighting/color processing in src/scene/world.ts. These are current values, **not approved final target colors**. Evaluate actual screenshots before modifying them.
 - **Manor color families:** foliage greens, cream walls, terracotta roofs, warm gray stone, and fresh blue-green water. Use tonal, saturation, and temperature differences to create structure without making every zone the same green. Confirm concrete color values with in-game comparisons before updating the palette.
 

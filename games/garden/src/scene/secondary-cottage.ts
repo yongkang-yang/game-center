@@ -77,8 +77,8 @@ export class SecondaryCottage {
    const detailGeo = new Geo(), rand = new Rand(309);
    lantern(detailGeo, 1.12, .90, 0, .42);
    // Rear framing cypresses
-   cypress(detailGeo, rand, -1.20, -.55, .52, false);
-   cypress(detailGeo, rand, 1.16, -.50, .46, false);
+   cypress(detailGeo, rand, -1.20, -.55, .52);
+   cypress(detailGeo, rand, 1.16, -.50, .46);
 
    // Low wooden rail fence + stone curb enclosing the front yard (matching Lv3 reference)
    const fenceSegments: readonly [number, number, number, number][] = [

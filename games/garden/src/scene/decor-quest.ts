@@ -148,7 +148,7 @@ export function goldenTree(seed: number, glow?: Material): Group {
   const moss = leafRamp(P.grass3);
   for (let k = 0; k < 5; k++) {
     const a = k * 1.26 + r.uniform(-0.2, 0.2), d = r.uniform(0.1, 0.17), s = r.uniform(0.09, 0.13);
-    lobe(g, r, [Math.cos(a) * d, -0.025, Math.sin(a) * d], [s, s * 0.45, s * 0.9], moss, false, 0.06, 0.82, true);
+    lobe(g, r, [Math.cos(a) * d, -0.025, Math.sin(a) * d], [s, s * 0.45, s * 0.9], moss, 0.06, 0.82, true);
   }
   for (let k = 0; k < 12; k++) {
     const a = r.random() * Math.PI * 2, d = r.uniform(0.14, 0.27), x = Math.cos(a) * d, z = Math.sin(a) * d;
@@ -181,7 +181,7 @@ export function goldenTree(seed: number, glow?: Material): Group {
     lobes.push([Math.cos(a) * 0.17, 1.28 + r.uniform(-0.03, 0.03), Math.sin(a) * 0.15, s, GOLDS[(k + 1) % GOLDS.length]]);
   }
   lobes.push([0.0, 1.44, 0.0, 0.2, '#e8c255']);
-  for (const [x, y, z, s, c] of lobes) lobe(g, r, [x, y, z], [s, s * 0.84, s], leafRamp(c), false, 0.05);
+  for (const [x, y, z, s, c] of lobes) lobe(g, r, [x, y, z], [s, s * 0.84, s], leafRamp(c), 0.05);
   const out = g.toGroup({ glow, cast: true, receive: true });
   // golden fruit: some tucked into the sides of the crown, a few hanging on short stalks below it,
   // and one fallen in the grass
@@ -298,8 +298,8 @@ export function questObjectModel(kind: QuestMarkKind, seed = 1): Group {
     case 'golden_sprout': {
       // a soft mound of fresh earth with a tuft of moss, and a little curved stem with the golden tree's
       // gold and warm-green leaves and its first tiny fruit
-      lobe(g, r, [0, -0.03, 0], [0.17, 0.07, 0.15], leafRamp(P.soil), false, 0.08, 0.82, true);
-      for (const [x, z] of [[0.13, 0.06], [-0.1, 0.1]] as const) lobe(g, r, [x, -0.01, z], [0.06, 0.03, 0.05], leafRamp(P.grass3), false, 0.06, 0.82, true);
+      lobe(g, r, [0, -0.03, 0], [0.17, 0.07, 0.15], leafRamp(P.soil), 0.08, 0.82, true);
+      for (const [x, z] of [[0.13, 0.06], [-0.1, 0.1]] as const) lobe(g, r, [x, -0.01, z], [0.06, 0.03, 0.05], leafRamp(P.grass3), 0.06, 0.82, true);
       const stem: V3[] = [[0, 0.02, 0], [0.012, 0.1, 0], [0.004, 0.17, 0.006], [0.014, 0.22, 0]];
       g.tube(stem, 0.011, P.wood, 5);
       const SPROUT_LEAVES = [GOLD_LEAVES[0], '#a2a843', GOLD_LEAVES[1], GOLD_LEAVES[3]];

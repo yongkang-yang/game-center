@@ -10,19 +10,19 @@ export const GRASS_BY_SEASON: Record<Season, [string, string, string, string]> =
   spring: ['#a3c558', '#b9d46c', '#8db54c', '#86ab46'],
   summer: ['#a2bf52', '#b6cc62', '#8cab46', '#83a23f'],
   autumn: ['#b0b252', '#c6bd62', '#979c46', '#8b9040'],
-  winter: ['#a3b38c', '#b8c4a4', '#8d9f7c', '#879a78'],
+  winter: ['#b4b568', '#cdc07c', '#9aa253', '#87914a'], // olive going to straw: resting, not frozen
 };
 export const TREE_BY_SEASON: Record<Season, string[]> = {
   spring: ['#8fc455', '#f4b6c8', '#f7c8d5', '#a8cc5c'],
   summer: ['#7fae48', '#92ba4e', '#74a645', '#a6bf52'],
   autumn: ['#d9822b', '#e8a33a', '#c4542a', '#d8b23f', '#e0b040'],
-  winter: ['#4c7a52', '#5a8a5e', '#466e4a'],
+  winter: ['#4f7f45', '#5d8d4c', '#46703f'],
 };
 
 /** Island outline: radius at angle a (same function the old terrain used, so the shape stays). */
 export type Outline = (a: number) => number;
 
-import { grassTuft, ivyLeaf, starFlower } from './island-mesh';
+import { grassTuft, ivyLeaf, mixHex, starFlower } from './island-mesh';
 import { flowerClump, leafyBush, paveStones, type PavingStone } from './planting';
 export { island, islandSteps } from './island-mesh';
 
@@ -303,6 +303,15 @@ export function keeperHut(g: Geo, x: number, y: number, z: number, rot = 0) {
   g.transformSince(m, ([px, py, pz]) => [x + px * c + pz * s, y + py, z - px * s + pz * c]);
 }
 
+/** A few snowdrops: nodding white bells on short green stems. */
+export function snowdrops(g: Geo, r: Rand, x: number, y: number, z: number, n = 3) {
+  for (let i = 0; i < n; i++) {
+    const a = r.uniform(0, 6.283), q = r.uniform(0.02, 0.09), h = r.uniform(0.09, 0.14), px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q, dx = Math.cos(a) * 0.022, dz = Math.sin(a) * 0.022;
+    g.cyl([px, y, pz], [px, y + h, pz], 0.005, '#6f9a4a', 3); g.cyl([px, y + h, pz], [px + dx, y + h - 0.008, pz + dz], 0.004, '#6f9a4a', 3);
+    g.cyl([px + dx, y + h - 0.045, pz + dz], [px + dx, y + h - 0.008, pz + dz], 0.022, '#fdfbf4', 5, 0.007);
+  }
+}
+
 /** Lawn detail: grass tufts and small patches of daisies and buttercups scattered over the grass. */
 export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: number) => boolean, y = 0, season: Season = 'summer') {
   const [G1, G2, G3, LIP] = GRASS_BY_SEASON[season], blades = [G1, G3, LIP, G2], winter = season === 'winter';
@@ -316,7 +325,16 @@ export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: 
       const lx = x + Math.cos(t) * q, lz = z + Math.sin(t) * q, tones = season === 'autumn' ? ['#d9822b', '#c4542a', '#e0b040', '#b86a2c'] : ['#f9d3de', '#f4b6c8', '#fff1f4'];
       if (!blocked(lx, lz)) ivyLeaf(g, [lx, y + 0.022, lz], [Math.cos(t * 3), 0, Math.sin(t * 3)], [0, 1, 0], s, r.choice(tones), r.choice(tones));
     }
-    if (winter || r.random() < 0.5) continue;
+    if (winter) {
+      // what autumn left behind, and the first snowdrops
+      const own = new Rand(r.seed);
+      if (k % 3 === 0) for (let i = 0; i < 4; i++) {
+        const t = own.uniform(0, 6.283), q = own.uniform(0.05, 0.5), lx = x + Math.cos(t) * q, lz = z + Math.sin(t) * q, tone = own.choice(['#9a6b3c', '#b07a42', '#8a5a38', '#c08f50']);
+        if (!blocked(lx, lz)) ivyLeaf(g, [lx, y + 0.02, lz], [Math.cos(t * 3), 0, Math.sin(t * 3)], [0, 1, 0], own.uniform(0.06, 0.1), tone, tone);
+      } else if (k % 3 === 1) snowdrops(g, own, x, y, z);
+      continue;
+    }
+    if (r.random() < 0.5) continue;
     const gold = r.random() < 0.3, f = 2 + Math.floor(r.random() * 4);
     for (let i = 0; i < f; i++) {
       const p: V3 = [x + r.uniform(-0.17, 0.17), y + r.uniform(0.05, 0.11), z + r.uniform(-0.17, 0.17)];
@@ -346,7 +364,6 @@ export type Ramp = [string, string, string, string, string];
 const LOBE = new IcosahedronGeometry(1, 2);
 /** A coarser lobe (80 faces) for small, numerous things like ground-cover bushes. */
 const LOBE_SMALL = new IcosahedronGeometry(1, 1);
-const SNOW = '#eef2f6';
 const rampCache = new Map<string, Ramp>();
 /** Five shades around a base leaf colour: underside .. sunlit top, slightly richer than the base. */
 export function leafRamp(base: string): Ramp {
@@ -371,9 +388,14 @@ function sharedCorners(geo: IcosahedronGeometry): number[] {
   return out;
 }
 const LOBE_CORNERS = sharedCorners(LOBE), LOBE_SMALL_CORNERS = sharedCorners(LOBE_SMALL);
+/** How far foliage is lit as one round mass. */
+export const LEAFY = .7;
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3();
-/** One soft lobe: an icosphere with gentle per-vertex jitter, faces coloured by how much they look up. */
-export function lobe(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, snow = false, jitter = 0.045, under = 0.82, coarse = false) {
+/**
+ * One soft lobe: an icosphere with gentle per-vertex jitter, faces coloured by how much they look up. `round` above 0
+ * lights it as a rounded mass (1 = no facets at all), which is what foliage wants.
+ */
+export function lobe(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, jitter = 0.045, under = 0.82, coarse = false, round = 0) {
   const pos = (coarse ? LOBE_SMALL : LOBE).getAttribute('position');
   const corner = coarse ? LOBE_SMALL_CORNERS : LOBE_CORNERS, scale: number[] = [];
   const v = (i: number): V3 => {
@@ -382,9 +404,14 @@ export function lobe(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, snow = false, 
   };
   for (let i = 0; i < pos.count; i += 3) {
     const a = v(i), b = v(i + 1), d = v(i + 2);
-    const ny = _b.fromArray(b).sub(_a.fromArray(a)).cross(_c.fromArray(d).sub(_a)).normalize().y;
-    const step = Math.max(0, Math.min(4, Math.round((ny * 0.5 + 0.5) * 4 + r.uniform(-0.22, 0.22))));
-    g.tri(a, b, d, snow && ny > 0.5 ? SNOW : ramp[step]);
+    const face = _b.fromArray(b).sub(_a.fromArray(a)).cross(_c.fromArray(d).sub(_a)).normalize(), ny = face.y;
+    const step = Math.max(0, Math.min(4, Math.round((ny * 0.5 + 0.5) * 4 + r.uniform(-0.22, 0.22) * (1 - round * 0.6)))), color = ramp[step];
+    if (!round) { g.tri(a, b, d, color); continue; }
+    const flat = [face.x, face.y, face.z], n = (p: V3): V3 => {
+      const x = (p[0] - c[0]) / rad[0] ** 2, y = (p[1] - c[1]) / rad[1] ** 2, z = (p[2] - c[2]) / rad[2] ** 2, k = round / (Math.hypot(x, y, z) || 1);
+      return [x * k + flat[0] * (1 - round), y * k + flat[1] * (1 - round), z * k + flat[2] * (1 - round)];
+    };
+    g.soft(a, b, d, color, [n(a), n(b), n(d)]);
   }
 }
 /** A crown's lobe: centre and half sizes. */
@@ -392,14 +419,14 @@ export interface Lobe { c: V3; rad: V3 }
 /** Whether a point on `own` lies inside a neighbouring lobe. */
 const buried = (lobes: readonly Lobe[], p: V3, own: Lobe) => lobes.some(l => l !== own && ((p[0] - l.c[0]) / l.rad[0]) ** 2 + ((p[1] - l.c[1]) / l.rad[1]) ** 2 + ((p[2] - l.c[2]) / l.rad[2]) ** 2 < 1);
 /** Loose leaves over a crown, so its outline breaks up into foliage. Points buried in a neighbouring lobe are skipped. */
-export function crownLeaves(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp, size: number, perLobe: number, snow = false) {
+export function crownLeaves(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp, size: number, perLobe: number) {
   for (const l of lobes) for (let i = 0; i < perLobe; i++) {
     const y = r.uniform(-.75, .98), a = r.uniform(0, 6.283), q = Math.sqrt(1 - y * y), d: V3 = [q * Math.cos(a), y, q * Math.sin(a)];
     const under = y < 0 ? .84 : 1, at: V3 = [l.c[0] + d[0] * l.rad[0], l.c[1] + d[1] * l.rad[1] * under, l.c[2] + d[2] * l.rad[2]];
     const t = a + r.uniform(-1.2, 1.2), droop = r.uniform(-.9, -.45), turn = Math.sqrt(1 - droop * droop);
     if (buried(lobes, at, l)) continue;
-    const lit = Math.max(1, Math.min(4, Math.round(y * 1.4 + 2.4 + r.uniform(-.6, .6)))), white = snow && y > .45;
-    ivyLeaf(g, at, [Math.cos(t) * turn, droop, Math.sin(t) * turn], d, size * r.uniform(.75, 1.25), white ? SNOW : ramp[lit], white ? SNOW : ramp[lit - 1]);
+    const lit = Math.max(1, Math.min(4, Math.round(y * 1.4 + 2.4 + r.uniform(-.4, .4))));
+    ivyLeaf(g, at, [Math.cos(t) * turn, droop, Math.sin(t) * turn], d, size * r.uniform(.75, 1.25), ramp[lit], ramp[lit - 1]);
   }
 }
 /**
@@ -425,14 +452,48 @@ function crownBlossom(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp, size:
     starFlower(g, r, [at[0] + d[0] * .012, at[1] + d[1] * .012, at[2] + d[2] * .012], d, size * r.uniform(.8, 1.15), pale[lit], '#e07a9c');
   }
 }
+/** Leaves that never fell: tan, russet and dull gold. */
+export const WITHERED = ['#b07c3f', '#c4924a', '#99623a', '#a8763c', '#8d5a38'];
+/**
+ * Bare winter wood through one crown lobe: a branch from `from` to its heart and forked twigs reaching for its edge.
+ * Calls `tip` at the end of every twig, for buds, blossom or a last leaf.
+ */
+export function twigs(g: Geo, r: Rand, from: V3, l: Lobe, thick: number, bark: readonly string[], n = 5, tip?: (at: V3, out: V3) => void) {
+  g.cyl(from, l.c, thick, bark[1], 5, thick * .55);
+  const turn = r.uniform(0, 6.283);
+  const reach = (d: V3, q: number, lift = 0): V3 => [l.c[0] + d[0] * l.rad[0] * q, l.c[1] + (d[1] * q + lift) * l.rad[1], l.c[2] + d[2] * l.rad[2] * q];
+  /** A twig that swings out and then turns up to the light, blunt at the end. */
+  const bow = (a: V3, d: V3, q: number, w: number) => {
+    const end = reach(d, q, .12), mid: V3 = [a[0] + (end[0] - a[0]) * .62, a[1] + (end[1] - a[1]) * .36, a[2] + (end[2] - a[2]) * .62];
+    g.cyl(a, mid, w, bark[2], 4, w * .82); g.cyl(mid, end, w * .82, bark[2], 4, w * .6);
+    if (tip) tip(end, d);
+  };
+  for (let i = 0; i < n; i++) {
+    const y = .95 - 1.25 * (i + .5) / n, a = turn + i * 2.399963 + r.uniform(-.3, .3), q = Math.sqrt(1 - y * y), d: V3 = [q * Math.cos(a), y, q * Math.sin(a)];
+    const knee = reach([d[0] + r.uniform(-.15, .15), d[1] * .5, d[2] + r.uniform(-.15, .15)], .5);
+    g.cyl(l.c, knee, thick * .5, bark[1], 4, thick * .36); bow(knee, d, r.uniform(.88, 1), thick * .3);
+    for (const s of [-1, 1]) {
+      const b = a + s * r.uniform(.4, .8), up = Math.min(.97, y + r.uniform(-.1, .3)), w = Math.sqrt(1 - up * up);
+      bow(knee, [w * Math.cos(b), up, w * Math.sin(b)], r.uniform(.74, .94), thick * .24);
+    }
+  }
+}
+/** Red berries in twos and threes over the sunny side of a bush or crown. */
+export function berries(g: Geo, r: Rand, c: V3, rad: V3, n: number, size: number) {
+  for (let i = 0; i < n; i++) {
+    const y = r.uniform(-.1, .9), a = r.uniform(0, 6.283), q = Math.sqrt(1 - y * y), at: V3 = [c[0] + q * Math.cos(a) * rad[0] * 1.08, c[1] + y * rad[1] * 1.08, c[2] + q * Math.sin(a) * rad[2] * 1.08];
+    for (let k = 0; k < 2 + i % 2; k++) g.ell(at[0] + r.uniform(-1, 1) * size, at[1] + r.uniform(-1, 1) * size, at[2] + r.uniform(-1, 1) * size, size * .62, size * .62, size * .62, k ? '#c8382f' : '#dc4b3a', 5, 3);
+  }
+}
 /**
  * A broadleaf tree. `leaves` is the season's palette: each tree takes one colour from it (so autumn mixes
  * orange, gold and green trees, spring brings blossom), and its lobes are shaded from that colour.
  * Footprint and height stay close to the previous tree (crown radius about 2·s, top about 4.4·s).
  */
-export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leaves: string[], snow = false, y = 0): Lobe[] {
+export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leaves: string[], winter = false, y = 0): Lobe[] {
   const r = new Rand(Math.floor(outer.random() * 4294967296)); // one draw from the caller, so its later layout is stable
   const base = r.choice(leaves), ramp = leafRamp(base), tint = new Color(base), inFlower = tint.b > tint.g; // a pink tree is one in flower
+  const bare = winter && r.random() < .5; // half the wood sleeps in winter, half is holly in berry
   const bark = P.wood, barkDark = P.wooddark;
   g.cyl([x, y, z], [x + 0.03 * s, y + 1.35 * s, z], 0.3 * s, bark, 9, 0.2 * s);
   for (let k = 0; k < 6; k++) {
@@ -440,14 +501,15 @@ export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leave
     g.cyl([x, y + 0.36 * s, z], [x + 0.52 * s * Math.cos(a), y + 0.02, z + 0.46 * s * Math.sin(a)], 0.1 * s, barkDark, 5, 0.035 * s);
   }
   // four curved limbs reaching most of the way to the crown's edge
-  const turn = r.uniform(0, Math.PI * 2);
+  const turn = r.uniform(0, Math.PI * 2), forks: V3[] = [];
   for (let k = 0; k < 4; k++) {
     const a = turn + k * (Math.PI / 2) + r.uniform(-0.3, 0.3), ca = Math.cos(a), sa = Math.sin(a) * 0.9;
     const mid: V3 = [x + ca * 0.5 * s, y + 1.75 * s, z + sa * 0.5 * s];
     g.cyl([x, y + 1.15 * s, z], mid, 0.15 * s, bark, 6, 0.1 * s);
-    g.cyl(mid, [x + ca * 1.05 * s, y + 2.3 * s, z + sa * 1.05 * s], 0.1 * s, bark, 6, 0.05 * s);
+    const fork: V3 = [x + ca * 1.05 * s, y + 2.3 * s, z + sa * 1.05 * s];
+    g.cyl(mid, fork, 0.1 * s, bark, 6, 0.05 * s); forks.push(fork);
   }
-  const crowns: Lobe[] = [], crown = (c: V3, rad: V3) => { crowns.push({ c, rad }); if (!inFlower) lobe(g, r, c, rad, ramp, snow); };
+  const crowns: Lobe[] = [], crown = (c: V3, rad: V3) => { crowns.push({ c, rad }); if (!inFlower && !bare) lobe(g, r, c, rad, ramp, 0.045, 0.82, false, LEAFY); };
   const cy = y + 2.75 * s, ph = r.uniform(0, 1);
   for (let k = 0; k < 6; k++) {
     const a = ((k + ph) / 6) * Math.PI * 2 + r.uniform(-0.2, 0.2), d = r.uniform(1.1, 1.25) * s, sz = r.uniform(0.72, 0.82) * s;
@@ -460,19 +522,33 @@ export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leave
   crown([x, cy + 1.05 * s, z], [0.8 * s, 0.55 * s, 0.76 * s]);
   if (inFlower) {
     const puffs = crowns.flatMap(l => blossomPuffs(r, l));
-    for (const p of puffs) lobe(g, r, p.c, p.rad, ramp, snow, .05, .84, true);
+    for (const p of puffs) lobe(g, r, p.c, p.rad, ramp, .05, .84, true, LEAFY);
     crownBlossom(g, r, puffs, ramp, .12 * s);
   }
-  else crownLeaves(g, r, crowns, ramp, .2 * s, 95, snow);
+  else if (bare) {
+    // the last withered leaves still hang on, and the rest lie round the foot
+    const hang = (at: V3, out: V3, size: number) => { const a = Math.atan2(out[2], out[0]) + r.uniform(-1, 1), c = r.choice(WITHERED); ivyLeaf(g, at, [Math.cos(a) * .45, -.89, Math.sin(a) * .45], [out[0] * .8, .5, out[2] * .8], size, c, mixHex(c, '#6a4526', .5)); };
+    // the outer branches go on from the four limbs, the inner ones from the trunk
+    const near = (c: V3) => forks.reduce((a, b) => Math.hypot(a[0] - c[0], a[2] - c[2]) < Math.hypot(b[0] - c[0], b[2] - c[2]) ? a : b);
+    for (const [i, l] of crowns.entries()) twigs(g, r, i < 6 ? near(l.c) : [x + (l.c[0] - x) * .3, y + 1.6 * s, z + (l.c[2] - z) * .3], l, .06 * s, [barkDark, bark, '#8a6248'], 6, (at, out) => {
+      if (r.random() < .42) for (let k = 0; k < (r.random() < .35 ? 2 : 1); k++) hang([at[0] + k * .05 * s, at[1] - k * .06 * s, at[2]], out, r.uniform(.15, .23) * s);
+      else g.ell(at[0], at[1], at[2], .026 * s, .034 * s, .026 * s, '#a9714c', 5, 3);
+    });
+    for (let k = 0; k < 24; k++) { const a = r.uniform(0, 6.283), q = r.uniform(.4, 1.9) * s, t = r.uniform(0, 6.283), c = r.choice(WITHERED); ivyLeaf(g, [x + Math.cos(a) * q, y + .02, z + Math.sin(a) * q], [Math.cos(t), 0, Math.sin(t)], [0, 1, 0], r.uniform(.1, .16) * Math.min(1, s + .2), c, c); }
+  }
+  else {
+    crownLeaves(g, r, crowns, ramp, .22 * s, 66);
+    if (winter) for (const l of crowns) berries(g, r, l.c, l.rad, 7, .055 * s);
+  }
   return crowns;
 }
 
 /** A columnar cypress: a tall soft spindle in deep greens with a smaller tip lobe (about 3.6·s tall). */
-export function cypress(g: Geo, r: Rand, x: number, z: number, s: number, snow = false, y = 0) {
+export function cypress(g: Geo, r: Rand, x: number, z: number, s: number, y = 0) {
   const ramp: Ramp = ['#2c4a2e', '#365a37', '#436b40', '#527d49', '#628f53'];
   g.cyl([x, y, z], [x, y + 0.3 * s, z], 0.1 * s, P.wood, 6, 0.08 * s);
-  lobe(g, r, [x, y + 1.55 * s, z], [0.55 * s, 1.45 * s, 0.55 * s], ramp, snow, 0.035);
-  lobe(g, r, [x + 0.06 * s, y + 2.75 * s, z], [0.32 * s, 0.75 * s, 0.32 * s], ramp, snow, 0.035);
+  lobe(g, r, [x, y + 1.55 * s, z], [0.55 * s, 1.45 * s, 0.55 * s], ramp, 0.035, 0.82, false, LEAFY);
+  lobe(g, r, [x + 0.06 * s, y + 2.75 * s, z], [0.32 * s, 0.75 * s, 0.32 * s], ramp, 0.035, 0.82, false, LEAFY);
 }
 
 /** A round leafy shrub: two or three overlapping leafy mounds in one green family, now and then in flower. */

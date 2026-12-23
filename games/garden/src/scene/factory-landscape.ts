@@ -20,7 +20,7 @@ function clock(g: Geo, r: Rand, x: number, z: number) {
   for (const k of range(14)) { const a = k / 14 * 6.283; placed(g, x + Math.cos(a) * kerb, 0, z + Math.sin(a) * kerb, -a, () => g.box(0, 0, 0, .1, .13 + r.uniform(0, .015), .215, r.choice(['#d8d0be', '#c9c1b0', '#c1b59f']))); }
   g.cyl([x, 0, z], [x, .09, z], kerb - .03, '#6f5238', 14);
   const tones = BED[plantingSeason()];
-  for (const k of range(15)) { const a = k * 2.4, q = .2 + .22 * Math.sqrt((k + .5) / 15); flowerClump(g, r, x + Math.cos(a) * q, z + Math.sin(a) * q, .08, .72, winter ? '#fffaf0' : tones[k % 3], k % 3 ? 'daisy' : 'cup'); }
+  for (const k of range(15)) { const a = k * 2.4, q = .2 + .22 * Math.sqrt((k + .5) / 15); flowerClump(g, r, x + Math.cos(a) * q, z + Math.sin(a) * q, .08, .72, tones[k % 3], k % 3 ? 'daisy' : 'cup'); }
   g.cyl([x, .08, z], [x, .26, z], .15, '#c9c1b0', 8, .13); g.cyl([x, .26, z], [x, .3, z], .165, '#d8d0be', 8);
   g.lathe(x, .3, z, [[.075, 0], [.05, .06], [.045, .5], [.07, .56], [.045, .6], [.04, .98], [.075, 1.04], [.09, 1.08]], '#33564f', 10);
   for (const y of [.86, .9]) g.cyl([x, y, z], [x, y + .02, z], .076, '#e0ab45', 10);

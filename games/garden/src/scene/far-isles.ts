@@ -76,7 +76,7 @@ export function farTropical(deck: number): Geo {
   g.quad([-.62, deck + 1.5, -1.12], [-.1, deck + 1.5, -1.1], [.02, deck + .06, -.02], [-.74, deck + .06, -.04], '#a9dcec');
   g.ell(-.36, deck + .03, .25, .75, .05, .5, '#7cc4dc', 9, 2);
   for (const [x, z, q] of [[-2.3, -2.4, .85], [1.7, -2.8, .8], [-.4, -3, .95], [2.6, -1.2, .55], [-3.1, -.7, .55]] as const)
-    lobe(g, r, [x, deck + q * .9 + (Math.abs(x) < 1 ? 1.5 : 0), z], [q, q * .8, q], leafRamp(r.choice(['#6cab43', '#7cb84c', '#5c9a3e'])), false, .08, .75, true);
+    lobe(g, r, [x, deck + q * .9 + (Math.abs(x) < 1 ? 1.5 : 0), z], [q, q * .8, q], leafRamp(r.choice(['#6cab43', '#7cb84c', '#5c9a3e'])), .08, .75, true);
   for (const [x, z, h] of [[-4.2, 1.8, 1.7], [4.3, .6, 1.9], [3.5, 2.9, 1.5], [-3, 3.6, 1.4]] as const) {
     const top: V3 = [x + .22, deck + h, z + .08];
     g.cyl([x, deck - .05, z], [x + .06, deck + h * .5, z], .11, P.woodmid, 6, .08); g.cyl([x + .06, deck + h * .5, z], top, .08, P.woodlight, 6, .06);

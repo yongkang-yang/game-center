@@ -1,6 +1,7 @@
 // GPU-animated details: instanced grass blades that sway in the (real) wind, and shader helpers for the
 // sea (waves computed on the GPU instead of rewriting every vertex on the CPU each frame) and the pond.
 import { withLightPools } from './light-pools';
+import { SNOW_FIELD } from './snow-field';
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, Quaternion, Vector3,
 } from 'three';
@@ -12,16 +13,19 @@ export const gpu = { time: { value: 0 }, wind: { value: 0.05 }, day: { value: 1 
 
 /** 0..1 how much snow lies on upward faces; surface.ts shares it with every outdoor material. */
 export const snowOnGround = { value: 0 };
+/** 0..1 hoarfrost of a cold morning, shared the same way. */
+export const frostOnGround = { value: 0 };
 
-function bladeGeometry() {
-  // a tapered blade: two quads and a tip, slightly curved forward; y from 0 to 1 (scaled per instance)
-  const w = 0.5;
-  const pts = [
-    [-w, 0, 0], [w, 0, 0], [-w * 0.75, 0.45, 0.04], [w * 0.75, 0.45, 0.04], [-w * 0.4, 0.8, 0.12], [w * 0.4, 0.8, 0.12], [0, 1, 0.22],
-  ];
-  const idx = [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6];
-  const pos: number[] = [];
-  for (const i of idx) pos.push(...pts[i]);
+/** A little tuft: three slender blades bowing apart, each with parallel sides and a rounded tip. One unit tall. */
+function tuftGeometry() {
+  const pos: number[] = [], idx = [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6];
+  for (const [turn, tall, lean] of [[0.3, 1, 0.34], [2.5, 0.78, 0.5], [4.5, 0.62, 0.62]]) {
+    const c = Math.cos(turn), s = Math.sin(turn), w = 0.075;
+    // side, height, reach
+    const pts = [[-w * 0.8, 0, 0], [w * 0.8, 0, 0], [-w, 0.5, 0.2], [w, 0.5, 0.2], [-w * 0.8, 0.88, 0.72], [w * 0.8, 0.88, 0.72], [0, 1, 1]]
+      .map(([side, y, out]) => [c * out * lean - s * side, y * tall, s * out * lean + c * side]);
+    for (const i of idx) pos.push(...pts[i]);
+  }
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
@@ -32,8 +36,8 @@ function bladeGeometry() {
  * Grass blades scattered over the island top. `R` is the island outline, `blocked` keeps them off beds,
  * paths, the pond and the cottage.
  */
-/** Swaying blades drawn per five generated (see grassField). */
-const GRASS_KEEP_OF_5 = 2;
+/** Swaying tufts drawn per five generated blades (see grassField). */
+const GRASS_KEEP_OF_5 = 1;
 
 export function grassField(R: (a: number) => number, blocked: (x: number, z: number) => boolean, count: number, colors: string[], seed = 7) {
   const mat = new MeshStandardMaterial({ side: DoubleSide, roughness: 0.95, flatShading: false });
@@ -47,17 +51,24 @@ export function grassField(R: (a: number) => number, blocked: (x: number, z: num
       transformed.x += h * (sin(uTime * 1.9 + ip.x * 0.9 + ip.z * 0.6) * 0.45 + 0.55) * uWind * gust * 3.0;
       transformed.z += h * cos(uTime * 1.5 + ip.z * 0.8) * uWind * 1.2;`);
     // blades are lit like the grass they stand on: soften the normal toward up
-    sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = normalize(mix(objectNormal, vec3(0.0, 1.0, 0.0), 0.7));');
+    sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = normalize(mix(objectNormal, vec3(0.0, 1.0, 0.0), 0.85));');
     // both faces use the (mostly upward) vertex normal, so the back of a blade isn't lit from below
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);');
     // blades under a lantern catch its warm pool of light, like the lawn they stand on
     withLightPools(sh);
-    // snow weighs on the blades: they sink into it and whiten from the tip
-    sh.uniforms.uSnow = snowOnGround;
-    sh.vertexShader = 'uniform float uSnow; varying float vFrost;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.y *= 1.0 - 0.55 * uSnow; vFrost = uSnow * smoothstep(0.1, 0.9, position.y);');
+    // the blanket buries the blades: a few frosted tips poke through, and they stand free where it has melted open
+    sh.uniforms.uSnow = snowOnGround; sh.uniforms.uFrost = frostOnGround;
+    sh.vertexShader = `uniform float uSnow, uFrost; varying float vFrost;\n${SNOW_FIELD}` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vFrost = 0.6 * uFrost * smoothstep(0.2, 0.9, position.y);
+      if (uSnow > 0.004) {
+        vec3 root = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
+        float deep = smoothstep(-0.03, 0.05, sfInside(sfDrift(root.xz + root.y * 0.37).x, 1.0, uSnow, 1.0));
+        transformed.y *= 1.0 - deep * (sfHash(floor(root.xz * 53.0)) < 0.1 ? 0.35 : 1.0);
+        vFrost = max(vFrost, max(deep, uSnow) * smoothstep(0.1, 0.9, position.y));
+      }`);
     sh.fragmentShader = 'varying float vFrost;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), vFrost * 0.9);');
   };
-  const geo = bladeGeometry();
+  const geo = tuftGeometry();
   const mesh = new InstancedMesh(geo, mat, count);
   const m = new Matrix4(), q = new Quaternion(), s = new Vector3(), p = new Vector3(), up = new Vector3(0, 1, 0), col = new Color();
   let n = 0;
@@ -70,7 +81,7 @@ export function grassField(R: (a: number) => number, blocked: (x: number, z: num
     if (k++ % 5 >= GRASS_KEEP_OF_5) continue;
     p.set(blade.x, blade.y, blade.z);
     q.setFromAxisAngle(up, blade.angle);
-    s.set(blade.width, blade.height * 0.8, blade.depth);
+    s.setScalar(blade.height * 0.85);
     m.compose(p, q, s);
     mesh.setMatrixAt(n, m);
     patches.push(grassPatchId(blade.x, blade.z));

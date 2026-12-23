@@ -80,10 +80,10 @@ const out = { half: 0, x: 0, y: 0, z: 0 };
 assert.equal(shadowFrame({ x: 2, y: 0, z: 1 }, sun, 30, 2048, SHADOW_HALF_MAX, out), out);
 assert.deepEqual(out, shadowFrame({ x: 2, y: 0, z: 1 }, sun, 30, 2048));
 
-// winter frost: thick at dawn and at night, thin at noon, gone on wet ground, never more than light snow
+// winter frost: thick at dawn and at night, gone at noon and on wet ground
 const dawn = frostCover(8, 8.5, 16.5, 0), noon = frostCover(12.5, 8.5, 16.5, 0), night = frostCover(22, 8.5, 16.5, 0);
-assert.ok(dawn > noon && night > noon && noon > 0, 'frost thins through the day');
-assert.ok(night <= 0.17 && night < 0.42 * 0.5, 'frost stays a dusting, well below full snow');
+assert.ok(dawn === 1 && night === 1 && noon === 0, 'frost lies through the cold hours and is gone by midday');
+assert.ok(frostCover(10.5, 8.5, 16.5, 0) > 0 && frostCover(10.5, 8.5, 16.5, 0) < 1, 'it thins as the morning warms');
 assert.equal(frostCover(8, 8.5, 16.5, 0.4), 0);
 assert.ok(frostCover(8, 8.5, 16.5, 0.1) < dawn);
 

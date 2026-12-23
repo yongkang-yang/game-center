@@ -40,6 +40,17 @@ const V = (a: V3) => new Vector3(a[0], a[1], a[2]);
 export const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 export const linspace = (a: number, b: number, n: number) => range(n).map((i) => a + ((b - a) * i) / (n - 1));
 
+/** One lighting direction for a triangle, or one for each corner. */
+export type Soft = V3 | [V3, V3, V3];
+const corners = (n: Soft): n is [V3, V3, V3] => Array.isArray(n[0]);
+/** Where a direction points after `fn` has moved the place it starts from. */
+const heading = (fn: (p: V3) => V3, p: V3, d: V3): V3 => {
+  const e = .01 / (Math.hypot(d[0], d[1], d[2]) || 1), a = fn(p), b = fn([p[0] + d[0] * e, p[1] + d[1] * e, p[2] + d[2] * e]);
+  return [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+};
+/** Soft normals are stored this long, which tells the weather shader to keep them the same on both sides of a leaf. */
+const SOFT_LENGTH = .6;
+
 /** Triangles bucketed by colour. Build with the helpers, then turn into meshes. */
 export class Geo {
   g = new Map<string, number[]>();
@@ -48,6 +59,26 @@ export class Geo {
   /** Colours of dug earth, which get their own material so snow lies thinner on them. */
   earth = new Set<string>();
 
+  /** Lighting normals of the triangles that take their light softly (see `soft`), by colour and offset into its array. */
+  private softly = new Map<string, Map<number, Soft>>();
+
+  /**
+   * A triangle lit as part of a rounded mass rather than as its own flat facet: leaves and grass share the light of
+   * the bush or lawn they belong to, so foliage reads as one soft volume. `n` is one direction, or one per corner.
+   */
+  soft(a: V3, b: V3, c: V3, color: string, n: Soft) {
+    const at = this.g.get(color)?.length ?? 0, f = this.xf;
+    if (f) { const turn = (p: V3, d: V3) => heading(f, p, d); n = corners(n) ? [turn(a, n[0]), turn(b, n[1]), turn(c, n[2])] : turn(a, n); }
+    this.tri(a, b, c, color);
+    let own = this.softly.get(color);
+    if (!own) { own = new Map(); this.softly.set(color, own); }
+    own.set(at, n);
+  }
+  /** A fan of `soft` triangles; `n` gives one direction, or one per point. */
+  softPoly(points: V3[], color: string, n: V3 | V3[]) {
+    const each = Array.isArray(n[0]) ? n as V3[] : null;
+    for (let i = 1; i < points.length - 1; i++) this.soft(points[0], points[i], points[i + 1], color, each ? [each[0], each[i], each[i + 1]] : n as V3);
+  }
   tri(a: V3, b: V3, c: V3, color: string) {
     let arr = this.g.get(color);
     if (!arr) { arr = []; this.g.set(color, arr); }
@@ -57,7 +88,13 @@ export class Geo {
   }
   /** Adds everything another Geo holds. */
   merge(other: Geo) {
-    for (const [color, a] of other.g) for (let i = 0; i < a.length; i += 9) this.tri([a[i], a[i + 1], a[i + 2]], [a[i + 3], a[i + 4], a[i + 5]], [a[i + 6], a[i + 7], a[i + 8]], color);
+    for (const [color, a] of other.g) {
+      const own = other.softly.get(color);
+      for (let i = 0; i < a.length; i += 9) {
+        const p: V3 = [a[i], a[i + 1], a[i + 2]], q: V3 = [a[i + 3], a[i + 4], a[i + 5]], s: V3 = [a[i + 6], a[i + 7], a[i + 8]], n = own?.get(i);
+        if (n) this.soft(p, q, s, color, n); else this.tri(p, q, s, color);
+      }
+    }
   }
   poly(points: V3[], color: string) { for (let i = 1; i < points.length - 1; i++) this.tri(points[0], points[i], points[i + 1], color); }
   quad(a: V3, b: V3, c: V3, d: V3, color: string) { this.poly([a, b, c, d], color); }
@@ -117,12 +154,19 @@ export class Geo {
     const side = d.clone().cross(new Vector3(0, 1, 0));
     if (side.length() < 0.02) side.set(1, 0, 0);
     side.normalize();
-    const mid = av.clone().addScaledVector(d, 0.48), ridge = mid.clone().add(new Vector3(0, width * 0.34, 0));
-    const lo = mid.clone().addScaledVector(side, -width), hi = mid.clone().addScaledVector(side, width);
-    const below = mid.clone().add(new Vector3(0, -0.012, 0));
-    for (const [p, q] of [[av, lo], [lo, bv], [bv, hi], [hi, av]] as [Vector3, Vector3][]) {
-      this.tri(p.toArray() as V3, q.toArray() as V3, ridge.toArray() as V3, color);
-      this.tri(q.toArray() as V3, p.toArray() as V3, below.toArray() as V3, under);
+    const ridge = av.clone().addScaledVector(d, 0.48).add(new Vector3(0, width * 0.34, 0)), up = side.clone().cross(d).normalize();
+    if (up.y < 0) up.negate();
+    // an oval with a blunt tip: two shoulders a side, folded along the rib
+    const rib = [av, av.clone().addScaledVector(d, 0.28), av.clone().addScaledVector(d, 0.74), bv];
+    rib[1].y += width * 0.3; rib[2].y += width * 0.26;
+    for (const s of [-1, 1]) {
+      const edge = [av, av.clone().addScaledVector(d, 0.28).addScaledVector(side, s * width * 0.86), av.clone().addScaledVector(d, 0.74).addScaledVector(side, s * width * 0.82), bv];
+      const A = (p: Vector3) => p.toArray() as V3, mid = A(up), out = A(up.clone().addScaledVector(side, s * 0.55)), low = new Vector3(0, -0.012, 0);
+      this.soft(A(av), A(edge[1]), A(rib[1]), color, [mid, out, mid]);
+      this.soft(A(rib[1]), A(edge[1]), A(edge[2]), color, [mid, out, out]);
+      this.soft(A(rib[1]), A(edge[2]), A(rib[2]), color, [mid, out, mid]);
+      this.soft(A(rib[2]), A(edge[2]), A(bv), color, [mid, out, mid]);
+      this.poly([A(av), A(edge[1].clone().add(low)), A(edge[2].clone().add(low)), A(bv)], under);
     }
     if (width > 0.05) {
       this.cyl(av.clone().addScaledVector(d, 0.12).toArray() as V3, ridge.toArray() as V3, 0.006, vein, 3);
@@ -156,7 +200,12 @@ export class Geo {
   mark() { return new Map([...this.g].map(([c, a]) => [c, a.length])); }
   transformSince(m: Map<string, number>, fn: (p: V3) => V3) {
     for (const [c, arr] of this.g) {
-      for (let i = m.get(c) ?? 0; i < arr.length; i += 3) {
+      const own = this.softly.get(c), from = m.get(c) ?? 0;
+      if (own) for (const [i, n] of own) if (i >= from) {
+        const turn = (k: number, d: V3) => heading(fn, [arr[i + k], arr[i + k + 1], arr[i + k + 2]], d);
+        own.set(i, corners(n) ? [turn(0, n[0]), turn(3, n[1]), turn(6, n[2])] : turn(0, n));
+      }
+      for (let i = from; i < arr.length; i += 3) {
         const q = fn([arr[i], arr[i + 1], arr[i + 2]]);
         arr[i] = q[0]; arr[i + 1] = q[1]; arr[i + 2] = q[2];
       }
@@ -176,15 +225,20 @@ export class Geo {
       c.set(hex);
       if (tint) tint(c);
       pos.set(arr, o);
+      const own = this.softly.get(hex);
       for (let i = 0; i < arr.length; i += 9, o += 9) {
         // tiny per-face shade jitter keeps the faceted look lively
         const j = 1 + (((i * 2654435761) >>> 0) % 1000 / 1000 - 0.5) * 0.035;
         const ax = arr[i + 3] - arr[i], ay = arr[i + 4] - arr[i + 1], az = arr[i + 5] - arr[i + 2];
         const bx = arr[i + 6] - arr[i], by = arr[i + 7] - arr[i + 1], bz = arr[i + 8] - arr[i + 2];
         const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        const soft = own?.get(i);
         for (let v = o; v < o + 9; v += 3) {
           col[v] = c.r * j; col[v + 1] = c.g * j; col[v + 2] = c.b * j;
-          nor[v] = nx / len; nor[v + 1] = ny / len; nor[v + 2] = nz / len;
+          if (soft) {
+            const n = corners(soft) ? soft[(v - o) / 3] : soft, k = SOFT_LENGTH / (Math.hypot(n[0], n[1], n[2]) || 1);
+            nor[v] = n[0] * k; nor[v + 1] = n[1] * k; nor[v + 2] = n[2] * k;
+          } else { nor[v] = nx / len; nor[v + 1] = ny / len; nor[v + 2] = nz / len; }
         }
       }
     }
@@ -212,7 +266,8 @@ export class Geo {
   }
 }
 
-export const BASE_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.9, metalness: 0 });
+// Not `flatShading`: Geo already gives every facet its own normal, and foliage the softer light of its whole mass.
+export const BASE_MAT = new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.9, metalness: 0 });
 export const EARTH_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.95, metalness: 0 });
 export const METAL_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.48, metalness: 0.28 });
 export const GLOW_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.9, emissive: '#ffc477', emissiveIntensity: 0.35 });

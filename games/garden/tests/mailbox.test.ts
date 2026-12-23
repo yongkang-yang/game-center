@@ -18,7 +18,7 @@ for (const count of [1, 12, 99, 120]) {
     triangles += (o.geometry.index?.count ?? o.geometry.getAttribute('position').count) / 3;
     draws++;
     const m = o.material as MeshStandardMaterial;
-    assert.ok(m.vertexColors && m.flatShading);
+    assert.ok(m.vertexColors); // Geo gives each face its own normal, so the wood stays faceted
     assert.equal(m.map, null);
     assert.equal(m.metalness, 0, 'even the hinge and flag axle are wooden');
   });

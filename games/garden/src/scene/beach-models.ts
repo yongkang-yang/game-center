@@ -109,7 +109,7 @@ export function beachMountain(coarse = false) {
   if (!coarse) {
     crag(g, r, -3.05, -3.4, .8, .7, 1.35); crag(g, r, 3.45, -3.1, .75, .7, 1.2);
     // pines and bushes hold on to the ledges
-    for (const [x, y, z, s] of [[-2.35, 1.5, -2.3, .3], [2.55, 1.24, -2.25, .27], [-.2, .72, -1.4, .24], [.8, 2.35, -3.3, .24], [-1.2, 4.05, -3.15, .3]] as const) art.cypress(g, r, x, z, s, false, y);
+    for (const [x, y, z, s] of [[-2.35, 1.5, -2.3, .3], [2.55, 1.24, -2.25, .27], [-.2, .72, -1.4, .24], [.8, 2.35, -3.3, .24], [-1.2, 4.05, -3.15, .3]] as const) art.cypress(g, r, x, z, s, y);
     for (const [x, y, z] of [[-.6, 1.5, -1.95], [1.35, 1.25, -1.85], [-2.1, 2.9, -2.6], [2.1, 2.45, -2.5]] as const) leafyBush(g, r, [x, y, z], [.24, .17, .2], undefined, [], .5);
   }
   return g;
@@ -145,7 +145,7 @@ export function* beachGreenery(g: Geo, low: boolean): Generator<void> {
   // dune grass along the edge of the sand
   for (const i of range(18)) { const ray = sandRay(.05 + i * .053), edge = ray.at(ray.from + .05); for (const k of range(5)) { const x = edge[0] + r.uniform(-.09, .09), z = edge[1] + r.uniform(-.09, .09), d = r.uniform(0, 6.28); g.tri([x - .012, .03, z], [x + .012, .03, z], [x + Math.cos(d) * .07, r.uniform(.16, .27), z + Math.sin(d) * .07], r.choice(['#b9b46c', '#9aa85a', '#cdbf7f'])); if (k > 2 && i % 2) break; } }
   // shore finds: boulders, shells, a starfish, driftwood, a skiff drawn up on the sand
-  for (const [x, z, s] of [[-4.85, 4.35, .2], [-1.35, 4.35, .13], [-4.3, 5.05, .15], [.9, 5.95, .17], [-3.4, 3.35, .12]] as const) { art.lobe(g, r, [x, .09, z], [s * 1.2, s * .8, s], CRAG, false, .16); art.lobe(g, r, [x + s, .06, z + s * .6], [s * .6, s * .45, s * .5], CRAG, false, .16); }
+  for (const [x, z, s] of [[-4.85, 4.35, .2], [-1.35, 4.35, .13], [-4.3, 5.05, .15], [.9, 5.95, .17], [-3.4, 3.35, .12]] as const) { art.lobe(g, r, [x, .09, z], [s * 1.2, s * .8, s], CRAG, .16); art.lobe(g, r, [x + s, .06, z + s * .6], [s * .6, s * .45, s * .5], CRAG, .16); }
   for (const [x, z, a] of [[-1.7, 3.95, .4], [.3, 5.2, 2], [-.4, 4.75, 1.1]] as const) for (const k of range(5)) { const b = a + k * 1.2566; g.poly([[x, .1, z], [x + Math.cos(b - .35) * .05, .085, z + Math.sin(b - .35) * .05], [x + Math.cos(b) * .12, .08, z + Math.sin(b) * .12], [x + Math.cos(b + .35) * .05, .085, z + Math.sin(b + .35) * .05]], k % 2 ? '#e98c6a' : '#f0a27f'); }
   for (const [x, z] of [[-2, 3.6], [.75, 4.75], [-.95, 5.05], [1.65, 5.4], [-1.05, 4.4]] as const) { g.cone(x, .07, z, .045, .05, P.white, 6); g.ell(x + .08, .08, z + .05, .03, .018, .024, P.pink, 6, 3); }
   log(g, [-.75, .13, 5.3], [.05, .14, 5.65], .055, '#b9a58c'); g.cyl([-.4, .15, 5.45], [-.3, .34, 5.3], .022, '#b9a58c', 5);
@@ -164,7 +164,7 @@ export function farBeach() {
   g.merge(beachMountain(true));
   for (const [x, z, q] of [[-4.5, -1.8, .72], [-3.9, -2.7, .66], [4.4, -1.9, .7], [4.9, -2.6, .55], [-2.7, -1.5, .5], [3.5, -1.6, .5]] as const) {
     g.cyl([x, 0, z], [x, q, z], .08, P.wood, 5, .06);
-    art.lobe(g, r, [x, q * 1.5, z], [q, q * .85, q], art.leafRamp(r.choice(['#6f9d48', '#7fae50', '#5f8f42'])), false, .08, .7, true);
+    art.lobe(g, r, [x, q * 1.5, z], [q, q * .85, q], art.leafRamp(r.choice(['#6f9d48', '#7fae50', '#5f8f42'])), .08, .7, true);
   }
   return g;
 }
@@ -213,7 +213,7 @@ function quarryYard(g: Geo, level: number) {
     g.box(x, -.05 + b * h, -1.35 - b * .3 + r.uniform(-.03, .03), w * .97, h * .97, .62, r.choice(CUT_STONE));
     if (r.random() < .5) for (const k of range(3)) g.box(x - .12 + k * .12, .1 + b * h, -1.035 - b * .3, .016, .2, .02, '#a59b8a');
   }
-  for (const [x, z, s] of [[-1, -1.75, .34], [1.05, -1.8, .38], [.98, -1.2, .22]] as const) art.lobe(g, r, [x, s * .5, z], [s, s * .9, s * .8], CRAG, false, .16);
+  for (const [x, z, s] of [[-1, -1.75, .34], [1.05, -1.8, .38], [.98, -1.2, .22]] as const) art.lobe(g, r, [x, s * .5, z], [s, s * .9, s * .8], CRAG, .16);
   // ladder up to the first bench, picks and wedges
   if (benches > 1) { for (const s of [-1, 1]) g.cyl([.28 + s * .1, -.04, -.72], [.28 + s * .1, .92, -1.06], .016, P.woodlight, 5); for (const k of range(5)) g.cyl([.18, .12 + k * .16, -.78 - k * .057], [.38, .12 + k * .16, -.78 - k * .057], .012, P.woodmid, 4); }
   g.cyl([-.78, -.03, -.62], [-.62, .5, -.98], .018, P.woodlight, 5); g.cyl([-.82, .47, -.86], [-.44, .5, -1.02], .02, P.metal, 5, .008);
