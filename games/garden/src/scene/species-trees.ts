@@ -3,55 +3,17 @@
 // five-pointed leaves, orange as one dense glossy crown with fruit.
 import { Geo, P, Rand, type V3 } from './artisan';
 import { grassTuft, ivyLeaf, mixHex, starFlower } from './island-mesh';
-import { blossomPuffs, leafRamp, lobe, type Lobe, type Ramp, type Season } from './scenery';
+import { blossomPuffs, LEAFY, leafRamp, lobe, type Lobe, type Ramp, type Season } from './scenery';
+import { add, cross, limb, spray, unit } from './wood';
 import type { TreeKind } from '../sim';
 
-const TAU = Math.PI * 2, SNOW = '#eef2f6', SNOW_SHADE = '#d9e3ed';
-const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-const unit = (a: V3): V3 => { const d = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / d, a[1] / d, a[2] / d]; };
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const TAU = Math.PI * 2;
 const polar = (a: number, d: number, y: number): V3 => [Math.cos(a) * d, y, Math.sin(a) * d];
 
 /** Bark from shaded to sunlit. */
 const BARK: Record<TreeKind, readonly [string, string, string]> = {
   sakura: ['#6a463e', '#7a5449', '#8a6255'], maple: ['#6a452f', '#7f5539', '#946746'], orange: ['#7b5738', '#916a45', '#a67d54'],
 };
-
-/** A smooth curve through the control points. */
-function curve(pts: readonly V3[], steps: number): V3[] {
-  const out: V3[] = [], n = pts.length - 1;
-  for (let i = 0; i < n; i++) {
-    const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(n, i + 2)];
-    for (let k = 0; k < steps; k++) {
-      const t = k / steps, t2 = t * t, t3 = t2 * t;
-      out.push([0, 1, 2].map(j => .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3)) as V3);
-    }
-  }
-  out.push(pts[n]);
-  return out;
-}
-
-/** One continuous bent branch, thinning from `r0` to `r1`; `flare` spreads the foot into roots. */
-function limb(g: Geo, r: Rand, pts: readonly V3[], r0: number, r1: number, bark: readonly string[], n = 6, flare = 0, steps = 3) {
-  const line = curve(pts, steps), rings: V3[][] = [], turn = r.uniform(0, TAU), roots = r.uniform(0, TAU);
-  let side: V3 = [1, 0, 0];
-  line.forEach((p, i) => {
-    const dir: V3 = flare && !i ? [0, 1, 0] : unit(add(line[Math.min(line.length - 1, i + 1)], line[Math.max(0, i - 1)], -1)), v = unit(cross(dir, side));
-    side = unit(cross(v, dir));
-    const t = i / (line.length - 1), rad = r0 + (r1 - r0) * t ** .8;
-    rings.push(Array.from({ length: n }, (_, k) => {
-      const a = turn + k / n * TAU, foot = flare * Math.max(0, 1 - t * 3) ** 2.2 * (.45 + 1.1 * Math.max(0, Math.cos((a + roots) * 5)));
-      const q = rad * (1 + foot) * (i && i < line.length - 1 ? r.uniform(.93, 1.07) : 1);
-      return add(add(flare && !i ? add(p, [0, -.03, 0]) : p, side, Math.cos(a) * q), v, Math.sin(a) * q);
-    }));
-  });
-  for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < n; k++) {
-    const j = (k + 1) % n, face = cross(add(rings[i][j], rings[i][k], -1), add(rings[i + 1][k], rings[i][k], -1));
-    const lit = unit(face)[1], tone = bark[Math.max(0, Math.min(2, Math.round(1 + lit * 1.4 + r.uniform(-.42, .42))))];
-    g.tri(rings[i][k], rings[i][j], rings[i + 1][k], tone); g.tri(rings[i][j], rings[i + 1][j], rings[i + 1][k], tone);
-  }
-  return line;
-}
 
 /** Calls `leaf` for evenly spread points on the outside of a crown; points buried in a neighbouring lobe are skipped. */
 function overCrown(r: Rand, lobes: readonly Lobe[], gap: number, leaf: (at: V3, out: V3, lit: number, of: number) => void) {
@@ -61,7 +23,7 @@ function overCrown(r: Rand, lobes: readonly Lobe[], gap: number, leaf: (at: V3, 
       const y = 1 - 1.86 * (i + .5) / n, t = turn + i * 2.399963 + r.uniform(-.12, .12), q = Math.sqrt(Math.max(0, 1 - y * y)), d: V3 = [q * Math.cos(t), y, q * Math.sin(t)];
       const at: V3 = [l.c[0] + d[0] * a, l.c[1] + d[1] * b * (y < 0 ? .84 : 1), l.c[2] + d[2] * c];
       if (lobes.some(o => o !== l && ((at[0] - o.c[0]) / o.rad[0]) ** 2 + ((at[1] - o.c[1]) / o.rad[1]) ** 2 + ((at[2] - o.c[2]) / o.rad[2]) ** 2 < .86)) continue;
-      leaf(at, unit([d[0] / a, d[1] / b, d[2] / c]), Math.max(0, Math.min(4, Math.round(y * 1.5 + 2.3 + r.uniform(-.75, .75)))), of);
+      leaf(at, unit([d[0] / a, d[1] / b, d[2] / c]), Math.max(0, Math.min(4, Math.round(y * 1.5 + 2.3 + r.uniform(-.45, .45)))), of);
     }
   });
 }
@@ -75,7 +37,8 @@ function mapleLeaf(g: Geo, at: V3, dir: V3, out: V3, size: number, color: string
   const base = p(0, 0, 0), heart = p(0, .34, .16), tips: [number, number][] = [[-112, .55], [-54, .92], [0, 1.16], [54, .92], [112, .55]], notch = [-150, -80, -26, 26, 80, 150];
   tips.forEach(([deg, q], k) => {
     const l = k ? p(notch[k], .42, .1) : base, m = k < 4 ? p(notch[k + 1], .42, .1) : base, tip = p(deg, q, -.04);
-    g.tri(l, tip, heart, k % 2 ? shade : color); g.tri(heart, tip, m, k % 2 ? color : shade);
+    const near = mixHex(color, shade, k % 2 ? .45 : 0), far = mixHex(color, shade, k % 2 ? 0 : .45);
+    g.soft(l, tip, heart, near, out); g.soft(heart, tip, m, far, out);
   });
 }
 
@@ -142,37 +105,67 @@ function shape(kind: TreeKind, r: Rand, young: boolean): Shape {
 /** Shades of blossom around `base`: soft rose underneath, pale pink in the sun. */
 const blossomRamp = (base: string): Ramp => [mixHex(base, '#cc5c8a', .52), mixHex(base, '#dd789f', .36), mixHex(base, '#ea94b4', .15), mixHex(base, '#fff3f6', .22), mixHex(base, '#fff8fa', .46)];
 
+/** A cherry crown at rest: buds, and a scatter of early blossom. */
+function budding(g: Geo, r: Rand, crown: readonly Lobe[], leaf: number) {
+  for (const l of crown) {
+    const from = add(l.c, [-l.c[0] * .12, -l.rad[1] * .8, -l.c[2] * .12]), way: V3 = unit(add(l.c, [0, -.15, 0], 1));
+    spray(g, r, from, unit([way[0] * .8, .75, way[2] * .8]), (l.rad[0] + l.rad[1]) * .52, .024 * leaf, BARK.sakura, r.random() < .4 ? 1 : 2, (at, out) => {
+      const roll = r.random();
+      if (roll < .5) for (let k = 0; k < (roll < .2 ? 3 : 1); k++) starFlower(g, r, add(at, [r.uniform(-.05, .05) * k, r.uniform(-.04, .05) * k, r.uniform(-.05, .05) * k]), unit(add(out, [r.uniform(-.4, .4), .3, r.uniform(-.4, .4)])), r.uniform(.055, .08) * leaf, r.choice(['#fbdbe6', '#f7c3d4', '#fdeaf1']), '#d9769a');
+      else g.ell(at[0], at[1], at[2], .014 * leaf, .02 * leaf, .014 * leaf, '#d77f9b', 4, 3);
+    }, 4);
+  }
+}
+/** The last russet leaves of a maple, hanging from their twigs. */
+const lastLeaves = (g: Geo, r: Rand, leaves: readonly string[], leaf: number, share: number) => (at: V3, out: V3) => {
+  if (r.random() > share) return;
+  const a = r.uniform(0, TAU), c = r.choice(leaves);
+  mapleLeaf(g, at, unit([Math.cos(a), -.8, Math.sin(a)]), unit(add(out, [0, .5, 0])), .14 * leaf, c, mixHex(c, '#6a3018', .4));
+};
+/** A maple without its foliage shows its wood: a bending trunk with boughs that part from it one above the other. */
+function bareMaple(g: Geo, r: Rand, leaves: readonly string[], young: boolean, leaf: number) {
+  const k = young ? .6 : 1, turn = r.uniform(0, TAU), bark = BARK.maple, trunk: V3[] = [[0, 0, 0], polar(turn, .06 * k, .36 * k), polar(turn + 2, .05 * k, .74 * k), polar(turn + 3.4, .1 * k, 1.1 * k), polar(turn + 5, .07 * k, 1.46 * k)];
+  const tip = lastLeaves(g, r, leaves, leaf * (young ? .8 : 1), young ? .5 : .32);
+  limb(g, r, trunk, .16 * k, .06 * k, bark, young ? 7 : 11, 1, 4);
+  for (const [a, from, up, len, thick] of [[.3, 2, .5, .92, .068], [2.5, 2, .62, .86, .062], [4.5, 3, .55, .84, .058], [1.4, 3, .72, .78, .052], [3.5, 4, .7, .7, .046], [5.6, 4, .75, .68, .044]]) {
+    const b = turn + a + r.uniform(-.2, .2), h = Math.cos(up);
+    spray(g, r, trunk[from], [Math.cos(b) * h, Math.sin(up), Math.sin(b) * h], len * k, thick * k, bark, young ? 1 : 2, tip, 5);
+  }
+  spray(g, r, trunk[4], unit([.15, 1, -.1]), .56 * k, .055 * k, bark, young ? 1 : 2, tip, 5);
+}
+
 /** Foliage of one kind over a set of lobes. `leaf` scales the leaves, so a young tree does not carry tiny ones. */
 function foliage(g: Geo, r: Rand, kind: TreeKind, crown: readonly Lobe[], leaves: readonly string[], season: Season, leaf: number) {
-  const winter = season === 'winter', start = Math.floor(r.random() * leaves.length);
+  if (season === 'winter' && kind === 'sakura') { budding(g, r, crown, leaf); return; }
+  if (season === 'winter' && kind === 'maple') { for (const l of crown) spray(g, r, add(l.c, [0, -l.rad[1], 0]), unit([l.c[0], l.rad[1] * 2, l.c[2]]), (l.rad[0] + l.rad[1]) * .5, .024 * leaf, BARK.maple, 1, lastLeaves(g, r, leaves, leaf, .5), 4); return; }
+  const start = Math.floor(r.random() * leaves.length);
   // each drift keeps one colour; neighbours differ, so an autumn maple turns branch by branch
   const ramps = crown.map((_, i) => { const base = leaves[(start + i * (kind === 'maple' ? 1 : 2) + (i >> 2)) % leaves.length]; return kind === 'sakura' ? blossomRamp(base) : leafRamp(base); });
   crown.forEach((l, i) => {
     if (kind === 'sakura') return;
     const c = ramps[i], core: Ramp = [mixHex(c[0], '#2a2a18', .25), c[0], c[0], c[1], c[1]];
-    lobe(g, r, l.c, [l.rad[0] * .92, l.rad[1] * .88, l.rad[2] * .92], core, winter, .07, .84, true);
+    lobe(g, r, l.c, [l.rad[0] * .92, l.rad[1] * .88, l.rad[2] * .92], core, .07, .84, true, LEAFY);
   });
-  const snowy = (out: V3) => winter && out[1] + r.uniform(-.18, .18) > .52;
   if (kind === 'sakura') {
     const puffs = crown.flatMap((l, of) => blossomPuffs(r, l).map(p => ({ ...p, of })));
-    for (const p of puffs) lobe(g, r, p.c, p.rad, ramps[p.of], winter, .05, .84, true);
+    for (const p of puffs) lobe(g, r, p.c, p.rad, ramps[p.of], .05, .84, true, LEAFY);
     // a few open flowers and young leaves lie on the clumps, close to their colour; the clumps carry the tree
     overCrown(r, puffs, .46 * leaf, (at, out, lit, k) => {
-      if (snowy(out) || lit < 1 || out[1] > .8 || r.random() < .3) return;
+      if (lit < 1 || out[1] > .8 || r.random() < .3) return;
       const p = add(at, out, .004);
       if (r.random() < .14) ivyLeaf(g, p, unit([out[0], -.2, out[2]]), out, .1 * leaf, season === 'autumn' ? '#d98a4e' : '#b98a62', season === 'autumn' ? '#c06f3e' : '#93a55c');
       else starFlower(g, r, p, out, r.uniform(.07, .09) * leaf, mixHex(ramps[puffs[k].of][Math.max(2, lit)], '#fffafb', .45), '#ee8fae');
     });
   } else if (kind === 'maple') {
     overCrown(r, crown, .142 * leaf, (at, out, lit, of) => {
-      const a = Math.atan2(out[2], out[0]) + r.uniform(-.8, .8), dir = unit([Math.cos(a), -.5 + r.uniform(-.35, .25), Math.sin(a)]), white = snowy(out), c = ramps[of];
+      const a = Math.atan2(out[2], out[0]) + r.uniform(-.8, .8), dir = unit([Math.cos(a), -.5 + r.uniform(-.35, .25), Math.sin(a)]), c = ramps[of];
       const lay = unit(add(out, [0, .7, 0])), t = Math.max(1, lit);
-      mapleLeaf(g, add(at, out, .01), dir, lay, r.uniform(.145, .19) * leaf, white ? SNOW : c[t], white ? SNOW_SHADE : c[t - 1]);
+      mapleLeaf(g, add(at, out, .01), dir, lay, r.uniform(.145, .19) * leaf, c[t], c[t - 1]);
     });
   } else {
-    overCrown(r, crown, .1 * leaf, (at, out, lit, of) => {
-      const a = Math.atan2(out[2], out[0]) + r.uniform(-1, 1), dir = unit([Math.cos(a), -.35 + r.uniform(-.5, .5), Math.sin(a)]), white = snowy(out), c = ramps[of], t = Math.max(1, lit);
-      ivyLeaf(g, at, dir, unit(add(out, [0, .25, 0])), r.uniform(.15, .21) * leaf, white ? SNOW : c[t], white ? SNOW_SHADE : c[t - 1]);
+    overCrown(r, crown, .118 * leaf, (at, out, lit, of) => {
+      const a = Math.atan2(out[2], out[0]) + r.uniform(-1, 1), dir = unit([Math.cos(a), -.35 + r.uniform(-.5, .5), Math.sin(a)]), c = ramps[of], t = Math.max(1, lit);
+      ivyLeaf(g, at, dir, unit(add(out, [0, .25, 0])), r.uniform(.165, .22) * leaf, c[t], c[t - 1]);
     });
   }
 }
@@ -204,7 +197,10 @@ export interface TreeLook { kind: TreeKind; season: Season; leaves: readonly str
 export function speciesTree(g: Geo, outer: Rand, { kind, season, leaves, stage, size = 1, at = [0, 0, 0], bare = false }: TreeLook) {
   const r = new Rand(Math.floor(outer.random() * 4294967296)), own = new Geo(), leaf = 1 / Math.sqrt(size), bark = BARK[kind];
   if (stage === 0) sapling(own, r, kind, leaves, season);
-  else {
+  else if (kind === 'maple' && season === 'winter') {
+    bareMaple(own, r, leaves, stage === 1, leaf);
+    if (!bare) litter(own, r, kind, season, leaves, stage === 1, .15);
+  } else {
     const young = stage === 1, tree = shape(kind, r, young);
     limb(own, r, tree.trunk, tree.r0, tree.r1, bark, young ? 8 : 15, young ? .8 : 1.1, 5);
     for (const l of tree.limbs) limb(own, r, l.pts, l.r, l.r * .4, bark, l.r > .05 ? 6 : 5);
@@ -224,14 +220,14 @@ export function speciesTree(g: Geo, outer: Rand, { kind, season, leaves, stage, 
 function litter(own: Geo, r: Rand, kind: TreeKind, season: Season, leaves: readonly string[], young: boolean, foot: number) {
   const winter = season === 'winter', reach = young ? .75 : 1.25, bits = young ? 10 : 26;
   if (kind === 'sakura' && !winter) for (let k = 0; k < bits; k++) { const a = r.uniform(0, TAU), d = r.uniform(.25, reach); own.ell(Math.cos(a) * d, .012, Math.sin(a) * d, .042, .007, .03, r.choice(['#f9c5d5', '#fde0ea', '#f3a9c4']), 5, 2); }
-  if (kind === 'maple' && season === 'autumn') for (let k = 0; k < bits * .7; k++) { const p = polar(r.uniform(0, TAU), r.uniform(.25, reach), .02), a = r.uniform(0, TAU), c = r.choice(leaves); mapleLeaf(own, p, [Math.cos(a), 0, Math.sin(a)], [0, 1, 0], .1, c, mixHex(c, '#7a3018', .2)); }
+  if (kind === 'maple' && (season === 'autumn' || winter)) for (let k = 0; k < bits * .7; k++) { const p = polar(r.uniform(0, TAU), r.uniform(.25, reach), .02), a = r.uniform(0, TAU), c = r.choice(leaves); mapleLeaf(own, p, [Math.cos(a), 0, Math.sin(a)], [0, 1, 0], .1, c, mixHex(c, '#7a3018', .2)); }
   if (kind === 'orange' && !young && !winter) orangeFruit(own, r, polar(r.uniform(0, TAU), .62, .07), .07, '#f39a2c');
   if (!winter) for (let k = 0; k < (young ? 5 : 8); k++) { const a = k * TAU / (young ? 5 : 8) + r.uniform(-.3, .3), d = foot * r.uniform(1.9, 2.6); grassTuft(own, r, polar(a, d, 0), r.uniform(.07, .12), [P.grass, P.grass2, P.leaf3]); }
 }
 
 /** A slender stem tied to its stake in a ring of turned soil, with the first leaves (or blossom) of its kind. */
 function sapling(g: Geo, r: Rand, kind: TreeKind, leaves: readonly string[], season: Season) {
-  for (const [rad, h, c] of [[.27, .032, P.soil], [.18, .055, P.soil2]] as const) lobe(g, r, [0, 0, 0], [rad, h, rad], [c, c, c, P.soil2, P.soilrim], false, .09, .2, true);
+  for (const [rad, h, c] of [[.27, .032, P.soil], [.18, .055, P.soil2]] as const) lobe(g, r, [0, 0, 0], [rad, h, rad], [c, c, c, P.soil2, P.soilrim], .09, .2, true);
   for (let k = 0; k < 6; k++) grassTuft(g, r, polar(k * 1.05 + r.uniform(-.3, .3), .27, 0), r.uniform(.06, .1), [P.grass, P.grass2, P.leaf3]);
   const bark = BARK[kind], stem: V3[] = [[0, 0, 0], [.03, .22, .01], [.01, .46, .015], [-.01, .72, .01]];
   limb(g, r, stem, .024, .011, bark, 6, .4);

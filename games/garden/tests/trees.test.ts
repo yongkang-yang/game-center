@@ -29,7 +29,11 @@ const green = (r: number, g: number, b: number) => g > r && g > b, red = (r: num
 assert.ok(crownShare(treeModel('maple', 2, 1, 'autumn'), 1.1, red) > .6, 'maples redden in autumn');
 assert.ok(crownShare(treeModel('maple', 2, 1, 'summer'), 1.1, green) > .7, 'and are green in summer');
 assert.ok(crownShare(treeModel('orange', 2, 1, 'autumn'), 1.1, green) > .6, 'orange trees are evergreen');
-for (const kind of ['sakura', 'maple', 'orange'] as const) assert.ok(crownShare(treeModel(kind, 2, 1, 'winter'), 1.1, white) > crownShare(treeModel(kind, 2, 1, 'summer'), 1.1, white) + .12, `${kind}: snow settles in winter`);
+// Winter rests the garden without painting it white: the weather lays the snow on
+const crownArea = (o: Group, from: number) => { let all = 0; const a = new Vector3(), b = new Vector3(), d = new Vector3(), face = new Triangle(); for (const m of meshes(o)) { const p = m.geometry.getAttribute('position'); for (let i = 0; i < p.count; i += 3) if (p.getY(i) > from) all += face.set(a.fromBufferAttribute(p, i), b.fromBufferAttribute(p, i + 1), d.fromBufferAttribute(p, i + 2)).getArea(); } return all; };
+for (const kind of ['sakura', 'maple', 'orange'] as const) assert.ok(crownShare(treeModel(kind, 2, 1, 'winter'), 1.1, white) < .05, `${kind}: no snow baked into the winter model`);
+for (const kind of ['sakura', 'maple'] as const) assert.ok(crownArea(treeModel(kind, 2, 1, 'winter'), 1.1) < crownArea(treeModel(kind, 2, 1, 'summer'), 1.1) * .6, `${kind}: thins out in winter`);
+assert.ok(crownShare(treeModel('orange', 2, 1, 'winter'), 1.1, green) > .5, 'the orange tree keeps its leaves');
 
 // Trees of one look share geometry, and World must not dispose it
 const one = plantedTree('sakura', 2, 4, 'summer'), twin = plantedTree('sakura', 2, 7, 'summer'), other = plantedTree('sakura', 2, 5, 'summer');

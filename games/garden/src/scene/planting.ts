@@ -3,7 +3,7 @@
 // that can be merged by the hundred.
 import { Geo, P, Rand, V3, pottery } from './artisan';
 import { grassTuft, ivyLeaf, IVY, mixHex, starFlower } from './island-mesh';
-import { leafRamp, lobe, type Ramp, type Season } from './scenery';
+import { berries, LEAFY, leafRamp, lobe, type Ramp, type Season } from './scenery';
 
 /** The season the garden is drawn in. World sets it once, before any scenery is built. */
 let season: Season = 'summer';
@@ -14,20 +14,20 @@ const BUSH: Record<Season, string[]> = {
   spring: ['#6fa84a', '#7fb554', '#5f9a48'],
   summer: ['#74ab4c', '#83b852', '#649c49'],
   autumn: ['#b3843a', '#a5643a', '#7f8d42'],
-  winter: ['#5d7d5c', '#6a8867', '#527052'],
+  winter: ['#5c8747', '#6a934e', '#4f7841'],
 };
-/** Bed flowers: whites and pinks lead, with yellow and violet between. Autumn turns to asters and rust. */
+/** Bed flowers: whites and pinks lead, with yellow and violet between. Autumn turns to asters and rust, winter to a few hardy blooms. */
 export const BED: Record<Season, string[]> = {
   spring: ['#fff6ea', '#f7a6bd', '#ffd45e', '#b89be2', '#fff6ea', '#ef7f9f'],
   summer: ['#fffaf0', '#f28fae', '#ffd257', '#a98adb', '#fffaf0', '#8fa6ea'],
   autumn: ['#fff1d8', '#e98a4a', '#f0b64a', '#b678a8', '#d9603f'],
-  winter: ['#f4efe6', '#d9667a'],
+  winter: ['#fbf4e8', '#dc93a8', '#a8648f', '#f2cf63'], // hellebores, cyclamen, aconites
 };
 export const FOLIAGE: Record<Season, string[]> = {
   spring: ['#6aa548', '#7db554', '#589345'],
   summer: ['#5a9242', '#6ea54b', '#4b833d'],
   autumn: ['#8c9142', '#a2843c', '#74863f'],
-  winter: ['#66835f', '#768f6d', '#587553'],
+  winter: ['#76864c', '#918f58', '#627645'],
 };
 
 const unit = (x: number, y: number, z: number): V3 => { const d = Math.hypot(x, y, z) || 1; return [x / d, y / d, z / d]; };
@@ -38,8 +38,8 @@ const unit = (x: number, y: number, z: number): V3 => { const d = Math.hypot(x, 
  */
 export function leafyBush(g: Geo, r: Rand, c: V3, rad: V3, leaf = r.choice(BUSH[season]), blooms: readonly string[] = [], density = 1) {
   const ramp = leafRamp(leaf), core: Ramp = [mixHex(ramp[0], '#1f3a22', .25), ramp[0], ramp[1], mixHex(ramp[1], ramp[2], .5), ramp[2]];
-  lobe(g, r, c, [rad[0] * .9, rad[1] * .9, rad[2] * .9], core, false, .06, .7, true);
-  const mean = (rad[0] + rad[1] + rad[2]) / 3, size = Math.min(.15, .045 + mean * .2);
+  lobe(g, r, c, [rad[0] * .9, rad[1] * .9, rad[2] * .9], core, .06, .7, true, LEAFY);
+  const mean = (rad[0] + rad[1] + rad[2]) / 3, size = Math.min(.15, .045 + mean * .2), broad = size * 1.16;
   const area = 4 * Math.PI * mean * mean, n = Math.round(Math.min(240, area / (size * size) * 1.15) * density), turn = r.uniform(0, 6.28);
   for (let i = 0; i < n; i++) {
     const y = 1 - (1.72 * (i + .5)) / n, a = turn + i * 2.399963, q = Math.sqrt(Math.max(0, 1 - y * y));
@@ -47,10 +47,17 @@ export function leafyBush(g: Geo, r: Rand, c: V3, rad: V3, leaf = r.choice(BUSH[
     // leaves droop outward, tips turned a little sideways
     const t = a + r.uniform(-.9, .9), dir = unit(Math.cos(t) * (1 - Math.abs(y) * .3), -.55 + r.uniform(-.3, .3), Math.sin(t) * (1 - Math.abs(y) * .3));
     const k = r.uniform(.9, 1.04), at: V3 = [c[0] + d[0] * rad[0] * k, c[1] + d[1] * rad[1] * k, c[2] + d[2] * rad[2] * k];
-    const lit = Math.max(0, Math.min(4, Math.round(y * 1.5 + 2 + r.uniform(-.8, .8))));
-    ivyLeaf(g, at, dir, out, size * r.uniform(.8, 1.25), ramp[lit], ramp[Math.max(0, lit - 1)]);
+    const lit = Math.max(0, Math.min(4, Math.round(y * 1.5 + 2 + r.uniform(-.45, .45)))), s = broad * r.uniform(.8, 1.2);
+    // broad leaves cover with fewer of them; the draws stay the same, so whatever is planted next keeps its place
+    if (i % 3 !== 1) ivyLeaf(g, at, dir, out, s, ramp[lit], ramp[Math.max(0, lit - 1)]);
   }
-  if (!blooms.length || season === 'winter') return;
+  if (season === 'winter') {
+    // every other bush is a holly or cotoneaster in berry
+    const own = new Rand(r.seed);
+    if (own.random() < .5) berries(g, own, c, rad, Math.round(3 + area * 7), Math.min(.034, .016 + mean * .05));
+    return;
+  }
+  if (!blooms.length) return;
   const m = Math.round(area * 26 * density) + 2;
   for (let i = 0; i < m; i++) {
     const y = r.uniform(-.1, 1), a = r.uniform(0, 6.283), q = Math.sqrt(1 - y * y), d: V3 = [q * Math.cos(a), y, q * Math.sin(a)];
@@ -81,7 +88,7 @@ function flower(g: Geo, r: Rand, x: number, y: number, z: number, h: number, hea
       for (let k = 0; k < 4; k++) { const a = turn + k * 1.5708; g.tri(p(a, w, 0), p(a + 1.5708, w, 0), p(a + .7854, w * .35, len * .19), k % 2 ? color : i > 4 ? pale : dark); }
     }
   } else if (head === 'globe') {
-    lobe(g, r, top, [.065, .055, .065], [mixHex(color, '#7a4a78', .35), mixHex(color, '#7a4a78', .15), color, mixHex(color, '#ffffff', .2), mixHex(color, '#ffffff', .4)], false, .16, .8, true);
+    lobe(g, r, top, [.065, .055, .065], [mixHex(color, '#7a4a78', .35), mixHex(color, '#7a4a78', .15), color, mixHex(color, '#ffffff', .2), mixHex(color, '#ffffff', .4)], .16, .8, true);
   } else if (head === 'cup') {
     const pale = mixHex(color, '#ffffff', .25);
     for (let k = 0; k < 5; k++) {
@@ -100,7 +107,17 @@ export function flowerClump(g: Geo, r: Rand, x: number, z: number, y = 0, scale 
     ivyLeaf(g, [x + Math.cos(a) * q, y + r.uniform(.01, .08) * scale, z + Math.sin(a) * q], dir, unit(-dir[0] * .4, 1, -dir[2] * .4), r.uniform(.09, .15) * scale, r.choice(tones), r.choice(tones));
   }
   grassTuft(g, r, [x, y, z], .15 * scale, tones);
-  if (season === 'winter' && r.random() < .75) return;
+  if (season === 'winter') {
+    // a low winter bloomer, or the seed heads the last summer left standing
+    const own = new Rand(r.seed), alive = own.random() < .45, tone = own.choice(BED.winter);
+    for (let i = 0; i < (alive ? 4 : 5); i++) {
+      const a = i * 2.4 + own.uniform(-.4, .4), q = (.03 + .08 * Math.sqrt(i / 5)) * scale, px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q;
+      if (alive) { flower(g, own, px, y, pz, own.uniform(.11, .17) * scale, tone === '#a8648f' ? 'cup' : 'star', tone); continue; }
+      const h = own.uniform(.2, .34) * scale, top: V3 = [px + own.uniform(-.05, .05), y + h, pz + own.uniform(-.05, .05)];
+      g.cyl([px, y, pz], top, .007, '#a58a58', 3); g.ell(top[0], top[1], top[2], .024, .03, .024, own.choice(['#7d5a3a', '#94704a', '#6d4c34']), 6, 4);
+    }
+    return;
+  }
   const n = head === 'spire' ? 3 : 4 + Math.floor(r.random() * 3);
   for (let i = 0; i < n; i++) {
     const a = i * 2.4 + r.uniform(-.4, .4), q = (.03 + .1 * Math.sqrt(i / n)) * scale;

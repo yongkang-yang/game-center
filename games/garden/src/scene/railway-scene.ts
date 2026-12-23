@@ -56,7 +56,7 @@ export class RailwayScene {
         // a floating crag under the trestle, turfed where the timbers rest on it
         const pr=new Rand(Math.round(s*7)),p=off(0);
         for(const [dx,dy,dz,w] of [[0,-1.05,0,.62],[.34,-1.2,.2,.44],[-.36,-1.16,-.16,.46],[.05,-1.62,.05,.4],[-.1,-2.02,-.04,.22]] as const)boulder(geo,pr,[p.x+dx,p.y+dy,p.z+dz],[w,w*.78,w*.86],pr.choice(CLIFF_RAMPS),16);
-        art.lobe(geo,pr,[p.x,p.y-.68,p.z],[.7,.14,.6],art.leafRamp(P.grass3),false,.08,.5);
+        art.lobe(geo,pr,[p.x,p.y-.68,p.z],[.7,.14,.6],art.leafRamp(P.grass3), .08,.5);
       }
     }
     // Each station stands on its own small floating islet on the outer side of the line, clear of the

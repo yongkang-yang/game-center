@@ -60,7 +60,6 @@ body[data-home="inside"] .reset-view { display:none; }
 .tools button:hover { background: var(--cream-2); color: var(--ink); }
 .tools button.on { background: var(--green); color: #fff; box-shadow: 0 3px 0 var(--green-d); }
 .hint { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); color: #fff; font-size: 13px; text-shadow: 0 1px 3px rgba(0,0,0,.6); white-space: nowrap; pointer-events: none; }
-body[data-tool="plant"] .hint { bottom: calc(176px + env(safe-area-inset-bottom)); }
 
 .seeds { position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; max-width: calc(100vw - 20px); overflow-x: auto; }
 .seed { width: 92px; flex: none; border: 2px solid transparent; background: var(--cream-2); border-radius: 13px; padding: 7px 6px 6px; display: flex; flex-direction: column; align-items: center; gap: 1px; }
@@ -335,7 +334,7 @@ body.clean .unclean { display: block; position: fixed; right: 16px; bottom: calc
 .seed .thumb { background: none; border: 0; border-radius: 0; }
 
 .campop:not([hidden]) ~ .hint, .campop:not([hidden]) ~ .reset-view { display: none; }
-body[data-tool="plant"] .hint, body[data-tool="decor"] .hint { bottom: calc(216px + env(safe-area-inset-bottom)); }
+body[data-tool="decor"] .hint { bottom: calc(216px + env(safe-area-inset-bottom)); }
 .tabs.six { grid-template-columns: repeat(6, 1fr); }
 
 /* ---------- little feedback animations ---------- */
@@ -1163,11 +1162,40 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
 #demoBack { margin-top: 8px; }
 
 /* ---------- vegetables, locks and the main island's checklist ---------- */
-.seed-tabs { position: sticky; left: 0; z-index: 2; flex: none; display: flex; flex-direction: column; gap: 5px; padding-right: 6px; background: linear-gradient(90deg, var(--cream) 82%, transparent); }
-.seed-tabs button { flex: 1; min-width: 46px; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 9px; border: 1px solid var(--line); border-radius: 11px; background: var(--cream-2); color: var(--muted); font-weight: 800; font-size: 14px; position: relative; }
-.seed-tabs button.on { background: var(--green); border-color: var(--green); color: #fff; }
-.seed-tabs .lock { width: 12px; height: 12px; }
-.seed-tabs .fresh { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #e8893a; }
+/* the seed tray: a heading that says what is in hand, then one row of seed packets */
+#seedBar { bottom: calc(94px + env(safe-area-inset-bottom)); flex-direction: column; gap: 8px; padding: 8px 10px 10px; overflow: visible; width: max-content; }
+#seedBar[hidden] { display: none; }
+body[data-tool="plant"]:not([data-home="inside"]) .hint { display: none; }
+.seed-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.seed-tabs { flex: none; display: flex; gap: 3px; padding: 3px; border-radius: 14px; background: var(--cream-2); }
+.seed-tabs button { position: relative; display: flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 13px 0 7px; border: 0; border-radius: 11px; background: none; color: var(--muted); font-weight: 800; font-size: 14px; }
+.seed-tabs button.on { background: var(--green); color: #fff; box-shadow: 0 2px 0 var(--green-d); }
+.seed-tabs button:not(.on):hover { background: #fff8; color: var(--ink); }
+.seed-tabs .thumb { width: 28px; height: 28px; margin: -3px 0; background: none; border: 0; }
+.seed-tabs .lock { width: 12px; height: 12px; margin-left: 2px; }
+.seed-tabs .fresh { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: #e8893a; }
+.seed-pick { flex: none; margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
+.seed-pick span { font-size: 12px; color: var(--muted); }
+.seed-how { margin: 0 0 0 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.seed-row { display: flex; align-items: stretch; gap: 6px; overflow-x: auto; scrollbar-width: thin; padding: 1px; }
+.seed-row .seed { position: relative; width: 94px; padding: 6px 5px 8px; gap: 2px; border-color: transparent; transition: transform .16s, background .16s; }
+.seed-row .seed.starlight { border-color: #e3c97a; }
+.seed-row .seed:hover { transform: translateY(-2px); background: #fff; }
+.seed-row .seed.on { border-color: var(--green); background: #fff; }
+.seed-row .seed b { white-space: nowrap; }
+.seed-row .seed .thumb { width: 60px; height: 60px; margin: 0; }
+.seed-facts { display: flex; gap: 8px; font-size: 11.5px; line-height: 1.4; color: var(--muted); white-space: nowrap; }
+.seed-facts i { display: inline-flex; align-items: center; gap: 2px; font-style: normal; }
+.seed-facts .clock { width: 11px; height: 11px; }
+.seed-price { padding: 0 9px; border-radius: 9px; background: #fbe3e9; color: #a23a58; font-size: 11.5px; font-weight: 800; line-height: 1.5; }
+.seed-group { position: relative; display: flex; gap: 6px; padding: 24px 6px 6px; margin-top: 0; border: 1.5px dashed #dcc39a; border-radius: 16px; }
+.seed-group .seed { width: 88px; }
+.seed-gate { position: absolute; top: 4px; left: 12px; display: flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 800; color: #8a5a1c; white-space: nowrap; }
+.seed-gate .lock { width: 11px; height: 11px; }
+.seed-group .seed-art .lock { display: none; }
+@media (max-width: 980px) { .seed-head { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; } .seed-how { grid-column: 1 / -1; margin-left: 4px; white-space: normal; } }
+@media (max-width: 520px) { .seed-pick span { display: none; } }
+@media (prefers-reduced-motion: reduce) { .seed-row .seed { transition: none; } .seed-row .seed:hover { transform: none; } }
 .seed-art { position: relative; display: inline-flex; flex: none; }
 .seed-art .lock { position: absolute; right: -3px; bottom: 1px; width: 21px; height: 21px; padding: 4px; border-radius: 50%; background: #fff8ec; color: #a8641c; box-shadow: 0 1px 4px rgba(60, 40, 20, .35); }
 .seed.locked .seed-art img, .item.is-locked .seed-art img, .unlock-head .seed-art img { filter: grayscale(.65) opacity(.72); }

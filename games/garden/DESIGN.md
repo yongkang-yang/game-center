@@ -29,14 +29,14 @@
 
 - **Daylight:** gently warm key light, soft sky fill, readable contact shadows, and recognizable material color even on surfaces facing away from the sun.
 - **Night:** retain an unmistakably nighttime environment. Windows, lanterns, and lights serve as localized warm highlights rather than indiscriminately brightening the entire scene.
-- **Weather and seasons:** preserve current rain, snow, fog, and seasonal systems. Visual changes must not introduce blown highlights, abrupt brightness jumps, crushed black shadows, or unreadable interactable objects.
+- **Weather and seasons:** preserve current rain, snow, fog, and seasonal systems. Winter models are snow-free (resting lawn, bent bare branches with a few withered leaves, berries, winter flowers, a lower pond with a muddy margin and lotus remains); snow comes only from the weather shader in `surface.ts` while the real weather brings it, so never bake white into a model. Visual changes must not introduce blown highlights, abrupt brightness jumps, crushed black shadows, or unreadable interactable objects.
 - **Current implementation baseline:** the P palette in src/scene/artisan.ts and lighting/color processing in src/scene/world.ts. These are current values, **not approved final target colors**. Evaluate actual screenshots before modifying them.
 - **Manor color families:** foliage greens, cream walls, terracotta roofs, warm gray stone, and fresh blue-green water. Use tonal, saturation, and temperature differences to create structure without making every zone the same green. Confirm concrete color values with in-game comparisons before updating the palette.
 
 ### Models, materials, and detail
 
 - **Trees:** rounded and generously filled crowns with distinct large and secondary masses; coherent trunk/crown ratios; recognizable species, ages, and seasons.
-- **Flowers and grass:** readable stems, leaves, and layered blossoms from the practical camera distance; avoid a few overscaled flat planes or noisy thin lines.
+- **Flowers and grass:** readable stems, leaves, and layered blossoms from the practical camera distance; avoid a few overscaled flat planes or noisy thin lines. Leaves, petals and blades have rounded or blunt tips and are lit softly as one mass (`Geo.soft`); buildings, rocks and wood keep their flat facets.
 - **Rocks and floating islands:** warm gray or region-appropriate mineral palettes; large and small faceted masses that support one silhouette; avoid permanently black undersides. The grass edge lip, underside rock tiers, and rock variety are scenery-layer work and may be remodeled; preserve the gameplay footprint, topology, and collision behavior.
 - **Paths and roads:** coherent stone, wood, and soil materials and edge treatment, without photographic or highly repetitive textures. **The player or the gameplay system determines every route.**
 - **Buildings and machinery:** roofs, walls, openings, fences, tools, and machines share related shape thickness, scale, and material treatment; functional industrial silhouettes may remain distinct.

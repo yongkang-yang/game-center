@@ -335,7 +335,9 @@ function render() {
 
   // real weather from Buienradar (stored on the garden by the server)
   const w = garden.loc ? garden.weather : null;
-  const kind = forcedWeather ?? (w && t - w.at < 3 * HOUR ? playableWeather(w.kind) : null);
+  const recent = w && t - w.at < 3 * HOUR ? w : null; // an old reading says nothing about now
+  const kind = forcedWeather ?? (recent ? playableWeather(recent.kind) : null);
+  world.airTemp = forcedWeather ? null : recent?.temp ?? null;
   if (kind !== world.weather) world.setWeather(kind, forcedWeather ? (q.has('wind') ? Number(q.get('wind')) : 6) : w?.wind ?? 0);
   if (!locPreview) world.setLocation(garden.loc?.lat ?? null, garden.loc?.lon ?? null);
   setRain(kind === 'heavy' || kind === 'thunder' ? 1 : kind === 'rain' || kind === 'hail' ? 0.7 : kind === 'drizzle' || kind === 'sleet' ? 0.4 : 0);
@@ -768,20 +770,30 @@ function untriedCrops() {
   const g = garden, list = CROPS.filter((c) => c.level === homeLevel(g));
   return list.some((c) => g.album.bloomed[c.id] || g.plots.some((p) => p?.species === c.id)) ? [] : list;
 }
-/** The vegetables in the seed bar. Locked ones stay visible and explain themselves when tapped. */
+const CLOCK = '<svg class="clock" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M12 7v5.4l3.4 2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
+/** One packet in the seed tray: a picture, a name, and how long it takes and what it yields. */
+function seedCard(s: { id: SpeciesId; name: string; hours: number; yield: number }, lock: '' | 'shop' | 'level', label = '', foot = '') {
+  return `<button class="seed${s.id === seed ? ' on' : ''}${lock ? ' locked' : ''}" data-seed="${s.id}" aria-pressed="${s.id === seed}"${label ? ` aria-label="${label}"` : ''}>
+    <span class="seed-art">${img(flowerThumb(s.id), s.name)}${lock ? LOCK : ''}</span>
+    <b>${s.name}</b>${foot || `<span class="seed-facts"><i title="约 ${s.hours} 小时">${CLOCK}${s.hours}时</i><i title="每茬 ✿ ${s.yield}">✿ ${s.yield}</i></span>`}
+  </button>`;
+}
+/** The vegetables, by the level that opens them. Locked ones stay visible and explain themselves when tapped. */
 function cropCards() {
-  const g = garden!;
-  return CROPS.map((c) => {
-    const locked = !cropOpen(g, c);
-    return `<button class="seed${c.id === seed ? ' on' : ''}${locked ? ' locked' : ''}" data-seed="${c.id}"${locked ? ` aria-label="${c.name}，主岛${LEVEL_NAMES[c.level]}解锁，点开看怎么解锁"` : ''}>
-      <span class="seed-art">${img(flowerThumb(c.id), c.name)}${locked ? LOCK : ''}</span>
-      <b>${c.name}</b><small>${locked ? `主岛${LEVEL_NAMES[c.level]}` : `约${c.hours}小时 · ✿${c.yield}`}</small>
-    </button>`;
-  }).join('');
+  const g = garden!, open = CROPS.filter((c) => cropOpen(g, c)), levels = [...new Set(CROPS.filter((c) => !cropOpen(g, c)).map((c) => c.level))];
+  return open.map((c) => seedCard(c, '')).join('') + levels.map((level) => `<div class="seed-group" role="group" aria-label="主岛${LEVEL_NAMES[level]}解锁"><span class="seed-gate">${LOCK}主岛${LEVEL_NAMES[level]}解锁</span>
+    ${CROPS.filter((c) => c.level === level).map((c) => seedCard(c, 'level', `${c.name}，主岛${LEVEL_NAMES[c.level]}解锁，点开看怎么解锁`)).join('')}</div>`).join('');
 }
 function seedTabs() {
-  const tab = (id: typeof seedGroup, name: string, extra = '') => `<button data-seedgroup="${id}" class="${seedGroup === id ? 'on' : ''}" aria-pressed="${seedGroup === id}">${name}${extra}</button>`;
-  return `<div class="seed-tabs" role="group" aria-label="种什么">${tab('flowers', '花')}${tab('crops', '菜', garden && homeLevel(garden) < 2 ? LOCK : untriedCrops().length ? '<i class="fresh"></i>' : '')}</div>`;
+  const g = garden, tab = (id: typeof seedGroup, name: string, icon: SpeciesId, extra = '') => `<button data-seedgroup="${id}" class="${seedGroup === id ? 'on' : ''}" aria-pressed="${seedGroup === id}">${img(flowerThumb(icon), '')}${name}${extra}</button>`;
+  return `<div class="seed-tabs" role="group" aria-label="种什么">${tab('flowers', '花', 'tulip')}${tab('crops', '菜', 'carrot', g && homeLevel(g) < 2 ? LOCK : untriedCrops().length ? '<i class="fresh"></i>' : '')}</div>`;
+}
+/** The tray's heading: what is in hand and what a tap does. It takes the place of the floating hint. */
+function seedHead() {
+  const picked = seed === 'starlight' ? null : SPECIES.find((s) => s.id === seed) ?? cropOf(seed);
+  const name = seed === 'starlight' ? garden?.mysteries?.catalog?.find((it) => it.id === 'starlight_seed')?.name ?? '收好的种子' : picked?.name ?? '';
+  return `<div class="seed-head">${seedTabs()}<p class="seed-pick"><b>手里是${esc(name)}</b>${picked ? `<span>约 ${picked.hours} 小时${cropOf(seed) ? '成熟' : '开花'}，每茬 ✿ ${picked.yield}</span>` : ''}</p>
+    <p class="seed-how">点空地种下 · 口渴的浇水 · 熟了的收获 · 按住可连着拖</p></div>`;
 }
 /** Why a vegetable is locked: the main island's checklist, what to do now, and a way there. */
 function openUnlock(id: string) {
@@ -801,14 +813,11 @@ function renderSeeds() {
   const owned = garden?.species ?? [];
   const star = garden && starlightSeedFor(garden, me)
     ? `<button class="seed starlight${seed === 'starlight' ? ' on' : ''}" data-seed="starlight">${img(flowerThumb('starlight'), garden.mysteries?.catalog?.find(it => it.id === 'starlight_seed')?.name ?? '收好的种子')}<b>${esc(garden.mysteries?.catalog?.find(it => it.id === 'starlight_seed')?.name ?? '收好的种子')}</b><small>收好的种子</small></button>` : '';
-  if (garden && seedGroup === 'crops') { $('seedBar').innerHTML = seedTabs() + cropCards(); return; }
-  $('seedBar').innerHTML = seedTabs() + star + SPECIES.map((s) => {
-    const locked = !owned.includes(s.id);
-    return `<button class="seed${s.id === seed ? ' on' : ''}${locked ? ' locked' : ''}" data-seed="${s.id}">
-      ${img(flowerThumb(s.id), s.name)}
-      <b>${s.name}</b><small>${locked ? `✿ ${s.price} 解锁` : `约${s.hours}小时 · ✿${s.yield}`}</small>
-    </button>`;
-  }).join('') + saplingCards();
+  const row = garden && seedGroup === 'crops' ? cropCards() : star + SPECIES.map((s) => owned.includes(s.id) ? seedCard(s, '')
+    : seedCard(s, 'shop', `${s.name}，花 ${s.price} 花瓣解锁`, `<span class="seed-price">✿ ${s.price}</span>`)).join('') + saplingCards();
+  const bar = $('seedBar'), at = bar.querySelector('.seed-row')?.scrollLeft ?? 0;
+  bar.innerHTML = `${seedHead()}<div class="seed-row">${row}</div>`;
+  bar.querySelector('.seed-row')!.scrollLeft = at;
 }
 /** Saplings in the warehouse sit at the end of the 种植 bar; picking one starts placing it on the grass. */
 function saplingCards() {
@@ -818,7 +827,7 @@ function saplingCards() {
 }
 $('seedBar').addEventListener('click', (e) => {
   const group = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-seedgroup]');
-  if (group) { seedGroup = group.dataset.seedgroup as typeof seedGroup; $('seedBar').scrollLeft = 0; renderSeeds(); sfx.tap(); return; }
+  if (group) { seedGroup = group.dataset.seedgroup as typeof seedGroup; $('seedBar').querySelector('.seed-row')!.scrollLeft = 0; renderSeeds(); sfx.tap(); return; }
   const sap = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sapling]');
   if (sap) { setTool('decor'); decorKind = `tree:${sap.dataset.sapling as TreeKind}`; renderDecorBar(); updateHint(); return; }
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-seed]');

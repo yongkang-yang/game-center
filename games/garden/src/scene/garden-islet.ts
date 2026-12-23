@@ -44,7 +44,8 @@ function delphinium(g: Geo, r: Rand, x: number, z: number, h: number, color: str
 /** One planted group: a bank of leaves carrying many flowers of the same kind and colour. */
 export type BorderGroup = { x: number; z: number; s: number; kind: 'spires' | 'hydrangea' | 'roses' | 'daisies'; color: string };
 export function plant(g: Geo, r: Rand, p: BorderGroup, winter: boolean) {
-  const { x, z, s, color } = p;
+  // hydrangea heads dry on the bush and stand all winter
+  const { x, z, s } = p, color = winter && p.kind === 'hydrangea' ? mixHex(p.color, '#b8946c', .72) : p.color;
   if (p.kind === 'daisies') {
     for (let k = 0; k < 8; k++) { const a = k * 2.4, q = .34 * s * Math.sqrt((k + .3) / 8); flowerClump(g, r, x + Math.cos(a) * q, z + Math.sin(a) * q, 0, 1.15 * s, color, 'daisy'); }
     return;
@@ -56,7 +57,7 @@ export function plant(g: Geo, r: Rand, p: BorderGroup, winter: boolean) {
   }
   const high = p.kind === 'roses' ? .27 : .24, rad: V3 = [.36 * s, high * s, .32 * s];
   leafyBush(g, r, [x, high * .75 * s, z], rad, LEAF[p.kind === 'roses' ? 1 : 2], [], .8);
-  if (winter) return;
+  if (winter && p.kind === 'roses') return;
   const n = p.kind === 'roses' ? 15 : 11;
   for (let k = 0; k < n; k++) {
     // spread over the upper half, the way real heads crowd the top of a bush
@@ -65,7 +66,7 @@ export function plant(g: Geo, r: Rand, p: BorderGroup, winter: boolean) {
     if (p.kind === 'roses') rose(g, r, c, [d[0], d[1] + .35, d[2]], r.uniform(.075, .1) * s, color);
     else {
       const w = r.uniform(.105, .135) * s, deep = mixHex(color, '#5a3f86', .35), base = k % 3 ? color : mixHex(color, '#f3b4d6', .3);
-      art.lobe(g, r, c, [w, w * .82, w], [deep, mixHex(base, deep, .45), base, mixHex(base, '#ffffff', .22), mixHex(base, '#ffffff', .42)], false, .13, .7);
+      art.lobe(g, r, c, [w, w * .82, w], [deep, mixHex(base, deep, .45), base, mixHex(base, '#ffffff', .22), mixHex(base, '#ffffff', .42)], .13, .7);
     }
   }
 }

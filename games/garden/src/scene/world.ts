@@ -411,9 +411,11 @@ export class World {
   private viewDist = { value: 30 }; // camera-to-target distance, for fog scaling
   /** Fog distances for a close view; a wider view pushes them out so far views are not washed out. */
   private fogBase: [number, number] = [45, 230];
-  private groundMat = flat({ side: DoubleSide });
+  private groundMat = flat({ side: DoubleSide, flatShading: false }); // Geo's normals: hard facets, soft grass
   private wetness = 0;
-  /** Winter frost target (snow-cover units), set in applyTime from the hour; see frostCover. */
+  /** The air temperature the weather station reports, if any. */
+  airTemp: number | null = null;
+  /** Winter hoarfrost target, 0..1, set in applyTime from the hour; see frostCover. */
   private frostWant = 0;
   private initSnow() {
     weathered(BASE_MAT);
@@ -423,7 +425,6 @@ export class World {
     weathered(this.groundMat, true);
   }
   private snowCover = 0;
-  private oldSnow = 0;
   private hemiBase = 1;
   private low = false;
 
@@ -722,7 +723,7 @@ export class World {
     const blocked = landscapeBlocked;
     // swaying grass blades (GPU); fewer on slow devices
     const [g1, g2, g3] = GRASS_BY_SEASON[this.season];
-    this.grass = grassField(R, blocked, LANDSCAPE_GRASS_COUNT, [g2, g3, '#a7bf66', g2, '#86a44f']);
+    this.grass = grassField(R, blocked, LANDSCAPE_GRASS_COUNT, this.season === 'winter' ? [g1, g2, g3] : [g1, g2, g3, '#a7bf66', '#93b257']);
     this.scene.add(this.grass);
     this.rebuildLawnDetail(1);
 
@@ -1276,24 +1277,25 @@ export class World {
 
   /** Draws the quest objects this member can tap; each carries its mark id for picking. */
   setQuestObjects(marks: QuestMark[]) {
-    const key = JSON.stringify([this.homeTerrainLevel, marks.map((k) => [k.id, k.kind, k.at])]);
+    const key = JSON.stringify([this.homeTerrainLevel, this.pond.currentShape, marks.map((k) => [k.id, k.kind, k.at])]);
     if (key === this.questObjects.userData.key) return;
     this.questObjects.userData.key = key;
     if (!this.questObjects.parent) this.scene.add(this.questObjects);
     this.clearGroup(this.questObjects);
     marks.forEach((k, i) => {
       const w = toWorld(manorIslandPose(k.at.island, this.homeTerrainLevel), k.at.x, k.at.z);
-      // the pond bottle floats on the water; everything else lies on the grass
-      const y = w.y + (k.kind === 'drift_bottle' ? 0.13 : placementElevation(k.at.island, k.at.x, k.at.z));
       const o = questObjectModel(k.kind, i + 3);
-      o.position.set(w.x, y, w.z);
+      // the pond bottle floats on the water; everything else lies on the grass
+      if (k.kind === 'drift_bottle') this.pond.float(o, w.x, w.z);
+      else o.position.set(w.x, w.y + placementElevation(k.at.island, k.at.x, k.at.z), w.z);
+      const { x, y, z } = o.position;
       o.rotation.y = k.kind === 'rainbow' ? -0.35 : 0.4 + i;
       if (k.kind === 'drift_bottle') o.userData.bob = y;
       o.traverse((c) => { c.userData.questObject = k.id; });
       this.questObjects.add(o);
       if (k.kind !== 'rainbow') {
         const glint = sparkle('#ffe59a'), h = k.kind === 'letter_mound' ? 0.55 : 0.45;
-        glint.position.set(w.x, y + h, w.z); glint.scale.setScalar(0.6); glint.userData.glint = y + h;
+        glint.position.set(x, y + h, z); glint.scale.setScalar(0.6); glint.userData.glint = y + h;
         glint.traverse((c) => { c.userData.questObject = k.id; });
         this.questObjects.add(glint);
       }
@@ -2087,7 +2089,7 @@ export class World {
     const clear = night ? 0 : clearDay(hour, this.overcast, sr, ss);
     const base = palette(hour, keysFor(sr, ss));
     const p = clearPal(weatherPal(this.season === 'winter' ? winterPal(base, night) : base, this.overcast, night), clear);
-    this.frostWant = this.season === 'winter' ? frostCover(hour, sr, ss, this.wetness) : 0;
+    this.frostWant = this.season === 'winter' && (this.airTemp ?? 0) <= 3 ? frostCover(hour, sr, ss, this.wetness) : 0;
     const fog = this.weatherKind ? FOG[this.weatherKind] : undefined;
     // a soft haze always; on a clear day it sits much further out so island colours stay crisp
     const BASE: [number, number] = [45 + 40 * clear, 230 + 130 * clear];
@@ -2149,8 +2151,8 @@ export class World {
     const cosy = this.season === 'winter' || (this.season === 'autumn' && (hour >= 16.5 || hour < 9)) || ['snow', 'sleet', 'hail'].includes(this.weatherKind ?? '');
     // The smoke uses the original cottage anchor, which misses the Lv.3 roof in the preview.
     this.seasonFx?.setSmoke(cosy && !this.demoMode);
-    // clear, cold winter days glitter with a little drifting diamond dust
-    this.seasonFx?.setSparkle(this.season === 'winter' && !night && this.overcast < 0.2);
+    // clear winter days glitter with a little drifting diamond dust while it is freezing
+    this.seasonFx?.setSparkle(this.season === 'winter' && (this.airTemp ?? 0) <= 1 && !night && this.overcast < 0.2);
     if (this.isletLantern) this.isletLantern.intensity = p.glow * 5;
     if (cosy) this.windowMat.emissiveIntensity += 0.25;
     this.nightGlow = p.glow;
@@ -2302,12 +2304,11 @@ export class World {
     this.wetness = wetnessStep(this.wetness, RAIN_STRENGTH[this.weatherKind ?? ''] ?? 0, dt);
     surface.wet.value = this.wetness * 0.85;
     surface.rain.value = RAIN_STRENGTH[this.weatherKind ?? ''] ?? 0;
-    const wantSnow = Math.max(this.weatherKind === 'snow' ? 0.42 : this.weatherKind === 'sleet' || this.weatherKind === 'hail' ? 0.12 : 0,
-      this.wetness > 0.25 ? 0 : this.frostWant);
+    // snow lies only while the real weather brings it; an ordinary winter day shows the resting garden
+    const wantSnow = this.weatherKind === 'snow' ? 0.42 : this.weatherKind === 'sleet' || this.weatherKind === 'hail' ? 0.12 : 0;
     this.snowCover += (wantSnow - this.snowCover) * Math.min(1, dt * (wantSnow > this.snowCover ? 0.03 : 0.08));
-    // between snowfalls a winter garden keeps a broken blanket; rain washes it off
-    this.oldSnow = this.season === 'winter' ? 0.38 * Math.max(0, 1 - this.wetness / 0.3) : 0;
-    surface.snow.value = Math.max(this.oldSnow, Math.min(1, this.snowCover / 0.42) * 0.85);
+    surface.snow.value = Math.min(1, this.snowCover / 0.42) * 0.85;
+    surface.frost.value += (this.frostWant - surface.frost.value) * Math.min(1, dt * 0.4);
     this.dog.update(dt, t);
     for (const flight of [...this.birdFlights.children]) {
       flight.userData.flight += dt;

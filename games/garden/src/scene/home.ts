@@ -102,7 +102,7 @@ function addLv2ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[], 
   for (const [x, z, s] of [
     [-2.05, -.30, .54], [-1.52, -.85, .62], [1.90, -.42, .56], [1.28, -.88, .48],
   ] as const) {
-    cypress(foliageGeo, rand, x, z, s, false);
+    cypress(foliageGeo, rand, x, z, s);
   }
   const foliage = foliageGeo.toGroup({ receive: true });
   foliage.name = 'lv2-cottage-foliage';
@@ -155,7 +155,7 @@ function addLv3ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[], 
   for (const [x, z, s] of [
     [-2.05, -.32, .56], [-1.50, -.86, .64], [1.92, -.42, .56], [1.30, -.88, .50],
   ] as const) {
-    cypress(foliageGeo, rand, x, z, s, false);
+    cypress(foliageGeo, rand, x, z, s);
   }
   const foliage = foliageGeo.toGroup({ receive: true });
   foliage.name = 'lv3-cottage-foliage';
