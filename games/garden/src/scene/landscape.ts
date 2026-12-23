@@ -50,7 +50,7 @@ export class Landscape {
       } else if (!item.spot && this.pondLevel !== 1 && inPond(item.x, item.z, this.pondLevel, .08)) return false;
       if (sceneryThinned(item, this.homeLevel, this.finished)) return false;
     }
-    if (item.island === 'farm' && sceneryThinned(item, this.homeLevel, this.finished)) return false;
+    if ((item.island === 'farm' || item.island === 'factory') && sceneryThinned(item, this.homeLevel, this.finished)) return false;
     return !this.cleared.has(id) || this.back.has(id);
   };
   private scaleOf = (id: string) => this.cleared.has(id) ? this.back.get(id) ?? 0 : 1;

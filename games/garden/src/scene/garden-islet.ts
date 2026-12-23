@@ -42,8 +42,8 @@ function delphinium(g: Geo, r: Rand, x: number, z: number, h: number, color: str
 }
 
 /** One planted group: a bank of leaves carrying many flowers of the same kind and colour. */
-type Group = { x: number; z: number; s: number; kind: 'spires' | 'hydrangea' | 'roses' | 'daisies'; color: string };
-function plant(g: Geo, r: Rand, p: Group, winter: boolean) {
+export type BorderGroup = { x: number; z: number; s: number; kind: 'spires' | 'hydrangea' | 'roses' | 'daisies'; color: string };
+export function plant(g: Geo, r: Rand, p: BorderGroup, winter: boolean) {
   const { x, z, s, color } = p;
   if (p.kind === 'daisies') {
     for (let k = 0; k < 8; k++) { const a = k * 2.4, q = .34 * s * Math.sqrt((k + .3) / 8); flowerClump(g, r, x + Math.cos(a) * q, z + Math.sin(a) * q, 0, 1.15 * s, color, 'daisy'); }
@@ -72,7 +72,7 @@ function plant(g: Geo, r: Rand, p: Group, winter: boolean) {
 
 const BLUE = '#8fa4f0', VIOLET = '#a886e6', LILAC = '#b592e0', PINK = '#ee93b8', WHITE = '#fff6ec', GOLD = '#ffcf4d', ROSE = '#f4869f';
 /** Tall spires stand along the back and rim, shrubs before them, daisies spill at the front. The lawn stays open. */
-const BORDERS: Group[] = [
+const BORDERS: BorderGroup[] = [
   // left, from the lantern round to the arch
   { x: -2.72, z: 1.0, s: .95, kind: 'spires', color: BLUE }, { x: -2.15, z: 1.28, s: 1, kind: 'hydrangea', color: LILAC }, { x: -2.55, z: 1.62, s: .8, kind: 'daisies', color: GOLD },
   { x: -2.84, z: .22, s: 1.02, kind: 'roses', color: WHITE }, { x: -2.78, z: -.48, s: 1.05, kind: 'spires', color: VIOLET }, { x: -1.55, z: -1.72, s: 1, kind: 'hydrangea', color: BLUE },

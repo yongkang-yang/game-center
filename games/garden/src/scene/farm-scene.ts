@@ -3,12 +3,13 @@
 // AI models (models/farm/*.glb, loaded once there is a farm) wandering about with a little code animation.
 import { Group, Mesh, MeshStandardMaterial, Object3D, Sprite, Vector3, type Material } from 'three';
 import { Geo, Rand, P } from './artisan';
+import { bridgeLift, farmGrounds } from './farm-landscape';
 import * as art from './scenery';
 import { badge } from './props';
 import { loadModel } from '../loading';
 import { FARM, FARM_R, farmOutline, nearGardenDock } from '../islands';
 import {
-  FARM_BUILDINGS, CREEK, CREEK_HALF, FOOTBRIDGE, henNextSpot, coopDoor, animalState, farmNight, canMilk, hensOut, farmHas, hasFarm, projectOf, buildProgress, deliveredShare,
+  FARM_BUILDINGS, henNextSpot, coopDoor, animalState, farmNight, canMilk, hensOut, farmHas, hasFarm, projectOf, buildProgress, deliveredShare,
   type Garden, type Animal, type AnimalKind, type Site,
 } from '../sim';
 import type { Season } from './scenery';
@@ -17,13 +18,16 @@ type Building = typeof FARM_BUILDINGS[number];
 const B = (id: Building['id']) => FARM_BUILDINGS.find((b) => b.id === id)!;
 const built = (g: Garden) => FARM_BUILDINGS.filter((b) => farmHas(g, b.id)).map((b) => b.id);
 const MODEL: Record<AnimalKind, string> = { hen: 'hen', pig: 'pig', cow: 'cow' };
+/** Beside a farmhouse door of 0.85: a cow at the shoulder of it, pigs at knee height, hens at the ankle. */
+const ANIMAL_SCALE: Record<AnimalKind, number> = { hen: 0.8, pig: 0.82, cow: 0.82 };
 /** Yongkang's building models; until one has loaded (or if it can't), the code-built stand-in shows. */
 const BUILDING_MODEL: Record<Building['id'], string> = { coop: 'coop', pen: 'pigsty', barn: 'barn' };
 
 /** Where each kind roams (island-local): pigs inside their pen, the cow in front of the barn (hens: henNextSpot). */
 function roam(kind: AnimalKind, r: () => number, index = 0) {
-  // the pigs are ~1.1 long: each keeps to its own half of the pen so they don't walk through each other
-  if (kind === 'pig') { const p = B('pen'), side = index % 2 ? 1 : -1; return { x: p.x + side * p.hx * 0.45 + (r() - 0.5) * 0.4, z: p.z + (r() - 0.5) * (p.hz * 2 - 1.6) }; }
+  // the pigs are ~1.1 long: each keeps to its own half of the pen so they don't walk through each other,
+  // and stays behind the trough at the front
+  if (kind === 'pig') { const p = B('pen'), side = index % 2 ? 1 : -1; return { x: p.x + side * p.hx * 0.45 + (r() - 0.5) * 0.4, z: p.z - 0.2 + (r() - 0.5) * 0.7 }; }
   if (kind === 'cow') return { x: -2.0 + (r() - 0.5) * 1.2, z: -0.2 + (r() - 0.5) * 0.6 };
   // hens: the yard in front of the coop, on their side of the creek
   const c = B('coop');
@@ -60,7 +64,7 @@ export class FarmScene {
     const site = g.expansion.site && projectOf(g.expansion.site.project)?.island === FARM ? g.expansion.site : null;
     const terrain = level ? 'farm' : site ? 'site' : '';
     if (terrain !== this.terrainKey) { this.terrainKey = terrain; this.buildTerrain(terrain); }
-    const bkey = `${level}|${site ? [site.project, Object.keys(site.stones).length, Math.round(deliveredShare(site) * 6), site.startedAt ? Math.floor(buildProgress(site, now) * 5) : -1].join(':') : ''}`;
+    const bkey = `${level}|${site ? [site.project, Object.keys(site.stones).length, Math.round(deliveredShare(site) * 6), site.startedAt ? Math.floor(buildProgress(site, now) * 5) : -1].join(':') : ''}|${[...g.trees, ...g.decor].filter((o) => o.island === FARM).map((o) => `${o.x},${o.z}`).join(' ')}`;
     if (bkey !== this.buildKey) { this.buildKey = bkey; this.buildStructures(g, level, site, now); }
     if (level && !this.loading) this.loadAnimals();
     this.syncAnimals(g);
@@ -94,10 +98,11 @@ export class FarmScene {
     if (!this.structures.parent) this.root.add(this.structures);
     const geo = new Geo(), r = new Rand(9);
     if (level) {
-      // a dirt path from the bridge to the middle of the farm
-      for (let k = 0; k < 8; k++) { const t = k / 7; geo.ell(-3.9 + t * 3.6, 0.006, 1.1 - t * 0.9, 0.36, 0.012, 0.3, k % 2 ? P.soilrim : P.soil2, 7, 2); }
-      for (let k = 0; k < 3; k++) geo.ell(0.15 + k * 0.38, 0.006, 0.2 - k * 0.32, 0.3, 0.012, 0.26, k % 2 ? P.soilrim : P.soil2, 7, 2); // on over the bridge
-      creek(geo, r);
+      const mine = [...g.trees, ...g.decor].filter((o) => o.island === FARM);
+      const grounds = farmGrounds(level, (x, z, radius) => mine.some((o) => Math.hypot(o.x - x, o.z - z) < radius + 0.42));
+      const planted = grounds.detail.toGroup({ glow: this.glow, cast: true, receive: true });
+      planted.traverse((o) => { o.userData.own = true; });
+      this.structures.add(planted, grounds.water);
       for (const b of FARM_BUILDINGS) {
         if (level < b.level) continue;
         const model = this.buildings[b.id];
@@ -144,7 +149,7 @@ export class FarmScene {
     for (const w of this.walkers) this.root.remove(w.o);
     const rr = () => this.r.random();
     this.walkers = want.map((a) => {
-      const o = this.models[a.kind]!.clone(true);
+      const o = this.models[a.kind]!.clone(true); o.scale.multiplyScalar(ANIMAL_SCALE[a.kind]);
       o.traverse((x) => { x.userData.farm = `animal:${a.id}`; if ((x as Mesh).isMesh) { x.castShadow = true; x.receiveShadow = true; } });
       // hens start somewhere on the open grass (a few steps from the yard in front of the coop)
       const p = a.kind === 'hen' ? henNextSpot(coopDoor().x, coopDoor().z, built(g), false, rr) : roam(a.kind, rr, Number(a.id.slice(-1)) || 0);
@@ -217,7 +222,7 @@ export class FarmScene {
       }
       const walking = w.t < 1;
       const hop = w.a.kind === 'hen' ? 0.04 : 0.02;
-      w.o.position.y = walking ? Math.abs(Math.sin(t * (w.a.kind === 'hen' ? 14 : 8) + w.phase)) * hop : 0;
+      w.o.position.y = bridgeLift(w.o.position.x, w.o.position.z) + (walking ? Math.abs(Math.sin(t * (w.a.kind === 'hen' ? 14 : 8) + w.phase)) * hop : 0);
       w.o.rotation.x = s.sleepy && !walking ? 0.08 : walking ? Math.sin(t * 8 + w.phase) * 0.03 : Math.sin(t * 1.3 + w.phase) * 0.02;
     }
     for (const s of this.marks.children) if (s.userData.bob) s.position.y = s.userData.bob + Math.sin(t * 2 + s.position.x) * 0.06;
@@ -243,43 +248,6 @@ function lanterns(g: Geo, level: number) {
     if (b.id === 'barn') lamp(b.x + 0.75, b.z + b.hz + 0.15, 0.85);
     if (b.id === 'pen') lamp(b.x - b.hx - 0.12, b.z - b.hz + 0.2, 0.7);
   }
-}
-/** The creek: a muddy bank, the water on top, pebbles, a plank bridge where the path crosses, and a little fall at each edge. */
-function creek(g: Geo, r: Rand) {
-  const ribbon = (half: number, y: number, color: string) => {
-    for (let i = 0; i < CREEK.length - 1; i++) {
-      const side = (k: number) => {
-        const [ax, az] = CREEK[Math.max(0, k - 1)], [bx, bz] = CREEK[Math.min(CREEK.length - 1, k + 1)], l = Math.hypot(bx - ax, bz - az) || 1;
-        const w = half * (1 + 0.18 * Math.sin(k * 0.9)); // the creek breathes a little wider and narrower
-        return [-(bz - az) / l * w, (bx - ax) / l * w];
-      };
-      const [px, pz] = CREEK[i], [qx, qz] = CREEK[i + 1], [sx, sz] = side(i), [tx, tz] = side(i + 1);
-      const a: [number, number, number] = [px - sx, y, pz - sz], b: [number, number, number] = [px + sx, y, pz + sz];
-      const c: [number, number, number] = [qx + tx, y, qz + tz], d: [number, number, number] = [qx - tx, y, qz - tz];
-      g.quad(a, b, c, d, color); g.quad(d, c, b, a, color);
-    }
-  };
-  ribbon(CREEK_HALF + 0.09, 0.008, P.soil2);
-  ribbon(CREEK_HALF, 0.016, '#8cc4d4');
-  ribbon(CREEK_HALF * 0.35, 0.018, '#b5dde6'); // a paler current down the middle
-  for (let i = 2; i < CREEK.length - 2; i += 3) {
-    const [x, z] = CREEK[i], s = i % 2 ? 1 : -1;
-    g.ell(x + s * (CREEK_HALF + 0.08) + r.uniform(-0.04, 0.04), 0.02, z + r.uniform(-0.1, 0.1), 0.07, 0.04, 0.06, P.stone2, 6, 3);
-  }
-  for (const end of [CREEK[0], CREEK[CREEK.length - 1]]) { // over the edge
-    const [x, z] = end, l = Math.hypot(x, z), ox = x / l, oz = z / l, tx = -oz * CREEK_HALF, tz = ox * CREEK_HALF;
-    const a: [number, number, number] = [x - tx, 0.016, z - tz], b: [number, number, number] = [x + tx, 0.016, z + tz];
-    // two steps down the cliff, narrowing and paling as it falls
-    const at = (f: number, w: number, y: number): [[number, number, number], [number, number, number]] =>
-      [[x - tx * w + ox * f, y, z - tz * w + oz * f], [x + tx * w + ox * f, y, z + tz * w + oz * f]];
-    const [m0, m1] = at(0.22, 0.85, -0.6), [e0, e1] = at(0.34, 0.55, -1.3);
-    for (const [p, q, rr, s, col] of [[a, b, m1, m0, '#9ccfdd'], [m0, m1, e1, e0, '#c3e4ec']] as [[number, number, number], [number, number, number], [number, number, number], [number, number, number], string][]) { g.quad(p, q, rr, s, col); g.quad(s, rr, q, p, col); }
-    g.ell(e0[0] / 2 + e1[0] / 2, -1.32, e0[2] / 2 + e1[2] / 2, 0.18, 0.08, 0.14, '#e4f2f5', 6, 3); // a puff of spray
-  }
-  // the plank bridge (the creek runs north-south here, the path east-west)
-  const { x, z } = FOOTBRIDGE;
-  for (let k = 0; k < 5; k++) cbox(g, x, 0.07 + Math.sin((k / 4) * Math.PI) * 0.03, z - 0.24 + k * 0.12, 0.8, 0.04, 0.1, k % 2 ? P.woodlight : P.wood);
-  for (const s of [-1, 1]) { cbox(g, x - 0.38, 0.06, z + s * 0.3, 0.06, 0.12, 0.06, P.wooddark); cbox(g, x + 0.38, 0.06, z + s * 0.3, 0.06, 0.12, 0.06, P.wooddark); }
 }
 function gable(g: Geo, x: number, y: number, z: number, w: number, d: number, h: number, color: string, over = 0.12, gableWall: string = P.walls2) {
   const hw = w / 2 + over, hd = d / 2 + over;

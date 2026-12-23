@@ -7,6 +7,7 @@ import type { Garden } from '../sim';
 import { FACTORY, FACTORY_R, ISLAND_DESIGN, factoryGrassRadius } from '../islands';
 import { underLanding } from './port-docks';
 import { refineryModel } from './fuel-works';
+import { factoryGrounds } from './factory-landscape';
 import { placed } from './yard-kit';
 import { FACTORIES, REFINERY_FOOTPRINT, WAREHOUSE_AT, factoryBuilt, factoryClosed, factoryLevel, factoryOf, factoryVisible, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
 import { constructionSiteOn, type Site } from '../expansion';
@@ -24,13 +25,10 @@ const outline = factoryIslandOutline;
 const HEIGHTS = new Map<string, number>();
 // The sawmill faces front like the other workshops (waterwheel at its side); scale and base as supplied.
 const SAWMILL_TURN = 0;
-function pathDistance(x: number, z: number, walks: readonly (readonly [Point, Point])[]) {
-  return Math.min(...walks.map(([a, b]) => {
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
-    return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
-  }));
-}
+/** The supplied warehouse was drawn smaller than the workshops it serves; its door now stands at a person's height. */
+const WAREHOUSE_SCALE = 1.2;
+/** Small steps apart within their own lots, so the glassworks and the mixer no longer meet at the eaves. */
+const SET: Partial<Record<FactoryId, { x: number; z: number; scale: number }>> = { glass_workshop: { x: -.18, z: -.16, scale: 1 }, mixer: { x: .22, z: .1, scale: .93 } };
 export class IndustryScene {
   private root = new Group();
   private structures = new Group();
@@ -38,6 +36,8 @@ export class IndustryScene {
   private terrain = false;
   // Reuse the BD-227 level-aware terrain adapter verbatim; no second expansion shell.
   private terrainLevel = 0;
+  private mineKey = '';
+  private taken = (_x: number, _z: number, _radius: number) => false;
   private terrainRoot = new Group();
   private harbor = new Group();
   private harborKey = '';
@@ -66,7 +66,13 @@ export class IndustryScene {
     this.root.visible = visible;
     if (!visible) { this.pickables.length = 0; this.structuresKey = ''; this.marksKey = ''; return; }
     const level = g.islands.find(i => i.id === FACTORY)?.level ?? 1;
-    if (!this.terrain || this.terrainLevel !== level) { this.terrainLevel = level; this.buildTerrain(); }
+    // the players' own things keep their place: the planting is laid out again around them
+    const mine = [...g.trees, ...g.decor].filter(o => o.island === FACTORY), mineKey = mine.map(o => `${o.x},${o.z}`).join(' ');
+    if (!this.terrain || this.terrainLevel !== level || this.mineKey !== mineKey) {
+      this.terrainLevel = level; this.mineKey = mineKey;
+      this.taken = (x, z, radius) => mine.some(o => Math.hypot(o.x - x, o.z - z) < radius + .42);
+      this.buildTerrain();
+    }
     this.syncHarbor(g);
     const key = JSON.stringify([FACTORIES.map((f) => factoryLevel(g, f.id)), site?.project, site?.startedAt, this.resolution]);
     if (key !== this.structuresKey) { this.structuresKey = key; this.buildStructures(g, site); this.marksKey = ''; }
@@ -95,35 +101,7 @@ export class IndustryScene {
       vines: 32, pillars: 12, stones: 25, keepOut: (x, z) => nearTrack(x, z, 1.6),
     });
     const mesh = new Mesh(geo.geometry('all')!, this.ground); mesh.receiveShadow = true; mesh.castShadow = true; this.terrainRoot.add(mesh);
-    const paths = this.terrainLevel >= 2 ? [...WALKS, ...WORKSHOP_WALKS] : WALKS;
-    const walks = paths.flatMap(points => points.slice(1).map((b, i) => [points[i], b] as const));
-    const path = new Geo(), r = new Rand(2164);
-    for (const [a, b] of walks) {
-      const count = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .48);
-      for (let k = 0; k <= count; k++) {
-        const t = k / count, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
-        path.ell(x + r.uniform(-.05, .05), .045, z + r.uniform(-.05, .05), .34, .035, .28, r.choice([P.stone, P.stone2, '#c9c2aa']), 7, 3);
-      }
-    }
-    this.terrainRoot.add(this.geometry(path));
-    const planting = new Geo();
-    // the island's three trees are tidy-able landscape items now (island-scenery.ts: factory-tree:0..2)
-    // Low borders separate workshops without screening their entrances or waterwheel.
-    for (const [x, z] of [[-.2, -2.3], [.1, -3.1], [4.5, -.6], [4.5, .2], [-4.4, -3.9], [-1, 4.7], [.1, 4.7], [3.8, 4.2]]) {
-      const workshopLot = (x === -4.4 && z === -3.9) || (x === 3.8 && z === 4.2);
-      if ((this.terrainLevel < 2 || !workshopLot) && !nearTrack(x, z, 1.2)) art.shrub(planting, r, x, z, .85);
-    }
-    art.groundCover(planting, r, outline, 150, (x, z) =>
-      nearTrack(x, z, .95) || underLanding(x, z) || pathDistance(x, z, walks) < .55 ||
-      (Math.abs(x - WAREHOUSE_AT.x) < 1.25 && Math.abs(z - WAREHOUSE_AT.z) < 1.2) ||
-      FACTORIES.some(f => {
-        if (f.id === 'refinery') {
-          return this.terrainLevel >= 2 && Math.abs(x - f.x) < REFINERY_FOOTPRINT.halfWidth + .3
-            && Math.abs(z - f.z) < REFINERY_FOOTPRINT.halfDepth + .3;
-        }
-        return (this.terrainLevel >= 2 || f.id !== 'blacksmith' && f.id !== 'mixer')
-          && Math.abs(x - f.x) < (f.id === 'sawmill' ? 2.1 : 1.85) && Math.abs(z - f.z) < 1.9;
-      }));
+    const planting = factoryGrounds(this.terrainLevel, outline, nearTrack, this.taken);
     this.terrainRoot.add(this.geometry(planting));
   }
   private modelReady = () => { this.structuresKey = ''; this.marksKey = ''; };
@@ -135,16 +113,16 @@ export class IndustryScene {
       const { x, z } = WAREHOUSE_AT;
       const model = cachedLodModel('industry/warehouse', this.resolution === 'main', this.modelReady);
       if (model) {
-        const bounds = new Box3().setFromObject(model);
-        const floor = .02 - bounds.min.y;
-        HEIGHTS.set('warehouse', bounds.max.y + floor);
-        const o = model.clone(true); o.position.set(x, floor, z);
+        const k = WAREHOUSE_SCALE, bounds = new Box3().setFromObject(model);
+        const floor = .02 - bounds.min.y * k;
+        HEIGHTS.set('warehouse', bounds.max.y * k + floor);
+        const o = model.clone(true); o.position.set(x, floor, z); o.scale.multiplyScalar(k);
         o.traverse((node) => { node.userData.industry = 'warehouse'; }); this.structures.add(o);
         // A tiny core beneath the supplied porch lamp uses the world's separate night-glow material.
-        const core = new Geo(); core.ell(x, floor + .79, z + 1.025, .055, .025, .045, P.window2, 7, 3);
+        const core = new Geo(); core.ell(x, floor + .79 * k, z + 1.025 * k, .055, .025, .045, P.window2, 7, 3);
         this.structures.add(this.geometry(core, 'warehouse'));
         const lamp = new PointLight('#ffca86', 0, 3, 1.5);
-        lamp.position.set(x, floor + .76, z + 1.18); lamp.userData.nightIntensity = 1.6;
+        lamp.position.set(x, floor + .76 * k, z + 1.18 * k); lamp.userData.nightIntensity = 1.6;
         this.structures.add(lamp); this.lights.push(lamp);
       } else {
         HEIGHTS.set('warehouse', 2.02);
@@ -173,10 +151,10 @@ export class IndustryScene {
         });
       } : undefined);
       if (model) {
-        const bounds = new Box3().setFromObject(model);
-        const floor = .02 - bounds.min.y;
-        HEIGHTS.set(f.id, bounds.max.y + floor);
-        const o = model.clone(true); o.position.set(f.x, floor, f.z);
+        const set = SET[f.id] ?? { x: 0, z: 0, scale: 1 }, bounds = new Box3().setFromObject(model);
+        const floor = .02 - bounds.min.y * set.scale;
+        HEIGHTS.set(f.id, bounds.max.y * set.scale + floor);
+        const o = model.clone(true); o.position.set(f.x + set.x, floor, f.z + set.z); o.scale.multiplyScalar(set.scale);
         if (f.id === 'sawmill') o.rotation.y = SAWMILL_TURN;
         o.traverse((x) => { x.userData.industry = `factory:${f.id}`; }); this.structures.add(o);
       } else {

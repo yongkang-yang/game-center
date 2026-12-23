@@ -8,6 +8,7 @@ import { TROPICAL_DECK, TROPICAL_PADS, TROPICAL_STRIP_Z, CARGO_APRON, CARGO_CONN
 import { tropicalFlight } from '../tropical-flight';
 import { loadModel } from '../loading';
 import { Geo, P, Rand, range } from './artisan';
+import { boulder, FIELD_STONE } from './island-mesh';
 import { farTropical } from './far-isles';
 import { ROCK, goodsPile, rockShelf, scaffold, stakedPlot } from './yard-kit';
 import { badge } from './props';
@@ -37,6 +38,7 @@ function dispose(root: Object3D) {
   } }); // Badge sprites use the shared application cache and remain untouched.
 }
 /** Owned terrain/aircraft/dock models have separate loading and revision guards. */
+const YARD_SCALE = { seed: 1.16, herb: 1.1, depot: 1.28 } as const;
 export class TropicalIslandScene {
   readonly group = new Group();
   readonly plane = new Group();
@@ -91,8 +93,14 @@ export class TropicalIslandScene {
       if (!f.level) { const plot = new Geo(); if (f.construction) scaffold(plot, .95, -.75, .75, 1.3); else stakedPlot(plot, pad.width / 2 - .1, pad.depth / 2 - .1); root.add(ownedGeo(plot)); }
       if (f.level) {
         const foundation = new Geo();
-        foundation.plinth(pad.width, pad.depth, pad.footing, '#bdb28e');
-        const model = new Group(); model.scale.setScalar(pad.scale);
+        // the supplied yards were miniatures beside the planes; they fill their lots now, on a stone-edged terrace
+        const grow = YARD_SCALE[id], hw = pad.width / 2 * grow, hd = pad.depth / 2 * grow, stones = new Rand(id.length * 17);
+        foundation.plinth(pad.width * grow, pad.depth * grow, pad.footing, '#c9b98c');
+        for (const s of [-1, 1]) {
+          for (let x = -hw; x <= hw; x += .26) if (stones.random() < .55) boulder(foundation, stones, [x, pad.footing * .35, s * (hd + .02)], [stones.uniform(.08, .14), pad.footing * .62, .1], FIELD_STONE, 11);
+          for (let z = -hd; z <= hd; z += .26) if (stones.random() < .55) boulder(foundation, stones, [s * (hw + .02), pad.footing * .35, z], [.1, pad.footing * .62, stones.uniform(.08, .14)], FIELD_STONE, 11);
+        }
+        const model = new Group(); model.scale.setScalar(pad.scale * grow);
         root.add(ownedGeo(foundation), model);
         this.mount(`${id}_lv${f.level}`, model, r, low);
         const lamp = new PointLight('#ffe0ad', 0, 4, 1.8); lamp.position.set(.4, 1.2, 1); root.add(lamp); this.lamps.push(lamp);

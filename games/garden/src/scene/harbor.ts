@@ -1,24 +1,15 @@
 // Additive procedural attachments, built only when the industry camera has been visited.
 import { Group, Mesh, type MeshStandardMaterial } from 'three';
 import type { Garden } from '../sim';
-import { ISLAND_DESIGN, WORLD_PLAN, factoryRadius } from '../islands';
+import { ISLAND_DESIGN, WORLD_PLAN } from '../islands';
 import { platformLevel } from '../harbor';
 import { AIRPORT_FREIGHT_BRIDGE, HARBOR_ROUTES } from '../harbor-routes';
 import { Geo, P, lantern } from './artisan';
-import { landingGeometry, underLanding } from './port-docks';
+import { landingGeometry } from './port-docks';
 import { jibCrane } from './yard-kit';
 export function harborGeometry(g: Garden, glow: MeshStandardMaterial) {
   const geo = new Geo(), origin = ISLAND_DESIGN.factory.at;
   const level = g.islands.find(i => i.id === 'factory')?.level ?? 1;
-  if (level >= 3) {
-    // Lv3 paving overlays the Lv2 terrain owned by BD-227; workshops remain in place.
-    const radius = factoryRadius(level);
-    for (let n = 0; n < 48; n++) {
-      const a = n / 48 * Math.PI * 2, x = Math.cos(a) * (radius - .6), z = Math.sin(a) * (radius - .6);
-      if (underLanding(x, z)) continue; // the decks lie here
-      geo.ell(x, .035, z, .52, .035, .52, P.stone, 7, 3);
-    }
-  }
   for (const id of ['sailboat', 'cable', 'airport'] as const) {
     const n = platformLevel(g, id); if (!n) continue;
     // The sailboat's pier and the cable car's landing remain owned by their islands' scenes.

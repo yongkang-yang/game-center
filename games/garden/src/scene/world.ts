@@ -74,7 +74,7 @@ import type { WeatherKind } from '../sim';
 import { NoteHints } from './note-hints';
 import { driftSteam } from './decor-crafts';
 import { fuelManaged } from '../lighthouse';
-import { decorModel, problemModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
+import { DECOR_SCALE, decorModel, problemModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
 
 export { GARDEN_Z, PITCH };
 export const PLOT = 1.16;              // plot area in the continuous sand field (not drawn as a square)
@@ -1310,6 +1310,7 @@ export class World {
     for (const d of list) {
       const glb = MODEL_DECOR.has(d.kind) ? cachedModel(`decor/${d.kind}`, redo) : null;
       const m = glb ? glb.clone(true) : decorModel(d.kind, d.id.length * 13 + 1, this.lanternMat);
+      if (glb) m.scale.multiplyScalar(DECOR_SCALE[d.kind] ?? 1);
       const w = toWorld(manorIslandPose(d.island ?? HOME, this.homeTerrainLevel), d.x, d.z);
       m.position.set(w.x, w.y + placementElevation(d.island ?? HOME, d.x, d.z), w.z);
       m.rotation.y = d.rot + ISLAND_DESIGN[d.island ?? HOME].rot;

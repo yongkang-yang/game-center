@@ -47,7 +47,21 @@ export function badge(char: string, bg: string, scale = 0.55): Sprite {
 }
 
 // ---------- decorations ----------
+/**
+ * How large each piece stands beside a cottage door of 0.85: a bench seat at knee height, a lamp under the eaves,
+ * a watering can you could lift. Pieces not listed stand as modelled. Spacing rules and saves are unaffected.
+ */
+export const DECOR_SCALE: Partial<Record<DecorKind, number>> = {
+  lamp: 0.64, can: 0.56, pot: 0.7, barrel: 0.78, wheelbarrow: 0.8, bench: 0.8, feeder: 0.72, scarecrow: 0.74, mushroom: 0.8,
+  old_mailbox: 0.88, ancient_chest: 0.78, glass_bottle: 0.7, picnic_table: 0.82, brick_planter: 0.85, fire_pit: 0.85, sundial: 0.78,
+  tropical_planter: 0.82, ice_lantern: 0.88, wind_chime: 0.9, jade_table: 0.86,
+};
 export function decorModel(kind: DecorKind, seed = 1, glow?: MeshStandardMaterial): Group {
+  const model = buildDecor(kind, seed, glow);
+  model.scale.setScalar(DECOR_SCALE[kind] ?? 1);
+  return model;
+}
+function buildDecor(kind: DecorKind, seed: number, glow?: MeshStandardMaterial): Group {
   if ((CRAFT_KINDS as readonly string[]).includes(kind)) return craftModel(kind as CraftKind, seed, glow);
   const r = rng(seed);
   const g = new Group();

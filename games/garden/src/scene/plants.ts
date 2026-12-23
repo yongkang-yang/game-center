@@ -489,7 +489,9 @@ export function buildPlant(look: Look): { mesh: Mesh; height: number } {
     geo.computeBoundingBox();
   }
   const mesh = new Mesh(geo, plantMaterial);
-  mesh.scale.setScalar(PLANT_SCALE);
+  // a sunflower tops the other flowers by half, not by double
+  const scale = PLANT_SCALE * (look.species === 'sunflower' ? .8 : 1);
+  mesh.scale.setScalar(scale);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   // starlight hearts: tiny unlit lights the bloom pass turns into a soft glow at dusk
@@ -499,5 +501,5 @@ export function buildPlant(look: Look): { mesh: Mesh; height: number } {
     light.userData.noAO = true;
     mesh.add(light);
   }
-  return { mesh, height: geo.boundingBox!.max.y * PLANT_SCALE };
+  return { mesh, height: geo.boundingBox!.max.y * scale };
 }
