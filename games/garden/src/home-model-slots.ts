@@ -23,7 +23,7 @@ export function inHomeModelSlotCore(x: number, z: number) {
 }
 
 export type ManorModelSlot = 'home-cottage-lv3' | 'home-pond-lv3' | 'home-boardwalk-lv3'
-  | 'home-pond-boat' | 'manor-observatory' | 'manor-woodshop' | 'manor-fountain';
+  | 'home-pond-boat' | 'manor-observatory' | 'manor-fountain';
 
 const PUBLIC_ROOT = 'games/garden/public/';
 /** Only approved runtime files turn a reserved mount into a download. */

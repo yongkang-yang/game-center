@@ -32,8 +32,8 @@ assert.equal(quad.getAttribute('position').getX(quad.index!.getX(4)), 1);
 // Shared geometry is painted once
 const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array(9), 3)); geo.setAttribute('color', new BufferAttribute(new Float32Array(9).fill(.1), 3));
 const root = new Group(); root.add(new Mesh(geo, new MeshStandardMaterial()), new Mesh(geo, new MeshStandardMaterial()));
-finishModel('./models/farm/barn.glb', root);
-const once = geo.getAttribute('color').getX(0), expected = finishColor(new Color(.1, .1, .1), finishFor('./models/farm/barn.glb')!).r;
+finishModel('./models/manor/fountain.glb', root);
+const once = geo.getAttribute('color').getX(0), expected = finishColor(new Color(.1, .1, .1), finishFor('./models/manor/fountain.glb')!).r;
 assert.ok(Math.abs(once - expected) < .01);
 
 // Coded models: finite, and light enough to have around by the dozen

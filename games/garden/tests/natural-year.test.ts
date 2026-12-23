@@ -6,8 +6,8 @@ import { barnModel, coopModel, pigstyModel } from '../src/scene/farm-buildings';
 import { flowerIsletGarden } from '../src/scene/flower-islet';
 import { shoreline } from '../src/scene/island-mesh';
 import { guestCottageModel, woodshopModel } from '../src/scene/manor-buildings';
-import { setPlantingSeason } from '../src/scene/planting';
-import { lawnDetail, ropeBridge } from '../src/scene/scenery';
+import { leafyBush, setPlantingSeason } from '../src/scene/planting';
+import { lawnDetail, ropeBridge, tree } from '../src/scene/scenery';
 import { orangeYear } from '../src/scene/species-trees';
 import { treeModel } from '../src/scene/trees';
 import { FARM_BUILDINGS } from '../src/farm';
@@ -71,6 +71,24 @@ assert.ok(bridge.geometry('glow')!.getAttribute('position').count > 0, 'their gl
 
 // --- buildings drawn in code ---
 const bounds = (build: (g: Geo) => void) => { const g = new Geo(); build(g); const o = g.toGroup(); let tris = 0, x = 0, z = 0, y = 0; o.traverse(m => { if (!(m instanceof Mesh)) return; const p = m.geometry.getAttribute('position'); tris += p.count / 3; for (let i = 0; i < p.count; i++) { assert.ok(Number.isFinite(p.getX(i) + p.getY(i) + p.getZ(i))); x = Math.max(x, Math.abs(p.getX(i))); z = Math.max(z, Math.abs(p.getZ(i))); y = Math.max(y, p.getY(i)); } }); return { x, y, z, tris, windows: !!g.geometry('glow') }; };
+// --- winter wood ---
+{
+  const straw: Test = (r, g, b) => r > g && g > b * 1.3 && r < g * 1.75 && r > .25, moss: Test = (r, g, b) => g > r * 1.08 && g > b * 1.5;
+  for (let seed = 1; seed < 9; seed++) {
+    const g = new Geo(); tree(g, new Rand(seed), 0, 0, 1, ['#74a645'], true); const o = g.toGroup(); let tris = 0, top = 0;
+    o.traverse(m => { if (m instanceof Mesh) { tris += (m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3; m.geometry.computeBoundingBox(); top = Math.max(top, m.geometry.boundingBox!.max.y); } });
+    const high = count(o, straw, 1.4), all = count(o, straw);
+    assert.ok(high > 300, `a resting tree keeps some leaves: ${high}`);
+    assert.ok(all - high > 150, `and stands in those it has shed: ${all - high}`);
+    assert.ok(count(o, moss, 1.8) > 50 && count(o, moss) > count(o, moss, 1.8) + 50, 'mistletoe above and moss below tie it to the lawn');
+    assert.ok(tris < 16000 && top < 5, `tree ${seed}: ${Math.round(tris)} triangles, ${top.toFixed(1)} high`);
+  }
+  setPlantingSeason('winter');
+  let dry = 0;
+  for (let seed = 1; seed < 41; seed++) { const g = new Geo(); leafyBush(g, new Rand(seed), [0, .3, 0], [.4, .3, .4]); const o = g.toGroup(); if (count(o, straw) > count(o, moss)) dry++; }
+  assert.ok(dry > 10 && dry < 32, `withered bushes stand among evergreen ones: ${dry} of 40`);
+  setPlantingSeason('summer');
+}
 const plan = (id: string) => FARM_BUILDINGS.find(b => b.id === id)!;
 for (const [id, build] of [['coop', coopModel], ['pen', pigstyModel], ['barn', barnModel]] as const) {
   const b = bounds(build), p = plan(id);

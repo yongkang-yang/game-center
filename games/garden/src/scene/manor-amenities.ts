@@ -155,7 +155,7 @@ export class ManorAmenities {
       this.active.set(kind, root);
       this.group.add(root);
       if (kind === 'woodshop') continue; // drawn in code, see manor-buildings.ts
-      void loadManorModel(slot, low).then(model => {
+      void loadManorModel(`manor-${kind}`, low).then(model => {
         if (!model) return;
         if (this.active.get(kind) !== root) { model.scene.traverse(disposeManorMesh); return; }
         mountManorModel(anchor, model.scene);

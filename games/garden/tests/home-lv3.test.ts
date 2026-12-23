@@ -348,7 +348,7 @@ for (const [aspect, fov] of [[1280 / 900, 32], [1672 / 941, 32]]) {
 }
 const models: Record<ManorModelSlot, string> = {
   'home-cottage-lv3': 'cottage-lv3', 'home-pond-lv3': 'pond-lv3', 'home-boardwalk-lv3': 'pond-boardwalk',
-  'home-pond-boat': 'pond-boat', 'manor-fountain': 'fountain', 'manor-woodshop': 'woodshop',
+  'home-pond-boat': 'pond-boat', 'manor-fountain': 'fountain',
   'manor-observatory': 'observatory',
 };
 for (const [slot, file] of Object.entries(models)) {

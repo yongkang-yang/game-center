@@ -92,10 +92,10 @@ for(const item of LANDSCAPE.filter(o=>o.island==='home'&&!amenityClear(g,o.x,o.z
 // Check the same meshopt output as the build, without requiring an existing dist/.
 await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready]);
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder,'meshopt.decoder':MeshoptDecoder});
-for(const name of ['fountain','woodshop'])for(const suffix of ['','.lod']){
+for(const name of ['fountain'])for(const suffix of ['','.lod']){
  const file=new URL(`../public/models/manor/${name}${suffix}.glb`,import.meta.url);
  const doc=await io.read(file.pathname);
  if(!doc.getRoot().listExtensionsUsed().some(e=>e.extensionName==='EXT_meshopt_compression'))await doc.transform(meshopt({encoder:MeshoptEncoder,level:'medium'}));
- const b=await io.writeBinary(doc);assert.ok(b.length<(suffix?180000:name==='fountain'?250000:500000));
+ const b=await io.writeBinary(doc);assert.ok(b.length<(suffix?180000:250000));
  assert.equal(doc.getRoot().listTextures().length,0);
 }

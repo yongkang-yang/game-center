@@ -28,7 +28,7 @@ export function finishFor(url: string): Finish | null {
   if (/^cottage-lv/.test(name) || /^(dog|pets|fish)$/.test(set) || (set === 'interior' && name !== 'cottage-shell') || /^(cow|hen|pig)$/.test(name)) return null;
   if (set === 'island') return { palette: false, timber: false, crisp: false, lift: .3 }; // the volcano keeps its embers
   if (set === 'snow') return { palette: false, timber: false, crisp: false, lift: .15 };
-  return { palette: true, turf: /^(coop|pigsty|swing|cottage-guest)$/.test(name) || set === 'gate', timber: set !== 'trees', crisp: /^(terminal|tower|observatory|woodshop|cottage-guest)$/.test(name), lift: set === 'gate' || set === 'trees' ? .12 : .3 };
+  return { palette: true, turf: /^(swing|cottage-guest)$/.test(name) || set === 'gate', timber: set !== 'trees', crisp: /^(terminal|tower|observatory|cottage-guest)$/.test(name), lift: set === 'gate' || set === 'trees' ? .12 : .3 };
 }
 
 const hsl = { h: 0, s: 0, l: 0 };

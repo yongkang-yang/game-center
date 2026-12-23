@@ -65,19 +65,6 @@
     "source_file": "assets/garden/blender/manor/observatory.blend"
   },
   {
-    "id": "manor-woodshop",
-    "preview_archived": true,
-    "name": "Woodshop",
-    "world": "Main island",
-    "status": "in-game",
-    "license": "own-work",
-    "file": "games/garden/public/models/manor/woodshop.glb",
-    "plane": "DUET-12",
-    "lod": "games/garden/public/models/manor/woodshop.lod.glb",
-    "source": "User-generated Hunyuan BD-348, recorded in assets/garden/source-manifest.json.",
-    "source_file": "assets/garden/blender/manor/woodshop.blend"
-  },
-  {
     "id": "manor-fountain",
     "preview_archived": true,
     "name": "Fountain",
