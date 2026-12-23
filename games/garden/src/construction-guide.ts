@@ -5,6 +5,7 @@ import type { Garden } from './sim.js';
 import { activeSites } from './construction-sites.js';
 import { availableProjects, constructionWaiting, deliveredShare, projectOf, remaining, stonesMissing, type ProjectInfo, type Site } from './expansion.js';
 import { ISLAND_DESIGN, type Region } from './islands.js';
+import { towardsNextLevel } from './home-goal.js';
 import { have, materialOf, type MaterialId } from './materials.js';
 
 export type CostId = MaterialId | 'petals';
@@ -29,11 +30,14 @@ export function readiness(costs: CostLine[]) {
 }
 export const affordable = (costs: CostLine[]) => costs.every(c => c.have >= c.need);
 
-/** The startable project closest to being paid for; ties keep the plan's own order. */
+/**
+ * What to build next: something already paid for, then a step towards the main island's next level, then whatever
+ * else is closest to being paid for. Within each group readiness decides; ties keep the plan's own order.
+ */
 export function recommendedProject(g: GuideGarden, list = availableProjects(g)): ProjectInfo | undefined {
   let best: ProjectInfo | undefined, score = -1;
   for (const p of list) {
-    const r = readiness(projectCosts(g, p));
+    const ready = readiness(projectCosts(g, p)), r = ready >= 1 ? 2 + (towardsNextLevel(g, p.id) ? 1 : 0) : ready + (towardsNextLevel(g, p.id) ? 1 : 0);
     if (r > score + 1e-9) { best = p; score = r; }
   }
   return best;

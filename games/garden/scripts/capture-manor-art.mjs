@@ -61,7 +61,7 @@ const BUILT = {
 };
 const fixture = (level, playerId) => `
   if(g.members[0].id!=='${playerId}')return;
-  const sp=['daisy','tulip','lavender','lily','hydrangea','rose','sunflower'];
+  const sp=${JSON.stringify(list('plants', 'daisy,tulip,lavender,lily,hydrangea,rose,sunflower'))}; // --plants cabbage,carrot,…
   g.loc=null;g.problems=[];g.happenings=[];g.lastTick=now;g.expansion.site=null;
   g.plots=g.plots.map((_,i)=>({species:sp[i%sp.length],seed:i*7+3,plantedAt:now-30*86400000,plantedBy:g.members[0].id,growth:9999,updatedAt:now,wateredUntil:now+3600000,rate:1}));
   g.expansion.built=${JSON.stringify(BUILT[level])}.map(project=>({project,at:now-86400000,by:[g.members[0].id],names:['A'],...(project.startsWith('manor_')?{amenityLayout:2}:{})}));

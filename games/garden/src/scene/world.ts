@@ -171,10 +171,10 @@ function palette(hour: number, keys: [number, Pal][] = KEYS): Pal {
 // ---------- the world ----------
 /** Preset views; `island:<id>` flies to one island (the camera panel has a button per island). */
 export type CamView = 'overview' | 'garden' | 'pond' | 'cottage' | 'lighthouse' | `island:${string}`;
-export type PlotMark = 'water' | 'thirsty' | 'harvest' | 'hungry';
+export type PlotMark = 'water' | 'thirsty' | 'harvest' | 'crop' | 'hungry';
 const markCache = new Map<PlotMark, SpriteMaterial>();
 /** A round cream badge with a drawn icon: a water drop (blue; orange ring when it's been dry a while), a flower,
- *  or a fish over the pond (orange ring: the fish are hungry). */
+ *  a carrot for ripe vegetables, or a fish over the pond (orange ring: the fish are hungry). */
 function markMaterial(kind: PlotMark): SpriteMaterial {
   let m = markCache.get(kind);
   if (m) return m;
@@ -186,6 +186,11 @@ function markMaterial(kind: PlotMark): SpriteMaterial {
   if (kind === 'harvest') {
     for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5 - Math.PI / 2; g.fillStyle = '#f49ba0'; g.beginPath(); g.ellipse(64 + Math.cos(a) * 18, 64 + Math.sin(a) * 18, 15, 10, a, 0, Math.PI * 2); g.fill(); }
     g.fillStyle = '#ffd25e'; g.beginPath(); g.arc(64, 64, 10, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'crop') {
+    g.fillStyle = '#f0842c'; g.beginPath(); g.moveTo(47, 52); g.quadraticCurveTo(64, 44, 81, 52); g.quadraticCurveTo(78, 78, 64, 98); g.quadraticCurveTo(50, 78, 47, 52); g.fill();
+    g.strokeStyle = '#c75f1c'; g.lineWidth = 3.5; g.lineCap = 'round';
+    for (const [x, y, w] of [[52, 64, 11], [67, 72, 9], [58, 82, 7]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y + 1); g.stroke(); }
+    g.fillStyle = '#6aa845'; for (const a of [-.62, 0, .62]) { g.beginPath(); g.ellipse(64 + Math.sin(a) * 15, 49 - Math.cos(a) * 14, 6.5, 14, a, 0, Math.PI * 2); g.fill(); }
   } else if (kind === 'hungry') {
     g.fillStyle = '#f08a4b';
     g.beginPath(); g.ellipse(58, 64, 24, 15, 0, 0, Math.PI * 2); g.fill();

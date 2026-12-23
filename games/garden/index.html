@@ -469,7 +469,7 @@
 <div class="modal" id="shopModal" hidden>
   <div class="sheet wide shop-sheet">
     <div class="shop-head"><h2>花园小店</h2><span class="pill petals static"><span class="petal-ico">✿</span><b id="shopPetals">0</b></span></div>
-    <p class="muted">花开了用<b>种植</b>工具点一下就能采花瓣；处理小麻烦、找到纸条、每天的小惊喜也会给花瓣。</p>
+    <p class="muted">花开了、菜熟了，用<b>种植</b>工具点一下就能收，换成花瓣；处理小麻烦、找到纸条、每天的小惊喜也会给花瓣。</p>
     <div class="tabs six" id="shopTabs"><button class="on" data-shop="seeds">种子</button><button data-shop="fish">鱼</button><button data-shop="decor">装饰</button><button data-shop="tree">树</button><button data-shop="pet">宠物</button><button data-shop="land">扩建</button></div>
     <div id="shopList" class="shop"></div>
     <div class="row end"><button class="pill" data-close>关闭</button></div>
@@ -533,6 +533,13 @@
     <h2 id="confirmTitle"></h2>
     <p id="confirmText" class="muted"></p>
     <div class="row end"><button class="pill" data-close>算了</button><button id="confirmOk" class="primary">好</button></div>
+  </div>
+</div>
+
+<div class="modal" id="unlockModal" hidden>
+  <div class="sheet small" role="dialog" aria-label="怎么解锁">
+    <div id="unlockBody"></div>
+    <div class="row end"><button class="pill" data-close>知道了</button><button id="unlockGo" class="primary">去建设</button></div>
   </div>
 </div>
 

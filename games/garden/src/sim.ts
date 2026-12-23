@@ -38,7 +38,7 @@ export * from './islands.js';
 import { regrown, regrowReward } from './regrow.js';
 export { regrown, regrowReward, treeVariants, REGROW_MAX, REGROW_MAX_GRASS } from './regrow.js';
 import { emptyWarehouse, storeAll, store, landscapeMaterials, stockText, isMaterial, type Warehouse, type Stock, type MaterialId } from './materials.js';
-import { homeDone, homeTerrainLevel, homePondShape, fishCapacity, inPond, syncHomeProgress } from './home-expansion.js';
+import { homeComplete, homeLv3Complete, homeDone, homeTerrainLevel, homePondShape, fishCapacity, inPond, syncHomeProgress } from './home-expansion.js';
 export { fishCapacity } from './home-expansion.js';
 import { activeSites, emptyExpansion, settleExpansion, shownIslands, layStone, deliver, type Expansion, type ProjectId } from './expansion.js';
 export * from './materials.js';
@@ -84,7 +84,7 @@ export const WATERINGS_PER_BLOOM = 3;
  *  The quest-only starlight story flower is exempt: it is never removed by harvesting. */
 export const MAX_BLOOMS = 2;
 /** Blooms a plant has left, never below 0 (old saves can have cut above the cap). Infinity for the starlight. */
-export const bloomsLeftOf = (p: Plant) => p.species === 'starlight' ? Infinity : Math.max(0, MAX_BLOOMS - (p.cut ?? 0));
+export const bloomsLeftOf = (p: Plant) => p.species === 'starlight' ? Infinity : Math.max(0, (speciesOf(p.species).cuts ?? MAX_BLOOMS) - (p.cut ?? 0));
 export const waterHours = (p: Plant, drought = false) => (speciesOf(p.species).hours / WATERINGS_PER_BLOOM) * (drought ? 0.5 : 1);
 /** Can this plant take water now? (dry, or less than a fifth of a watering left) */
 export const canWater = (p: Plant, now: number, drought = false) => p.wateredUntil - now <= waterHours(p, drought) * 0.2 * HOUR;
@@ -94,8 +94,14 @@ export const ISLET_PRICE = 80;
 const WINDOW = 6 * HOUR;
 
 // ---------- catalogue ----------
-export type SpeciesId = 'daisy' | 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'rainbow' | 'bluerose' | 'sakura' | 'starlight';
-export interface Species { id: SpeciesId; name: string; hours: number; colors: string[]; blurb: string; price: number; yield: number; look: SpeciesId }
+/** Vegetables: they share the flower beds, and open with the main island's levels. */
+export type CropId = 'lettuce' | 'cabbage' | 'carrot' | 'radish' | 'tomato' | 'eggplant' | 'corn' | 'pumpkin';
+export type SpeciesId = CropId | 'daisy' | 'tulip' | 'lavender' | 'lily' | 'hydrangea' | 'rose' | 'sunflower' | 'rainbow' | 'bluerose' | 'sakura' | 'starlight';
+export interface Species { id: SpeciesId; name: string; hours: number; colors: string[]; blurb: string; price: number; yield: number; look: SpeciesId;
+  /** A vegetable, and the main island level that opens it. */
+  level?: 2 | 3;
+  /** Harvests in its life, when not MAX_BLOOMS: a pulled root is gone, a tomato keeps bearing. */
+  cuts?: number }
 
 /** Hours of wet soil needed to bloom: each bloom takes three waterings.
  * Free seeds pay 2–7 petals for 3–8 wet hours, then 8 for 10h. Short cycles pay sooner,
@@ -113,11 +119,29 @@ export const SPECIES: Species[] = [
   { id: 'rainbow', name: '彩虹郁金香', hours: 6, colors: ['#ff6b6b', '#ffd54f', '#6ad48a', '#5fa8ff', '#b18cff'], blurb: '每一瓣颜色都不一样', price: 40, yield: 6, look: 'tulip' },
   { id: 'bluerose', name: '蓝玫瑰', hours: 12, colors: ['#3f6fd8', '#5b8cf0', '#2f55b8'], blurb: '传说中的蓝色玫瑰', price: 60, yield: 11, look: 'rose' },
 ];
+/** Vegetables open for good with the main island's level: no seeds to buy, nothing to lose. Leaf and root crops are
+ *  pulled once and pay a petal per wet hour, about what the bought flowers do; fruiting plants bear three times for
+ *  a little less each. Like flowers they never wither, dry or unpicked. */
+export const CROPS: (Species & { id: CropId; level: 2 | 3 })[] = [
+  { id: 'lettuce', name: '生菜', hours: 3, colors: ['#8fc750', '#c4e07a', '#66a83c'], blurb: '一圈圈嫩叶子，最快能收', price: 0, yield: 3, look: 'lettuce', level: 2, cuts: 1 },
+  { id: 'radish', name: '白萝卜', hours: 4, colors: ['#fbf8ee', '#a4cb5c', '#5d9f42'], blurb: '白胖的肩膀从土里拱出来', price: 0, yield: 4, look: 'radish', level: 2, cuts: 1 },
+  { id: 'carrot', name: '胡萝卜', hours: 5, colors: ['#f0842c', '#ffb066', '#66ac41'], blurb: '拔出来才知道有多大一根', price: 0, yield: 5, look: 'carrot', level: 2, cuts: 1 },
+  { id: 'cabbage', name: '大白菜', hours: 6, colors: ['#dfe9a4', '#f6f4e2', '#82bd52'], blurb: '一层一层包得紧紧的', price: 0, yield: 6, look: 'cabbage', level: 2, cuts: 1 },
+  { id: 'tomato', name: '番茄', hours: 8, colors: ['#e2412f', '#ee5335', '#ffd84f'], blurb: '顺着竹架往上爬，一棵能摘三茬', price: 0, yield: 7, look: 'tomato', level: 2, cuts: 3 },
+  { id: 'eggplant', name: '茄子', hours: 9, colors: ['#6d3f9c', '#8757b5', '#b690dc'], blurb: '紫得发亮，一棵能摘三茬', price: 0, yield: 8, look: 'eggplant', level: 3, cuts: 3 },
+  { id: 'corn', name: '玉米', hours: 10, colors: ['#ffd23f', '#f6bd2c', '#92c55e'], blurb: '长得比人高，剥开一排排金黄', price: 0, yield: 10, look: 'corn', level: 3, cuts: 1 },
+  { id: 'pumpkin', name: '南瓜', hours: 12, colors: ['#f0842b', '#ffb45e', '#5a9a40'], blurb: '藤蔓爬满一地，抱着圆滚滚的大瓜', price: 0, yield: 12, look: 'pumpkin', level: 3, cuts: 1 },
+];
+export const cropOf = (id: string) => CROPS.find((c) => c.id === id);
+/** Vegetables open as the whole main island reaches a level, not with a single building of it. */
+export const homeLevel = (g: { expansion: Expansion }): 1 | 2 | 3 => homeLv3Complete(g) ? 3 : homeComplete(g) ? 2 : 1;
+export const cropOpen = (g: { expansion: Expansion }, crop: { level: number }) => homeLevel(g) >= crop.level;
+export const LEVEL_NAMES = { 2: '二级', 3: '三级' } as const;
 /** Sakura used to be a bed plant; old logs and albums still mention it. It is a tree on the grass now. */
 const LEGACY: Species[] = [{ id: 'sakura', name: '樱花树', hours: 144, colors: ['#f9c5d5', '#f6b0c8', '#fde0ea'], blurb: '', price: 0, yield: 0, look: 'sakura' }];
 /** Quest-only: the starlight from the 两颗星星 mystery (never in the shop). */
 export const STARLIGHT: Species = { id: 'starlight', name: '发光的小花', hours: 4, colors: ['#ffe9a8', '#cfe6ff', '#fff6d6'], blurb: '夜里会发光的星形小花', price: 0, yield: 4, look: 'starlight' };
-export const speciesOf = (id: string) => (SPECIES.find((s) => s.id === id) ?? (id === 'starlight' ? STARLIGHT : undefined) ?? LEGACY.find((s) => s.id === id))!;
+export const speciesOf = (id: string) => (SPECIES.find((s) => s.id === id) ?? cropOf(id) ?? (id === 'starlight' ? STARLIGHT : undefined) ?? LEGACY.find((s) => s.id === id))!;
 
 export type FishKind = 'kohaku' | 'sanke' | 'ogon' | 'ranchu' | 'ryukin' | 'guppy' | 'betta' | 'angel';
 export interface FishInfo { kind: FishKind; name: string; price: number; blurb: string }
@@ -953,6 +977,8 @@ export function growthAt(p: Plant, now: number) {
 
 export type Stage = 0 | 1 | 2 | 3 | 4; // seed, sprout, leafy, bud, bloom
 export const STAGE_NAMES = ['种子', '发芽', '长叶', '花苞', '开花'];
+const CROP_STAGE_NAMES = ['种子', '发芽', '长叶', '快熟了', '成熟'];
+export const stageName = (species: string, stage: number) => (cropOf(species) ? CROP_STAGE_NAMES : STAGE_NAMES)[stage];
 /** Where each stage starts (fraction of the bloom time). A bloom takes 3 waterings and each one moves the plant
  *  into the next look: 1st sprouts it, 2nd grows the leafy stem, 3rd brings the bud and then the flower. */
 export const STAGE_AT = [0, 0.05, 0.3, 0.62, 1] as const;
@@ -1710,7 +1736,9 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
     case 'plant': {
       checkPlot(g, a.plot);
       if (g.plots[a.plot]) throw new GardenError('这里已经种了东西');
+      const crop = cropOf(a.species);
       if (a.species === 'starlight') starlightPlanted(g, who, now);
+      else if (crop) { if (!cropOpen(g, crop)) throw new GardenError(`主岛升到${LEVEL_NAMES[crop.level]}以后才能种${crop.name}`); }
       else if (!g.species.includes(a.species)) throw new GardenError('这种花还没解锁');
       g.plots[a.plot] = { species: a.species, seed: a.seed >>> 0, plantedAt: now, plantedBy: who, growth: 0, updatedAt: now, wateredUntil: now };
       rerate(g, a.plot, now);
@@ -1764,7 +1792,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         advance(p, now);
         done.push({ plot: i, cut: p.cut ?? 0, species: p.species });
         p.cut = (p.cut ?? 0) + 1;
-        if (p.species !== 'starlight' && p.cut >= MAX_BLOOMS) {
+        if (bloomsLeftOf(p) <= 0) {
           // last bloom picked: the plant is spent, clear the plot for replanting (same cleanup as 'clear')
           g.plots[i] = null;
           g.problems = g.problems.filter((pr) => pr.target !== i || pr.kind === 'weeds');
@@ -1777,7 +1805,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
         got += sp.yield;
       }
       const n = done.length;
-      if (!n) throw new GardenError('还没有开好的花可以收获');
+      if (!n) throw new GardenError('还没有可以收的');
       g.petals += got;
       g.album.harvested += n;
       mysteries?.event(g, 'harvest', who, now);
@@ -2095,7 +2123,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       checkPlot(g, a.plot);
       const p = g.plots[a.plot];
       if (!p) throw new GardenError('这块地还空着');
-      if (progress(p, now).stage === 4) throw new GardenError('已经开花了');
+      if (progress(p, now).stage === 4) throw new GardenError(cropOf(p.species) ? '已经熟了' : '已经开花了');
       if (p.fertilized) throw new GardenError('这一株已经施过肥了');
       if (!(g.warehouse.stock.fertilizer ?? 0)) throw new GardenError('仓库里没有肥料');
       advance(p, now);
@@ -2394,7 +2422,7 @@ export function partnerSummary(g: Garden, me: string, since: number): string | n
   if (n('water')) parts.push(`浇了 ${n('water')} 次水`);
   const planted = mine.filter((e) => e.kind === 'plant').map((e) => speciesOf(e.species!).name);
   if (planted.length) parts.push(`种下了${[...new Set(planted)].join('、')}`);
-  if (n('harvest')) parts.push(`收获了 ${n('harvest')} 次花`);
+  if (n('harvest')) parts.push(`收获了 ${n('harvest')} 次`);
   if (n('feed')) parts.push('喂了鱼');
   if (n('fix')) parts.push(`处理了 ${n('fix')} 个小麻烦`);
   if (n('sign')) parts.push(`留了 ${n('sign')} 条言`);

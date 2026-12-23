@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { buildPlant, plantMaterial, PLANT_SCALE } from '../src/scene/plants';
-import { SPECIES, STAGE_AT, type Stage } from '../src/sim';
+import { CROPS, SPECIES, STAGE_AT, type Stage } from '../src/sim';
 
 // Many beds can be visible together. Bound geometry across seeds and life-cycle states,
 // including cut regrowth and dry plants, without fixing the artistic vertex layout.
-for (const { id: species } of SPECIES) {
+for (const { id: species } of [...SPECIES, ...CROPS]) {
   const budget = species === 'hydrangea' ? 4000 : 2900;
   for (const seed of [1, 7, 31, 100, 101, 102]) for (const stage of [0, 1, 2, 3, 4] as Stage[]) {
     for (const thirsty of [false, true]) for (const cut of [false, true]) {
@@ -16,7 +16,7 @@ for (const { id: species } of SPECIES) {
       assert.ok(bounds.min.z * PLANT_SCALE >= -0.62 && bounds.max.z * PLANT_SCALE <= 0.62, 'bounded bed footprint on Z');
       assert.equal(mesh.material, plantMaterial, 'all beds share the plant material');
       assert.equal(mesh.children.length, 0, 'flowers remain a single draw call');
-      assert.ok(Number.isFinite(height) && height > 0 && height < (species === 'sunflower' ? 2 : 1.5), 'finite, pickable plant height');
+      assert.ok(Number.isFinite(height) && height > 0 && height < (species === 'sunflower' || species === 'corn' ? 2 : 1.5), 'finite, pickable plant height');
       for (const attribute of ['position', 'normal', 'color']) {
         assert.ok(Array.from(geometry.getAttribute(attribute).array).every(Number.isFinite), `${species}: finite ${attribute}`);
       }
@@ -25,7 +25,7 @@ for (const { id: species } of SPECIES) {
   }
 }
 // A stage transition should not replace a tall generic sprout with a smaller plant.
-for (const { id: species } of SPECIES) {
+for (const { id: species } of [...SPECIES, ...CROPS]) {
   const grow = (stage: Stage, t: number) => {
     const { mesh, height } = buildPlant({ species, seed: 137, stage, t, thirsty: false });
     mesh.geometry.dispose();

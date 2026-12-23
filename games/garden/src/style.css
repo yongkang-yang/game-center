@@ -1153,3 +1153,39 @@ body[data-dog-follow] .garden-observation { bottom: calc(250px + env(safe-area-i
   .sc-dots button { transition: none; }
 }
 #demoBack { margin-top: 8px; }
+
+/* ---------- vegetables, locks and the main island's checklist ---------- */
+.seed-tabs { position: sticky; left: 0; z-index: 2; flex: none; display: flex; flex-direction: column; gap: 5px; padding-right: 6px; background: linear-gradient(90deg, var(--cream) 82%, transparent); }
+.seed-tabs button { flex: 1; min-width: 46px; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 9px; border: 1px solid var(--line); border-radius: 11px; background: var(--cream-2); color: var(--muted); font-weight: 800; font-size: 14px; position: relative; }
+.seed-tabs button.on { background: var(--green); border-color: var(--green); color: #fff; }
+.seed-tabs .lock { width: 12px; height: 12px; }
+.seed-tabs .fresh { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #e8893a; }
+.seed-art { position: relative; display: inline-flex; flex: none; }
+.seed-art .lock { position: absolute; right: -3px; bottom: 1px; width: 21px; height: 21px; padding: 4px; border-radius: 50%; background: #fff8ec; color: #a8641c; box-shadow: 0 1px 4px rgba(60, 40, 20, .35); }
+.seed.locked .seed-art img, .item.is-locked .seed-art img, .unlock-head .seed-art img { filter: grayscale(.65) opacity(.72); }
+.seed.locked:has(.lock) { opacity: 1; }
+.seed.locked:has(.lock) small { color: #8a5a1c; }
+.seed.locked:has(.lock):hover { border-color: #e3c08a; }
+.unlock-head { display: flex; align-items: center; gap: 14px; }
+.unlock-head .seed-art img { width: 84px; height: 84px; }
+.unlock-head .seed-art .lock { width: 28px; height: 28px; padding: 6px; }
+.unlock-head h2 { font-size: 19px; }
+.unlock-head p { font-size: 13.5px; line-height: 1.55; color: var(--muted); }
+.unlock-head p b { color: var(--wood-ink); }
+.unlock-next { padding: 10px 12px; border-radius: 12px; background: #fff6d8; border: 1px solid #f0d68a; font-size: 13px; line-height: 1.55; }
+.unlock-next b { display: block; font-size: 11px; letter-spacing: .1em; color: #8a6514; }
+.goal { margin: 6px 0 10px; padding: 12px 14px; border: 1px solid var(--paper-line); border-radius: 14px; background: #fffaf0; }
+.goal header { display: flex; align-items: baseline; justify-content: space-between; color: var(--wood-ink); font-size: 15px; }
+.goal header small { font-weight: 800; color: var(--green-d); }
+.goal-gains { margin: 6px 0 2px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.goal-steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 5px; }
+.goal-steps li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--muted); }
+.goal-steps i { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px dashed #d8c7a4; font: 800 11px/1 "Nunito", sans-serif; }
+.goal-steps b { flex: none; color: inherit; }
+.goal-steps span { margin-left: auto; text-align: right; font-size: 12px; }
+.goal-steps .is-done i { border: 0; background: var(--green); color: #fff; }
+.goal-steps .is-done b { color: var(--green-d); }
+.goal-steps .is-ready i, .goal-steps .is-site i, .goal-steps .is-building i { border: 0; background: #f0b64a; color: #5d4210; }
+.goal-steps .is-ready, .goal-steps .is-site, .goal-steps .is-building { color: var(--wood-ink); }
+.goal-steps .next { margin: 0 -8px; padding: 4px 8px; border-radius: 9px; background: #fff1cc; }
+.goal-tag { margin-left: 4px; background: #fdeccd !important; color: #8a5a1c !important; }

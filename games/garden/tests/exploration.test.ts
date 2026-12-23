@@ -85,7 +85,7 @@ act(harvest, [{ op: 'harvest', plots: [0, 1, 2] }]);
 assert.equal(stat(harvest, 'harvest')?.operations, 1);
 assert.equal(stat(harvest, 'harvest')?.units, 2);
 assert.deepEqual(stat(harvest, 'harvest')?.varieties, ['daisy', 'tulip']);
-assert.throws(() => act(harvest, [{ op: 'harvest', plots: [0] }]), /没有开好/);
+assert.throws(() => act(harvest, [{ op: 'harvest', plots: [0] }]), /没有可以收的/);
 assert.equal(stat(harvest, 'harvest')?.operations, 1);
 
 // Bloom cap (main): the second cut clears the plot and still counts as one effective harvest per cut.

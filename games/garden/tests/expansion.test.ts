@@ -251,7 +251,7 @@ assert.ok(PROJECTS.every((p) => p.hours >= 12 && p.hours <= 24), 'building takes
   assert.equal(step.kind, 'building');
   assert.match(step.title, /农场岛正在施工，还要 11 小时/);
 }
-// ---- the recommendation prefers the project closest to ready, and groups follow the map's regions ----
+// ---- the recommendation prefers what is paid for, then the next level, and groups follow the map's regions ----
 {
   const g = make();
   g.expansion.built.push({ project: 'farm', at: t0, by: ['a', 'b'], names: ['甲', '乙'] });
@@ -259,6 +259,9 @@ assert.ok(PROJECTS.every((p) => p.hours >= 12 && p.hours <= 24), 'building takes
   g.petals = 0; g.warehouse.stock = { egg: 6, wood: 20, stone: 10 };
   // the pigsty needs eggs the garden already holds; the land expansion still needs stone and petals
   assert.deepEqual(availableProjects(g).map(p => p.id).sort(), ['home_land', 'pigsty']);
+  // the main island's next level comes first; whatever is already paid for still wins
+  assert.equal(recommendedProject(g)?.id, 'home_land');
+  g.petals = projectOf('pigsty')!.petals;
   assert.equal(recommendedProject(g)?.id, 'pigsty');
   assert.deepEqual(byRegion(availableProjects(g)).map(group => group.label), ['庄园']);
 }

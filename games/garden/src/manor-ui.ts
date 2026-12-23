@@ -6,9 +6,10 @@ import {
   projectOf, availableProjects, remaining, stonesMissing, buildProgress, deliveredShare,
   ANIMALS, animalState, canMilk, hensOut, farmHas, hasFarm, farmNight, HOUR,
 } from './sim';
-import { homeProject, homeLv3Milestones, homeTierLabel, homeDone, manorLv3Project } from './home-expansion';
-import { activeSites, homeSubproject, siteUsesSharedFoundation, type ProjectInfo, type Site } from './expansion';
+import { homeProject, homeLv3Milestones, homeTierLabel, manorLv3Project, MANOR_LV3_OPTIONAL } from './home-expansion';
+import { activeSites, isBuilt, homeSubproject, siteUsesSharedFoundation, type ProjectInfo, type Site } from './expansion';
 import { affordable, byRegion, nextStep, projectCosts, recommendedProject, waitingProjects, type CostLine, type GuideStep } from './construction-guide';
+import { goalHtml, homeGoal, LEVEL_TAG, towardsNextLevel } from './home-goal';
 import { addNeeds, type Need } from './needs';
 
 export interface ManorContext {
@@ -77,16 +78,17 @@ export function setupManor(ctx: ManorContext) {
     return `<section class="plan-guide is-${step.kind}" aria-label="建设的下一步"><div><small>下一步</small><b>${esc(step.title)}</b>${step.detail ? `<span>${esc(step.detail)}</span>` : ''}</div>${button}</section>`;
   }
   function progressHtml(g: Garden) {
+    const goal = homeGoal(g);
     const tier = homeTierLabel(g);
+    if (goal) return `<div class="plan-progress"><b>现在是${tier}</b></div>${goalHtml(goal)}`;
     const step = (done: boolean, name: string) => `<span class="plan-step${done ? ' done' : ''}">${done ? '✓' : '○'} ${name}</span>`;
-    const steps = [step(homeDone(g, 'home_land'), '地皮'), step(homeDone(g, 'home_cottage'), '小屋'), step(homeDone(g, 'home_pond'), '池塘')];
-    if (tier === '三级扩建中' || homeDone(g, 'home_landscape')) steps.push(step(homeDone(g, 'home_final_land'), '最后一圈地皮'), step(homeDone(g, 'home_landscape'), '环岛景观'));
+    const steps = MANOR_LV3_OPTIONAL.map(id => step(isBuilt(g, id), projectOf(id)!.name));
     return `<div class="plan-progress"><b>${tier}</b>${steps.join('')}</div>`;
   }
   function projectCard(g: Garden, p: ProjectInfo, recommended: boolean) {
     const costs = projectCosts(g, p), ready = affordable(costs);
     return `<div class="item plan-card${recommended ? ' rec' : ''}${ready ? ' ready' : ''}"><div class="item-t">
-      <b>${esc(p.name)}${recommended ? `<em class="plan-tag">${ready ? '可以开工' : '建议先建'}</em>` : ''}</b>
+      <b>${esc(p.name)}${recommended ? `<em class="plan-tag">${ready ? '可以开工' : '建议先建'}</em>` : ''}${towardsNextLevel(g, p.id) ? `<em class="plan-tag goal-tag">${LEVEL_TAG(g)}</em>` : ''}</b>
       <small>${esc(p.blurb)}</small>
       <span class="plan-costs">${costChips(costs)}<span class="cost time">⏱ 约 ${p.hours} 小时</span></span>
       </div>
@@ -126,6 +128,10 @@ export function setupManor(ctx: ManorContext) {
   /** The blackboard's 建设 page: the building site or the projects that can start, and what is built. */
   const planPageHtml = () => { const g = ctx.garden(); return g ? `<div class="plan">${planHtml(g, ctx.now())}</div>` : ''; };
   const showPlan = () => ctx.openConstruction();
+  const goalText = (g: Garden, name: string) => {
+    const goal = homeGoal(g);
+    return goal ? `🪧 主岛${goal.level === 2 ? '二级' : '三级'}还差 ${goal.total - goal.done} 项 · 下一步：${name}` : `🪧 下一个建设：${name} · 看看还差什么`;
+  };
 
   // ---------- the farm's cards ----------
   function animalHtml(g: Garden, id: string, t: number) {
@@ -235,7 +241,7 @@ export function setupManor(ctx: ManorContext) {
       // Any other startable project: a gold chip once it is paid for, or a quiet pointer when nothing is being built.
       const rec = recommendedProject(g, available);
       if (rec && affordable(projectCosts(g, rec))) out.push({ id: 'plan', tone: 'gold', priority: 45, text: `🪧 材料够了，可以开始盖${rec.name}`, run: showPlan });
-      else if (rec && !activeSites(g.expansion).length) out.push({ id: 'plan', tone: '', priority: 18, text: `🪧 下一个建设：${rec.name} · 看看还差什么`, run: showPlan });
+      else if (rec && !activeSites(g.expansion).length) out.push({ id: 'plan', tone: '', priority: 18, text: goalText(g, rec.name), run: showPlan });
     }
     if (hasFarm(g)) {
       const hungry = (['hen', 'pig', 'cow'] as AnimalKind[]).filter((k) => g.farm.animals.some((a) => a.kind === k && animalState(a, t).hungry));

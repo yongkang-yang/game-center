@@ -5,7 +5,8 @@
 import { Color, Mesh, MeshStandardMaterial, DoubleSide, IcosahedronGeometry, MeshBasicMaterial } from 'three';
 import parts from './flower-parts.json';
 import { Geo, Rand, P, V3 } from './artisan';
-import { SpeciesId, Stage, speciesOf, STAGE_AT } from '../sim';
+import { cropOf, SpeciesId, Stage, speciesOf, STAGE_AT, type CropId } from '../sim';
+import { CROP_BUILDERS } from './vegetables';
 
 /** Plants are modelled in the art-study units; this maps them onto our slightly tighter plot grid. */
 export const PLANT_SCALE = 0.86;
@@ -459,7 +460,8 @@ export function buildPlant(look: Look): { mesh: Mesh; height: number } {
   mound(c);
   if (look.stage > 0 || look.cut) {
     // Use the same roots, stem count and seed from the first leaves through regrowth.
-    BUILDERS[sp.look as LookId](c, look.species);
+    if (cropOf(look.species)) CROP_BUILDERS[sp.look as CropId](c);
+    else BUILDERS[sp.look as LookId](c, look.species);
   }
 
   // Pale cut faces distinguish a trimmed crown from a newly planted seedling.
