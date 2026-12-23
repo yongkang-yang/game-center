@@ -34,10 +34,10 @@ import {
   MOUSE, TOUCH, NeutralToneMapping, PCFShadowMap, SRGBColorSpace, CanvasTexture, MathUtils, Sprite, SpriteMaterial, AdditiveBlending,
 } from 'three';
 import { pixelRatioFor, RES_STEP } from '../pacing';
-import { solarTimes } from '../solar';
+import { noonAltitude, solarTimes } from '../solar';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { paint, jitter, place, merge, rng } from './lowpoly';
-import { ROWS, COLS, PLOTS, MAIN_PLOTS, DecorKind, ProblemKind, HappeningKind, FishKind, POND, ALL, COTTAGE_AT, cottagePoint } from '../sim';
+import { DEFAULT_LOC, ROWS, COLS, PLOTS, MAIN_PLOTS, DecorKind, ProblemKind, HappeningKind, FishKind, POND, ALL, COTTAGE_AT, cottagePoint } from '../sim';
 import { Pond, POND_C } from './pond';
 import { Geo, lanternGlowY, Rand, P } from './artisan';
 import * as art from './scenery';
@@ -69,7 +69,7 @@ import { GRASS_BY_SEASON } from './scenery';
 import type { TreeKind } from '../sim';
 import { WeatherFx } from './weatherfx';
 import { withLightPools, lightPools, POOL_COUNT } from './light-pools';
-import { shadowFrame, wetnessStep, particleLight, moonStrength, frostCover, lampFlicker, poolStrength, poolRadius, moonlight, RAIN_STRENGTH, SHADOW_HALF_MAX, type ShadowFrame } from './sky-light';
+import { shadowFrame, wetnessStep, particleLight, moonStrength, frostCover, sunPeak, lampFlicker, poolStrength, poolRadius, moonlight, RAIN_STRENGTH, SHADOW_HALF_MAX, type ShadowFrame } from './sky-light';
 import type { WeatherKind } from '../sim';
 import { NoteHints } from './note-hints';
 import { driftSteam } from './decor-crafts';
@@ -354,8 +354,8 @@ export class World {
   private lighthouseIsle: Group | null = null;
   private fx: { obj: Object3D; t: number; life: number; vy: number[] }[] = [];
   hourOverride: number | null = null;
-  /** `?month=` also previews that month's sunrise/sunset, matching the season preview. */
-  solarMonthOverride: number | null = null;
+  /** A previewed day (`?date=`, `?month=`) also sets the sun's times and height, matching the season preview. */
+  dateOverride: Date | null = null;
   /** Garden weather location; sunrise/sunset drive the daylight when set (BD-338). */
   private loc: { lat: number; lon: number } | null = null;
   private locKey = '';
@@ -1828,13 +1828,11 @@ export class World {
 
   /** Local hour of day as shown (respects ?h= override). */
   get hour() { const d = new Date(); return this.hourOverride ?? d.getHours() + d.getMinutes() / 60; }
-  /** Real sunrise/sunset for the garden's location and date, or fixed hours (06:30 / 18:00) without one. */
+  /** Real sunrise/sunset for the garden's location and date, or fixed hours (06:30 / 18:00) without one, and how high the sun climbs. */
   private solar() {
-    const now = new Date();
-    const m = this.solarMonthOverride;
-    const date = m && m >= 1 && m <= 12 ? new Date(now.getFullYear(), m - 1, 15, 12) : now;
+    const date = this.dateOverride ?? new Date();
     const s = this.loc ? solarTimes(this.loc.lat, this.loc.lon, date) : null;
-    return { sr: s?.sunrise ?? 6.5, ss: s?.sunset ?? 18 };
+    return { sr: s?.sunrise ?? 6.5, ss: s?.sunset ?? 18, peak: sunPeak(noonAltitude(this.loc?.lat ?? DEFAULT_LOC.lat, date)) };
   }
   setLocation(lat: number | null | undefined, lon: number | null | undefined) {
     const ok = typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon);
@@ -1843,6 +1841,11 @@ export class World {
     this.locKey = key;
     this.loc = ok ? { lat: lat!, lon: lon! } : null;
     this.applyTime(true);
+  }
+  /** How bright the sky looks behind text, 0 black .. 1 white. */
+  get skyBrightness() {
+    const lum = (c: Color) => { const [r, g, b] = c.getStyle().match(/[\d.]+/g)!.map(Number); return (r * 0.299 + g * 0.587 + b * 0.114) / 255; };
+    return (lum(this.skyMat.uniforms.top.value) + lum(this.skyMat.uniforms.horizon.value)) / 2;
   }
   get night() { const { sr, ss } = this.solar(); const h = this.hour; return h >= ss + 1.5 || h < sr - 0.5; }
 
@@ -2084,7 +2087,7 @@ export class World {
     const hour = this.hourOverride ?? d.getHours() + d.getMinutes() / 60;
     if (!force && Math.abs(hour - this.lastPal) < 0.02) return;
     this.lastPal = hour;
-    const { sr, ss } = this.solar();
+    const { sr, ss, peak } = this.solar();
     const night = hour >= ss + 1.5 || hour < sr - 0.5;
     const clear = night ? 0 : clearDay(hour, this.overcast, sr, ss);
     const base = palette(hour, keysFor(sr, ss));
@@ -2104,8 +2107,8 @@ export class World {
     // sun path: rises in the east (+x), sets in the west; at night the "sun" is the moon, high and cool
     const day = hour >= sr && hour <= ss;
     const t = day ? (hour - sr) / Math.max(0.1, ss - sr) : ((hour - ss + 24) % 24) / Math.max(0.1, 24 - (ss - sr));
-    // the winter sun stays low all day, so shadows run long across the snow-pale lawn
-    const elev = Math.sin(t * Math.PI) * (day ? (this.season === 'winter' ? 0.52 : 0.84) : 0.9) + 0.14;
+    // the noon sun follows the year: high with short shadows at midsummer, low with long ones at midwinter
+    const elev = Math.sin(t * Math.PI) * (day ? peak - 0.14 : 0.9) + 0.14;
     // By day the sun crosses the front of the garden, over the camera's shoulder: walls, roofs and flowers facing the
     // view are lit, and shadows fall back across the lawn. The moon stays behind the island and rims it from there.
     const dir = this.sunDir;
