@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { Box3, Group, Mesh, MeshStandardMaterial } from 'three';
+import { Box3, BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from 'three';
+import { repaintShell } from '../src/scene/shell-paint';
 import { addCottageOpenings, frontDoor, LV2_OPENINGS, LV3_OPENINGS, type Opening } from '../src/scene/cottage-openings';
 
 
@@ -36,4 +37,17 @@ for (const [label, openings] of [['lv2', LV2_OPENINGS], ['lv3', LV3_OPENINGS]] a
 const lv3Door = frontDoor(LV3_OPENINGS);
 assert.equal(frontDoor(LV2_OPENINGS).name, 'front-door');
 assert.ok(Math.abs(lv3Door.u + .081) < .01);
+
+// Repainting: green bled onto a broad wall is cleaned to one plaster tone, while small modelled ivy stays ivy.
+const wallTri = [0, 1, 0, 1, 1, 0, 0, 2, 0], ivyTri = [0, 1, .1, .03, 1, .12, 0, 1.03, .11];
+const painted = new BufferGeometry()
+  .setAttribute('position', new Float32BufferAttribute([...wallTri, ...ivyTri], 3))
+  .setAttribute('color', new Float32BufferAttribute([.2, .5, .1, .2, .5, .1, .8, .7, .5, .2, .5, .1, .2, .5, .1, .2, .5, .1], 3));
+const wall = new Mesh(painted, new MeshStandardMaterial({ vertexColors: true }));
+wall.updateMatrixWorld(true);
+const ivyFaces = repaintShell(wall), tone = wall.geometry.getAttribute('color'), face = (k: number) => new Color().fromBufferAttribute(tone, k);
+assert.equal(ivyFaces.length, 1, 'only the modelled ivy is returned for leaves');
+assert.ok(face(0).equals(face(1)) && face(1).equals(face(2)), 'one clean tone per wall face');
+assert.ok(face(0).r > face(0).g && face(0).g > face(0).b, 'the wall is warm plaster, not green');
+assert.ok(face(3).g > face(3).r, 'the ivy keeps its green');
 console.log('cottage openings: measured kits, glass in front of paint, budget passed');

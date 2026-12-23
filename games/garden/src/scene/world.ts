@@ -608,8 +608,8 @@ export class World {
     if (!porch) return;
     this.facade.decorations.visible = false;
     const lv3 = this.home.hasLv3Exterior;
-    const [signY, signOut] = lv3 ? [1.16, .12] : this.home.hasLv2Exterior ? [1.18, -.09] : [1.56, .95]; // Lv2: under the gable window, over the porch
-    this.facade.sign.position.copy(this.home.exteriorPoint(porch.door.x, signY, porch.door.z + signOut));
+    const [signY, signOut] = lv3 ? [1.03, -.14] : this.home.hasLv2Exterior ? [1.18, -.09] : [1.56, .95]; // Lv2: under the gable window, over the porch
+    this.facade.sign.position.copy(this.home.exteriorPoint(lv3 ? -.075 : porch.door.x, signY, porch.door.z + signOut));
     const light = lv3 ? this.home.exteriorPoint(-.44, 1.35, 1.75) : this.home.exteriorPoint(0, 1.6, 2.3);
     this.porchLight?.position.copy(this.home.group.localToWorld(light));
     const board = this.home.exteriorPoint(-.92, porch.floorY, 1.98);
@@ -2201,7 +2201,7 @@ export class World {
     this.windowMat.emissiveIntensity = 0.3 + p.glow * 0.9;
     this.lanternMat.emissiveIntensity = 0.25 + p.glow * 1.0;
     for (const sp of this.glowSprites) (sp.material as SpriteMaterial).opacity = p.glow * 0.3;
-    for (const l of this.lampLights) l.intensity = p.glow * 3.4;
+    for (const l of this.lampLights) l.intensity = p.glow * 2.8;
     if (this.porchLight) this.porchLight.intensity = p.glow * (this.home.hasLv3Exterior ? 1.1 : 2);
     this.renderer.toneMappingExposure = p.exposure;
     gpu.day.value = Math.max(0, 1 - p.glow * 1.2) * (1 - 0.7 * this.overcast);
