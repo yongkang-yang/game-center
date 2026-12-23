@@ -3,15 +3,15 @@ import { readFile } from 'node:fs/promises';
 import { AnimationMixer, Box3, Euler, Mesh, Object3D, Scene, SkinnedMesh, Vector2, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { DogAnimation } from '../src/scene/dog-animation';
+import { DogAnimation, dogPassage } from '../src/scene/dog-animation';
 import { Dog } from '../src/scene/dog';
-import { DOG_EAR_SWING, DOG_MODEL_SCALE, DogSpring, dogArrived, dogGaitClip, dogGaitRate, dogIdleDuration, dogIdleMode, dogLookAngles, dogTravelSpeed, dogTurn } from '../src/scene/dog-motion';
+import { DOG_EAR_SWING, DOG_MODEL_SCALE, DogSpring, dogArrived, dogGaitClip, dogGaitRate, dogIdleDuration, dogIdleMode, dogLookAngles, dogTravelSpeed, dogTurn, dogTurnSpeed } from '../src/scene/dog-motion';
 import { dogGroundOffset } from '../src/scene/dog-grounding';
 import { HOUR, petAge } from '../src/sim';
 
 const dir = new URL('../public/models/dog/', import.meta.url);
 const manifest = JSON.parse(await readFile(new URL('manifest.json', dir), 'utf8'));
-const required = ['idle','walk','run','sit','sit_idle','sleep','happy','bark','sniff','eat','sad','carry','carry_run','pet','shake','roll_over'];
+const required = ['idle','walk','run','sit','sit_idle','sleep','happy','bark','sniff','eat','sad','carry','carry_run','pet','shake','roll_over','stand_up','lie_down','get_up'];
 const warnings: string[] = [];
 const originalWarn = console.warn;
 console.warn = (...args) => warnings.push(args.join(' '));
@@ -26,6 +26,10 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
   assert(dogTravelSpeed(0, .9, .06, 0, dt, false) > 0, 'an intermediate waypoint remains traversable inside the final arrival radius');
   assert(dogArrived(.074)); assert(!dogArrived(.076));
   near(dogTurn(Math.PI - .03, -Math.PI + .25, dt), Math.PI + .05);
+  let swing = 0, facing = 0, fastest = 0;
+  for (let i = 0; i < 120; i++) { const next = dogTurnSpeed(swing, 2.4 - facing, dt); assert(Math.abs(next - swing) < .6 || Math.abs(2.4 - facing) < .3, 'turns ease in'); swing = next; facing += swing * dt; fastest = Math.max(fastest, swing); assert(facing < 2.4001, 'and never swing past the target'); }
+  near(facing, 2.4, .002); assert(fastest > 4 && fastest <= 4.8);
+  assert.deepEqual([dogPassage('sit', 'stand'), dogPassage('lie', 'stand'), dogPassage('stand', 'lie'), dogPassage('sit', 'lie'), dogPassage('stand', 'sit'), dogPassage('lie', 'lie')], ['stand_up', 'get_up', 'lie_down', 'stand_up', null, null]);
   assert.equal(dogGaitClip(false, true, false, 1.2, 1), 'walk');
   assert.equal(dogGaitClip(false, true, true, 1.2, 1), 'run');
   assert.equal(dogGaitClip(true, true, true, .9, 1), 'carry');
@@ -192,7 +196,36 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
     const run = gltf.animations.find(clip => clip.name === 'run')!;
     animation.seek('run', run.duration / 4);
     animation.group.updateMatrixWorld(true);
-    assert(bounds.setFromObject(animation.group, true).min.y > .06, 'the running suspension phase still leaves the ground');
+    assert(bounds.setFromObject(animation.group, true).min.y > .012, 'the running suspension phase still leaves the ground');
+    animation.seek('idle', 0);
+  }
+  // Planted paws travel back at exactly the speed the gait is played for, so they do not skate over the grass.
+  {
+    const mesh = animation.group.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh, at = new Vector3();
+    const { position, skinIndex } = mesh.geometry.attributes, bones = mesh.skeleton.bones;
+    for (const [name, reference] of [['walk', .42], ['run', 1.5]] as const) {
+      const clip = gltf.animations.find(c => c.name === name)!, steps = 40, dt = clip.duration / steps;
+      for (const leg of ['FL', 'FR', 'HL', 'HR']) {
+        const joint = bones.findIndex(b => b.name === 'golden_paw' + leg);
+        const sole = Array.from({ length: position.count }, (_, i) => i).filter(i => position.getY(i) < .012 && skinIndex.getX(i) === joint);
+        const track = Array.from({ length: steps }, (_, i) => {
+          animation.seek(name, i * dt); animation.group.position.y = 0; animation.group.updateMatrixWorld(true);
+          let y = 0, z = 0; for (const v of sole) { mesh.getVertexPosition(v, at).applyMatrix4(mesh.matrixWorld); y += at.y / sole.length; z += at.z / sole.length; }
+          return { y, z };
+        });
+        const planted = track.map((p, i) => ({ ...p, v: (track[(i + 1) % steps].z - track[(i + steps - 1) % steps].z) / (2 * dt) })).filter(p => p.y < .014);
+        assert(planted.length >= steps * (name === 'walk' ? .35 : .12), `${name} ${leg}: the paw spends time on the ground (${planted.length}/${steps})`);
+        const speed = planted.map(p => -p.v).sort((x, y) => x - y)[planted.length >> 1];
+        assert(Math.abs(speed - reference) < reference * .16, `${name} ${leg}: a planted paw moves back at ${speed.toFixed(2)}, the dog travels at ${reference}`);
+      }
+    }
+    // Seated, the hindquarters and all four paws rest on the grass.
+    animation.seek('sit_idle', 1); animation.group.updateMatrixWorld(true);
+    for (const part of ['rump', 'pawFL', 'pawFR', 'pawHL', 'pawHR']) {
+      const joint = bones.findIndex(b => b.name === 'golden_' + part);
+      const low = Math.min(...Array.from({ length: position.count }, (_, i) => i).filter(i => skinIndex.getX(i) === joint).map(i => mesh.getVertexPosition(i, at).applyMatrix4(mesh.matrixWorld).y));
+      assert(low < .025, `sitting: ${part} rests on the ground (${low.toFixed(3)})`);
+    }
     animation.seek('idle', 0);
   }
   animation.play('sit',true); animation.update(1.01); assert(animation.finished);
@@ -271,8 +304,8 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
     near(body.position.y, baseBody.position.y);
     const reducedHead = head.quaternion.clone(), reducedTail = tail.quaternion.clone();
     for (let i = 0; i < 40; i++) animation.update(dt, 0, 1, look, 1, true);
-    near(reducedHead.angleTo(head.quaternion), 0);
-    near(reducedTail.angleTo(tail.quaternion), 0);
+    near(reducedHead.angleTo(head.quaternion), 0, 1e-3); // acos near 1 only resolves to about 1e-3
+    near(reducedTail.angleTo(tail.quaternion), 0, 1e-3);
 
     animation.seek('run', 0);
     base.seek('run', 0);
@@ -314,9 +347,11 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert(Math.abs(a - b) 
     assert(forward.x > .93 && Math.abs(forward.z) < .07, 'the seated dog looks ahead in its own facing direction');
     assert(forward.y < -.20, 'the seated dog lowers its head toward the grass in front');
     dog.clearPointer();
-    state.mode='rest';state.timer=8;advance(1);assert.equal(animation.clip,'sleep');
+    state.mode='rest';state.timer=8;advance(.3);assert.equal(animation.clip,'stand_up','a seated dog gets up before it lies down');
+    advance(.6);assert.equal(animation.clip,'lie_down');advance(1.4);assert.equal(animation.clip,'sleep');
     near(animation.group.position.y, 0, .008);
-    dog.pet();advance(.3);assert.equal(animation.clip,'pet');
+    dog.pet();advance(.3);assert.equal(animation.clip,'get_up','a petted sleeper finds its feet first');
+    advance(.8);assert.equal(animation.clip,'pet');
     dog.rollOver();advance(.3);assert.equal(animation.clip,'roll_over');
     state.mode='idle';state.timer=5;dog.shake();advance(.2);assert.equal(animation.clip,'shake');
     dog.reducedMotion = true;

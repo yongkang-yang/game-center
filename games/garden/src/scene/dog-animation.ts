@@ -3,10 +3,22 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { loadModel } from '../loading';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { DOG_EAR_SWING, DogSpring, dogGaitRate, dogLimitGaze, isDogGait } from './dog-motion';
+import { DogEyes } from './dog-eyes';
 import { DogGrounding, dogGroundOffset } from './dog-grounding';
 
 export type DogClip = 'idle' | 'walk' | 'run' | 'sit' | 'sit_idle' | 'sleep' | 'happy' | 'bark'
-  | 'sniff' | 'eat' | 'sad' | 'carry' | 'carry_run' | 'pet' | 'shake' | 'roll_over';
+  | 'sniff' | 'eat' | 'sad' | 'carry' | 'carry_run' | 'pet' | 'shake' | 'roll_over' | 'stand_up' | 'lie_down' | 'get_up';
+
+/** How the dog holds itself in a clip. Changing posture plays the movement in between instead of melting one pose into another. */
+export type DogPosture = 'stand' | 'sit' | 'lie';
+export const dogPosture = (clip: DogClip | null): DogPosture =>
+  clip === 'sit' || clip === 'sit_idle' ? 'sit' : clip === 'sleep' || clip === 'sad' || clip === 'lie_down' ? 'lie' : 'stand';
+/** The clip that leads from one posture to another; sitting down is itself a clip. */
+export function dogPassage(from: DogPosture, to: DogPosture): DogClip | null {
+  if (from === to || to === 'sit') return from === 'lie' && to === 'sit' ? 'get_up' : null;
+  if (to === 'lie') return from === 'sit' ? 'stand_up' : 'lie_down';
+  return from === 'sit' ? 'stand_up' : 'get_up';
+}
 let template: Promise<GLTF> | null = null;
 
 /** One golden for every age: puppies are the same dog scaled down (see Dog.setState). */
@@ -25,9 +37,9 @@ interface ClipBlend {
   from: number;
 }
 
-const grounded = new Set(['idle', 'walk', 'carry', 'sit', 'sit_idle', 'sleep', 'sad', 'sniff', 'eat']);
+const grounded = new Set(['idle', 'walk', 'carry', 'sit', 'sit_idle', 'sleep', 'sad', 'sniff', 'eat', 'stand_up', 'lie_down', 'get_up']);
 const attentive = new Set(['idle', 'sit_idle', 'pet', 'walk', 'sad']);
-const extended = new Set(['sleep', 'sad', 'roll_over']);
+const extended = new Set(['sleep', 'sad', 'roll_over', 'lie_down', 'get_up']);
 
 export const DOG_SLEEP_CYCLE = 24;
 const ease = MathUtils.smoothstep;
@@ -68,6 +80,12 @@ export class DogAnimation {
   private head: BoneOffset;
   private torso: BoneOffset;
   private forepaw: BoneOffset;
+  private chest: BoneOffset;
+  private neck: BoneOffset;
+  private rump: BoneOffset;
+  private tip: BoneOffset;
+  private eyes: DogEyes;
+  private bend = new DogSpring();
   private leftEar: BoneOffset;
   private rightEar: BoneOffset;
   private tail: BoneOffset;
@@ -102,6 +120,11 @@ export class DogAnimation {
     this.head = new BoneOffset(group.getObjectByName('golden_head'));
     this.torso = new BoneOffset(group.getObjectByName('golden_body'));
     this.forepaw = new BoneOffset(group.getObjectByName('golden_pawFL'));
+    this.chest = new BoneOffset(group.getObjectByName('golden_chest'));
+    this.neck = new BoneOffset(group.getObjectByName('golden_neck'));
+    this.rump = new BoneOffset(group.getObjectByName('golden_rump'));
+    this.tip = new BoneOffset(group.getObjectByName('golden_tip'));
+    this.eyes = new DogEyes(group.getObjectByName('golden_head'));
     this.leftEar = new BoneOffset(group.getObjectByName('golden_earL'));
     this.rightEar = new BoneOffset(group.getObjectByName('golden_earR'));
     this.tail = new BoneOffset(group.getObjectByName('golden_tail'));
@@ -126,7 +149,7 @@ export class DogAnimation {
     next.action.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity);
     next.action.clampWhenFinished = once;
     this.blendTime = 0;
-    this.blendDuration = !previous ? 0 : name === 'sit_idle' ? .16 : name === 'sleep' || previous.name === 'sleep' ? .48 : .28;
+    this.blendDuration = !previous ? 0 : name === 'sit_idle' ? .16 : name === 'sleep' || previous.name === 'sleep' ? .48 : previous.name === 'lie_down' ? .4 : .28;
     if (!previous) next.weight = 1;
     for (const blend of this.blends) blend.from = blend.weight;
     next.action.setEffectiveWeight(next.weight).play();
@@ -146,12 +169,13 @@ export class DogAnimation {
   seek(name: DogClip, time: number, once = false) {
     this.restorePose();
     this.mixer.stopAllAction();
-    for (const blend of this.blends) blend.weight = 0;
+    for (const blend of this.blends) { blend.weight = 0; blend.action.setEffectiveTimeScale(1); }
     this.current = null; this.clip = null;
     this.cushionHeight = 0; this.group.position.y = this.floorY;
     this.gazeWeight = 0; this.gaze.set(0, 0);
     this.ears.reset(); this.rightEarSpring.reset(); this.idleDetailTime = 0; this.wag.reset(); this.wagPhase = 0;
-    this.runLean.reset(); this.runEffort.reset();
+    this.runLean.reset(); this.runEffort.reset(); this.bend.reset();
+    this.eyes.set(Number(name === 'sleep'));
     this.play(name, once); this.mixer.setTime(time);
     if (name === 'sleep') this.sleepTime = time % DOG_SLEEP_CYCLE;
     this.placeOnGround(Number(grounded.has(name)), 0);
@@ -191,8 +215,9 @@ export class DogAnimation {
     else {
       this.gazeWeight = 0;
       this.ears.reset(); this.rightEarSpring.reset(); this.wag.reset();
-      this.runLean.reset(); this.runEffort.reset();
+      this.runLean.reset(); this.runEffort.reset(); this.bend.reset();
     }
+    this.eyes.update(dt, MathUtils.smoothstep(sleepWeight, .35, 1), reduced);
     this.placeOnGround(groundWeight, sleepWeight * this.cushionHeight);
   }
 
@@ -216,6 +241,13 @@ export class DogAnimation {
     if (effort || bank || sleepWeight) {
       this.torso.apply(this.offset.setFromEuler(this.angles.set(stridePitch + breath, 0, -bank - .23 * tuck)));
       this.forepaw.apply(this.offset.setFromEuler(this.angles.set(.14 * tuck + .11 * dream, 0, 0)));
+    }
+    // The spine leads into a turn: the forehand and neck bend towards it, the hindquarters follow.
+    const bend = this.bend.update(moving ? MathUtils.clamp(turnRate * .055, -.20, .20) * gaitWeight : 0, 9, dt);
+    if (Math.abs(bend) > .002) {
+      this.chest.apply(this.offset.setFromEuler(this.angles.set(0, bend * .7, 0)));
+      this.neck.apply(this.offset.setFromEuler(this.angles.set(0, bend, 0)));
+      this.rump.apply(this.offset.setFromEuler(this.angles.set(0, -bend * .6, 0)));
     }
     this.idleDetailTime += dt;
     const relaxed = clip === 'idle' || clip === 'sit_idle' ? weight : 0;
@@ -263,6 +295,7 @@ export class DogAnimation {
     const wag = this.wag.update(mood, 6, dt);
     this.wagPhase += dt * (3 + 8 * wag);
     this.tail.apply(this.offset.setFromEuler(this.angles.set(0, Math.sin(this.wagPhase) * .32 * wag + .04 * dream - bank, 0)));
+    this.tip.apply(this.offset.setFromEuler(this.angles.set(0, Math.sin(this.wagPhase - .9) * .30 * wag - bend, 0)));
   }
 
   private placeOnGround(weight: number, cushion: number) {
@@ -270,7 +303,7 @@ export class DogAnimation {
   }
 
   private restorePose() {
-    this.torso.restore();
+    this.torso.restore(); this.chest.restore(); this.neck.restore(); this.rump.restore(); this.tip.restore();
     this.forepaw.restore();
     this.head.restore();
     this.leftEar.restore();

@@ -1,11 +1,11 @@
 {
-  "format": "Duet Garden animated golden retriever v8 (shared skinned rig with articulated paws)",
+  "format": "Duet Garden animated golden retriever v9 (jointed legs, three-part spine, planted paws)",
   "forward": "+Z",
   "up": "+Y",
   "game_scale": 1.8,
   "normalized_assets": true,
   "animation_fps": 24,
-  "animation_source": "assets/garden/blender/golden-clips/ (clips) + assets/garden/blender/golden-retriever-ai.glb (mesh); rebuild with games/garden/scripts/build-golden.sh",
+  "animation_source": "games/garden/scripts/golden-clips.mjs (body clips) + assets/garden/blender/golden-clips/ (mouth clips) + assets/garden/blender/golden-retriever-ai.glb (mesh); rebuild with games/garden/scripts/build-golden.sh",
   "clips": {
     "idle": {
       "duration": 8,
@@ -13,12 +13,12 @@
       "in_place": true
     },
     "walk": {
-      "duration": 1.25,
+      "duration": 1,
       "loop": true,
       "in_place": true
     },
     "run": {
-      "duration": 0.6667,
+      "duration": 0.5,
       "loop": true,
       "in_place": true
     },
@@ -63,12 +63,12 @@
       "in_place": true
     },
     "carry": {
-      "duration": 1.25,
+      "duration": 1,
       "loop": true,
       "in_place": true
     },
     "carry_run": {
-      "duration": 0.6667,
+      "duration": 0.5,
       "loop": true,
       "in_place": true
     },
@@ -101,6 +101,21 @@
       "duration": 2,
       "loop": true,
       "in_place": true
+    },
+    "stand_up": {
+      "duration": 0.6,
+      "loop": false,
+      "in_place": true
+    },
+    "lie_down": {
+      "duration": 1,
+      "loop": false,
+      "in_place": true
+    },
+    "get_up": {
+      "duration": 0.8,
+      "loop": false,
+      "in_place": true
     }
   },
   "ages": "puppy → grown is the same model scaled by Dog.setState (size 0.55 → 1)",
@@ -110,17 +125,20 @@
     "animations": [
       "idle",
       "walk",
+      "carry",
       "run",
+      "carry_run",
       "sit",
       "sit_idle",
+      "stand_up",
+      "lie_down",
+      "get_up",
       "sleep",
-      "happy",
-      "bark",
+      "sad",
       "sniff",
       "eat",
-      "sad",
-      "carry",
-      "carry_run",
+      "happy",
+      "bark",
       "pet",
       "shake",
       "roll_over",

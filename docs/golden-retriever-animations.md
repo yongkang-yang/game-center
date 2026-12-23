@@ -1,38 +1,38 @@
-# 金毛动作资产
+# Golden retriever animation
 
-三个年龄阶段使用已确认的积木金毛模型。动画源文件为 `assets/garden/blender/golden-retriever-animated.blend`，场景名为 **Duet Garden - Golden Retriever Animations**。原有静态源文件保持不变。动画采用独立部件的刚性关节和原有嘴部骨骼，额外加入 `squint` 眯眼形态键与嘴部叼球挂点。
+One model serves every age; `Dog.setState` scales it. Mesh: `assets/garden/blender/golden-retriever-ai.glb`. Skeleton and clips: `games/garden/scripts/golden-clips.mjs`. Rebuild with `bash games/garden/scripts/build-golden.sh` (Node only, about ten seconds).
 
-## 动作片段
+## Skeleton
 
-| 片段 | 时长（秒） | 播放方式 |
+- Spine: `golden_body` → `golden_chest` and `golden_rump`; `golden_neck` → `golden_head` → jaw, ears, carry socket; `golden_tail` → `golden_tip`.
+- Front leg: `golden_leg` (shoulder), `golden_shin` (elbow), `golden_paw` (wrist). Hind leg: hip, stifle, `golden_knee` (hock), toes.
+
+## Authoring a clip
+
+A pose places the trunk (either `root` and `pitch`, or the heights of the shoulder and hip) and says where each paw stands. Two-bone IK finds the leg angles, so a planted paw does not move while the body shifts over it. Gaits describe one paw's stride; on the ground it travels back at the reference speed in `GAIT`, which must match `dogGaitRate` in `dog-motion.ts`.
+
+The build prints the worst distance a leg could not reach. A large value means a pose asks for too long a leg.
+
+## Clips
+
+| Clip | Seconds | Notes |
 | --- | ---: | --- |
-| idle | 8 | 循环：呼吸、左右看、摇尾、眨眼 |
-| walk | 1.25 | 循环：四拍走路 |
-| run | 0.667 | 循环：前后腿成组跑动 |
-| sit | 1 | 单次：站立到坐下 |
-| sit_idle | 4 | 循环：坐着呼吸、看左右 |
-| sleep | 6 | 循环：收腿、转头蜷睡、闭眼呼吸 |
-| happy | 1.5 | 单次：蓄力、跳起、落地，大幅摇尾 |
-| bark | 0.75 | 单次：前倾、张嘴、回位 |
-| sniff | 3 | 循环：低头，鼻子左右扫 |
-| eat | 2 | 循环：低头咀嚼 |
-| sad | 4 | 循环：趴下、垂耳，尾巴静止 |
-| carry / carry_run | 1.25 / 0.667 | 循环：叼球走 / 跑 |
-| pet | 2 | 单次：歪头、眯眼、大幅摇尾 |
-| shake | 1.5 | 单次：身体、头、耳、尾错开甩动 |
-| roll_over | 3.5 | 单次：躺下、翻肚皮、回位 |
+| idle | 8 | breathing, weight shift, looking around |
+| walk, carry | 1 | four-beat walk |
+| run, carry_run | 0.5 | gallop with a flexing back |
+| sit, sit_idle | 1, 4 | hindquarters and all paws on the ground |
+| stand_up | 0.6 | sit → stand |
+| lie_down, get_up | 1, 0.8 | stand → lie, lie → stand |
+| sleep, sad | 6, 4 | chin on the forepaws; lying with a low head |
+| sniff, eat | 3, 2 | nose at the grass; mouth over the bowl |
+| happy, bark, pet, shake, roll_over | 1.5, 0.75, 2, 1.5, 3.5 | play bow and hop; two barks; leaning in; shake from nose to tail; belly up |
 
-另保留原有 `mouth_closed`、`mouth_open`、`pant` 三个脸部片段。所有动作在原地播放：根节点不含平移或旋转轨道，跳跃和趴下高度由身体节点控制，循环片段首尾关键值一致。位移与朝向继续由 `Dog` 的寻路代码控制。
+`mouth_closed`, `mouth_open` and `pant` drive only the jaw.
 
-## 查看与导出
+## At runtime
 
-- 启动 `npm run dev:garden`，打开 `/dog-animations.html`。三个年龄同步播放，可切换片段、暂停、拖动进度、旋转视角。叼球预览使用挂点添加球。
-- Blender 文件自带 **Golden Retriever Animation Controls** 文本。修改 `clip` 后运行，即可切换三个年龄的对应动作。每个部件都保留同名 NLA 轨道；轨道默认静音，活动 Action 用于预览。
-- 在 Blender 打开动画源文件后，运行 `export_golden_actions.py`。可设置 `DUET_ANIMATION_ROOT` 为仓库绝对路径。脚本直接采样源文件中的可编辑动作，以 24 fps 输出三个 GLB 与 `manifest.json`；无需重新制作静态模型。
-- 导出使用 glTF 的 +Y 向上、+Z 向前，根节点在原点且缩放为 1。运行时按年龄设置显示尺寸，并采用 0.18 秒的动作淡入淡出。
+- `Dog` never blends two postures directly: `dogPassage` picks the clip between standing, sitting and lying, and the dog does not travel until it is up. Reduced motion skips these passages.
+- Turning eases in and out. On the spot, the walk plays at the speed of the circle the paws describe; while moving, chest and neck bend into the turn.
+- `dog-eyes.ts` adds eyelids for blinking and sleeping, because the eyes are painted on the mesh.
 
-## 游戏接入与验证
-
-喂食会走到碗边吃饭，再开心跳；摸摸播放 `pet`，少量情况下接翻肚皮；追逐播放 `run`，叼球返回播放 `carry_run`，球随嘴部挂点运动并在返回后脱离；随机坐下先播放 `sit`，再接 `sit_idle`。雨后和部分随机闲逛会甩毛。模型异步加载失败时使用原有程序化模型，年龄更换不会释放仍被缓存实例共享的几何体。
-
-`dog-animation.test.ts` 实际用 Three.js 读取三个 GLB，验证动作、时长、循环接缝、四元数、根节点、接地、坐下衔接，以及走到碗边吃饭和叼球返回。完整项目检查为 `npm test`、`npm run typecheck`、`npm run build`。浏览器动作预览已验证三个模型加载和全部 16 个动作切换，无 JavaScript 错误。本地模拟游戏已加载金毛，并触发摸摸和喂食交互；等待吃饭片段的浏览器检查超时，端到端 UI 验收尚未完整完成。游戏行为覆盖以 Three.js 测试为准，未做线上花园验收。
+Preview every clip with `npm run dev:garden` at `/dog-animations.html`. `dog-animation.test.ts` covers names, seams, grounding, paw speed, passages, feeding and fetch.

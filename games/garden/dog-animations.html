@@ -19,7 +19,7 @@
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { DOG_SLEEP_CYCLE, loadDog } from './src/scene/dog-animation.ts';
     import { dogGaitRate, isDogGait } from './src/scene/dog-motion.ts';
-    const labels={idle:'待机',walk:'走路',run:'小跑',sprint:'冲刺',turn_run:'转弯跑',sit:'坐下',sit_idle:'坐着待机',sleep:'睡觉 · 换姿势与做梦',happy:'开心跳',bark:'吠叫',sniff:'嗅地面',eat:'吃饭',sad:'委屈',carry:'叼球走',carry_run:'叼球跑',pet:'被摸',shake:'甩毛',roll_over:'翻肚皮'};
+    const labels={idle:'待机',walk:'走路',run:'小跑',sprint:'冲刺',turn_run:'转弯跑',sit:'坐下',sit_idle:'坐着待机',sleep:'睡觉 · 换姿势与做梦',happy:'开心跳',bark:'吠叫',sniff:'嗅地面',eat:'吃饭',sad:'委屈',stand_up:'起身（坐→站）',lie_down:'趴下',get_up:'起身（趴→站）',carry:'叼球走',carry_run:'叼球跑',pet:'被摸',shake:'甩毛',roll_over:'翻肚皮'};
     const select=document.querySelector('#clip'),status=document.querySelector('#status'),slider=document.querySelector('#time'),pause=document.querySelector('#pause'),stage=document.querySelector('#stage');
     for(const [name,label] of Object.entries(labels))select.add(new Option(`${name} · ${label}`,name));
     const scene=new THREE.Scene();scene.background=new THREE.Color('#f6efdf');scene.add(new THREE.AmbientLight(0xffffff,1.3));
