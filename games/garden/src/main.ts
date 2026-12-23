@@ -1,3 +1,4 @@
+import { replayReadyAt } from './airport-traffic';
 import { setupShowcase } from './showcase';
 import { setupTropical } from './tropical-island-ui';
 import { setupAirport, airportPostcardsHtml } from './airport-ui';
@@ -7,6 +8,7 @@ import { setupIndustry } from './industry-ui';
 import { setupSnow } from './snow-island-ui';
 import { setupVolcano } from './volcano-island-ui';
 import { setupResourceIsland } from './resource-island-ui';
+import { setupWorkbench } from './workbench-ui';
 import { setupLighthouse } from './lighthouse-ui';
 import { setupDogFinds } from './dog-finds-ui';
 import { setupGardenObservations } from './garden-observations-ui';
@@ -30,7 +32,7 @@ import {
   Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
   bloomsLeftOf, CROPS, cropOf, cropOpen, homeLevel, stageName, LEVEL_NAMES,
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, fishFeedsLeft, fishFeedNeed, FISH_FEED_HOURS, POND, ALL, PROBLEMS, HAPPENINGS, LEGACY_CAT_VISIT, legacyCatVisitActive, problemsAt,
-  FISH, fishOf, fishCapacity, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
+  FISH, fishOf, fishCapacity, DECOR, SHOP_DECOR, decorOf, have, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
   NOTE_AREA_R, NOTE_DECOYS, MAX_HIDDEN_NOTES, noteAreaCentre, noteAreas, noteSpotIsland, noteCircles, noteCircleAt, toWorld, type NoteCircle, HOME, FLOWER_ISLET, type IslandId,
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, hiddenManorScenery, landscapeClearReason, landscapeCleanup, regrown, treeVariants,
@@ -206,12 +208,16 @@ const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act:
 });
 const airportUI = setupAirport({ garden: () => garden, now, me: () => me, act, openInfo,
   visit: () => { hideInfo(); setView(`island:${(garden && shownIslands(garden).find((i) => i.theme === 'runway')?.id) ?? 'runway-1'}`); },
-  replay: () => world.airport.replay(), construction: () => { hideInfo(); noticeCenter.open('construction'); },
+  replay: () => { const wait = garden ? replayReadyAt(garden, now()) - now() : 0; if (wait > 0) toast(`跑道正要起降飞机，约 ${Math.ceil(wait / 60_000)} 分钟后再回放`); else world.airport.replay(); }, construction: () => { hideInfo(); noticeCenter.open('construction'); },
   album: () => { hideInfo(); noticeCenter.open('album'); },
 });
 const lighthouseUI = setupLighthouse({ garden: () => garden, now, act, openInfo,
   visit: () => { hideInfo(); setView('lighthouse'); },
 });
+const workbenchUI = setupWorkbench({ garden: () => garden, me: () => me, now, act, openInfo, hideInfo, toast, openShop,
+  openConstruction: () => noticeCenter.open('construction'),
+  flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); }, sfx,
+  decorate: () => warehouseUI.open(3) });
 const resourceUI = setupResourceIsland({ garden: () => garden, me: () => me, now, act, openInfo, hideInfo, toast, openShop,
   openConstruction: () => noticeCenter.open('construction'),
   flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); },
@@ -964,7 +970,7 @@ function showPlot(i: number) {
         <div class="bar"><i style="width:${Math.round(pr.t * 100)}%"></i></div>
         <p>${water}</p>${eta}${(() => { if (pr.stage === 4) return ''; const more = Math.max(0, Math.ceil((sp.hours - growthAt(p, t) - Math.max(0, p.wateredUntil - t) / HOUR) / waterHours(p) - 0.01)); return `<p class="muted small-print">每次浇水够长 ${Math.round(waterHours(p) * 10) / 10} 小时，${more ? `这一轮还要再浇大约 ${more} 次。` : '这一轮的水已经够了。'}</p>`; })()}
         <p class="muted">${nickOf(p.plantedBy)}在 ${ago(p.plantedAt)}种下${p.lastWateredBy ? `，上次是${nickOf(p.lastWateredBy)}浇的水` : ''}。</p>
-        <div class="btns">${!wet ? `<button class="primary small" data-water="${i}">浇水</button>` : ''}${pr.stage === 4 ? `<button class="primary small gold" data-harvest="${i}">收获</button>` : ''}${pr.stage < 4 && !p.fertilized && (garden.warehouse.stock.fertilizer ?? 0) ? `<button class="primary small wood" data-manor="fert:${i}">施肥 💩</button>` : ''}</div>`;
+        <div class="btns">${!wet ? `<button class="primary small" data-water="${i}">浇水</button>` : ''}${pr.stage === 4 ? `<button class="primary small gold" data-harvest="${i}">收获</button>` : ''}${pr.stage < 4 && !p.fertilized && (garden.warehouse.stock.fertilizer ?? 0) ? `<button class="primary small wood" data-manor="fert:${i}">施肥 💩</button>` : ''}${pr.stage < 4 && !p.tonic && have(garden.warehouse, 'spirit_herb') ? `<button class="primary small wood" data-manor="herb:${i}">用灵草催花 🌿</button>` : ''}</div>`;
     }
     html += problemRows(probs);
     // only messages you haven't read yet (as of opening this card); read ones are kept on the message board
@@ -1743,7 +1749,7 @@ function tap(x: number, y: number, pointer: string) {
         return;
       }
       if(hit.id==='fountain') {hideInfo();world.amenities.toggleFountain();sfx.water();return;}
-      openInfo(()=>'<h2>木工作坊</h2><p>2份木头制作一个小花盆，做好后放入装饰仓库，可自由摆放。</p><button id=craftPlanter data-craft-planter=1 class=primary>制作花盆（木头 ×2）</button>');
+      workbenchUI.showBench();
       return;
     case 'gift': openGift(); return;
     case 'industry': if (hit.id === 'airport') { airportUI.show(); return; } void industryUI.onPick(hit.id!); return;
@@ -1935,7 +1941,7 @@ function renderShop() {
         .join('') + `<p class="muted small-print">池塘最多 ${fishCapacity(garden!)} 条，现在 ${g.fish.length} 条。鱼要每天喂，不喂会不动，但不会死。</p>`;
       break;
     case 'decor':
-      html = DECOR.filter((d) => !d.questOnly).map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`, false, img(decorThumb(d.kind), d.name))).join('')
+      html = SHOP_DECOR.map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`, false, img(decorThumb(d.kind), d.name))).join('')
         + `<p class="muted small-print">买来的装饰放在仓库里，从<b>仓库 → 装饰</b>选择摆放。稻草人能防偷种子的鸟。</p>`;
       break;
     case 'tree':
@@ -2082,12 +2088,6 @@ $('subBar').addEventListener('click', async (e) => {
   if (petInteraction !== interaction) return;
   interaction.pending = false;
   if (ok) cancelPetInteraction(); else renderPetInteraction();
-});
-
-$('infoBody').addEventListener('click', async (e) => {
-  if ((e.target as HTMLElement).closest('[data-craft-planter]')) {
-    await act([{op:'craftPlanter'}], '花盆做好，已放入装饰仓库', sfx.tap);
-  }
 });
 
 // ---------- the dog ----------

@@ -1,7 +1,7 @@
 import type { ManorContext } from './manor-ui';
 import { addNeeds } from './needs';
 import { have, stockText, warehouseCap } from './materials';
-import { EMERGENCY_FUEL_PRICE, LIGHTHOUSE_UPGRADE, TANK_CAPACITY, lighthouseStatus } from './lighthouse';
+import { fuelManaged, EMERGENCY_FUEL_PRICE, LIGHTHOUSE_UPGRADE, TANK_CAPACITY, lighthouseStatus } from './lighthouse';
 import { WEATHER_NAMES } from './weather';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const date = (at: number) => new Date(at).toLocaleString();
@@ -11,7 +11,7 @@ export function setupLighthouse(ctx: Pick<ManorContext, 'garden' | 'now' | 'act'
   let selectedAmount: number | undefined;
   const show = () => ctx.openInfo(() => {
     const g = ctx.garden(); if (!g) return '';
-    const l = g.lighthouse, s = lighthouseStatus(l, ctx.now()), room = Math.max(0, Math.floor(TANK_CAPACITY[l.tank] - s.fuel + 1e-8));
+    const l = g.lighthouse, s = lighthouseStatus(l, ctx.now(), fuelManaged(g)), room = Math.max(0, Math.floor(TANK_CAPACITY[l.tank] - s.fuel + 1e-8));
     const amount = selectedAmount ?? Math.min(10, Math.max(1, room));
     const upgrade = (part: 'tank' | 'power') => l[part] < 3
       ? `<button class="pill small" data-lighthouse="upgrade:${part}" ${g.petals < LIGHTHOUSE_UPGRADE[part][l[part] + 1] ? 'disabled' : ''}>升级 V${l[part] + 1} · ✿${LIGHTHOUSE_UPGRADE[part][l[part] + 1]}</button>` : '<small>已是 V3</small>';
@@ -33,7 +33,7 @@ export function setupLighthouse(ctx: Pick<ManorContext, 'garden' | 'now' | 'act'
     }).join('');
     return `<h3>灯塔岛</h3><button class="pill small" data-lighthouse="visit">看看灯塔</button>
       <section class="lighthouse-state"><h4>⛽ 储油罐 V${l.tank}</h4>
-      <p><b>${s.fuel.toFixed(1)} / ${TANK_CAPACITY[l.tank]}</b> 单位 · 当前天气续航约 ${s.days.toFixed(1)} 天</p>
+      <p><b>${s.fuel.toFixed(1)} / ${TANK_CAPACITY[l.tank]}</b> 单位 · ${fuelManaged(g) ? `当前天气续航约 ${s.days.toFixed(1)} 天` : '现在由港口代为点灯，不耗你们的油'}</p>${fuelManaged(g) ? '' : '<p class="muted">等你们自己能炼燃油以后，灯塔才开始用这个油罐里的油。</p>'}
       <progress max="${TANK_CAPACITY[l.tank]}" value="${s.fuel}" aria-label="剩余燃油"></progress>
       <p class="muted">仓库燃油 ${have(g.warehouse, 'fuel')}；需要手动补充。</p>
       <label>数量 <input id="lighthouseAmount" type="number" min="1" max="100" step="1" value="${amount}" inputmode="numeric" style="width:5em"></label>
@@ -41,7 +41,7 @@ export function setupLighthouse(ctx: Pick<ManorContext, 'garden' | 'now' | 'act'
       <button class="pill small" data-lighthouse="refuel:emergency" ${room && g.petals >= EMERGENCY_FUEL_PRICE ? '' : 'disabled'}>高价直接加注</button>
       <button class="pill small" data-lighthouse="refuel:purchase" ${g.petals >= EMERGENCY_FUEL_PRICE && warehouseCap(g.warehouse, 'fuel') > have(g.warehouse, 'fuel') ? '' : 'disabled'}>高价买入仓库</button></div>
       <p class="muted small-print">应急价：每单位 ✿${EMERGENCY_FUEL_PRICE} · <b id="lighthouseTotal">总价 ✿${amount * EMERGENCY_FUEL_PRICE}</b>。直接加注不占仓库；买入仓库后仍需补油。${last ? `<br>${who(last.by)}于 ${date(last.at)} 补充了 ${last.amount} 单位。` : ''}</p>${upgrade('tank')}</section>
-      <section class="lighthouse-state"><h4>💡 灯泡 V${l.power} · ${s.lit ? s.fuel < 6 ? '弱光' : '点亮' : '熄灭'}</h4>
+      <section class="lighthouse-state"><h4>💡 灯泡 V${l.power} · ${s.lit ? s.days < .6 ? '弱光' : '点亮' : '熄灭'}</h4>
       <p>覆盖 ${s.range} 米 · 功率越高，覆盖越远。雨雾雷暴更费油，升级也无法保证货运完全无损。</p>${upgrade('power')}
       <p class="muted small-print">断油时暂停受灯塔管理的新货运（含空载调位）；在途载具继续到港。补油后航线可自动恢复。</p></section>
       ${fuelHistory ? `<details><summary>补油与采购流水</summary><ul class="industry-history">${fuelHistory}</ul></details>` : ''}
@@ -72,7 +72,7 @@ export function setupLighthouse(ctx: Pick<ManorContext, 'garden' | 'now' | 'act'
   });
   addNeeds(() => {
     const g = ctx.garden(); if (!g) return [];
-    const s = lighthouseStatus(g.lighthouse, ctx.now());
+    const s = lighthouseStatus(g.lighthouse, ctx.now(), fuelManaged(g));
     return [{ id: 'lighthouse', text: s.lit ? s.days < 1 ? '⛽ 灯塔燃油快用完了' : '💡 查看灯塔' : '⛽ 灯塔等你补油',
       tone: s.days < 1 ? 'warn' : '', priority: s.days < 1 ? 35 : 8, run: show }];
   });

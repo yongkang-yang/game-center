@@ -10,6 +10,9 @@ import { normalizeAirport, settleAirport, startAirportTravel, startAirportImport
 import { normalizeTropicalIsland, buyFreighter, buildTropicalFacility, type TropicalIsland } from './tropical-island.js';
 import { normalizeWarehouse, settleDeliveries, warehouseAction, recordStockChange, ledgerSnapshot, recordOverflow, ledgerProduction, ledgerTransfer, type WarehouseAction } from './warehouse.js';
 import { freeSP, stockSP } from './warehouse-capacity.js';
+import { CRAFTS, CRAFT_KINDS, WIDE_CRAFTS, type CraftKind } from './craft-recipes.js';
+import { craft } from './crafts.js';
+import { settleHarborOrders, fillHarborOrder, swapHarborOrder, type HarborOrders } from './harbor-orders.js';
 import { normalizeLighthouse, refuelLighthouse, upgradeLighthouse, recordNavigationWeather, type Lighthouse } from './lighthouse.js';
 import { normalizeFreight, type Freight } from './lighthouse-freight.js';
 import { advanceFreight } from './freight-scheduler.js';
@@ -159,10 +162,13 @@ export const fishOf = (k: string) => FISH.find((f) => f.kind === k)!;
 export const MAX_FISH = 10;
 /** #35: a feed fills the fish for 12 h (up to 24 h ahead) and each of you can feed once a local day,
  *  so the two of you together keep them fed all day. */
+/** Share of a bloom's growth one spirit herb gives at once (fertilizer gives a quarter). */
+export const HERB_BOOST = 0.4;
 export const FISH_FEED_HOURS = 12, FISH_FEEDS_PER_DAY = 1;
 
-export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom' | 'barrel' | 'can' | 'wheelbarrow' | 'ancient_chest' | 'twin_star_lamp' | 'crystal_tree' | 'old_mailbox' | 'rainbow_arch' | 'golden_tree' | 'glass_bottle';
-export interface DecorInfo { kind: DecorKind; name: string; price: number; blurb: string; questOnly?: boolean }
+export type DecorKind = 'bench' | 'swing' | 'lamp' | 'arch' | 'windmill' | 'feeder' | 'scarecrow' | 'pot' | 'mushroom' | 'barrel' | 'can' | 'wheelbarrow' | 'ancient_chest' | 'twin_star_lamp' | 'crystal_tree' | 'old_mailbox' | 'rainbow_arch' | 'golden_tree' | 'glass_bottle' | CraftKind;
+/** `questOnly` and `craftOnly` kinds are never sold: they come from a story or the workbench. */
+export interface DecorInfo { kind: DecorKind; name: string; price: number; blurb: string; questOnly?: boolean; craftOnly?: boolean }
 export const DECOR: DecorInfo[] = [
   { kind: 'ancient_chest', name: '木箱', price: 0, blurb: '花园里的木箱', questOnly: true },
   { kind: 'twin_star_lamp', name: '花灯', price: 0, blurb: '花园里的花灯', questOnly: true },
@@ -183,7 +189,10 @@ export const DECOR: DecorInfo[] = [
   { kind: 'arch', name: '花拱门', price: 35, blurb: '爬满小花的拱门' },
   { kind: 'swing', name: '秋千', price: 45, blurb: '挂在木架上的双人秋千' },
   { kind: 'windmill', name: '风车', price: 50, blurb: '一直慢慢转' },
+  ...CRAFTS.filter(c => (CRAFT_KINDS as readonly string[]).includes(c.kind)).map((c): DecorInfo => ({ kind: c.kind, name: c.name, price: 0, blurb: c.blurb, craftOnly: true })),
 ];
+/** What the garden shop sells. */
+export const SHOP_DECOR = DECOR.filter(d => !d.questOnly && !d.craftOnly);
 export const decorOf = (k: string) => DECOR.find((d) => d.kind === k)!;
 
 /** Trees grow on the grass over real days and stay; once grown each of you can shake one a day for petals. */
@@ -263,6 +272,7 @@ export interface Plant {
   cut?: number;          // times it has been harvested (it regrows from a trimmed clump, not a seed)
   lastWateredBy?: string;
   fertilized?: boolean;  // fed with fertilizer this bloom
+  tonic?: boolean;       // given spirit herb this bloom
 }
 export interface Sign { id: string; plot: number; text: string; by: string; at: number; readBy: string[]; styleId?: string }
 /** One glowing circle the finder sees: its centre and the grass level of the island it lies on. */
@@ -699,6 +709,8 @@ export interface Garden {
   operatorViews?: OperatorView[]; // read-only operator visits, shown to both members
   /** An operator's test garden (test-garden.ts): limits can be skipped there, never in a player's garden. */
   test?: boolean;
+  /** Test gardens only: burn lighthouse fuel although no refinery stands yet. */
+  testOwnFuel?: true;
   /** Test gardens only: ms the garden's clock runs ahead of real time ("skip time"). */
   testSkew?: number;
   members: Member[];
@@ -754,6 +766,7 @@ export interface Garden {
   warehouse: Warehouse;
   industry: Industry;
   lighthouse: Lighthouse;
+  harborOrders?: HarborOrders;
   freight: Freight;
   railway: Railway;
   resourceIsland: ResourceIsland;
@@ -854,7 +867,10 @@ export type Action =
   | { op: 'leaveMilk' }
   | { op: 'drinkMilk' }
   | { op: 'sell'; what: MaterialId; n: number }
-  | { op: 'fertilize'; plot: number };
+  | { op: 'fertilize'; plot: number; with?: 'spirit_herb' }
+  | { op: 'craft'; kind: string }
+  | { op: 'fillHarborOrder'; id: string }
+  | { op: 'swapHarborOrder'; id: string };
 
 export class GardenError extends Error {}
 
@@ -1064,6 +1080,7 @@ export function tick(g: Garden, now: number) {
   settleFarm(g, now);
   advanceFreight(g, now);
   settleAirport(g, now);
+  settleHarborOrders(g, now);
 }
 
 /** One deadline per bird. No client position/animation can remove a plant or grant a story fact. */
@@ -1202,7 +1219,7 @@ export function dailyGift(g: Garden, who: string, day: number): Gift {
   if (rm() < 0.5) { const k = rm() < 0.55 ? 'wood' : 'stone'; materials[k] = materials[k]! + 1; }
   const extra = `，还有 ${stockText(materials)}`;
   if (x < 0.2) {
-    const cheap = DECOR.filter((d) => !d.questOnly && d.price <= 25);
+    const cheap = SHOP_DECOR.filter((d) => d.price <= 25);
     const d = cheap[Math.floor(r() * cheap.length)];
     return { petals: 3, decor: d.kind, materials, text: `${line}，里面是一个${d.name}和 3 片花瓣${extra}` };
   }
@@ -1499,6 +1516,8 @@ function pathClearIn(c: PetContext, a: PathPoint, b: PathPoint): boolean {
   if(g.decor.some(d=>circle(wxz(d, c.terrain).x,wxz(d, c.terrain).z,petDecorRadius(d.kind))) || g.trees.some(t=>circle(wxz(t, c.terrain).x,wxz(t, c.terrain).z,.75)))return false;
   return true;
 }
+/** Smallest distance between two decorations. Crafted pieces with a real footprint keep theirs clear. */
+export const decorGap = (a: string, b: string) => WIDE_CRAFTS.has(a) || WIDE_CRAFTS.has(b) ? (WIDE_CRAFTS.has(a) && WIDE_CRAFTS.has(b) ? 1.6 : 1.2) : 0.7;
 export const petDecorRadius = (kind: DecorKind) => wideDecor(kind) ? 0.85 : 0.55;
 
 /** Shift only objects inside the relocated transport footprints, keeping every other saved field. */
@@ -1801,6 +1820,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
           p.growth = 0; // cut back to a short leafy clump; the next bloom takes another 3 waterings
           p.bloomed = false;
           p.fertilized = false;
+          delete p.tonic;
         }
         got += sp.yield;
       }
@@ -1959,9 +1979,20 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       pushLog(g, { by: who, kind: 'decor', at: now, what: '木工花盆' });
       break;
     }
+    case 'craft': {
+      const made = craft(g, a.kind);
+      pushLog(g, { by: who, kind: 'decor', at: now, what: `手作${made.name}` });
+      break;
+    }
+    case 'fillHarborOrder': {
+      const order = fillHarborOrder(g, a.id, now);
+      pushLog(g, { by: who, kind: 'industry', at: now, what: `order:harbor:${order.item}:${order.n}` });
+      break;
+    }
+    case 'swapHarborOrder': swapHarborOrder(g, a.id, now); break;
     case 'buyDecor': {
       const d = DECOR.find((x) => x.kind === a.kind);
-      if (!d || d.questOnly) throw new GardenError('没有这种装饰');
+      if (!d || d.questOnly || d.craftOnly) throw new GardenError('没有这种装饰');
       spend(g, d.price);
       g.inventory[d.kind] = (g.inventory[d.kind] ?? 0) + 1;
       pushLog(g, { by: who, kind: 'buy', at: now, what: d.name });
@@ -1973,7 +2004,7 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       if (!(g.inventory[a.kind] ?? 0)) throw new GardenError('仓库里没有这个了');
       if (g.decor.length >= MAX_DECOR) throw new GardenError('装饰太多啦');
       if (!Number.isFinite(a.x) || !Number.isFinite(a.z) || !decorSpotOk(a.x, a.z, g, petDecorRadius(a.kind) + .16) || !petPropsClear(g, a.x, a.z, petDecorRadius(a.kind))) throw new GardenError('这里放不下');
-      if (g.decor.some((d) => Math.hypot(wxz(d, terrainOf(g)).x - a.x, wxz(d, terrainOf(g)).z - a.z) < 0.7)) throw new GardenError('离别的装饰太近了');
+      if (g.decor.some((d) => Math.hypot(wxz(d, terrainOf(g)).x - a.x, wxz(d, terrainOf(g)).z - a.z) < decorGap(d.kind, a.kind))) throw new GardenError('离别的装饰太近了');
       if (g.trees.some((t) => Math.hypot(wxz(t, terrainOf(g)).x - a.x, wxz(t, terrainOf(g)).z - a.z) < 0.9)) throw new GardenError('离树太近了');
       g.inventory[a.kind] = (g.inventory[a.kind] ?? 0) - 1;
       g.decor.push({ id: String(a.id).slice(0, 24), kind: a.kind, ...onIslandPoint(g, a.x, a.z), rot: Math.round((a.rot || 0) * 100) / 100, by: who, at: now });
@@ -2124,13 +2155,13 @@ function applyCore(g: Garden, a: Action, who: string, now: number, fact?: (f: Ga
       const p = g.plots[a.plot];
       if (!p) throw new GardenError('这块地还空着');
       if (progress(p, now).stage === 4) throw new GardenError(cropOf(p.species) ? '已经熟了' : '已经开花了');
-      if (p.fertilized) throw new GardenError('这一株已经施过肥了');
-      if (!(g.warehouse.stock.fertilizer ?? 0)) throw new GardenError('仓库里没有肥料');
+      const herb = a.with === 'spirit_herb', feed = herb ? 'spirit_herb' as const : 'fertilizer' as const;
+      if (herb ? p.tonic : p.fertilized) throw new GardenError(herb ? '这一株已经用过灵草了' : '这一株已经施过肥了');
+      if (!have(g.warehouse, feed)) throw new GardenError(herb ? '仓库里没有灵草' : '仓库里没有肥料');
       advance(p, now);
-      p.growth = Math.min(speciesOf(p.species).hours, p.growth + speciesOf(p.species).hours * 0.25);
-      p.fertilized = true;
-      g.warehouse.stock.fertilizer! -= 1;
-      if (!g.warehouse.stock.fertilizer) delete g.warehouse.stock.fertilizer;
+      p.growth = Math.min(speciesOf(p.species).hours, p.growth + speciesOf(p.species).hours * (herb ? HERB_BOOST : 0.25));
+      if (herb) p.tonic = true; else p.fertilized = true;
+      take(g.warehouse, feed, 1);
       break;
     }
     case 'expand':

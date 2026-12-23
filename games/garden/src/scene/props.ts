@@ -13,6 +13,8 @@ import { mixHex } from './island-mesh';
 import { ancientChest, twinStarLamp, crystalTree, roseArch } from './decor-fancy';
 import { oldMailbox, rainbowArch, goldenTree, glassBottle } from './decor-quest';
 import { critterModel } from './critters';
+import { craftModel } from './decor-crafts';
+import { CRAFT_KINDS, type CraftKind } from '../craft-recipes';
 import type { DecorKind, ProblemKind } from '../sim';
 
 const flat = (o: Record<string, unknown> = {}) => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, ...o });
@@ -46,6 +48,7 @@ export function badge(char: string, bg: string, scale = 0.55): Sprite {
 
 // ---------- decorations ----------
 export function decorModel(kind: DecorKind, seed = 1, glow?: MeshStandardMaterial): Group {
+  if ((CRAFT_KINDS as readonly string[]).includes(kind)) return craftModel(kind as CraftKind, seed, glow);
   const r = rng(seed);
   const g = new Group();
   const wood = '#a8743f', dark = '#7a5230';

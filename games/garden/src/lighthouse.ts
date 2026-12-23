@@ -35,10 +35,20 @@ export function normalizeLighthouse(g: Garden, now: number) {
   // Installation is today, never a retroactive bill for an old garden.
   g.lighthouse ??= emptyLighthouse(now);
 }
+/**
+ * The harbour keeps the lamp burning until the garden's own refinery stands: before that there is no way to make
+ * fuel, so the tank must not run dry (and stop every ship) while the players are still building towards it.
+ */
+type FuelGarden = Pick<Garden, 'expansion'> & Partial<Pick<Garden, 'testOwnFuel'>>;
+/** Since when the garden burns its own fuel; undefined while the harbour still keeps the lamp. */
+const ownFuelSince = (g: FuelGarden) => g.expansion.built.find(b => b.project === 'refinery')?.at ?? (g.testOwnFuel ? 0 : undefined);
+export const fuelManaged = (g: FuelGarden) => ownFuelSince(g) !== undefined;
+export const lampLit = (g: FuelGarden & Pick<Garden, 'lighthouse'>) => !fuelManaged(g) || g.lighthouse.fuel > 0;
 export const weatherBurn = (kind: WeatherKind | null) => kind === 'thunder' ? 2.5 : kind === 'heavy' || kind === 'hail' ? 2.2
   : kind === 'rain' || kind === 'fog' || kind === 'sleet' ? 1.8 : kind === 'drizzle' ? 1.4 : 1;
 export const ordinaryDays = (l: Lighthouse) => l.fuel / POWER_BURN[l.power];
-export function lighthouseStatus(l: Lighthouse, now: number) {
+export function lighthouseStatus(l: Lighthouse, now: number, managed = true) {
+  if (!managed) return { fuel: l.fuel, lit: true, range: POWER_RANGE[l.power], days: Infinity };
   const known = l.weather && l.weather.from <= now && now < l.weather.to ? l.weather.kind : null;
   const elapsed = Math.max(0, now - l.settledAt);
   const extraWeatherTime = l.weather ? Math.max(0, Math.min(now, l.weather.to) - Math.max(l.settledAt, l.weather.from)) : 0;
@@ -58,15 +68,18 @@ export function settleLighthouse(g: Garden, now: number) {
   const l = g.lighthouse;
   if (now <= l.settledAt) return;
   let from = l.settledAt;
+  const free = Math.min(now, ownFuelSince(g) ?? now); // the harbour's own oil, up to the refinery's opening
   const w = l.weather;
   while (from < now) {
     const known = w && from >= w.from && from < w.to;
-    const to = Math.min(now, w && from < w.from ? w.from : known ? w.to : now);
+    const kept = from < free;
+    const to = Math.min(kept ? free : now, w && from < w.from ? w.from : known ? w.to : now);
     const rate = POWER_BURN[l.power] * weatherBurn(known ? w.kind : null) / DAY;
-    const until = Math.min(to, from + l.fuel / rate);
+    const until = kept ? to : Math.min(to, from + l.fuel / rate);
     const evidence = { weather: known ? w.kind : null, ...(known ? { station: w.station, measured: w.measured } : {}) };
     if (until > from) append(l, { from, to: until, lit: true, power: l.power, ...evidence });
     if (until < to) append(l, { from: until, to, lit: false, power: l.power, ...evidence });
+    if (kept) { from = to; continue; }
     const used = Math.min(l.fuel, (to - from) * rate);
     l.fuel = Math.max(0, l.fuel - (to - from) * rate);
     if (l.fuel < 1e-8) l.fuel = 0;

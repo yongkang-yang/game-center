@@ -1,5 +1,7 @@
 import type { ManorContext } from './manor-ui';
+import type { Garden } from './sim';
 import { addNeeds } from './needs';
+import { facilityHint, nextFacility } from './facility-guide';
 import { stockText, usedSP, reservedSP } from './materials';
 import { FACILITIES, NAMES, VOLCANO, VOLCANO_LINE, MOORING, LOCAL_SP, MOORING_SP, AIRSHIP_SP, HANDLING_RATE,
   rates, hasVolcano, hasPortAccess, PORT_ANCHOR, producerDepot, facilityPrice, BUILD_MS } from './volcano-island';
@@ -22,10 +24,10 @@ export function setupVolcano(ctx: ManorContext & { openWarehouse: () => void; op
       const detail = !f.level ? '尚未建造' : id === 'airship' ? `每趟 ${AIRSHIP_SP[f.level - 1]} SP · 单程约 30 分钟 · 一条线一艘`
         : `${stockText(w.stock) || '空'} · ${usedSP(w)}/${cap} SP${id === 'mooring' || id === 'anchor' ? ` · 集货 ${HANDLING_RATE[f.level - 1]} SP/小时` : ` · ${rates[id as 'mine' | 'oil'][f.level - 1]} 件/小时${id === 'mine' ? '（矿石、黑曜石、硫磺轮流采集）' : ''}`}`;
       return `<article class="industry-recipe"><h4>${NAMES[id]} <small>${f.level ? `V${f.level}` : '待建'}</small></h4><p>${detail}</p>
-        ${c ? `<p>施工中 → V${c.target} · ${duration(c.readyAt - t)} 后完成</p>` : f.level < 3 ? `<button class="primary small" data-volcano="build:${id}" ${g.petals < facilityPrice(f.level + 1) || id === 'airship' && !r.facilities.mooring.level ? 'disabled' : ''}>${f.level ? '升级' : '建造'} · ✿${facilityPrice(f.level + 1)} · ${duration(BUILD_MS[f.level])}</button>` : '<small>已达 V3</small>'}</article>`;
+        ${c ? `<p>施工中 → V${c.target} · ${duration(c.readyAt - t)} 后完成</p>` : f.level < 3 ? `<button class="primary small" data-volcano="build:${id}" ${g.petals < facilityPrice(f.level + 1) || id === 'airship' && !r.facilities.mooring.level ? 'disabled' : ''}>${id === 'airship' && !r.facilities.mooring.level ? '先建系泊站' : `${f.level ? '升级' : '建造'} · ✿${facilityPrice(f.level + 1)} · ${duration(BUILD_MS[f.level])}`}</button>` : '<small>已达 V3</small>'}</article>`;
     }).join('');
     const losses = g.freight.voyages.filter(v => v.route.id === VOLCANO_LINE && v.accident).slice(-4).reverse();
-    return `<h3>${hasVolcano(g) ? '火山金属岛' : '工业港飞艇锚台'}</h3><p>${status}</p><div class="btns">${hasVolcano(g) ? '<button class="pill" data-volcano="visit">前往岛屿</button>' : ''}<button class="pill" data-volcano="warehouse">中央仓库</button><button class="pill" data-volcano="lighthouse">灯塔补油</button></div>${cards}
+    return `<h3>${hasVolcano(g) ? '火山金属岛' : '工业港飞艇锚台'}</h3><p>${status}</p><div class="btns">${hasVolcano(g) ? '<button class="pill" data-volcano="visit">前往岛屿</button>' : ''}<button class="pill" data-volcano="warehouse">中央仓库</button><button class="pill" data-volcano="lighthouse">灯塔补油</button></div>${facilityHint(g, 'volcano')}${cards}
       <p class="muted small-print">矿场、油井的产量与本地仓，系泊站的暂存与装卸，飞艇的载重分别升级。满仓只暂停，不补发隐藏积压。工业港输入：${stockText(g.railway.depot.stock) || '空'}；中央仓预留 ${reservedSP(g.warehouse)} SP。</p>
       <p class="small-print">原油不是燃油：油井 → 系泊站 → 飞艇 → 工业港锚台 → 工厂输入 → 炼油工位 → 燃油火车返主岛。炼油工位复用砖窑炉体，独立排单；主岛和工业港的容量分别计算。灯塔使用精炼燃油，也可高价应急补油。</p>
       ${losses.map(v => `<p>${v.id} · 永久货损 ${stockText(v.accident!.lost)} · 卸货 ${stockText(v.unloaded) || '无'}</p>`).join('')}`;
@@ -45,7 +47,8 @@ export function setupVolcano(ctx: ManorContext & { openWarehouse: () => void; op
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-volcano]');
     if (b && !b.disabled) void onPick(b.dataset.volcano!);
   });
-  addNeeds(() => { const g = ctx.garden(); return g && hasPortAccess(g) ? [{ id: 'volcano-island', tone: '', priority: 13, text: hasVolcano(g) ? '🛢️ 查看矿场与飞艇' : '⚓ 查看飞艇锚台', run: show }] : []; });
+  const chip = (g: Garden) => { const n = nextFacility(g, 'volcano'); return n && !n.building ? `🛢️ 下一步：建${n.name}` : undefined; };
+  addNeeds(() => { const g = ctx.garden(); return g && hasPortAccess(g) ? [{ id: 'volcano-island', tone: '', priority: 13, text: chip(g) ?? (hasVolcano(g) ? '🛢️ 查看矿场与飞艇' : '⚓ 查看飞艇锚台'), run: show }] : []; });
   function sync() {
     const g = ctx.garden(); if (!g || !hasPortAccess(g)) return;
     const key = FACILITIES.map(id => g.volcanoIsland.facilities[id].level).join(':');

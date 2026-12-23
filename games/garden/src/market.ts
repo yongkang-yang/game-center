@@ -1,5 +1,7 @@
 import type { MaterialId } from './materials.js';
 
+/** Goods the harbour orders never ask for (see harbor-orders.ts). */
+export const NOT_ORDERED: readonly MaterialId[] = ['wood', 'stone', 'egg', 'milk', 'fertilizer'];
 /** Conservative surplus buyback, in petals per unit. Processing never beats selling its inputs. */
 export const SELL_PRICE: Partial<Record<MaterialId, number>> = {
   wood: 1, stone: 1, sand: 1, ore: 2, obsidian: 2, sulfur: 1, crude: 3,

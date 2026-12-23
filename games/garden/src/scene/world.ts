@@ -72,6 +72,8 @@ import { withLightPools, lightPools, POOL_COUNT } from './light-pools';
 import { shadowFrame, wetnessStep, particleLight, moonStrength, frostCover, lampFlicker, poolStrength, poolRadius, moonlight, RAIN_STRENGTH, SHADOW_HALF_MAX, type ShadowFrame } from './sky-light';
 import type { WeatherKind } from '../sim';
 import { NoteHints } from './note-hints';
+import { driftSteam } from './decor-crafts';
+import { fuelManaged } from '../lighthouse';
 import { decorModel, problemModel, butterfly, flock, rainbow, fireflies, rain, bees, badge, sparkle } from './props';
 
 export { GARDEN_Z, PITCH };
@@ -1928,7 +1930,7 @@ export class World {
     this.volcanoIsland.sync(g, now);
     this.snowIsland.sync(g, now);
     this.tropicalIsland.sync(g, now);
-    this.lighthouse.sync(g.lighthouse, now);
+    this.lighthouse.sync(g.lighthouse, now, fuelManaged(g));
     this.railway.sync(g, now);
     this.airport.sync(g, now);
     this.cup.visible = cupForMe;
@@ -2367,6 +2369,7 @@ export class World {
     this.decor.traverse((o) => {
       if (o.userData.spin) o.rotation.z = t * 0.9;
       if (o.userData.swing) o.rotation.x = Math.sin(t * 1.4) * 0.25;
+      if (o.userData.steam) driftSteam(o, t);
     });
     this.isletBadge.position.y = ISLET_C.y + 1.6 + Math.sin(t * 2) * 0.08;
     if (this.giftObj.visible) { this.giftObj.position.y = Math.abs(Math.sin(t * 2.2)) * 0.12; this.giftObj.rotation.y = Math.sin(t * 0.8) * 0.4; }

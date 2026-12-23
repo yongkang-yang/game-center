@@ -3,10 +3,13 @@
 // the tests read the same answer. Nothing here changes state.
 import type { Garden } from './sim.js';
 import { activeSites } from './construction-sites.js';
-import { availableProjects, constructionWaiting, deliveredShare, projectOf, remaining, stonesMissing, type ProjectInfo, type Site } from './expansion.js';
+import { availableProjects, constructionWaiting, deliveredShare, projectOf, PROJECTS, remaining, stonesMissing, type ProjectInfo, type Site } from './expansion.js';
 import { ISLAND_DESIGN, type Region } from './islands.js';
 import { towardsNextLevel } from './home-goal.js';
 import { have, materialOf, type MaterialId } from './materials.js';
+
+/** The projects a garden grows towards: each main-island level, each new island and the finished airport. */
+const ISLAND_STEP = /^(farm|factory|factory_3|home_landscape|manor_woodshop|resource-|airport_hangar|refinery$)/;
 
 export type CostId = MaterialId | 'petals';
 export interface CostLine { id: CostId; need: number; have: number }
@@ -31,13 +34,27 @@ export function readiness(costs: CostLine[]) {
 export const affordable = (costs: CostLine[]) => costs.every(c => c.have >= c.need);
 
 /**
- * What to build next: something already paid for, then a step towards the main island's next level, then whatever
- * else is closest to being paid for. Within each group readiness decides; ties keep the plan's own order.
+ * Projects that nothing else in the plan waits for (apart from their own next tier): bigger platforms, third-tier
+ * workshops, manor extras. They are worth having, but never what the garden is held up by.
+ */
+const EXTRAS: ReadonlySet<string> = (() => {
+  const open = new Set(PROJECTS.map(p => p.id as string));
+  const keep = (id: string) => { if (open.delete(id)) for (const r of projectOf(id)!.requires) keep(r); };
+  for (const p of PROJECTS) if (ISLAND_STEP.test(p.id)) keep(p.id);
+  return open;
+})();
+export const isExtra = (id: string) => EXTRAS.has(id);
+
+/**
+ * What to build next: something already paid for, then a step towards the main island's next level, then the road to
+ * the next new place, then extras. Within each group readiness decides; ties keep the plan's own order.
  */
 export function recommendedProject(g: GuideGarden, list = availableProjects(g)): ProjectInfo | undefined {
   let best: ProjectInfo | undefined, score = -1;
   for (const p of list) {
-    const ready = readiness(projectCosts(g, p)), r = ready >= 1 ? 2 + (towardsNextLevel(g, p.id) ? 1 : 0) : ready + (towardsNextLevel(g, p.id) ? 1 : 0);
+    const ready = readiness(projectCosts(g, p)), tier = towardsNextLevel(g, p.id) ? 2 : isExtra(p.id) ? 0 : 1;
+    // Paid for beats not paid for; then the main island's next level, then the road to new places, then extras.
+    const r = (ready >= 1 ? 10 : 0) + tier * 2 + ready;
     if (r > score + 1e-9) { best = p; score = r; }
   }
   return best;
@@ -113,6 +130,12 @@ export function nextStep(g: GuideGarden, me: string, now: number): GuideStep {
   if (steps[0] && steps[0].kind !== 'building') return steps[0];
   const available = availableProjects(g);
   const pick = recommendedProject(g, available);
+  // Only extras are open while the road ahead waits for a first delivery: name that first.
+  const gate = pick && isExtra(pick.id) ? constructionWaiting(g).findIndex(w => !isExtra(w.project.id)) : -1;
+  if (gate >= 0 && !steps[0]) {
+    const w = waitingProjects(g)[gate];
+    return { kind: 'waiting', title: `${w.name}：${w.reason}`, detail: `等待时可以盖${pick!.name}` };
+  }
   if (pick) {
     const costs = projectCosts(g, pick);
     if (affordable(costs)) return { kind: 'start', title: `材料够了，可以开始盖${pick.name}`, detail: `工期约 ${pick.hours} 小时`, project: pick };

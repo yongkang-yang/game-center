@@ -1,12 +1,14 @@
-import { Box3, CatmullRomCurve3, Group, Mesh, MeshStandardMaterial, PointLight, Texture, TorusGeometry, TubeGeometry, Vector3, type Object3D } from 'three';
+import { Box3, Group, Mesh, MeshStandardMaterial, PointLight, Texture, TorusGeometry, TubeGeometry, Vector3, type Object3D } from 'three';
 import type { Garden } from '../sim';
 import { ISLAND_DESIGN } from '../islands';
 import { SNOW, SNOW_LINE, STATION_DEPOT, FACILITIES, HANDLING_RATE, hasSnow } from '../snow-island';
 import { SP } from '../materials';
-import { SNOW_PADS, SNOW_DECK, SNOW_CABLE_FROM, SNOW_CABLE_TO, SNOW_GROUND_Y } from '../snow-island-assets';
+import { SNOW_PADS, SNOW_DECK, SNOW_CABLE_FROM, SNOW_CABLE_TO, SNOW_GROUND_Y, PORT_GROUND_Y } from '../snow-island-assets';
 import { loadModel } from '../loading';
-import { Geo, P } from './artisan';
+import { Geo } from './artisan';
 import { farSnow } from './far-isles';
+import { goodsPile, scaffold, stakedPlot } from './yard-kit';
+import { CABLE_LANE, cableCurve, lanePose } from '../vehicle-lanes';
 import { badge } from './props';
 
 const vec = (p: { x: number; y: number; z: number }) => new Vector3(p.x, p.y, p.z);
@@ -17,14 +19,17 @@ export function snowRegionVisible(target: Vector3, camera: Vector3) {
   const distance = (a: Vector3, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   return distance(target, snow) < 30 || distance(target, port) < 18 || distance(camera, snow) < 36 || distance(camera, SNOW_CABLE_TO) < 24;
 }
-export const snowCableCurve = () => {
-  const a = vec(SNOW_CABLE_FROM), b = vec(SNOW_CABLE_TO), middle = a.clone().lerp(b, .5);
-  middle.y -= .45;
-  return new CatmullRomCurve3([a, middle, b]);
-};
+export const snowCableCurve = cableCurve;
 type Point = { x: number; y: number; z: number };
 /** Hanger length of the placeholder gondola shown before (or instead of) the supplied model. */
 const FALLBACK_HANG = 1.05;
+/** The cable car before its detailed model has loaded: a planked open car on a hanger bow. */
+function gondola(g: Geo) {
+  g.box(0, .02, 0, 1.08, .07, .82, '#7d6a58');
+  for (const y of [.12, .25, .38]) for (const s of [-1, 1]) { g.box(0, y, s * .39, 1.04, .1, .04, y === .25 ? '#dce9ee' : '#8fb2c2'); g.box(s * .52, y, 0, .04, .1, .76, y === .25 ? '#dce9ee' : '#8fb2c2'); }
+  for (const x of [-.52, .52]) for (const z of [-.39, .39]) { g.box(x, .02, z, .07, .56, .07, '#8a6b50'); g.cyl([x * .95, .56, z * .95], [x * .2, FALLBACK_HANG - .1, 0], .022, '#91aab8', 5); }
+  g.box(0, FALLBACK_HANG - .13, 0, .34, .09, .12, '#6f8794'); for (const x of [-.1, .1]) g.cyl([x, FALLBACK_HANG, -.05], [x, FALLBACK_HANG, .05], .06, '#6f8794', 8);
+}
 const level = (t: Vector3) => new Vector3(t.x, 0, t.z).normalize();
 /** A storybook timber portal at a cable end: legs on stone footings straddle the gondola path. */
 function cablePortal(geo: Geo, end: Point, ground: number, along: Vector3) {
@@ -120,8 +125,7 @@ export class SnowIslandScene {
     const at = ISLAND_DESIGN[SNOW].at; this.group.position.set(at.x, at.y, at.z);
     this.cable.name = 'snow-cable-car'; this.cable.userData.snow = 'show';
     this.group.add(this.detail, this.handlingStone); this.cable.add(this.cableShape, this.cargo);
-    const stone = new Geo(); stone.ell(0, 0, 0, .22, .2, .2, '#b1d6e9', 6, 3);
-    this.handlingStone.add(stone.toGroup({ cast: true })); this.handlingStone.visible = false;
+    this.handlingStone.add(this.blockModel('ice')); this.handlingStone.visible = false;
     this.drive.name = 'snow-line-drive';
     scene.add(this.group, this.cable, this.connectors);
     // Keep a lightweight fallback while the terrain loads or if the model fails.
@@ -139,7 +143,7 @@ export class SnowIslandScene {
       // Independent line supports meet the fixed cable; the supplied station mesh stays unchanged.
       const support = new Geo();
       cablePortal(support, SNOW_CABLE_FROM, SNOW_GROUND_Y, level(this.curve.getTangentAt(0)));
-      cablePortal(support, SNOW_CABLE_TO, 1.8, level(this.curve.getTangentAt(1)));
+      cablePortal(support, SNOW_CABLE_TO, PORT_GROUND_Y, level(this.curve.getTangentAt(1)));
       this.connectors.add(support.toGroup({ cast: true }), this.landing);
       const holder = new Group(); holder.position.copy(vec(SNOW_CABLE_FROM));
       holder.rotation.y = snowCableYaw(this.curve.getTangentAt(0)); holder.add(this.drive);
@@ -150,6 +154,7 @@ export class SnowIslandScene {
     }
     this.pickables.splice(0, this.pickables.length, ...(this.group.visible ? [this.group] : []), ...(this.cable.visible ? [this.cable] : []));
   }
+  private blockModel(item: 'ice' | 'jade') { const g = new Geo(); goodsPile(g, { [item]: 1 }, false); return g.toGroup({ cast: true }); }
   private clear(root: Group, vehicle = false) {
     root.traverse(o => { if (o instanceof Mesh && !o.userData.snowModel) o.geometry.dispose(); });
     for (const model of vehicle ? this.vehicleModels : this.models) disposeModel(model);
@@ -190,8 +195,9 @@ export class SnowIslandScene {
         shape.scale.setScalar(.96);
       }
       if (f.level) this.mount(`${id}_lv${f.level}`, shape, low);
+      if (!f.level) { const plot = new Geo(); (f.construction ? scaffold : stakedPlot)(plot); const mark = plot.toGroup({ cast: true }); mark.position.y = SNOW_GROUND_Y - ISLAND_DESIGN[SNOW].at.y - pad.y + .02; mark.scale.setScalar(1.3); root.add(mark); }
       const marker = badge(f.construction ? '工' : !f.level ? '建' : id === 'mine' ? '矿' : '站', '#6f9cae', .6);
-      marker.position.y = 3.4; marker.userData.snow = 'show'; root.add(marker);
+      marker.position.y = f.level ? 3.4 : f.construction ? 2.6 : 1.4; marker.userData.snow = 'show'; root.add(marker);
       if (f.level) { const lamp = new PointLight('#ffddb0', 0, 5, 1.8); lamp.position.set(.6, 1.6, 1.4); root.add(lamp); this.lamps.push(lamp); }
     }
   }
@@ -208,8 +214,8 @@ export class SnowIslandScene {
     if (key !== this.key) { this.key = key; if (key) this.build(terrainLow); else this.clear(this.detail); }
     for (const lamp of this.lamps) { lamp.visible = near; lamp.intensity = night ? 1.5 : 0; }
     const line = g.freight.lines?.[SNOW_LINE], voyage = line?.voyage && g.freight.voyages.find(v => v.id === line.voyage);
-    const progress = voyage ? Math.max(0, Math.min(1, (Date.now() + this.clock - voyage.departedAt) / (voyage.arrivesAt - voyage.departedAt))) : 0;
-    const position = voyage ? voyage.route.from === STATION_DEPOT ? progress : 1 - progress : line?.leg === 1 ? 1 : 0;
+    const pose = voyage ? lanePose(CABLE_LANE, voyage.route.from === STATION_DEPOT, Date.now() + this.clock - voyage.departedAt, voyage.arrivesAt - voyage.departedAt) : null;
+    const position = voyage ? voyage.route.from === STATION_DEPOT ? pose!.progress : 1 - pose!.progress : line?.leg === 1 ? 1 : 0;
     this.cable.position.copy(this.curve.getPointAt(position)); this.cable.position.y -= this.cableHeight;
     const direction = this.curve.getTangentAt(position);
     this.cable.rotation.y = snowCableYaw(direction);
@@ -227,27 +233,27 @@ export class SnowIslandScene {
     if (vehicleKey !== this.vehicleKey) {
       this.vehicleKey = vehicleKey; this.clear(this.cableShape, true);
       if (this.cable.visible) {
-        const geo = new Geo(); geo.box(0, 0, 0, 1.1, .62, 1.1, '#a7cadb');
-        for (const x of [-.5, .5]) geo.cyl([x, .55, 0], [0, FALLBACK_HANG, 0], .04, '#91aab8', 5);
+        const geo = new Geo(); gondola(geo);
         this.cableShape.add(geo.toGroup({ cast: true })); this.cableHeight = FALLBACK_HANG;
         if (vehicleNear) this.mount(`gondola_lv${g.snowIsland.facilities.cable.level}`, this.cableShape, low, true);
       }
     }
-    // The landing deck follows the docked gondola's floor (the three gondolas differ in height).
+    // Both landing decks follow the docked gondola's floor (the three gondolas differ in height).
     const landingKey = this.cable.visible ? this.cableHeight.toFixed(2) : '';
     if (landingKey !== this.landingKey) {
       this.landingKey = landingKey; this.landing.traverse(o => { if (o instanceof Mesh) o.geometry.dispose(); }); this.landing.clear();
       if (landingKey) {
         const geo = new Geo(), deck = Math.max(SNOW_GROUND_Y + .22, SNOW_CABLE_FROM.y - this.cableHeight - .02);
         cableLanding(geo, SNOW_CABLE_FROM, SNOW_GROUND_Y, level(this.curve.getTangentAt(0)), deck);
+        cableLanding(geo, SNOW_CABLE_TO, PORT_GROUND_Y, level(this.curve.getTangentAt(1)), Math.max(PORT_GROUND_Y + .22, SNOW_CABLE_TO.y - this.cableHeight - .02));
         this.landing.add(geo.toGroup({ cast: true, receive: true }));
       }
     }
-    const cargoKey = JSON.stringify([this.cable.visible, !!voyage && Object.values(voyage.cargo).some(n => n! > 0)]);
+    const cargoKey = JSON.stringify([this.cable.visible, voyage ? voyage.cargo : null]);
     if (cargoKey !== this.cargoKey) {
       this.cargoKey = cargoKey; this.cargo.traverse(o => { if (o instanceof Mesh) o.geometry.dispose(); }); this.cargo.clear();
       if (this.cable.visible && voyage && Object.values(voyage.cargo).some(n => n! > 0)) {
-        const geo = new Geo(); geo.ell(0, .35, 0, .32, .28, .3, '#c3e1ef', 6, 3); this.cargo.add(geo.toGroup({ cast: true }));
+        const geo = new Geo(); goodsPile(geo, voyage.cargo, true); const load = geo.toGroup({ cast: true }); load.scale.setScalar(.62); load.position.y = .2; this.cargo.add(load);
       }
     }
     this.cargo.position.y = !voyage ? Math.sin(time * 2) * .025 : 0;

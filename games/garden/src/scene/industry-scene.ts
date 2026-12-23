@@ -5,6 +5,9 @@ import { harborGeometry, disposeHarbor } from './harbor';
 import { PointLight, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Box3, Group, Mesh, Object3D, Vector3, MeshStandardMaterial, MathUtils, Ray, type Material, type PerspectiveCamera } from 'three';
 import type { Garden } from '../sim';
 import { FACTORY, FACTORY_R, ISLAND_DESIGN, factoryGrassRadius } from '../islands';
+import { underLanding } from './port-docks';
+import { refineryModel } from './fuel-works';
+import { placed } from './yard-kit';
 import { FACTORIES, REFINERY_FOOTPRINT, WAREHOUSE_AT, factoryBuilt, factoryClosed, factoryLevel, factoryOf, factoryVisible, hasIndustry, ordersFor, readyOrders, type FactoryId } from '../industry';
 import { constructionSiteOn, type Site } from '../expansion';
 import { Geo, Rand, P, lantern } from './artisan';
@@ -111,7 +114,7 @@ export class IndustryScene {
       if ((this.terrainLevel < 2 || !workshopLot) && !nearTrack(x, z, 1.2)) art.shrub(planting, r, x, z, .85);
     }
     art.groundCover(planting, r, outline, 150, (x, z) =>
-      nearTrack(x, z, .95) || pathDistance(x, z, walks) < .55 ||
+      nearTrack(x, z, .95) || underLanding(x, z) || pathDistance(x, z, walks) < .55 ||
       (Math.abs(x - WAREHOUSE_AT.x) < 1.25 && Math.abs(z - WAREHOUSE_AT.z) < 1.2) ||
       FACTORIES.some(f => {
         if (f.id === 'refinery') {
@@ -196,10 +199,10 @@ export class IndustryScene {
     }
     if (factoryBuilt(g, 'refinery')) {
       const { x, z } = factoryOf('refinery')!;
-      const geo = new Geo(); geo.cyl([x, .15, z], [x, 1.1, z], .24, P.tin2, 8);
-      geo.cyl([x, .35, z], [x - .5, .35, z], .07, P.woodmid, 6);
+      const geo = new Geo(), level = factoryLevel(g, 'refinery');
+      placed(geo, x, .1, z, -.5, () => geo.merge(refineryModel(level)));
       this.structures.add(this.geometry(geo, 'factory:refinery'));
-      const sign = badge('油', '#aa795d', .5); sign.position.set(x, 1.55, z); sign.userData.industry = 'factory:refinery'; this.structures.add(sign);
+      const sign = badge('油', '#aa795d', .5); sign.position.set(x, level >= 3 ? 2.45 : 2.1, z); sign.userData.industry = 'factory:refinery'; this.structures.add(sign);
     }
     if (site) {
       const f = FACTORIES.find(f => f.id === site.project || site.project === `${f.id}_2` || site.project === `${f.id}_3`);

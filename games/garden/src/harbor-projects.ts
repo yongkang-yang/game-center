@@ -16,7 +16,9 @@ export const HARBOR_PROJECTS: ProjectInfo[] = [
     materials: level === 1 ? { plank: 8, brick: 8, ...(id === 'cable' ? { metal: 6 } : {}) }
       : level === 2 ? { plank: 12, glass: 8, metal: 4 } : { brick: 16, metal: 8, ice: 4, ...(id === 'airport' ? { seed: 8 } : {}) },
     // Every workshop that makes a listed material is an explicit prerequisite, so the plan order matches what can really start.
-    requires: level > 1 ? [platformProject(id, level - 1), ...(id === 'sailboat' && level === 2 ? ['glass_workshop', 'blacksmith'] as const : [])]
+    requires: level > 1 ? [platformProject(id, level - 1), ...(id === 'sailboat' && level === 2 ? ['glass_workshop', 'blacksmith'] as const : []),
+      // Ice and seeds come from their own islands, so the tier that needs them opens once those stand.
+      ...(level === 3 ? [id === 'airport' ? 'resource-tropical' as const : 'resource-snow' as const] : [])]
       : id === 'sailboat' ? ['factory', 'sawmill', 'brick_kiln']
       : id === 'cable' ? ['factory_2', 'blacksmith'] : ['factory_3', 'runway_1', 'runway_2', 'runway_3'],
   }))),

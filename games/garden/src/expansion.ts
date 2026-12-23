@@ -44,7 +44,7 @@ export const PROJECTS: ProjectInfo[] = [
   // Route D requires the user's expanded cottage in the existing Blender source before opening this step.
   // Approved Lv3 bills.
   { id: 'manor_fountain', name: '庭院喷泉', blurb: '独立选建的石砌喷泉，点水盘切换水景', island: HOME, level: 3, petals: 120, materials: { stone: 16, brick: 4 }, hours: 12, requires: ['home_landscape'] },
-  { id: 'manor_woodshop', name: '木工作坊', blurb: '在工作台把木料做成可自由摆放的小花盆', island: HOME, level: 3, petals: 160, materials: { plank: 12, stone: 8 }, hours: 12, requires: ['home_landscape'] },
+  { id: 'manor_woodshop', name: '木工作坊', blurb: '在工作台把仓库里的材料做成可以自由摆放的手作', island: HOME, level: 3, petals: 160, materials: { plank: 12, stone: 8 }, hours: 12, requires: ['home_landscape'] },
   { id: 'manor_observatory', name: '小观星台', blurb: '独立选建的小观星台，给两个人留一处看夜空的地方', island: HOME, level: 3, petals: 180, materials: { plank: 8, brick: 8, stone: 10 }, hours: 16, requires: ['home_landscape'] },
   { id: 'home_final_land', name: '最后一圈地皮', blurb: '保留原有布置，为庄园留出最后一圈草坪', island: HOME, level: 2, petals: 400, materials: { plank: 10, brick: 8, stone: 12 }, hours: 24, requires: ['home_land','home_cottage','home_pond','factory','sawmill','brick_kiln'] },
   { id: 'home_landscape', name: '庄园景观整理', blurb: '铺设环岛小径与湖边栈道，保留草坪与三处预留用地', island: HOME, level: 3, petals: 400, materials: { plank: 10, brick: 7, stone: 8 }, hours: 24, requires: ['home_final_land'] },

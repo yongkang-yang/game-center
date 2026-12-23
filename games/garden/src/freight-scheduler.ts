@@ -3,6 +3,7 @@
 import { AIRPORT_CARGO, cargoRunwayReadyAt } from './airport-runway.js';
 import { settleHarbor, nextHarborEvent } from './harbor.js';
 import { GardenError, type Garden } from './sim.js';
+import { lampLit } from './lighthouse.js';
 import { have, isMaterial, freeSP, SP, type MaterialId, type Stock } from './materials.js';
 import { nextRailwayEvent, settleRailwayAt } from './railway.js';
 import { nextSnowEvent, settleSnow } from './snow-island.js';
@@ -64,7 +65,7 @@ function attempt(g: Garden, line: FreightLine, now: number) {
   }
   const voyage = departFreight(g, route, cargo, now);
   if (!voyage) {
-    line.waiting = airFreight(route.vehicle) && route.lighthouseManaged && g.lighthouse.fuel <= 0 ? 'fuel' : 'storage';
+    line.waiting = airFreight(route.vehicle) && route.lighthouseManaged && !lampLit(g) ? 'fuel' : 'storage';
     return;
   }
   line.voyage = voyage.id; delete line.waiting;

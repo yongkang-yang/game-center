@@ -204,7 +204,7 @@ export function applyTestCheat(g: Garden, cheat: TestCheat, now: number) {
       g.warehouse.level = 3;
       return '外围岛屿、仓库、铁路和灯塔都已升到最高级';
     case 'lighthouseFuel':
-      settleLighthouse(g, now);
+      settleLighthouse(g, now); g.testOwnFuel = true;
       g.lighthouse.fuel = cheat.state === 'full' ? TANK_CAPACITY[g.lighthouse.tank] : cheat.state === 'low' ? 1 : 0;
       return `灯塔燃油：${g.lighthouse.fuel}；可在灯塔面板测试补油与升级`;
     case 'weather':
@@ -297,7 +297,7 @@ function testDepot(g: Garden, id: string) {
 }
 function testFreight(g: Garden, state: 'storm' | 'outage', now: number) {
   const route = testRoute(state), src = testDepot(g, route.from), dst = testDepot(g, route.to);
-  settleFreight(g, now);
+  settleFreight(g, now); g.testOwnFuel = true;
   if (g.freight.voyages.some((v) => v.route.id === route.id && (v.settledAt === undefined || Object.values(v.cargo).some((n) => n! > 0))))
     throw new GardenError('测试航次尚未卸货，请先推进时间');
   // Only these named fixture depots are reset. Monotonic voyage IDs and burn counters are never reset.

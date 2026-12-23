@@ -1,5 +1,7 @@
 import type { ManorContext } from './manor-ui';
+import type { Garden } from './sim';
 import { addNeeds } from './needs';
+import { facilityHint, nextFacility } from './facility-guide';
 import { have, stockText, usedSP, reservedSP } from './materials';
 import { platformLevel } from './harbor';
 import { PLATFORM_SP, PLATFORM_RATE } from './harbor-projects';
@@ -36,7 +38,7 @@ export function setupTropical(ctx: Pick<ManorContext, 'garden' | 'now' | 'act' |
     }).join('');
     const level = platformLevel(g, 'airport'), airport = g.freight.depots[AIRPORT_CARGO], port = g.freight.depots[PORT_DEPOT];
     const buffer = (w: typeof airport) => `${stockText(w?.stock ?? {}) || '空'} · ${w ? usedSP(w) : 0}/${PLATFORM_SP[Math.max(0, level - 1)]} SP${w && reservedSP(w) ? ` · 在途预留 ${reservedSP(w)} SP` : ''}`;
-    return head + '<button class="pill" data-tropical="visit">前往热带岛</button>' + cards + `<h4>机场货运暂存</h4><p>${buffer(airport)}</p><h4>栈桥交接 → 工业港 Lv${level}</h4><p>${r.bridge ? `${stockText(r.bridge.cargo)} · ${wait(r.bridge.readyAt - t)}后交接` : '暂无桥面货物'} · 装卸 ${PLATFORM_RATE[Math.max(0, level - 1)]} SP/小时</p><p>${buffer(port)}</p>
+    return head + '<button class="pill" data-tropical="visit">前往热带岛</button>' + facilityHint(g, 'tropical') + cards + `<h4>机场货运暂存</h4><p>${buffer(airport)}</p><h4>栈桥交接 → 工业港 Lv${level}</h4><p>${r.bridge ? `${stockText(r.bridge.cargo)} · ${wait(r.bridge.readyAt - t)}后交接` : '暂无桥面货物'} · 装卸 ${PLATFORM_RATE[Math.max(0, level - 1)]} SP/小时</p><p>${buffer(port)}</p>
       <button class="pill" data-tropical="lighthouse">查看灯塔与补油</button><p class="muted small-print">采集点 → 岛上航空装卸站 → 货机 → 机场货运暂存 → 栈桥 → 工业港 → 火车 → 中央仓库。各仓独立，满仓暂停；灯塔断油停止新航次，在途飞机按原目的地完成。恶劣天气可能损失普通在途资源，乘客与明信片不在这条货运线路上。</p>`;
   }
   const show = () => ctx.openInfo(body);
@@ -56,7 +58,8 @@ export function setupTropical(ctx: Pick<ManorContext, 'garden' | 'now' | 'act' |
     } else show();
   }
   document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tropical]'); if (b && !b.disabled) void onPick(b.dataset.tropical!); });
-  addNeeds(() => { const g = ctx.garden(); return g && (hasFreighter(g) || freighterEligible(g)) ? [{ id: 'tropical-cargo', priority: 14, tone: '', text: hasFreighter(g) ? '🛩 查看航空货运' : '🛩 购买资源货机', run: show }] : []; });
+  const chip = (g: Garden) => { const n = nextFacility(g, 'tropical'); return n && !n.building ? `🛩 下一步：建${n.name}` : undefined; };
+  addNeeds(() => { const g = ctx.garden(); return g && (hasFreighter(g) || freighterEligible(g)) ? [{ id: 'tropical-cargo', priority: 14, tone: '', text: chip(g) ?? (hasFreighter(g) ? '🛩 查看航空货运' : '🛩 购买资源货机'), run: show }] : []; });
   function sync() {
     const g = ctx.garden(); if (!g || !hasTropical(g)) return;
     const key = FACILITIES.map(id => g.tropicalIsland.facilities[id].level).join(':');

@@ -9,6 +9,7 @@ import { tropicalFlight } from '../tropical-flight';
 import { loadModel } from '../loading';
 import { Geo } from './artisan';
 import { farTropical } from './far-isles';
+import { goodsPile, scaffold, stakedPlot } from './yard-kit';
 import { badge } from './props';
 
 interface ModelRegion { root: Group; revision: number; key: string }
@@ -52,8 +53,8 @@ export class TropicalIslandScene {
     this.plane.name = 'tropical-freighter'; this.plane.userData.tropical = 'show'; this.plane.add(this.aircraft.root);
     this.cargoDock.name = 'tropical-airport-dock'; this.cargoDock.userData.tropical = 'show'; this.cargoDock.position.copy(point(CARGO_DOCK)); this.cargoDock.add(this.dock.root);
     this.group.add(this.detail);
-    const crate = new Geo(); crate.box(0, 0, 0, .36, .4, .36, '#ba9b75'); this.bridgeCrate.add(ownedGeo(crate));
-    const handling = new Geo(); handling.box(0, .15, 0, .28, .3, .28, '#b5a379'); this.loadingCrate.add(ownedGeo(handling));
+    const crate = new Geo(); goodsPile(crate, { seed: 1 }, false); this.bridgeCrate.add(ownedGeo(crate));
+    const handling = new Geo(); goodsPile(handling, { herb: 1 }, false); this.loadingCrate.add(ownedGeo(handling));
     scene.add(this.group, this.plane, this.cargoDock, this.bridgeCrate, this.loadingCrate);
     this.group.visible = this.plane.visible = this.cargoDock.visible = this.bridgeCrate.visible = false;
     this.loadingCrate.visible = false;
@@ -81,6 +82,7 @@ export class TropicalIslandScene {
     for (const id of ['seed', 'herb', 'depot'] as const) {
       const f = this.garden!.tropicalIsland.facilities[id], pad = TROPICAL_PADS[id], root = new Group(); root.name = `tropical-${id}-mount`; root.position.copy(point(pad)); r.root.add(root);
       const marker = badge(f.construction ? '工' : !f.level ? '建' : id === 'seed' ? '种' : id === 'herb' ? '草' : '站', '#899c6d', .55); marker.position.y = 1.9; marker.userData.tropical = 'show'; root.add(marker);
+      if (!f.level) { const plot = new Geo(); if (f.construction) scaffold(plot, .95, -.75, .75, 1.3); else stakedPlot(plot, pad.width / 2 - .1, pad.depth / 2 - .1); root.add(ownedGeo(plot)); }
       if (f.level) {
         const foundation = new Geo();
         foundation.plinth(pad.width, pad.depth, pad.footing, '#bdb28e');
@@ -125,7 +127,7 @@ export class TropicalIslandScene {
     for (const lamp of this.lamps) { lamp.visible = islandNear; lamp.intensity = night ? 1.1 : 0; }
     const line = g.freight.lines?.[TROPICAL_LINE], voyage = line?.voyage && g.freight.voyages.find(v => v.id === line.voyage);
     const atAirport = !line || line.leg === 1;
-    const flight = tropicalFlight(voyage || undefined, now, atAirport); this.plane.position.copy(flight.at); this.plane.lookAt(flight.ahead);
+    const flight = tropicalFlight(voyage || undefined, now, atAirport); this.plane.position.copy(flight.at); this.plane.lookAt(flight.ahead); this.plane.rotateZ(flight.bank);
     const planeMoving = flight.phase !== 'parked';
     const planeNear = hasFreighter(g) && (planeMoving || islandNear || airportNear || camera.distanceTo(this.plane.position) < 22 || target.distanceTo(this.plane.position) < 18);
     this.plane.visible = planeNear;

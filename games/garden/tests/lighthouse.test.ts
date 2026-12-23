@@ -1,3 +1,4 @@
+import { ownRefinery } from './fixtures';
 import { inboundOf, reservedSP, SP } from '../src/materials';
 import assert from 'node:assert/strict';
 import { withLedger, type LedgerEvent } from '../src/economy';
@@ -8,7 +9,7 @@ import { store, have } from '../src/materials';
 import { applyStoryRequest } from '../../../lib/garden-stories';
 const DAY = 86_400_000, MIN = 60_000, t0 = Date.UTC(2026, 9, 17, 12);
 // Level-3 central warehouse (400 SP): these cases are about fuel and voyages, not storage limits.
-const make = (at = t0) => { const g = newGarden('灯塔', { id: 'a', nick: '甲' }, at); g.warehouse.level = 3; return g; };
+const make = (at = t0) => { const g = newGarden('灯塔', { id: 'a', nick: '甲' }, at); g.warehouse.level = 3; return ownRefinery(g); };
 const close = (a: number, b: number) => assert(Math.abs(a - b) < 1e-7, `${a} ≈ ${b}`);
 const weather = (kind: Weather['kind'], at: number): Weather => ({ kind, at, measured: new Date(at).toISOString(), station: '测试站', desc: '', temp: 10, wind: 8, gust: 8, rain: 2 });
 const route: FreightRoute = { id: 'test-flying-line', vehicle: 'flying-sailboat', lighthouseManaged: true,

@@ -1,5 +1,7 @@
 import type { ManorContext } from './manor-ui';
+import type { Garden } from './sim';
 import { addNeeds } from './needs';
+import { facilityHint, nextFacility } from './facility-guide';
 import { stockText, usedSP, reservedSP } from './materials';
 import { platformLevel, platformDepot } from './harbor';
 import { PLATFORM_SP, PLATFORM_RATE } from './harbor-projects';
@@ -21,10 +23,10 @@ export function setupSnow(ctx: ManorContext & { openWarehouse: () => void }) {
         : `${stockText(w?.stock ?? {}) || '空'} · ${w ? usedSP(w) : 0}/${(id === 'mine' ? MINE_SP : STATION_SP)[f.level - 1]} SP · ${id === 'mine' ? `${MINE_RATE[f.level - 1]} 件/小时，寒铁矿、冰晶、寒玉轮流采集` : `${HANDLING_RATE[f.level - 1]} SP/小时装卸`}`;
       const can = g.petals >= facilityPrice(f.level + 1) && (id !== 'cable' || r.facilities.station.level > 0 && platformLevel(g, 'cable') > 0);
       return `<article class="industry-recipe"><h4>${NAMES[id]} <small>${f.level ? `Lv${f.level}` : '待建'}</small></h4><p>${detail}</p>
-        ${c ? `<p>施工中 → Lv${c.target} · ${duration(c.readyAt - t)} 后完成</p>` : f.level < 3 ? `<button class="primary small" data-snow="build:${id}" ${can ? '' : 'disabled'}>${f.level ? '升级' : '建造'} · ✿${facilityPrice(f.level + 1)} · ${duration(BUILD_MS[f.level])}</button>` : '<small>已达 Lv3</small>'}</article>`;
+        ${c ? `<p>施工中 → Lv${c.target} · ${duration(c.readyAt - t)} 后完成</p>` : f.level < 3 ? `<button class="primary small" data-snow="build:${id}" ${can ? '' : 'disabled'}>${id === 'cable' && !r.facilities.station.level ? '先建装卸站' : id === 'cable' && !platformLevel(g, 'cable') ? '先建工业港缆车站' : `${f.level ? '升级' : '建造'} · ✿${facilityPrice(f.level + 1)} · ${duration(BUILD_MS[f.level])}`}</button>` : '<small>已达 Lv3</small>'}</article>`;
     }).join('');
     const level = platformLevel(g, 'cable'), w = g.freight.depots[platformDepot('cable')];
-    return `<h3>冰雪矿产岛</h3><p>${status}</p><div class="btns"><button class="pill" data-snow="visit">前往岛屿</button><button class="pill" data-snow="warehouse">查看仓库</button><button class="pill" data-snow="plan">查看建设</button></div>${cards}
+    return `<h3>冰雪矿产岛</h3><p>${status}</p><div class="btns"><button class="pill" data-snow="visit">前往岛屿</button><button class="pill" data-snow="warehouse">查看仓库</button><button class="pill" data-snow="plan">查看建设</button></div>${facilityHint(g, 'snow')}${cards}
       <h4>工业港缆车站 Lv${level}</h4><p>${stockText(w?.stock ?? {}) || '空'} · ${w ? usedSP(w) : 0}/${PLATFORM_SP[Math.max(0, level - 1)]} SP · ${PLATFORM_RATE[Math.max(0, level - 1)]} SP/小时${w && reservedSP(w) ? ` · 在途预留 ${reservedSP(w)}` : ''}</p>
       <p class="muted small-print">矿点本地仓 → 冰雪装卸站 → 缆车 → 工业港 → 火车 → 中央仓库。产量、装卸站和吊篮载重分别升级；离线继续，满仓安全暂停。缆车沿固定缆索运行，不消耗灯塔燃油，也不受灯塔断油影响。</p>`;
   }
@@ -44,7 +46,8 @@ export function setupSnow(ctx: ManorContext & { openWarehouse: () => void }) {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-snow]');
     if (b && !b.disabled) void onPick(b.dataset.snow!);
   });
-  addNeeds(() => { const g = ctx.garden(); return g && hasSnow(g) ? [{ id: 'snow-island', tone: '', priority: 13, text: '🚠 查看矿场与缆车', run: show }] : []; });
+  const chip = (g: Garden) => { const n = nextFacility(g, 'snow'); return n && !n.building ? `🚠 下一步：建${n.name}` : undefined; };
+  addNeeds(() => { const g = ctx.garden(); return g && hasSnow(g) ? [{ id: 'snow-island', tone: '', priority: 13, text: chip(g) ?? ('🚠 查看矿场与缆车'), run: show }] : []; });
   function sync() {
     const g = ctx.garden(); if (!g || !hasSnow(g)) return;
     const key = FACILITIES.map(id => g.snowIsland.facilities[id].level).join(':');

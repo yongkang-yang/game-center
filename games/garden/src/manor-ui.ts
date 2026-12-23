@@ -178,6 +178,7 @@ export function setupManor(ctx: ManorContext) {
       case 'milk': await ctx.act([{ op: 'milk' }], '挤好了新鲜牛奶，放进了仓库 🥛', ctx.sfx.harvest); break;
       case 'clean': await ctx.act([{ op: 'cleanPen' }], '猪圈干净了，小猪去泥坑里打了个滚；肥料放进了仓库', ctx.sfx.tap); break;
       case 'herd': await ctx.act([{ op: 'herdHens' }], '母鸡们咯咯咯回窝了', ctx.sfx.tap); break;
+      case 'herb': await ctx.act([{ op: 'fertilize', plot: Number(a), with: 'spirit_herb' }], '敷上一片灵草，这株一下窜高了一大截', ctx.sfx.tap); break;
       case 'fert': await ctx.act([{ op: 'fertilize', plot: Number(a) }], '施了一勺肥，这株一下长高了一截', ctx.sfx.tap); break;
     }
   }
