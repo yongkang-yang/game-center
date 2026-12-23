@@ -1051,7 +1051,7 @@ function showTree(id: string) {
   });
 }
 
-/** A festival or solar term with its poem, on the weather card, the notice board and the day's greeting. */
+/** A festival or solar term with its poem, on the weather card and the notice board. */
 const occasionHtml = (o: Occasion) => `<div class="term-card"><h3>今天是${o.name}<small>${o.kind}</small></h3><p>${o.line}</p>${poemHtml(o)}</div>`;
 const poemHtml = ({ poem: [text, poet, title] }: Occasion) => `<blockquote class="poem">${(text.match(/[^，。？]+[，。？]+/g) ?? [text]).map((s) => `<span>${s}</span>`).join('')}<cite>${poet}《${title}》</cite></blockquote>`;
 const KIND_NAME: Record<MemoKind, string> = { together: '在一起', birthday: '生日', day: '纪念日' };
@@ -2292,7 +2292,9 @@ function sunHtml(g: Garden) {
   const next = s.days ? `下一个节气是${s.term.name}，${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日。` : '';
   return `${occasions(g).map(occasionHtml).join('')}${long || next ? `<p class="sun-line">${long ? `${long}。` : ''}${next}</p>` : ''}`;
 }
-/** The first time someone comes in on a festival or solar term, the garden says so. A previewed day always does. */
+/** The first time someone comes in on a festival or solar term, its name and a poem float over the garden for a while.
+ *  They never block it: play goes on underneath, and a click or Escape lets them drift away. A previewed day always shows them. */
+let verseTimer: ReturnType<typeof setTimeout> | undefined, verseSince = 0;
 function greetDay() {
   if (!garden || showcase.active || operator.active) return;
   const list = occasions(garden), key = `garden:day:${code}:${me}`, today = String(dayOf(garden, calendarNow()));
@@ -2300,12 +2302,24 @@ function greetDay() {
   if (!previewDay) {
     try { if (localStorage.getItem(key) === today) return; localStorage.setItem(key, today); } catch { return; }
   }
-  const [first, ...rest] = list, long = daylight(garden);
-  $('dayBody').innerHTML = `<span class="day-kind">${first.kind}</span><h2 id="dayTitle">今天是${first.name}</h2><p>${first.line}</p>${poemHtml(first)}
-    ${rest.map((o) => `<p class="muted">也是${o.name}：${o.line}</p>`).join('')}${long ? `<p class="muted small-print">${long}</p>` : ''}`;
-  $('dayModal').hidden = false;
-  $('dayOk').focus({ preventScroll: true });
+  const [first, ...rest] = list, el = $('dayVerse');
+  el.innerHTML = `<h2>今天是${first.name}</h2><p>${first.line}${rest.map((o) => `今天也是${o.name}。`).join('')}</p>${poemHtml(first)}`;
+  el.classList.remove('out');
+  el.hidden = false;
+  verseSince = performance.now();
+  clearTimeout(verseTimer);
+  verseTimer = setTimeout(endVerse, 16_000);
 }
+function endVerse() {
+  const el = $('dayVerse');
+  if (el.hidden || el.classList.contains('out')) return;
+  el.classList.add('out');
+  clearTimeout(verseTimer);
+  verseTimer = setTimeout(() => { el.hidden = true; }, 1200);
+}
+// the lines take a moment to appear, so an early click does not send them off unread
+addEventListener('pointerdown', () => { if (performance.now() - verseSince > 4000) endVerse(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape') endVerse(); }, true);
 $('weatherChip').addEventListener('click', () => {
   openInfo(() => {
     if (!garden) return '';
