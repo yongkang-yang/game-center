@@ -40,6 +40,10 @@ import {
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, treeMoveOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
 } from './sim';
+import { occasionsOn, type Occasion } from './almanac';
+import { daylightText, termFor } from './solar-terms';
+import { dayMinutes } from './solar';
+import { previewDate } from './preview-date';
 import { WEATHER_NAMES, WEATHER_ICONS, playableWeather, forcedWeatherKind } from './weather';
 import { FramePacer, IDLE_MS } from './pacing';
 import { api, getPlayer, ApiError, operator, operatorApi, identityApi } from './net';
@@ -87,15 +91,16 @@ try { code = localStorage.getItem(CODE_KEY) ?? ''; } catch { /* ignore */ }
 // ---------- 3D ----------
 const q = new URLSearchParams(location.search);
 const joinCode = q.get('join')?.toUpperCase().replace(/[^0-9A-Z]/g, '');
-const springDemo = !operator.active && !code && !joinCode && !justPaired() && !q.has('month');
+const springDemo = !operator.active && !code && !joinCode && !justPaired() && !previewDate();
 const world = new World($('stage'), springDemo ? 'spring' : undefined);
 const dogFinds = setupDogFinds(world.dog, observationsUI);
 world.dog.onFindTime = (dt) => dogFinds.advance(dt);
 if (q.has('h')) { world.hourOverride = Number(q.get('h')); world.applyTime(true); }
-// ?lat=&lon= previews another place's sunrise/sunset; ?month= also previews that month's solar times
+// ?lat=&lon= previews another place's sunrise/sunset; ?date= or ?month= also previews that day's sun and solar term
 const locPreview = q.has('lat') && q.has('lon');
 if (locPreview) world.setLocation(Number(q.get('lat')), Number(q.get('lon')));
-if (q.has('month')) { world.solarMonthOverride = Number(q.get('month')); world.applyTime(true); }
+const previewDay = previewDate();
+if (previewDay) { world.dateOverride = previewDay; world.applyTime(true); }
 let lastBark = 0;
 world.dog.observer = world.camera.position;
 world.dog.onBark = () => { if (performance.now() - lastBark > 900) { lastBark = performance.now(); sfx.bark(); } };
@@ -109,6 +114,11 @@ let garden: Garden | null = null;
 const seenManorCelebrations = new Set<string>();
 let offset = 0; // server clock - local clock
 const now = () => Date.now() + offset;
+/** The moment the calendar goes by: now, or the previewed day. */
+const calendarNow = () => previewDay?.getTime() ?? now();
+/** Today's solar term, or the next one, on the garden's own calendar. */
+const solarTerm = (g: Garden) => termFor(calendarNow(), (t) => dayOf(g, t));
+const occasions = (g: Garden) => occasionsOn(calendarNow(), (t) => dayOf(g, t));
 const manorCelebration = new ManorCelebration();
 let calendarFireworks = false;
 
@@ -303,7 +313,7 @@ function render() {
     world.setQuestObjects(visibleMarks(garden, t)); }
   world.setLandscape([...garden.cleared, ...hiddenManorScenery(garden)], regrown(garden, t), treeVariants(garden, t));
   { // The chalkboard by the door, with fireworks on commemorative days.
-    const bt = boardToday(garden, t);
+    const bt = boardToday(garden, calendarNow());
     world.board.set(bt, garden.chalk);
     calendarFireworks = bt.fireworks;
     if (!document.hidden && navigator.onLine && !deviceInactive) manorCelebration.observe(garden, t, performance.now());
@@ -336,7 +346,9 @@ function render() {
   // real weather from Buienradar (stored on the garden by the server)
   const w = garden.loc ? garden.weather : null;
   const recent = w && t - w.at < 3 * HOUR ? w : null; // an old reading says nothing about now
-  const kind = forcedWeather ?? (recent ? playableWeather(recent.kind) : null);
+  // real weather always decides; only a garden without a weather location shows the term's own sky on its day
+  const term = garden.loc ? null : solarTerm(garden);
+  const kind = forcedWeather ?? (recent ? playableWeather(recent.kind) : term && !term.days ? term.term.sky : null);
   world.airTemp = forcedWeather ? null : recent?.temp ?? null;
   if (kind !== world.weather) world.setWeather(kind, forcedWeather ? (q.has('wind') ? Number(q.get('wind')) : 6) : w?.wind ?? 0);
   if (!locPreview) world.setLocation(garden.loc?.lat ?? null, garden.loc?.lon ?? null);
@@ -396,9 +408,12 @@ function renderHud() {
   // weather chip
   const w = garden.loc ? garden.weather : null;
   const wk = forcedWeather ?? playableWeather(w?.kind ?? null); // an old save can still say partly/cloudy
-  $('weatherChip').hidden = !garden.loc && !forcedWeather;
-  const wh = wk ? `${WEATHER_ICONS[wk]} <b>${WEATHER_NAMES[wk]}</b>${w?.temp != null ? ` ${Math.round(w.temp)}°` : ''} · ${esc(garden.loc?.name || w?.station || '')}`
-    : `☁ 天气加载中 · ${esc(garden.loc?.name ?? '')}`;
+  const termName = occasions(garden).map((o) => o.name).join(' · '), day = solarTerm(garden), sky = day.days ? null : day.term.sky; // without a location only a term's own day has a sky
+  $('weatherChip').hidden = !garden.loc && !forcedWeather && !termName;
+  $('weatherChip').classList.toggle('term', !!termName);
+  const lead = termName ? `<b>${termName}</b> · ` : '';
+  const wh = !garden.loc && !forcedWeather ? `${sky ? `${WEATHER_ICONS[sky]} ` : ''}<b>${termName}</b>` : lead + (wk ? `${WEATHER_ICONS[wk]} <b>${WEATHER_NAMES[wk]}</b>${w?.temp != null ? ` ${Math.round(w.temp)}°` : ''} · ${esc(garden.loc?.name || w?.station || '')}`
+    : `☁ 天气加载中 · ${esc(garden.loc?.name ?? '')}`);
   if ($('weatherChip').innerHTML !== wh) $('weatherChip').innerHTML = wh;
 }
 
@@ -1036,16 +1051,20 @@ function showTree(id: string) {
   });
 }
 
+/** A festival or solar term with its poem, on the weather card, the notice board and the day's greeting. */
+const occasionHtml = (o: Occasion) => `<div class="term-card"><h3>今天是${o.name}<small>${o.kind}</small></h3><p>${o.line}</p>${poemHtml(o)}</div>`;
+const poemHtml = ({ poem: [text, poet, title] }: Occasion) => `<blockquote class="poem">${(text.match(/[^，。？]+[，。？]+/g) ?? [text]).map((s) => `<span>${s}</span>`).join('')}<cite>${poet}《${title}》</cite></blockquote>`;
 const KIND_NAME: Record<MemoKind, string> = { together: '在一起', birthday: '生日', day: '纪念日' };
 function boardHomeHtml() {
     if (!garden) return '';
-    const t = now(), bt = boardToday(garden, t), up = upcomingMemos(garden, t, 5), nm = nextMilestone(bt.together);
+    const t = now(), bt = boardToday(garden, calendarNow()), up = upcomingMemos(garden, t, 5), nm = nextMilestone(bt.together);
     const days = up.map((u) => `<li class="day-row"><span class="day-date"><b>${u.da}</b><small>${u.mo} 月</small></span>
       <span class="day-t"><b>${esc(u.title)}</b><small>${KIND_NAME[u.kind]}${u.kind !== 'birthday' && u.years > 0 ? ` · ${u.years} 周年` : ''}</small></span>
       <span class="day-in${u.inDays === 0 ? ' today' : ''}">${u.inDays === 0 ? '就是今天' : `${u.inDays} 天后`}</span></li>`).join('');
     const sub = [bt.sub, nm ? `再过 ${nm.inDays} 天是第 ${nm.day} 天 · ${nm.label}` : ''].filter(Boolean).map(esc).join('<br>');
     return `<section class="chalk-hero theme-${bt.theme}">${bt.small ? `<small>${esc(bt.small)}</small>` : ''}<b>${esc(bt.big)}</b>${sub ? `<span>${sub}</span>` : ''}
         <div class="chalk-acts"><button class="chalk-btn" data-chalk="1">✎ 拿粉笔写写画画</button><button class="chalk-btn ghost" data-memos="1">编辑日子</button></div></section>
+      ${occasions(garden).map(occasionHtml).join('')}
       <h4 class="panel-sub">接下来的日子</h4>
       ${days ? `<ul class="days">${days}</ul>` : '<p class="muted small-print">还没有记下日子，点「编辑日子」添加纪念日和生日。</p>'}
       ${garden.chalk ? `<p class="muted small-print">黑板上的作品是${esc(nickOf(garden.chalk.by))}${ago(garden.chalk.at)}留下的。</p>` : ''}`;
@@ -2262,14 +2281,40 @@ $('info').addEventListener('click', (e) => {
 });
 
 // ---------- weather ----------
+/** How long the day is, next to yesterday; empty without a weather location. */
+function daylight(g: Garden) {
+  const s = solarTerm(g), day = new Date(calendarNow()), loc = g.loc, light = loc && dayMinutes(loc.lat, loc.lon, day);
+  return light ? daylightText(light, dayMinutes(loc.lat, loc.lon, new Date(day.getTime() - 24 * HOUR)), s.days ? undefined : s.term.name) : '';
+}
+/** The top of the weather card: today's festival or solar term, how long the day is, and the term to come. */
+function sunHtml(g: Garden) {
+  const s = solarTerm(g), long = daylight(g), d = new Date(dayOf(g, s.at) * 24 * HOUR);
+  const next = s.days ? `下一个节气是${s.term.name}，${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日。` : '';
+  return `${occasions(g).map(occasionHtml).join('')}${long || next ? `<p class="sun-line">${long ? `${long}。` : ''}${next}</p>` : ''}`;
+}
+/** The first time someone comes in on a festival or solar term, the garden says so. A previewed day always does. */
+function greetDay() {
+  if (!garden || showcase.active || operator.active) return;
+  const list = occasions(garden), key = `garden:day:${code}:${me}`, today = String(dayOf(garden, calendarNow()));
+  if (!list.length || document.querySelector('.modal:not([hidden])')) return;
+  if (!previewDay) {
+    try { if (localStorage.getItem(key) === today) return; localStorage.setItem(key, today); } catch { return; }
+  }
+  const [first, ...rest] = list, long = daylight(garden);
+  $('dayBody').innerHTML = `<span class="day-kind">${first.kind}</span><h2 id="dayTitle">今天是${first.name}</h2><p>${first.line}</p>${poemHtml(first)}
+    ${rest.map((o) => `<p class="muted">也是${o.name}：${o.line}</p>`).join('')}${long ? `<p class="muted small-print">${long}</p>` : ''}`;
+  $('dayModal').hidden = false;
+  $('dayOk').focus({ preventScroll: true });
+}
 $('weatherChip').addEventListener('click', () => {
   openInfo(() => {
     if (!garden) return '';
     const w = garden.weather;
-    if (!garden.loc) return `<h3>真实天气</h3><p>已关闭。</p><button class="pill small" data-loc="1">选一个气象站</button>`;
-    if (!w) return `<h3>${esc(garden.loc.name)}</h3><p class="muted">正在从 Buienradar 读取天气……</p><button class="pill small" data-loc="1">换地点</button>`;
+    const sun = sunHtml(garden);
+    if (!garden.loc) return `${sun}<h3>真实天气</h3><p>已关闭。</p><button class="pill small" data-loc="1">选一个气象站</button>`;
+    if (!w) return `${sun}<h3>${esc(garden.loc.name)}</h3><p class="muted">正在从 Buienradar 读取天气……</p><button class="pill small" data-loc="1">换地点</button>`;
     const fmt = (v: number | null, unit: string) => (v == null ? '—' : `${Math.round(v * 10) / 10}${unit}`);
-    return `<h3>${WEATHER_ICONS[playableWeather(w.kind)]} ${WEATHER_NAMES[playableWeather(w.kind)]}<small>${esc(garden.loc.name)}</small></h3>
+    return `${sun}<h3>${WEATHER_ICONS[playableWeather(w.kind)]} ${WEATHER_NAMES[playableWeather(w.kind)]}<small>${esc(garden.loc.name)}</small></h3>
       <p>${esc(w.desc || '')}</p>
       <p class="muted">气温 ${fmt(w.temp, '°C')} · 风速 ${fmt(w.wind, ' m/s')}${w.gust ? `（阵风 ${fmt(w.gust, '')}）` : ''} · 降水 ${fmt(w.rain, ' mm/h')}</p>
       <p class="muted small-print">来自 Buienradar 气象站 ${esc(w.station)} · ${ago(w.at)}更新${garden.rainAt && now() - garden.rainAt < 6 * HOUR ? ` · ${ago(garden.rainAt)}的雨给花园浇过水` : ''}</p>
@@ -3132,6 +3177,7 @@ async function enter(reply: { garden: Garden; now: number; code?: string }, fres
   const unread = garden!.signs.filter((s) => !s.readBy.includes(me)).length;
   if (unread && !fresh) setTimeout(() => toast(`有 ${unread} 条新留言，点右上角的留言看看`, 'love', 5000), 1400);
   if (hiddenForMe().length && !fresh) setTimeout(() => toast('TA 在岛上藏了纸条，去找找看 ✉', 'love', 5000), 2100);
+  if (!fresh) greetDay();
   act([{ op: 'seen' }]);
   syncWishes(true);
 }
@@ -3239,7 +3285,7 @@ setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 20
 setInterval(render, 60_000); // growth, thirst and events move with the clock
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) manorCelebration.pause();
-  else refresh();
+  else { refresh(); if (!previewDay) greetDay(); } // a page left open overnight
 });
 addEventListener('offline', () => manorCelebration.pause());
 

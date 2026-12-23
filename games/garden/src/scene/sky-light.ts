@@ -80,6 +80,14 @@ export function moonStrength(night: boolean, glow: number, overcast: number): nu
 }
 
 /**
+ * The scene's highest sun of the day (radians) from the real noon altitude in degrees. It rises and falls with the
+ * year, but the lowest suns are lifted: at a true 15 degrees every shadow would cross the whole garden.
+ */
+export function sunPeak(noon: number): number {
+  return Math.min(72, Math.max(22, 26 + (noon - 15) * (36 / 47))) * Math.PI / 180;
+}
+
+/**
  * Hoarfrost on upward-facing ground and roofs on a freezing winter's day, 0..1: thickest overnight and at dawn, gone
  * in the warm middle of the day, and melted away by rain.
  */

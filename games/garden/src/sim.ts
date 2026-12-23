@@ -28,6 +28,7 @@ import {
   isStyleKind, normalizeMessageStyles, resolveStyle, type MessageStyleKind, type MessageStyleState, type NoteStyleIds,
 } from './message-styles.js';
 import { chalkTextError, type ChalkText } from './chalk-text.js';
+import { occasionsOn } from './almanac.js';
 import { starlightSeedFor, starlightPlanted, starlightBloomed, syncMysteryPlacement, emptyMysteries, MYSTERIES_VERSION, type Mysteries, type QuestVerb, type MysteryPolicy } from './mysteries.js';
 import { COTTAGE_AT, COTTAGE_UPGRADE_FOOTPRINT, COTTAGE_WIDE_FOOTPRINT, cottageCanWiden, cottagePoint, cottageShift, lv3Finished, inCottage, overlapsCottageWing, wideDecor, type CottageYard } from './layout.js';
 export { COTTAGE_AT, cottagePoint, inCottage } from './layout.js';
@@ -632,16 +633,20 @@ export function boardToday(g: Garden, now: number): BoardToday {
     events.push({ title: m.title, line, kind: m.kind });
   }
   const ms = dayMilestone(together);
+  // a festival or solar term is chalked up under the couple's own days, or takes the board when there are none
+  const names = occasionsOn(now, (t) => dayOf(g, t)).map((o) => o.name), season = names.length ? `今天${names.join(' · ')}` : '';
+  const also = (s: string) => [s, season].filter(Boolean).join(' · ');
   if (events.length) {
     const e = events[0];
     const theme = e.kind === 'birthday' ? 'birthday' : 'anniversary';
-    if (together) return { small: ms?.label ?? '在一起', big: `第 ${together} 天`, sub: events.map(x => x.line).join(' · '),
+    if (together) return { small: ms?.label ?? '在一起', big: `第 ${together} 天`, sub: also(events.map(x => x.line).join(' · ')),
       theme, fireworks: true, together, events };
-    return { small: events.length > 1 ? events.slice(1).map(x => x.line).join(' · ') : '今天是', big: e.line, sub: '',
+    return { small: events.length > 1 ? events.slice(1).map(x => x.line).join(' · ') : '今天是', big: e.line, sub: season,
       theme, fireworks: true, together, events };
   }
-  if (ms && together) return { small: ms.label, big: `第 ${together} 天`, sub: '在一起', theme: ms.theme, fireworks: true, together, events };
-  if (together) return { small: '在一起', big: `第 ${together} 天`, sub: '', theme: 'plain', fireworks: false, together, events };
+  if (ms && together) return { small: ms.label, big: `第 ${together} 天`, sub: also('在一起'), theme: ms.theme, fireworks: true, together, events };
+  if (together) return { small: '在一起', big: `第 ${together} 天`, sub: season, theme: 'plain', fireworks: false, together, events };
+  if (season) return { small: '今天是', big: names[0], sub: names.slice(1).join(' · '), theme: 'plain', fireworks: false, together, events };
   return { small: '', big: '今天也要开心', sub: '', theme: 'plain', fireworks: false, together, events };
 }
 /** The next round / sweet day count still to come. */

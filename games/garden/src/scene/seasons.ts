@@ -5,14 +5,14 @@ import {
   AdditiveBlending, BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshStandardMaterial,
   PlaneGeometry, Points, PointsMaterial, Quaternion, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, Color, Euler,
 } from 'three';
+import { previewDate } from '../preview-date';
 import type { Season } from './scenery';
 
+const PREVIEW = previewDate();
 const ORDER: Season[] = ['winter', 'spring', 'summer', 'autumn'];
 /** Season of a date and how far it has blended into the next one (0..1 over the season's last ~3 weeks). */
-/** `?month=4` previews another time of year. */
-const FORCED_MONTH = (() => { try { const v = Number(new URLSearchParams(location.search).get('month')); return v >= 1 && v <= 12 ? v : 0; } catch { return 0; } })();
-export function seasonAt(d = new Date()) {
-  const m = FORCED_MONTH || d.getMonth() + 1, day = FORCED_MONTH ? 15 : d.getDate();
+export function seasonAt(d = PREVIEW ?? new Date()) {
+  const m = d.getMonth() + 1, day = d.getDate();
   const season: Season = m <= 2 || m === 12 ? 'winter' : m <= 5 ? 'spring' : m <= 8 ? 'summer' : 'autumn';
   const lastMonth = { winter: 2, spring: 5, summer: 8, autumn: 11 }[season];
   const next = ORDER[(ORDER.indexOf(season) + 1) % 4];

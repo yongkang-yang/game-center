@@ -6,12 +6,25 @@ export interface Solar { sunrise: number; sunset: number } // local civil hours,
 
 const RAD = Math.PI / 180;
 
+/** The sun's angle in the year (radians) on `date`. */
+const yearAngle = (date: Date) => ((2 * Math.PI) / 365) * (Math.floor((date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 0)) / 86400000) - 1);
+/** How far north of the equator the sun stands (radians). */
+const declination = (g: number) => 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+
+/** The sun's height at noon, in degrees above the horizon (below 0 in polar night). */
+export const noonAltitude = (lat: number, date: Date) => 90 - Math.abs(lat - declination(yearAngle(date)) / RAD);
+
+/** Minutes between sunrise and sunset, or null where the sun does not rise or set that day. */
+export function dayMinutes(lat: number, lon: number, date: Date): number | null {
+  const s = solarUTC(lat, lon, date);
+  return s && s.sunsetMin - s.sunriseMin;
+}
+
 /** UTC minutes of sunrise/sunset at (lat, lon) on `date`, or null during polar night / midnight sun. */
 export function solarUTC(lat: number, lon: number, date: Date): { sunriseMin: number; sunsetMin: number } | null {
-  const n = Math.floor((date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 0)) / 86400000);
-  const g = ((2 * Math.PI) / 365) * (n - 1);
+  const g = yearAngle(date);
   const eqtime = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
-  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const decl = declination(g);
   const cosH = Math.cos(90.833 * RAD) / (Math.cos(lat * RAD) * Math.cos(decl)) - Math.tan(lat * RAD) * Math.tan(decl);
   if (cosH > 1 || cosH < -1) return null; // the sun never rises / never sets today
   const h = Math.acos(cosH) / RAD;

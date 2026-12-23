@@ -249,6 +249,19 @@ h3.sec { margin: 14px 0 6px; font-size: 15px; }
 /* ---------- weather, pet, wishes ---------- */
 .chip.weather { background: color-mix(in srgb, var(--cream) 94%, transparent); font-weight: 700; pointer-events: auto; }
 .chip.weather b { font-weight: 800; }
+.chip.weather.term { background: #f3f7e4; border-color: #c9d59a; }
+.term-card { margin: 0 0 12px; padding: 10px 14px; border: 1px solid #c9d59a; border-radius: 14px; background: #f3f7e4; }
+.term-card h3, .term-card p { margin: 0; } .term-card p { margin-top: 4px; }
+.poem { margin: 10px 0 0; font: 600 17px/1.75 "Kaiti SC", "STKaiti", "KaiTi", "Noto Serif SC", serif; color: #55402c; }
+.poem span { display: block; }
+.poem cite { display: block; margin-top: 4px; font-style: normal; font-weight: 400; font-size: 12px; letter-spacing: 0; color: var(--muted); }
+.day-sheet { background: linear-gradient(180deg, #f3f7e4, var(--cream) 45%); }
+.day-sheet h2 { margin: 6px 0 4px; font-size: 26px; }
+.day-sheet p { margin: 4px 0 0; }
+.day-sheet .poem { margin: 16px 0; font-size: 22px; letter-spacing: .06em; }
+.day-sheet .row { justify-content: center; margin-top: 16px; }
+.day-kind { display: inline-block; padding: 2px 12px; border-radius: 999px; background: #dfe9bd; color: #56692a; font-size: 12px; font-weight: 800; }
+.sun-line { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
 #petName { width: 100%; margin-top: 10px; text-align: center; }
 .loc-select { width: 100%; margin-top: 10px; font: inherit; font-size: 14px; border: 1.5px solid var(--line); border-radius: 12px; padding: 4px; background: #fff; color: var(--ink); }
 #boardTabs { margin-top: 0; }
