@@ -1817,7 +1817,7 @@
     "category": "airport",
     "file": "games/garden/public/models/airport/hangar.glb",
     "game_path": "games/garden/public/models/airport/hangar.glb",
-    "status": "in-game",
+    "status": "inventory",
     "license": "User-supplied Hunyuan source for Duet Garden (DUET-14)",
     "source": "User-supplied hangar GLB; SHA-256 21a498631dd92c0c32974b9071fbb759bd02a89ab3c2156644efd756bf64ce68; Drive private-id",
     "source_path": "work/airport-source/BD220_hangar_hunyuan_50k_v1.glb",
@@ -1827,7 +1827,7 @@
     "triangles": 22000,
     "lod": false,
     "preview": null,
-    "review": "Integrated and independently reviewed on desktop and at 390px, by day and by night. Production meshopt budgets and lazy regional loading passed. The preview link records the supplied source model."
+    "review": "Integrated and independently reviewed on desktop and at 390px, by day and by night. Production meshopt budgets and lazy regional loading passed. The preview link records the supplied source model. Kept for reference: it is smaller than the airliner, so the garden draws its hangar in games/garden/src/scene/hangar-model.ts."
   },
   {
     "id": "airport/hangar.lod",
@@ -1836,7 +1836,7 @@
     "category": "airport",
     "file": "games/garden/public/models/airport/hangar.lod.glb",
     "game_path": "games/garden/public/models/airport/hangar.lod.glb",
-    "status": "in-game",
+    "status": "inventory",
     "license": "User-supplied Hunyuan source for Duet Garden (DUET-14)",
     "source": "User-supplied hangar GLB; SHA-256 21a498631dd92c0c32974b9071fbb759bd02a89ab3c2156644efd756bf64ce68; Drive private-id",
     "source_path": "work/airport-source/BD220_hangar_hunyuan_50k_v1.glb",
@@ -1846,7 +1846,7 @@
     "triangles": 6498,
     "lod": true,
     "preview": null,
-    "review": "Integrated and independently reviewed on desktop and at 390px, by day and by night. Production meshopt budgets and lazy regional loading passed. The preview link records the supplied source model."
+    "review": "Integrated and independently reviewed on desktop and at 390px, by day and by night. Production meshopt budgets and lazy regional loading passed. The preview link records the supplied source model. Kept for reference: it is smaller than the airliner, so the garden draws its hangar in games/garden/src/scene/hangar-model.ts."
   },
   {
     "id": "beach/port-lv3",

@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { AIRPORT_AT, ISLAND_DESIGN } from '../src/islands';
 import { FACTORIES } from '../src/industry';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
+import { doorHeight, HANGAR } from '../src/airport-hangar';
 import { passengerFlight, PASSENGER_STAND } from '../src/airport-passenger-flight';
 import { inauguralFlight } from '../src/airport-flight';
 import { REPLAY_RUNWAY_MS, replayReadyAt } from '../src/airport-traffic';
@@ -80,15 +84,54 @@ for (const p of freighter) if (Math.abs(p.x - parked.x) < 2.6 && Math.abs(p.z - 
 // two real movements a runway window apart are never near each other
 const mission = (departedAt: number, arrivesAt: number) => ({ departedAt, arrivesAt }) as never;
 const HOUR = 3600_000;
-for (const cargo of [out, back]) for (const sign of [-1, 1]) for (const kind of ['leaves', 'returns']) {
+for (const housed of [false, true]) for (const cargo of [out, back]) for (const sign of [-1, 1]) for (const kind of ['leaves', 'returns']) {
   const event = (cargo === out ? 0 : LEG) + sign * RUNWAY_WINDOW_MS, m = kind === 'leaves' ? mission(event, event + HOUR) : mission(event - HOUR, event), window = flightWindow(cargo);
   for (let t = window.from - 60_000; t < window.to + 60_000; t += 250) {
-    const a = tropicalFlight(cargo, t, cargo === back ? false : t < 0), b = passengerFlight(m, m, t);
+    const a = tropicalFlight(cargo, t, cargo === back ? false : t < 0), b = passengerFlight(m, m, t, housed);
     if (!b.visible || a.phase === 'parked' && b.phase === 'parked') continue;
     // while one is moving at the field the other is parked or gone
     if (a.phase !== 'parked') assert(b.phase === 'parked' || a.at.distanceTo(b.at) > 6, `cargo and passenger flights apart (${kind} ${sign} ${t}: ${a.at.distanceTo(b.at)})`);
     else if (flat(a.at, CARGO_STAND) < .1) assert(flat(a.at, b.at) > 3.2, 'the taxiing airliner passes the cargo stand');
   }
+}
+// The hangar: the airliner is measured from its own model, then swept along both movements.
+{
+  await MeshoptDecoder.ready;
+  const model = await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(new URL('../public/models/airport/passenger.lod.glb', import.meta.url).pathname);
+  const hull: [number, number, number][] = [];
+  for (const node of model.getRoot().listNodes()) for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
+    const m = node.getWorldMatrix(), positions = primitive.getAttribute('POSITION')!, e: number[] = [];
+    for (let i = 0; i < positions.getCount(); i += 5) { positions.getElement(i, e); hull.push([0, 1, 2].map(k => m[k] * e[0] + m[k + 4] * e[1] + m[k + 8] * e[2] + m[k + 12]) as [number, number, number]); }
+  }
+  assert(Math.max(...hull.map(p => p[0])) > 1.9 && Math.max(...hull.map(p => p[2])) > 2.3, 'the measured airliner is the full-size one');
+  const front = HANGAR.z - HANGAR.halfDepth, rear = HANGAR.z + HANGAR.halfDepth, north = AIRPORT_AT.z, west = AIRPORT_AT.x;
+  const trip = mission(0, HOUR), pose = (t: number) => passengerFlight(trip, undefined, t, true);
+  const facing = (p: ReturnType<typeof pose>) => { const d = p.ahead.clone().sub(p.at); return Math.atan2(d.x, d.z); };
+  const frames = [...Array.from({ length: 200 }, (_, i) => i * 100), ...Array.from({ length: 161 }, (_, i) => HOUR - 16_000 + i * 100)];
+  let last: ReturnType<typeof pose> | null = null, lastAt = 0, inside = 0;
+  for (const t of frames) {
+    const p = pose(t), yaw = facing(p), c = Math.cos(yaw), s = Math.sin(yaw);
+    if (last && t - lastAt === 100) {
+      assert(p.at.distanceTo(last.at) < .5, `no jump round the hangar (${t})`); assert(turn(yaw, facing(last)) < .2, `the airliner turns, it does not snap (${t})`);
+      assert(Math.hypot(p.tug!.x - last.tug!.x, p.tug!.z - last.tug!.z) < .35, `the tug drives, it does not jump (${t})`);
+    }
+    for (const [x, y, z] of hull) {
+      const wx = p.at.x - west + x * c + z * s, wz = p.at.z - north - x * s + z * c, across = wx - HANGAR.x, up = y + .03;
+      if (wz < front - .2 || wz > rear + .2) continue;
+      if (Math.abs(across) > HANGAR.halfWidth + 1) continue;
+      inside++;
+      assert(Math.abs(across) < HANGAR.door.half - .1 && up < doorHeight(across) - .05, `the airliner clears the doorway and the vault (${t}: ${across.toFixed(2)}, ${up.toFixed(2)})`);
+    }
+    // the tug keeps out from under the wheels and the tail
+    const dx = p.tug!.x - (p.at.x - west), dz = p.tug!.z - (p.at.z - north), along = dx * s + dz * c, beside = dx * c - dz * s;
+    assert(Math.abs(along) > 2.8 || Math.abs(beside) > 1, `the tug stays clear of the airliner (${t})`);
+    last = p; lastAt = t;
+  }
+  assert(inside > 1000, 'the sweep passes through the hall');
+  const parkedInside = passengerFlight(undefined, trip, HOUR, true);
+  assert(parkedInside.at.distanceTo(pose(HOUR - 1).at) < .01 && turn(facing(parkedInside), facing(pose(HOUR - 1))) < .01, 'it comes to rest exactly where it is parked');
+  assert(Math.hypot(passengerFlight(undefined, trip, HOUR + 60_000, true).tug!.x - pose(0).tug!.x, passengerFlight(undefined, trip, HOUR + 60_000, true).tug!.z - pose(0).tug!.z) < .01, 'the tug is waiting at the tail before the next trip');
+  for (const p of freighter) assert(p.y - AIRPORT_AT.y > 5 || Math.abs(p.x - west - HANGAR.x) > 5.5 || p.z - north + 2.2 < front, 'the freighter flies clear of the hangar');
 }
 // the replay waits for real traffic
 const field = (o: object) => ({ airport: {}, freight: { voyages: [], lines: {} }, ...o }) as unknown as Garden;
