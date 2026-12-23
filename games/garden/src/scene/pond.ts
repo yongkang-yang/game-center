@@ -15,8 +15,7 @@ import type { ManorModelSlot } from '../home-model-slots';
 import { Object3D } from 'three';
 import { boulder, FIELD_STONE } from './island-mesh';
 import { fishGeometry, fishMaterial, FISH_SPECS, type SwimUniforms } from './fish-model';
-import { bankPlanting, bedDepth, cattails, lilyRaft, pondBank, pondBasin, pondBed, pondLevel, pondMist, pondSurface, pondWaterMaterial, stoneGroup, waterline } from './pond-parts';
-import { frostOnGround, snowOnGround } from './grass';
+import { bankPlanting, bedDepth, cattails, lilyRaft, pondBank, pondBasin, pondBed, pondMist, pondSurface, pondWaterMaterial, stoneGroup } from './pond-parts';
 import { mixHex } from './island-mesh';
 import { GRASS_BY_SEASON } from './scenery';
 import {
@@ -28,7 +27,7 @@ import { paint, place, rng } from './lowpoly';
 import type { FishKind } from '../sim';
 
 export const POND_C = new Vector3(POND_CENTER.x, 0, POND_CENTER.z);
-const FULL = 0.17; // where the bank is built to; in winter the water stands lower, see pondLevel
+const SURFACE = 0.17; // the water stands as high in every season
 const WATER_INSET = .035;
 const CLEAN_WATER = '#67bfd1', COLD_WATER = '#7fb4bd';
 const TAU = Math.PI * 2;
@@ -67,11 +66,9 @@ const SHADE = new Object3D();
 
 export class Pond {
   group = new Group();
-  /** Height of the water, and the winter waterline inside the bank. */
-  readonly surface = pondLevel();
+  /** Height of the water. */
+  readonly surface = SURFACE;
   private readonly winter = plantingSeason() === 'winter';
-  private line: ((a: number) => number) | null = null;
-  private icicles: Object3D | null = null;
   private water: Mesh;
   private waterMat: MeshStandardMaterial;
   private algae = new Group();
@@ -122,7 +119,6 @@ export class Pond {
     const blossom = this.cherryIslet();
     const reach = this.small ? .3 : .5;
     boulder(geo, random, [blossom.x, this.small ? .02 : -.02, blossom.z], [reach, .26, reach * .9], FIELD_STONE, 20, this.small ? .2 : .28);
-    if (this.winter) for (let i = 0; i < 7; i++) { const a = TAU * i / 7 + random.uniform(-.2, .2), s = random.uniform(.16, .24) * (this.small ? .7 : 1); boulder(geo, random, [blossom.x + Math.cos(a) * reach * .92, this.surface + .02, blossom.z + Math.sin(a) * reach * .84], [s, s * 1.1, s * .9], FIELD_STONE, 14); }
     if (!this.small) {
       geo.ell(blossom.x, .24, blossom.z, .44, .1, .39, mixHex(GRASS_BY_SEASON[plantingSeason()][0], '#6f9a46', .2), 11, 4);
       for (let i = 0; i < 9; i++) { const a = TAU * i / 9 + random.uniform(-.14, .14); stoneGroup(geo, random, blossom.x + Math.cos(a) * .52, .12, blossom.z + Math.sin(a) * .46, random.uniform(.1, .17)); }
@@ -200,8 +196,8 @@ export class Pond {
     const sections = [
       [.70, .83, .20], [.48, .83, .46], [.14, .82, .64], [-.16, .80, .62],
       [-.33, .76, .59], [-.44, .68, .58], [-.55, .50, .59],
-      [-.62, Math.min(.28, this.surface + .11), .62], [-.67, this.surface + .032, .66], [-.89, this.surface + .018, .74],
-    ].map(([out, y, width]) => [out, y, width * (this.winter ? .6 : 1)]); // a thinner spring in winter
+      [-.62, .28, .62], [-.67, this.surface + .032, .66], [-.89, this.surface + .018, .74],
+    ];
     const lanes = 18;
     for (const [row, [out, y, width]] of sections.entries()) {
       for (let j = 0; j <= lanes; j++) {
@@ -240,21 +236,12 @@ export class Pond {
     shore.add(fall);
     const foam = new Geo(), random = new Rand(733);
     for (let k = 0; k < 27; k++) {
-      const side = random.uniform(-.68, .68) * (this.winter ? .62 : 1);
+      const side = random.uniform(-.68, .68);
       const at = pondPoint(this.shoreline, angle, random.uniform(-.96, -.68));
       foam.ell(at.x - Math.sin(angle) * side, this.surface + .026, at.z + Math.cos(angle) * side,
         random.uniform(.044, .11), random.uniform(.016, .050), .064, '#d7eee4', 7, 3);
     }
     shore.add(foam.toGroup({ receive: true }));
-    if (!this.winter) return;
-    // ice hangs from the ledge on both sides of the fall while it freezes
-    const ice = new Geo();
-    for (let k = 0; k < 26; k++) {
-      const side = (k % 2 ? 1 : -1) * random.uniform(.3, .66), at = pondPoint(this.shoreline, angle, random.uniform(-.5, -.4)), long = random.uniform(.1, .34) * (1.25 - Math.abs(side)), x = at.x - Math.sin(angle) * side, z = at.z + Math.cos(angle) * side;
-      ice.cyl([x, .7 - long, z], [x, .72, z], .004, random.choice(['#dcecf4', '#c7e0ec', '#eef7fa']), 5, random.uniform(.018, .034));
-    }
-    this.icicles = ice.toGroup({ receive: true }); this.icicles.name = 'pond-icicles';
-    shore.add(this.icicles);
   }
 
   frame(aspect: number, fov: number) {
@@ -292,8 +279,7 @@ export class Pond {
     // Removable rim stones are rendered by the shared landscape batch.
     const geo = new Geo(), r = new Rand(404), big = shoreline === 2 || shoreline === 3;
     const to = (x: number, z: number) => waterPoint(shoreline, x, z), free = (x: number, z: number) => this.wet(x, z, .16) && this.clearOfIslet(x, z, .62);
-    if (this.winter) this.line = waterline(to, LID_Y, POND_BOTTOM, this.surface); // before anything asks whether it is on the water
-    pondBank(geo, shoreline, FULL);
+    pondBank(geo, shoreline, SURFACE);
     // Cattails and pads follow the tier's shoreline and leave the centre free for fish.
     for (const [start, n] of (level === 1 ? [[-2.2, 6], [-1.85, 4]] : [[-1.7, 6], [-1.45, 5], [2.72, 6], [2.93, 5], [.2, 5]]) as [number, number][]) {
       const p = to(Math.cos(start) * .9, Math.sin(start) * .9); cattails(geo, r, p.x, p.z, -.12, this.surface, n);
@@ -306,7 +292,7 @@ export class Pond {
     this.group.add(base, ...this.hole());
 
     this.waterMat = pondWaterMaterial(this.winter ? COLD_WATER : CLEAN_WATER);
-    this.water = new Mesh(pondSurface(to, level === 1 ? 48 : 96, this.line ?? undefined), this.waterMat);
+    this.water = new Mesh(pondSurface(to, level === 1 ? 48 : 96), this.waterMat);
     this.water.position.y = this.surface;
     this.water.name = 'pond-water';
     this.water.renderOrder = 2;
@@ -351,7 +337,7 @@ export class Pond {
     replacement.group.remove(replacement.shades); replacement.shades.geometry.dispose(); replacement.shades.dispose();
     this.group.add(...[...replacement.group.children]);
     replacement.rippleMat.dispose();
-    this.water = replacement.water; this.waterMat = replacement.waterMat; this.line = replacement.line;
+    this.water = replacement.water; this.waterMat = replacement.waterMat;
     this.manorArt = replacement.manorArt; this.boatPoint = null;
     void this.loadManorArt();
     this.algae = replacement.algae;
@@ -383,7 +369,7 @@ export class Pond {
   }
 
   /** Whether a pond-local point is on the water, `margin` in from the bank. */
-  private wet(x: number, z: number, margin = 0) { if (this.line) return Math.hypot(x, z) < this.line(Math.atan2(z, x)) - margin; const p = pondPoint(this.shoreline, Math.atan2(z, x), -margin); return Math.hypot(x, z) < Math.hypot(p.x, p.z); }
+  private wet(x: number, z: number, margin = 0) { const p = pondPoint(this.shoreline, Math.atan2(z, x), -margin); return Math.hypot(x, z) < Math.hypot(p.x, p.z); }
   private clearOfIslet(x: number, z: number, gap: number) { if (this.level < 2) return true; const rock = this.cherryIslet(); return Math.hypot(x - rock.x, z - rock.z) > gap; }
 
   setFish(list: { id: string; kind: FishKind; at: number }[], now: number) {
@@ -412,7 +398,7 @@ export class Pond {
     if (algae && !this.algae.children.length) {
       const r = rng(9);
       for (let k = 0; k < 9; k++) {
-        const size = 0.12 + r() * 0.12, at = this.clampToWater((r() - 0.5) * 2, (r() - 0.5) * 1.4, 1, size);
+        const size = 0.12 + r() * 0.12, at = this.clampToWater((r() - 0.5) * 2, (r() - 0.5) * 1.4, 1);
         const b = new Mesh(paint(place(new CylinderGeometry(size, 0.12, 0.01, 7), [at.x, this.surface + 0.012, at.z]), '#4d8a2e', 0.12, r), flat());
         b.renderOrder = INSIDE_ORDER;
         this.algae.add(b);
@@ -425,7 +411,7 @@ export class Pond {
     const r = rng(Math.floor(this.t * 1000));
     for (let k = 0; k < 10; k++) {
       const { x, z } = this.clampToWater((at ? at.x - this.group.position.x : 0) + (r() - .5) * .5,
-        (at ? at.z - this.group.position.z : 0) + (r() - .5) * .4, this.winter ? .6 : .68);
+        (at ? at.z - this.group.position.z : 0) + (r() - .5) * .4, .68);
       const m = new Mesh(new OctahedronGeometry(0.018, 0), new MeshStandardMaterial({ color: '#b5793a', flatShading: true }));
       m.position.set(x, this.surface + 0.3, z);
       m.renderOrder = INSIDE_ORDER;
@@ -435,37 +421,35 @@ export class Pond {
   }
 
   /**
-   * Lays something afloat near a world position: on the water even when winter has drawn it back from the bank, clear of
-   * the full basin's front deck, and drawn after the basin.
+   * Lays something afloat near a world position, clear of the full basin's front deck and drawn after the basin.
    */
-  float(o: Object3D, x: number, z: number, margin = .3) {
+  float(o: Object3D, x: number, z: number) {
     let at = { x: x - this.group.position.x, z: z - this.group.position.z };
     if (this.shoreline === 3 && at.z > 0 && this.along(at.x, at.z) > .7) at = { x: -1.35, z: 1.6 }; // the deck hides that stretch of bank
-    if (this.line) at = this.clampToWater(at.x, at.z, 1, margin);
     o.position.set(at.x + this.group.position.x, this.surface - .04, at.z + this.group.position.z);
     o.traverse(c => { c.renderOrder = Math.max(c.renderOrder, INSIDE_ORDER); });
   }
 
-  /** The nearest point within `limit` of the way to the bank, and at least `margin` inside the winter waterline. */
-  private clampToWater(x: number, z: number, limit: number, margin = 0) {
+  /** The nearest point within `limit` of the way to the bank. */
+  private clampToWater(x: number, z: number, limit: number) {
     const a = Math.atan2(z, x), distance = Math.hypot(x, z);
     const edge = waterPoint(this.shoreline, Math.cos(a), Math.sin(a));
-    const reach = Math.min(Math.hypot(edge.x, edge.z) * limit, this.line ? this.line(a) - margin : Infinity);
+    const reach = Math.hypot(edge.x, edge.z) * limit;
     return distance <= reach ? { x, z } : { x: x * reach / distance, z: z * reach / distance };
   }
 
   /** Fish start spread over the open water instead of in one corner. */
   private startPoint(angle: number, along: number) {
-    const reach = .25 + along * (this.winter ? .32 : .42);
+    const reach = .25 + along * .42;
     return waterPoint(this.shoreline, Math.cos(angle) * reach, Math.sin(angle) * reach);
   }
 
   private newTarget(f: Swimmer) {
-    const a = openAngle(this.shoreline, Math.random()), d = Math.sqrt(.06 + Math.random() * .94) * (this.winter ? .56 : .72); // the walls slope in, keep clear of them
+    const a = openAngle(this.shoreline, Math.random()), d = Math.sqrt(.06 + Math.random() * .94) * .72; // the walls slope in, keep clear of them
     let point = waterPoint(this.shoreline, Math.cos(a) * d, Math.sin(a) * d);
     // koi like company: now and then one sets off after another
     const friend = KOI.has(f.kind) && Math.random() < .45 ? this.fish.filter(o => o !== f && KOI.has(o.kind))[Math.floor(Math.random() * 3)] : undefined;
-    if (friend) point = this.clampToWater(friend.tx + (Math.random() - .5) * .7, friend.tz + (Math.random() - .5) * .7, this.winter ? .58 : .72);
+    if (friend) point = this.clampToWater(friend.tx + (Math.random() - .5) * .7, friend.tz + (Math.random() - .5) * .7, .72);
     const rock = this.level > 1 && !this.small ? this.cherryIslet() : null;
     const near = rock ? Math.hypot(point.x - rock.x, point.z - rock.z) : 1;
     // swim beside the cherry islet rather than under it
@@ -476,12 +460,11 @@ export class Pond {
   update(dt: number) {
     this.t += dt;
     this.cascadeTime.value = this.t;
-    if (this.icicles) this.icicles.visible = Math.max(snowOnGround.value, frostOnGround.value) > .12;
     const lazy = this.hungry || this.dirty;
     this.water.position.y = this.surface + Math.sin(this.t * 1.3) * 0.004;
     // rain: little rings that spread and fade
     if (this.rainRate > 0 && Math.random() < this.rainRate * dt) {
-      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * (this.winter ? .74 : .85);
+      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * .85;
       const point = waterPoint(this.shoreline, Math.cos(a) * d, Math.sin(a) * d);
       if (this.wet(point.x, point.z, .1)) this.ripple(point.x, point.z);
     }
@@ -521,7 +504,7 @@ export class Pond {
       f.turn += (Math.max(-limit, Math.min(limit, off * 2.6)) - f.turn) * Math.min(1, dt * 5);
       f.heading += f.turn * dt;
       f.x += Math.cos(f.heading) * f.pace * dt; f.z += Math.sin(f.heading) * f.pace * dt;
-      const point = this.clampToWater(f.x, f.z, this.winter ? .62 : .75);
+      const point = this.clampToWater(f.x, f.z, .75);
       if (point.x !== f.x || point.z !== f.z) { f.x = point.x; f.z = point.z; this.newTarget(f); }
       const boat = this.boatPoint;
       if (boat && Math.hypot(f.x - boat.x, f.z - boat.z) < .5) this.newTarget(f);

@@ -35,39 +35,18 @@ const CAUSTIC = `
   }`;
 const worldVarying = (vertex: string) => 'varying vec3 vPondW;\n' + vertex.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPondW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
 
-/** The water stands lower in winter and leaves a belt of the bed dry. */
-export const pondLevel = () => plantingSeason() === 'winter' ? -.185 : .17;
-/** The sloping bed as rings of points, bank first; shared by the basin and by the winter waterline. */
-function contours(to: ToWater, top: number, bottom: number, steps: number) {
+/** The inside of the basin, drawn through the opening the lid cuts: a sloping bed as rings of points, bank first. */
+export function pondBasin(to: ToWater, top: number, bottom: number, steps: number): Mesh {
+  const pos: number[] = [], col: number[] = [], index: number[] = [], c = new Color();
   // the deeper contours round off the bays of the bank, so the slope has no hard folds
   const reach = range(steps).map(k => { const p = to(Math.cos(k / steps * TAU), Math.sin(k / steps * TAU)); return Math.hypot(p.x, p.z); });
   const soft = reach.map((own, k) => { let sum = 0, all = 0; for (let j = -Math.round(steps * .12); j <= steps * .12; j++) { const w = Math.cos(j / (steps * .12) * 1.4) + .02; sum += Math.log(reach[(k + j + steps) % steps]) * w; all += w; } return Math.min(own * 1.25, Math.exp(sum / all)); });
   const bed = (k: number, q: number) => { const i = k % steps, a = i / steps * TAU, own = reach[i] * q, w = Math.max(0, Math.min(1, (q - .72) / .28)), d = Math.min(own * w + soft[i] * q * (1 - w), reach[i] * (.55 + .45 * q)); return { x: Math.cos(a) * d, z: Math.sin(a) * d }; };
-  return BED_PROFILE.map(([t], i) => range(steps + 1).map(k => {
-    const a = k / steps * TAU, wave = t > .3 && t < .98 ? .035 * Math.sin(a * 3 + i) + .025 * Math.sin(a * 7 + i * 2) : 0, q = t + wave * .6;
-    const p = bed(k, q), d = Math.min(1, BED_PROFILE[i][1] + (i && t ? .03 * Math.sin(a * 5 + i * 1.7) * Math.min(1, t * 2) : 0));
-    return { x: p.x, y: top - Math.max(0, d) * (top - bottom), z: p.z, a, t, d };
-  }));
-}
-/** Where the bed comes out of the water, from the middle at angle `a` (pond-local metres). */
-export function waterline(to: ToWater, top: number, bottom: number, water: number, steps = 84) {
-  const rings = contours(to, top, bottom, steps), reach = range(steps).map(k => {
-    const i = Math.max(1, rings.findIndex(ring => ring[k].y <= water)), p = rings[i - 1][k], q = rings[i][k], u = Math.max(0, Math.min(1, (p.y - water) / (p.y - q.y || 1)));
-    return Math.hypot(p.x + (q.x - p.x) * u, p.z + (q.z - p.z) * u);
-  });
-  // the basins reach far out from a centre near their north bank, so round the line off where the reach changes fast
-  const near = (k: number, j: number) => Math.min(reach[(k + j + steps) % steps], reach[k] * 1.3), full = reach.map((_, k) => Math.max(near(k, -1), reach[k], near(k, 1)));
-  const eased = full.map((_, k) => Math.exp([-3, -2, -1, 0, 1, 2, 3].reduce((sum, j) => sum + Math.log(full[(k + j + steps) % steps]) * (4 - Math.abs(j)), 0) / 16));
-  return (a: number) => { const at = ((a / TAU % 1 + 1) % 1) * steps, k = Math.floor(at), f = at - k; return eased[k % steps] * (1 - f) + eased[(k + 1) % steps] * f; };
-}
-
-/** The inside of the basin, drawn through the opening the lid cuts. */
-export function pondBasin(to: ToWater, top: number, bottom: number, steps: number): Mesh {
-  const pos: number[] = [], col: number[] = [], index: number[] = [], c = new Color(), winter = plantingSeason() === 'winter';
-  const tones: [number, Color][] = (winter ? [[0, '#c9b489'], [.17, '#bba377'], [.32, '#a8966c'], [.42, '#8fa391'], [.62, '#5f9298'], [.85, '#437c8b'], [1, '#386f80']]
-    : [[0, '#d9c79a'], [.17, '#e3d6ac'], [.32, '#b9d8b8'], [.42, '#85cdc0'], [.62, '#4aaeb6'], [.85, '#2c869f'], [1, '#246f8d']]).map(([d, tone]) => [d as number, new Color(tone as string)]);
-  for (const [i, ring] of contours(to, top, bottom, steps).entries()) for (const [k, { x, y, z, a, t, d }] of ring.entries()) {
-    pos.push(x, y, z);
+  const tones: [number, Color][] = [[0, '#d9c79a'], [.17, '#e3d6ac'], [.32, '#b9d8b8'], [.42, '#85cdc0'], [.62, '#4aaeb6'], [.85, '#2c869f'], [1, '#246f8d']].map(([d, tone]) => [d as number, new Color(tone as string)]);
+  for (const [i, [t]] of BED_PROFILE.entries()) for (const k of range(steps + 1)) {
+    const a = k / steps * TAU, wave = t > .3 && t < .98 ? .035 * Math.sin(a * 3 + i) + .025 * Math.sin(a * 7 + i * 2) : 0;
+    const p = bed(k, t + wave * .6), d = Math.min(1, BED_PROFILE[i][1] + (i && t ? .03 * Math.sin(a * 5 + i * 1.7) * Math.min(1, t * 2) : 0));
+    pos.push(p.x, top - Math.max(0, d) * (top - bottom), p.z);
     const j = Math.max(1, tones.findIndex(([at]) => at >= d)), [d0, c0] = tones[j - 1], [d1, c1] = tones[j];
     c.lerpColors(c0, c1, Math.max(0, Math.min(1, (d - d0) / (d1 - d0)))).multiplyScalar(1 + .035 * Math.sin(a * 11 + i * 3) * Math.min(1, t * 1.5)); col.push(c.r, c.g, c.b);
     if (i && k) { const n = i * (steps + 1) + k; index.push(n - steps - 2, n, n - 1, n - steps - 2, n - steps - 1, n); }
@@ -75,27 +54,21 @@ export function pondBasin(to: ToWater, top: number, bottom: number, steps: numbe
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setAttribute('color', new Float32BufferAttribute(col, 3)); g.setIndex(index); g.computeVertexNormals();
   const m = new MeshStandardMaterial({ vertexColors: true, roughness: .92, side: g.getAttribute('normal').getY(steps * 4) > 0 ? undefined : BackSide, depthFunc: AlwaysDepth, stencilWrite: true, stencilRef: 1, stencilFunc: EqualStencilFunc });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uTime = gpu.time; sh.uniforms.uDay = gpu.day; sh.uniforms.uSnow = snowOnGround; sh.uniforms.uLevel = { value: pondLevel() };
+    sh.uniforms.uTime = gpu.time; sh.uniforms.uDay = gpu.day;
     sh.vertexShader = worldVarying(sh.vertexShader);
-    sh.fragmentShader = `uniform float uTime, uDay, uSnow, uLevel; varying vec3 vPondW;${CAUSTIC}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = `uniform float uTime, uDay; varying vec3 vPondW;${CAUSTIC}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float net = clamp(pondNet(vPondW.xz * 2.1 + 40.0, uTime * .42), 0.0, 1.0);
-      diffuseColor.rgb *= 1.0 + net * .5 * uDay * smoothstep(-.62, -.05, vPondW.y - .06) * (1.0 - smoothstep(-.02, .01, vPondW.y - uLevel));
-      // the dry belt: wet mud by the water, with the lines the falling water left, and paler silt above
-      float dry = vPondW.y - uLevel, grit = .5 + .5 * sin(vPondW.x * 23.0 + 3.0 * sin(vPondW.z * 17.0)) * sin(vPondW.z * 29.0 + 2.0 * sin(vPondW.x * 13.0));
-      float bare = smoothstep(-.012, .004, dry);
-      diffuseColor.rgb *= 1.0 - bare * (.42 * (1.0 - smoothstep(.0, .075, dry + grit * .02)) + .16 * smoothstep(.55, .95, sin(dry * 95.0 + grit * 1.4)) + .07 * grit);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .95), smoothstep(.03, .07, dry + grit * .03) * smoothstep(.3, .55, uSnow));`);
+      diffuseColor.rgb *= 1.0 + net * .5 * uDay * smoothstep(-.62, -.05, vPondW.y - .06);`);
   };
   const mesh = new Mesh(g, m); mesh.receiveShadow = true;
   return mesh;
 }
 
 /** The surface: `shore` runs from 1 at the edge to 0 about half a metre out. */
-export function pondSurface(to: ToWater, steps: number, edge?: (a: number) => number): BufferGeometry {
+export function pondSurface(to: ToWater, steps: number): BufferGeometry {
   const pos: number[] = [], shore: number[] = [], index: number[] = [], rings = [1, .97, .93, .87, .78, .6, .3, 0];
   for (const [i, t] of rings.entries()) for (const k of range(steps + 1)) {
-    const a = k / steps * TAU, e = to(Math.cos(a), Math.sin(a)); let p = to(Math.cos(a) * t, Math.sin(a) * t);
-    if (edge) { const q = Math.min(edge(a), Math.hypot(e.x, e.z) * .985); e.x = Math.cos(a) * q; e.z = Math.sin(a) * q; p = { x: e.x * t, z: e.z * t }; }
+    const a = k / steps * TAU, e = to(Math.cos(a), Math.sin(a)), p = to(Math.cos(a) * t, Math.sin(a) * t);
     pos.push(p.x, 0, p.z); shore.push(Math.max(0, 1 - Math.hypot(e.x - p.x, e.z - p.z) / .55));
     if (i && k) { const n = i * (steps + 1) + k; index.push(n - steps - 2, n - 1, n, n - steps - 2, n, n - steps - 1); }
   }
