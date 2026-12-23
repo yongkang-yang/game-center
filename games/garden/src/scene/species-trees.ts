@@ -3,7 +3,7 @@
 // five-pointed leaves, orange as one dense glossy crown with fruit.
 import { Geo, P, Rand, type V3 } from './artisan';
 import { grassTuft, ivyLeaf, mixHex, starFlower } from './island-mesh';
-import { leafRamp, lobe, type Lobe, type Ramp, type Season } from './scenery';
+import { blossomPuffs, leafRamp, lobe, type Lobe, type Ramp, type Season } from './scenery';
 import type { TreeKind } from '../sim';
 
 const TAU = Math.PI * 2, SNOW = '#eef2f6', SNOW_SHADE = '#d9e3ed';
@@ -90,18 +90,26 @@ function shape(kind: TreeKind, r: Rand, young: boolean): Shape {
     const lean = (y: number, q: number): V3 => polar(turn, q * bend, y);
     const trunk = [lean(0, 0), lean(.36 * k, -.13), lean(.74 * k, .09), lean(1.06 * k, .0)], fork = trunk[2], top = trunk[3], n = young ? 3 : 5;
     for (let i = 0; i < n; i++) {
-      // long arms that rise and then level out, each with a drift of blossom at its elbow and one drooping past its tip
+      // long arms that rise and then level out, carrying small clouds of blossom and one drooping past the tip
       const a = turn + .5 + i / n * TAU + u(-.18, .18), high = i % 2, d = (high ? u(.7, .8) : u(.8, .9)) * k, y = (high ? u(1.72, 1.84) : u(1.38, 1.5)) * k;
       const from = high ? top : fork, tip = polar(a, d, y);
       limbs.push({ pts: [from, polar(a, d * .45, y - .22 * k), tip], r: (young ? .032 : .075) });
-      const w = u(.43, .5) * (young ? .68 : 1);
-      crown.push(flat(add(tip, [0, .05 * k, 0]), w, w * .62));
-      if (!young) { const b = a + u(-.3, .3), low = polar(b, d + u(.24, .32), y - u(.16, .24)); limbs.push({ pts: [polar(a, d * .7, y - .08), polar(b, d + .1, y - .03), low], r: .028 }); crown.push(flat(low, u(.26, .32), u(.17, .21))); }
-      if (!young) crown.push(flat(polar(a + .6, .5, y + (high ? .22 : .42)), u(.38, .44), u(.25, .29)));
+      // several small clouds along each arm, so gaps and branches show between them
+      const w = u(.33, .38) * (young ? .68 : 1), side = i % 2 ? 1 : -1;
+      crown.push(flat(add(tip, [0, .05 * k, 0]), w, w * .68));
+      const twin = polar(a + side * (young ? .62 : .42), d * .74, y + u(.12, .2) * k), tw = u(.27, .32) * (young ? .68 : 1);
+      limbs.push({ pts: [polar(a, d * .45, y - .22 * k), polar(a + side * .25, d * .62, y - .06 * k), twin], r: young ? .018 : .034 });
+      crown.push(flat(twin, tw, tw * .7));
+      if (!young) {
+        const b = a - side * u(.2, .4), low = polar(b, d + u(.24, .32), y - u(.16, .24)), lw = u(.23, .28);
+        limbs.push({ pts: [polar(a, d * .7, y - .08), polar(b, d + .1, y - .03), low], r: .028 }); crown.push(flat(low, lw, lw * .68));
+        const up = polar(a + .6, .5, y + (high ? .26 : .46)), uw = u(.31, .36); crown.push(flat(up, uw, uw * .68));
+      }
     }
-    const head: V3 = [0, (young ? 1.33 : 2.2), 0];
+    const head: V3 = [0, (young ? 1.36 : 2.27), 0];
     limbs.push({ pts: [top, add(top, [.05 * k, .5 * k, -.04 * k]), head], r: young ? .035 : .07 });
-    crown.push(flat(head, young ? .33 : .5, young ? .21 : .36));
+    crown.push(flat(head, young ? .25 : .34, young ? .17 : .24));
+    for (let i = 0; i < (young ? 1 : 3); i++) { const w = u(.28, .33) * (young ? .68 : 1); crown.push(flat(polar(turn + i * TAU / 3 + u(-.2, .2), .32 * k, u(2.02, 2.12) * k), w, w * .7)); }
     return { trunk, r0: young ? .06 : .15, r1: young ? .04 : .1, limbs, crown };
   }
   if (kind === 'maple') {
@@ -133,16 +141,6 @@ function shape(kind: TreeKind, r: Rand, young: boolean): Shape {
 
 /** Shades of blossom around `base`: soft rose underneath, pale pink in the sun. */
 const blossomRamp = (base: string): Ramp => [mixHex(base, '#cc5c8a', .52), mixHex(base, '#dd789f', .36), mixHex(base, '#ea94b4', .15), mixHex(base, '#fff3f6', .22), mixHex(base, '#fff8fa', .46)];
-
-/** A drift of blossom as whole clumps: one broad mass, two big puffs on its back and three round its rim. */
-function blossomPuffs(r: Rand, l: Lobe): Lobe[] {
-  const [w, h, d] = l.rad, turn = r.uniform(0, TAU), puffs = [flat(l.c, w * .84, h * .92, d * .84)];
-  for (let i = 0; i < 5; i++) {
-    const high = i < 2, a = turn + (high ? i * Math.PI : .8 + i / 3 * TAU) + r.uniform(-.2, .2), q = high ? r.uniform(.3, .38) : r.uniform(.5, .58), size = w * (high ? r.uniform(.56, .64) : r.uniform(.46, .54));
-    puffs.push(flat([l.c[0] + Math.cos(a) * w * q, l.c[1] + h * (high ? .42 : r.uniform(-.12, .04)), l.c[2] + Math.sin(a) * d * q], size, size * .86));
-  }
-  return puffs;
-}
 
 /** Foliage of one kind over a set of lobes. `leaf` scales the leaves, so a young tree does not carry tiny ones. */
 function foliage(g: Geo, r: Rand, kind: TreeKind, crown: readonly Lobe[], leaves: readonly string[], season: Season, leaf: number) {

@@ -401,9 +401,21 @@ export function crownLeaves(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp,
     ivyLeaf(g, at, [Math.cos(t) * turn, droop, Math.sin(t) * turn], d, size * r.uniform(.75, 1.25), white ? SNOW : ramp[lit], white ? SNOW : ramp[lit - 1]);
   }
 }
+/**
+ * A drift of blossom as soft clumps: a broad mass with three puffs swelling out of its back and four smaller ones round its rim,
+ * sunk deep enough to read as one cloud rather than separate balls.
+ */
+export function blossomPuffs(r: Rand, l: Lobe): Lobe[] {
+  const [w, h, d] = l.rad, turn = r.uniform(0, Math.PI * 2), puffs: Lobe[] = [{ c: l.c, rad: [w * .82, h * .84, d * .82] }];
+  for (let i = 0; i < 7; i++) {
+    const high = i < 3, a = turn + (high ? i / 3 : .1 + i / 4) * Math.PI * 2 + r.uniform(-.2, .2), q = high ? r.uniform(.34, .5) : r.uniform(.58, .68), size = w * (high ? r.uniform(.42, .54) : r.uniform(.34, .46));
+    puffs.push({ c: [l.c[0] + Math.cos(a) * w * q, l.c[1] + h * (high ? r.uniform(.3, .5) : r.uniform(-.24, .16)), l.c[2] + Math.sin(a) * d * q], rad: [size, size * .82, size] });
+  }
+  return puffs;
+}
 /** A light sprinkle of open flowers over a crown in blossom; its lobes carry the colour. */
 function crownBlossom(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp, size: number) {
-  const n = 16, pale = [ramp[2], ramp[3], ramp[4], '#fdeaf0', '#fff4f6'];
+  const n = 3, pale = [ramp[2], ramp[3], ramp[4], '#fdeaf0', '#fff4f6'];
   for (const l of lobes) for (let i = 0; i < n; i++) {
     const y = 1 - 1.8 * (i + .5) / n, a = i * 2.399963 + r.uniform(-.5, .5), q = Math.sqrt(1 - y * y), d: V3 = [q * Math.cos(a), y, q * Math.sin(a)];
     const at: V3 = [l.c[0] + d[0] * l.rad[0], l.c[1] + d[1] * l.rad[1] * (y < 0 ? .84 : 1), l.c[2] + d[2] * l.rad[2]];
@@ -434,7 +446,7 @@ export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leave
     g.cyl([x, y + 1.15 * s, z], mid, 0.15 * s, bark, 6, 0.1 * s);
     g.cyl(mid, [x + ca * 1.05 * s, y + 2.3 * s, z + sa * 1.05 * s], 0.1 * s, bark, 6, 0.05 * s);
   }
-  const crowns: Lobe[] = [], crown = (c: V3, rad: V3) => { crowns.push({ c, rad }); lobe(g, r, c, rad, ramp, snow); };
+  const crowns: Lobe[] = [], crown = (c: V3, rad: V3) => { crowns.push({ c, rad }); if (!inFlower) lobe(g, r, c, rad, ramp, snow); };
   const cy = y + 2.75 * s, ph = r.uniform(0, 1);
   for (let k = 0; k < 6; k++) {
     const a = ((k + ph) / 6) * Math.PI * 2 + r.uniform(-0.2, 0.2), d = r.uniform(1.1, 1.25) * s, sz = r.uniform(0.72, 0.82) * s;
@@ -445,7 +457,11 @@ export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leave
     crown([x + Math.cos(a) * 0.65 * s, cy + 0.6 * s, z + Math.sin(a) * 0.65 * s * 0.9], [sz, sz * 0.78, sz]);
   }
   crown([x, cy + 1.05 * s, z], [0.8 * s, 0.55 * s, 0.76 * s]);
-  if (inFlower) crownBlossom(g, r, crowns, ramp, .14 * s);
+  if (inFlower) {
+    const puffs = crowns.flatMap(l => blossomPuffs(r, l));
+    for (const p of puffs) lobe(g, r, p.c, p.rad, ramp, snow, .05, .84, true);
+    crownBlossom(g, r, puffs, ramp, .12 * s);
+  }
   else crownLeaves(g, r, crowns, ramp, .2 * s, 95, snow);
   return crowns;
 }
