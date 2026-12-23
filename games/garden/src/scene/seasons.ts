@@ -40,7 +40,7 @@ const LEAF: Record<Season, string[]> = {
   spring: ['#fbd0dd', '#f6b9cd', '#fde6ee', '#ffffff'],
   summer: ['#7fa84f', '#6f9a46'],
   autumn: ['#d9682f', '#e08a3a', '#c8452e', '#e3a548', '#b8362a'],
-  winter: ['#b07c3f', '#c4924a', '#99623a'],
+  winter: [], // nothing falls in winter
 };
 
 /** `id`: the landscape piece a fixed emitter belongs to (an original tree), so clearing it stops the leaves. */
@@ -158,8 +158,8 @@ export class SeasonFx {
     const active = this.emitters.filter((e) =>
       this.season === 'autumn' ? e.kind === 'tree' || e.kind === 'maple' || e.kind === 'sakura'
       : this.season === 'spring' ? e.kind === 'sakura'
-      : this.season === 'summer' ? e.kind === 'sakura' || e.kind === 'tree' : e.kind === 'tree' || e.kind === 'maple');
-    const rate = this.season === 'autumn' ? 9 : this.season === 'spring' ? 6 : this.season === 'summer' ? 1.2 : 0.35; // per second, spread over emitters
+      : this.season === 'summer' && (e.kind === 'sakura' || e.kind === 'tree'));
+    const rate = this.season === 'autumn' ? 9 : this.season === 'spring' ? 6 : 1.2; // per second, spread over emitters
     this.acc += dt * rate * (active.length ? 1 : 0);
     while (this.acc >= 1) {
       this.acc -= 1;

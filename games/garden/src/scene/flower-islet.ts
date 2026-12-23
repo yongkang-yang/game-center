@@ -83,25 +83,24 @@ function trellis(g: Geo, r: Rand, a: [number, number], b: [number, number]) {
   g.cyl(p(-.07, H, .05), p(1.07, H + .01, .05), .042, P.woodlight, 7); g.cyl(p(-.05, .84, .045), p(1.05, .85, .045), .03, P.woodmid, 7); g.cyl(p(-.05, .2, .045), p(1.05, .2, .045), .026, P.woodmid, 7);
   for (let k = 1; k < n; k++) g.cyl(p(k / n, .02, .03), p(k / n + r.uniform(-.01, .01), H, .03), .014, k % 2 ? P.woodlight : P.woodmid, 5);
   for (const y of [.52, 1.12, 1.38]) g.cyl(p(0, y, .03), p(1, y + r.uniform(-.02, .02), .03), .011, P.rope, 4);
-  // Young vines climb in spring, flower and set fruit in summer, and hang heavy and yellowing in autumn. In winter the
-  // dry stems stay on the frame with a few crisp leaves and the last gourds left for seed.
-  const leaves = { spring: ['#7fb452', '#74a94b', '#90c062'], summer: ['#5f9a41', '#6da548', '#4d8539', '#7cb352'], autumn: ['#b59a42', '#8f9142', '#c4a950', '#7f9a45'], winter: ['#a67f4c', '#8f6b41', '#b8935a'] }[season];
-  const stem = season === 'winter' ? '#8d6b46' : '#5d8a3c', off = .1, height = season === 'spring' ? .62 : 1;
+  // Young vines climb in spring, flower and set fruit in summer, and hang heavy and yellowing in autumn; in
+  // winter the frame is simply green.
+  const leaves = { spring: ['#7fb452', '#74a94b', '#90c062'], summer: ['#5f9a41', '#6da548', '#4d8539', '#7cb352'], autumn: ['#b59a42', '#8f9142', '#c4a950', '#7f9a45'], winter: ['#6a934e', '#78a05a', '#5f8847'] }[season];
+  const stem = '#5d8a3c', off = .1, height = season === 'spring' ? .62 : 1;
   for (let k = 0; k <= n * 2; k++) {
     const t0 = k / (n * 2), top = Math.min(H + .1, r.uniform(1.3, 1.78)) * height, turn = r.uniform(0, 6);
     let last = p(t0, .02, off * .5);
     for (let i = 1; i <= 11; i++) {
       const q = p(Math.min(1.02, Math.max(-.02, t0 + Math.sin(turn + i * .8) * .05)), top * i / 11, off * .6 + Math.cos(turn + i) * .025);
-      g.cyl(last, q, season === 'winter' ? .011 : .01, stem, 4); last = q;
-      for (let j = 0, m = season === 'winter' ? (r.random() < .3 ? 1 : 0) : 3; j < m; j++) {
+      g.cyl(last, q, .01, stem, 4); last = q;
+      for (let j = 0; j < 3; j++) {
         const w = r.uniform(0, 6.283), s = r.random() < .72 ? 1 : -1, c = r.choice(leaves);
-        ivyLeaf(g, [q[0] + Math.cos(w) * .07, q[1] + r.uniform(-.06, .06), q[2] + s * r.uniform(.03, .1)], [Math.cos(w) * .8, -.6, Math.sin(w) * .3], [0, .4, s], season === 'winter' ? r.uniform(.08, .12) : r.uniform(.13, .2), c, mixHex(c, '#ffffff', .1));
+        ivyLeaf(g, [q[0] + Math.cos(w) * .07, q[1] + r.uniform(-.06, .06), q[2] + s * r.uniform(.03, .1)], [Math.cos(w) * .8, -.6, Math.sin(w) * .3], [0, .4, s], r.uniform(.13, .2), c, mixHex(c, '#ffffff', .1));
       }
-      if (season === 'winter' && r.random() < .22) g.tube([q, [q[0] + .03, q[1] + .03, q[2] + .04], [q[0] + .05, q[1], q[2] + .05], [q[0] + .03, q[1] - .02, q[2] + .06]], .005, stem, 3); // a curled tendril
       if (i > 2 && r.random() < (season === 'summer' ? .3 : season === 'spring' ? .14 : 0)) starFlower(g, r, [q[0], q[1], q[2] + .13], [r.uniform(-.3, .3), .2, 1], r.uniform(.07, .09), '#ffd23f', '#e2932f');
     }
   }
-  const fruit: [number, number, number][] = season === 'spring' ? [] : season === 'winter' ? [[.16, 1.5, .075], [.52, .82, .085], [.8, 1.36, .07]] : [[.09, 1.02, .085], [.24, 1.5, .08], [.36, .76, .1], [.5, 1.22, .09], [.63, .68, .095], [.74, 1.48, .085], [.9, 1.02, .1]];
+  const fruit: [number, number, number][] = season === 'spring' || season === 'winter' ? [] : [[.09, 1.02, .085], [.24, 1.5, .08], [.36, .76, .1], [.5, 1.22, .09], [.63, .68, .095], [.74, 1.48, .085], [.9, 1.02, .1]];
   for (const [t, y, s] of fruit) { const [x, , z] = p(t, 0, .15), k = season === 'summer' ? .85 : 1.1; gourd(g, x, y, z, s * k, ...(season === 'summer' ? ['#e9b93f', '#d9c04e'] : ['#e58a34', '#d97a2a']) as [string, string]); }
 }
 

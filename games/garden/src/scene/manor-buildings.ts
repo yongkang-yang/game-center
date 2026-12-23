@@ -17,16 +17,16 @@ export function wallCreeper(g: Geo, r: Rand, x: number, y: number, z: number, w:
     ivyLeaf(g, [x + u + Math.sin(v * 5) * w * .12, y + v * h, z + r.uniform(.01, .05)], [Math.cos(a) * .6, -.7, .25], [0, .3, 1], r.uniform(.055, .09), r.choice(tones), r.choice(tones));
   }
 }
-/** Wisteria over a beam: racemes in spring, green in summer, gold in autumn; in winter the twisted stems and a few pods. */
+/** Wisteria over a beam: racemes in spring, green in summer, gold with pods in autumn, plain green in winter. */
 export function wisteria(g: Geo, r: Rand, a: V3, b: V3, width = .12) {
   const season = plantingSeason(), len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), at = (t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   g.tube(range(13).map((i): V3 => { const p = at(i / 12); return [p[0] + Math.sin(i * 1.7) * .02, p[1] + .025 + Math.cos(i * 1.7) * .015, p[2] + Math.cos(i * 1.7) * .02]; }), .014, DARK, 5);
-  const leaves = { spring: ['#86b45a', '#79a850', '#94c069'], summer: ['#5b9443', '#69a34d', '#4f863b'], autumn: ['#d9b04a', '#c99a3f', '#a9a04b'], winter: ['#a57a48', '#8f6a42'] }[season];
-  for (let i = 0, n = Math.round(len * (season === 'winter' ? 11 : 105)); i < n; i++) { const p = at(r.random()), u = r.uniform(0, 6.283); ivyLeaf(g, [p[0] + Math.cos(u) * width * r.random(), p[1] + r.uniform(-.03, .1), p[2] + Math.sin(u) * width * r.random()], [Math.cos(u) * .7, -.6, Math.sin(u) * .7], [Math.cos(u) * .5, .8, Math.sin(u) * .5], r.uniform(.06, .1), r.choice(leaves), r.choice(leaves)); }
-  const hang = season === 'spring' ? 7 : season === 'summer' ? 4 : season === 'autumn' ? 2 : 2.4;
+  const leaves = { spring: ['#86b45a', '#79a850', '#94c069'], summer: ['#5b9443', '#69a34d', '#4f863b'], autumn: ['#d9b04a', '#c99a3f', '#a9a04b'], winter: ['#6a934e', '#78a05a', '#5f8847'] }[season];
+  for (let i = 0, n = Math.round(len * 105); i < n; i++) { const p = at(r.random()), u = r.uniform(0, 6.283); ivyLeaf(g, [p[0] + Math.cos(u) * width * r.random(), p[1] + r.uniform(-.03, .1), p[2] + Math.sin(u) * width * r.random()], [Math.cos(u) * .7, -.6, Math.sin(u) * .7], [Math.cos(u) * .5, .8, Math.sin(u) * .5], r.uniform(.06, .1), r.choice(leaves), r.choice(leaves)); }
+  const hang = season === 'spring' ? 7 : season === 'summer' ? 4 : season === 'autumn' ? 2 : 0;
   for (let i = 0, n = Math.round(len * hang); i < n; i++) {
     const p = at((i + r.uniform(.2, .8)) / n), x = p[0] + r.uniform(-.7, .7) * width, z = p[2] + r.uniform(-.7, .7) * width, l = r.uniform(.15, .25);
-    if (season === 'winter' || season === 'autumn') { g.cyl([x, p[1], z], [x, p[1] - .05, z], .004, DARK, 3); g.ell(x, p[1] - .1, z, .013, .055, .009, '#9c7a4e', 6, 5); continue; }
+    if (season === 'autumn') { g.cyl([x, p[1], z], [x, p[1] - .05, z], .004, DARK, 3); g.ell(x, p[1] - .1, z, .013, .055, .009, '#9c7a4e', 6, 5); continue; }
     for (const k of range(5)) { const t = k / 4, q = .038 * (1 - t * .72); g.ell(x + r.uniform(-.006, .006), p[1] - .03 - t * l, z + r.uniform(-.006, .006), q, .03, q, ['#8d74cf', '#a18adb', '#b8a5e6', '#c9bbee', '#ddd3f5'][k], 7, 4); }
   }
 }

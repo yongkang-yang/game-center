@@ -116,7 +116,7 @@ function furnish(geo: Geo, random: Rand, g: Garden) {
       // a clipped box hedge in a low plank trough
       geo.box(p.x, 0, p.z, 1.5, .13, .3, P.woodmid, p.rot); geo.box(p.x, .13, p.z, 1.42, .02, .22, P.soil3, p.rot);
       const own = new Rand(41); for (let i = 0; i < 7; i++) leafyBush(geo, own, [p.x - .6 + i * .2, .2, p.z], [.13, .11, .12], undefined, i % 2 ? ['#fffaf0'] : [], 1, true);
-    } else if (p.kind === 'tree') tree(geo, random, p.x, p.z, .66, plantingSeason() === 'summer' ? [P.leaf2, P.leaf3, '#8fb653'] : TREE_BY_SEASON[plantingSeason()], plantingSeason() === 'winter', 0);
+    } else if (p.kind === 'tree') tree(geo, random, p.x, p.z, .66, plantingSeason() === 'summer' ? [P.leaf2, P.leaf3, '#8fb653'] : TREE_BY_SEASON[plantingSeason()]);
     else if (p.kind === 'table') {
       geo.cyl([p.x, 0, p.z], [p.x, .36, p.z], .09, P.wooddark, 7);
       geo.cyl([p.x, .36, p.z], [p.x, .42, p.z], .40, P.woodlight, 10);

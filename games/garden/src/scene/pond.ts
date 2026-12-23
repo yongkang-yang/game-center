@@ -17,8 +17,8 @@ import { boulder, FIELD_STONE } from './island-mesh';
 import { fishGeometry, fishMaterial, FISH_SPECS, type SwimUniforms } from './fish-model';
 import { bankPlanting, bedDepth, cattails, lilyRaft, pondBank, pondBasin, pondBed, pondLevel, pondMist, pondSurface, pondWaterMaterial, stoneGroup, waterline } from './pond-parts';
 import { frostOnGround, snowOnGround } from './grass';
-import { ivyLeaf, mixHex } from './island-mesh';
-import { GRASS_BY_SEASON, WITHERED } from './scenery';
+import { mixHex } from './island-mesh';
+import { GRASS_BY_SEASON } from './scenery';
 import {
   Group, Mesh, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute, CylinderGeometry, CircleGeometry, InstancedMesh,
   OctahedronGeometry, Vector3, DoubleSide, RingGeometry, MeshBasicMaterial,
@@ -300,14 +300,6 @@ export class Pond {
     }
     for (const [i, [px, pz, n]] of (level === 1 ? [[.42, -.34, 5], [-.5, .42, 4]] : [[.45, -.4, 6], [-.63, -.12, 5], [-.36, .66, 6], [.12, .7, 4], [.24, -.66, 4]]).entries()) {
       const p = to(px, pz); lilyRaft(geo, r, p.x, p.z, this.surface, big ? n : n - 1, free, ['#f7a3c1', '#fff1ea', '#f9c56f'][i % 3]);
-    }
-    if (this.line) {
-      // the last leaves of autumn float in by the bank, and some lie on the mud
-      for (let i = 0; i < (big ? 46 : 20); i++) {
-        const a = r.uniform(0, TAU), edge = this.line(a), afloat = i % 3 > 0, q = edge * (afloat ? 1 - r.uniform(.04, .5) ** 1.4 : 1.05), x = Math.cos(a) * q, z = Math.sin(a) * q, t = r.uniform(0, TAU), tone = r.choice(WITHERED);
-        const y = afloat ? this.surface + .012 : LID_Y - bedDepth(this.along(x, z)) * (LID_Y - POND_BOTTOM) + .03;
-        if (this.clearOfIslet(x, z, .62)) ivyLeaf(geo, [x, y, z], [Math.cos(t), 0, Math.sin(t)], [0, 1, 0], r.uniform(.045, .075), tone, tone);
-      }
     }
     const base = geo.toGroup({ receive: true });
     base.traverse(o => { o.renderOrder = INSIDE_ORDER; });

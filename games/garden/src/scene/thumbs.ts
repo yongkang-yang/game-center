@@ -110,7 +110,7 @@ export const isletThumb = () => cached('islet', () => {
   const g = new Geo();
   const ir = new Rand(5);
   art.island(g, (a) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0.25 * Math.abs(Math.cos(a)), 0, 0, 0, 2.6, 990, 'summer', { vines: 10, pillars: 9, stones: 28 });
-  art.tree(g, ir, 0.1, -0.2, 0.55, art.TREE_BY_SEASON.summer, false, 0);
+  art.tree(g, ir, 0.1, -0.2, 0.55, art.TREE_BY_SEASON.summer);
   art.bed(g, ir, -0.7, 0.6, 1.0, 0);
   art.bed(g, ir, 0.7, 0.7, 1.0, 0);
   return shoot(new Mesh(g.geometry('all')!, BASE_MAT), 0.42, 0.5, 0.98);

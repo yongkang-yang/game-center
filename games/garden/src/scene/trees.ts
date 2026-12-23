@@ -16,7 +16,7 @@ const LEAVES: Record<TreeKind, Record<Season, string[]>> = {
     spring: ['#9cc464', '#8bb556', '#b2d27a'],
     summer: ['#6f9a46', '#7fa84f', '#5f8a3e'],
     autumn: ['#c8452e', '#d9682f', '#e08a3a', '#b8362a'],
-    winter: ['#bd8a5c', '#ad7a52', '#c79c6c'], // faded copper
+    winter: ['#a8503c', '#9a4636', '#b45c42'], // deeper than autumn's, and none of it falls
   },
   orange: {
     spring: ['#5f8f3e', '#6f9e48', '#557f37'],

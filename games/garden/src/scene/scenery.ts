@@ -10,20 +10,19 @@ export const GRASS_BY_SEASON: Record<Season, [string, string, string, string]> =
   spring: ['#a3c558', '#b9d46c', '#8db54c', '#86ab46'],
   summer: ['#a2bf52', '#b6cc62', '#8cab46', '#83a23f'],
   autumn: ['#b0b252', '#c6bd62', '#979c46', '#8b9040'],
-  winter: ['#bab66e', '#cfc284', '#a4a65c', '#90954f'], // olive going to straw: resting, not frozen
+  winter: ['#a2b465', '#b3c276', '#8ea256', '#82964c'], // a cooler, quieter green
 };
 export const TREE_BY_SEASON: Record<Season, string[]> = {
   spring: ['#8fc455', '#f4b6c8', '#f7c8d5', '#a8cc5c'],
   summer: ['#7fae48', '#92ba4e', '#74a645', '#a6bf52'],
   autumn: ['#d9822b', '#e8a33a', '#c4542a', '#d8b23f', '#e0b040'],
-  winter: ['#4f7f45', '#5d8d4c', '#46703f'],
+  winter: ['#6f9650', '#7ca25a', '#658c4a'],
 };
 
 /** Island outline: radius at angle a (same function the old terrain used, so the shape stays). */
 export type Outline = (a: number) => number;
 
-import { grassTuft, ivyLeaf, mixHex, starFlower } from './island-mesh';
-import { limb, spray, unit } from './wood';
+import { grassTuft, ivyLeaf, starFlower } from './island-mesh';
 import { FOLIAGE, flowerClump, leafyBush, paveStones, plantingSeason, type PavingStone } from './planting';
 export { island, islandSteps } from './island-mesh';
 
@@ -306,7 +305,7 @@ export function keeperHut(g: Geo, x: number, y: number, z: number, rot = 0) {
 
 /** Lawn detail: grass tufts, small patches of daisies and buttercups through spring and summer, fallen leaves after that. */
 export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: number) => boolean, y = 0, season: Season = 'summer') {
-  const [G1, G2, G3, LIP] = GRASS_BY_SEASON[season], blades = [G1, G3, LIP, G2], winter = season === 'winter';
+  const [G1, G2, G3, LIP] = GRASS_BY_SEASON[season], blades = [G1, G3, LIP, G2];
   for (let k = 0; k < 230; k++) {
     const a = r.random() * Math.PI * 2, rad = R(a) * Math.sqrt(r.random()) * 0.9, x = rad * Math.cos(a), z = rad * Math.sin(a);
     if (blocked(x, z)) continue;
@@ -317,15 +316,7 @@ export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: 
       const lx = x + Math.cos(t) * q, lz = z + Math.sin(t) * q, tones = season === 'autumn' ? ['#d9822b', '#c4542a', '#e0b040', '#b86a2c'] : ['#f9d3de', '#f4b6c8', '#fff1f4'];
       if (!blocked(lx, lz)) ivyLeaf(g, [lx, y + 0.022, lz], [Math.cos(t * 3), 0, Math.sin(t * 3)], [0, 1, 0], s, r.choice(tones), r.choice(tones));
     }
-    if (winter) {
-      // what autumn left behind
-      const own = new Rand(r.seed);
-      if (k % 3 === 0) for (let i = 0; i < 4; i++) {
-        const t = own.uniform(0, 6.283), q = own.uniform(0.05, 0.5), lx = x + Math.cos(t) * q, lz = z + Math.sin(t) * q, tone = own.choice(SHED);
-        if (!blocked(lx, lz)) ivyLeaf(g, [lx, y + 0.02, lz], [Math.cos(t * 3), 0, Math.sin(t * 3)], [0, 1, 0], own.uniform(0.06, 0.1), tone, tone);
-      }
-      continue;
-    }
+    if (season === 'winter') continue; // the lawn rests from flowering
     if (r.random() < (season === 'summer' ? 0.62 : 0.5) || season === 'autumn') continue;
     const gold = r.random() < (season === 'spring' ? 0.45 : 0.15), f = 2 + Math.floor(r.random() * 4);
     for (let i = 0; i < f; i++) {
@@ -445,28 +436,6 @@ function crownBlossom(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp, size:
     starFlower(g, r, [at[0] + d[0] * .012, at[1] + d[1] * .012, at[2] + d[2] * .012], d, size * r.uniform(.8, 1.15), pale[lit], '#e07a9c');
   }
 }
-/** Leaves that never fell: straw, tan and dull bronze, a few steps from the winter lawn so the two belong together. */
-export const WITHERED = ['#c2a468', '#b19259', '#cdb47e', '#a88f5c', '#b99a62'];
-/** Weathered bark for the winter's bare wood: grey-brown, never red. */
-export const REST_BARK = ['#75644f', '#8c795d', '#a59070'] as const;
-/** What still hangs on a resting tree, dull gold through bronze-olive. */
-const HELD = ['#c8a56c', '#bb965f', '#cfb07a', '#b89f6c'];
-const MOSS = ['#7f8a55', '#8a955e', '#75814e'];
-/** What lies under it, a shade deeper so it reads against the grass. */
-const SHED = ['#b0854c', '#a57a48', '#bf9759', '#997246', '#c7a468'];
-/** A cushion of leaves that stayed on the twig: a small soft lobe with a ragged coat. */
-export function heldLeaves(g: Geo, r: Rand, c: V3, rad: V3, base: string, leaf: number, n = 12) {
-  const ramp = leafRamp(base), l = { c, rad };
-  lobe(g, r, c, [rad[0] * .9, rad[1] * .9, rad[2] * .9], [mixHex(ramp[0], '#5a5238', .3), ramp[0], ramp[1], ramp[2], ramp[3]], .08, .8, true, LEAFY);
-  crownLeaves(g, r, [l], ramp, leaf, n);
-}
-/** The carpet a tree or bush has shed: overlapping leaves thickest at the foot, with straw coming up through them. */
-export function leafLitter(g: Geo, r: Rand, x: number, y: number, z: number, reach: number, n: number, tones: readonly string[] = SHED) {
-  for (let k = 0; k < n; k++) {
-    const a = k * 2.399963 + r.uniform(-.3, .3), q = reach * (.16 + .84 * ((k + .5) / n) ** .8), t = r.uniform(0, 6.283), tone = r.choice(tones);
-    ivyLeaf(g, [x + Math.cos(a) * q, y + .016 + r.uniform(0, .012), z + Math.sin(a) * q], [Math.cos(t), 0, Math.sin(t)], [r.uniform(-.15, .15), 1, r.uniform(-.15, .15)], r.uniform(.075, .115), tone, mixHex(tone, '#8a7448', .25));
-  }
-}
 /** Red berries in twos and threes over the sunny side of a bush or crown. */
 export function berries(g: Geo, r: Rand, c: V3, rad: V3, n: number, size: number) {
   for (let i = 0; i < n; i++) {
@@ -475,50 +444,13 @@ export function berries(g: Geo, r: Rand, c: V3, rad: V3, n: number, size: number
   }
 }
 /**
- * An old tree at rest. It keeps the round outline of its summer crown: boughs that sag and turn up again, cushions of dull
- * gold leaves still holding on to about half of them, fine twigs between. Moss on the roots and boughs and a ball or two
- * of mistletoe carry the lawn's green up into the wood, and the leaves it has dropped lie in a carpet round its foot.
- */
-function bareTree(g: Geo, r: Rand, x: number, y: number, z: number, s: number): Lobe[] {
-  const bark = REST_BARK, lean = r.uniform(0, 6.283), c = Math.cos(lean), d = Math.sin(lean), hue = r.choice(HELD);
-  const on = (out: number, side: number, up: number): V3 => [x + (c * out - d * side) * s, y + up * s, z + (d * out + c * side) * s];
-  const trunk = [on(0, 0, 0), on(.07, .03, .55), on(.02, .1, 1.1), on(-.1, .04, 1.6), on(-.08, -.07, 2.1), on(.05, -.07, 2.5)];
-  limb(g, r, trunk, .26 * s, .09 * s, bark, 10, .6, 4);
-  const crown: V3 = [x, y + 2.75 * s, z], ends: { at: V3; out: V3 }[] = [];
-  const tip = (at: V3, out: V3) => { ends.push({ at, out }); };
-  for (const [turn, from, up, len, thick] of [[.2, 2, .72, 1.34, .105], [2.4, 2, .8, 1.3, .1], [4.3, 3, .55, 1.26, .098], [1.3, 3, .66, 1.22, .09], [3.4, 4, .62, 1.12, .084], [5.4, 4, .58, 1.16, .084]]) {
-    const a = lean + turn + r.uniform(-.2, .2), h = Math.cos(up);
-    spray(g, r, trunk[from], [Math.cos(a) * h, Math.sin(up), Math.sin(a) * h], len * s, thick * s, bark, 2, tip);
-  }
-  spray(g, r, trunk[5], unit([c * .25, 1, d * .25]), .8 * s, .085 * s, bark, 2, tip);
-  // the leaves that stayed: loose tufts on neighbouring twig ends, whole boughs of them with bare wood between
-  const tufts: V3[] = [];
-  for (const { at } of ends) if (tufts.length < 13 && tufts.every(o => Math.hypot(o[0] - at[0], o[1] - at[1], o[2] - at[2]) > .66 * s)) tufts.push(at);
-  const leaf = (p: V3, out: V3, size: number) => {
-    const a = Math.atan2(out[2], out[0]) + r.uniform(-1.1, 1.1), high = (p[1] - crown[1]) / s, tone = mixHex(r.choice([hue, hue, r.choice(HELD)]), high > 0 ? '#dcc89c' : '#8f8a5e', Math.min(.4, .1 + Math.abs(high) * .4));
-    ivyLeaf(g, p, unit([Math.cos(a) * .6, -.8, Math.sin(a) * .6]), unit([out[0] * .7, .7, out[2] * .7]), size, tone, mixHex(tone, '#8a7448', .16));
-  };
-  for (const { at, out } of ends) {
-    const near = Math.min(...tufts.map(o => Math.hypot(o[0] - at[0], o[1] - at[1], o[2] - at[2]))) / s, n = near < .38 ? 7 : r.random() < .3 ? 1 : 0;
-    for (let k = 0; k < n; k++) leaf([at[0] + r.uniform(-.12, .12) * s, at[1] + r.uniform(-.12, .09) * s, at[2] + r.uniform(-.12, .12) * s], out, r.uniform(.11, .16) * s);
-  }
-  // mistletoe on the upper boughs, moss over the roots and up the shaded side
-  for (let k = 0; k < 2; k++) { const a = lean + 1.1 + k * 2.9, q = r.uniform(.55, .8) * s, w = r.uniform(.17, .22) * s, p: V3 = [x + Math.cos(a) * q, y + r.uniform(2.35, 2.75) * s, z + Math.sin(a) * q]; heldLeaves(g, r, p, [w, w * .92, w], MOSS[k], .1 * s, 26); }
-  for (let k = 0; k < 7; k++) { const a = lean + k * .9, q = r.uniform(.25, .4) * s, w = r.uniform(.12, .2) * s; lobe(g, r, [x + Math.cos(a) * q, y + .02 * s, z + Math.sin(a) * q], [w, w * .55, w], leafRamp(MOSS[k % 3]), .08, .4, true, LEAFY); }
-  for (let k = 0; k < 4; k++) { const p = trunk[1 + (k >> 1)], a = lean + 2.6 + k * .5, q = (.2 - k * .015) * s; lobe(g, r, [p[0] + Math.cos(a) * q, p[1] + (k % 2 ? .22 : -.1) * s, p[2] + Math.sin(a) * q], [.085 * s, .17 * s, .085 * s], leafRamp(MOSS[(k + 1) % 3]), .08, 1, true, LEAFY); }
-  leafLitter(g, r, x, y, z, 1.7 * s, Math.round(80 * Math.min(1.3, Math.max(.6, s))));
-  for (let k = 0; k < 6; k++) { const a = r.uniform(0, 6.283), q = r.uniform(.5, 1.3) * s; grassTuft(g, r, [x + Math.cos(a) * q, y, z + Math.sin(a) * q], r.uniform(.13, .2), ['#c9ba84', '#b3a769', '#9ca05a']); }
-  return [{ c: [x, y + 2.9 * s, z], rad: [1.7 * s, 1.1 * s, 1.6 * s] }];
-}
-/**
  * A broadleaf tree. `leaves` is the season's palette: each tree takes one colour from it (so autumn mixes
  * orange, gold and green trees, spring brings blossom), and its lobes are shaded from that colour.
  * Footprint and height stay close to the previous tree (crown radius about 2·s, top about 4.4·s).
  */
-export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leaves: string[], winter = false, y = 0): Lobe[] {
+export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leaves: string[], y = 0): Lobe[] {
   const r = new Rand(Math.floor(outer.random() * 4294967296)); // one draw from the caller, so its later layout is stable
   const base = r.choice(leaves), ramp = leafRamp(base), tint = new Color(base), inFlower = tint.b > tint.g; // a pink tree is one in flower
-  if (winter) return bareTree(g, r, x, y, z, s);
   const bark = P.wood, barkDark = P.wooddark;
   g.cyl([x, y, z], [x + 0.03 * s, y + 1.35 * s, z], 0.3 * s, bark, 9, 0.2 * s);
   for (let k = 0; k < 6; k++) {
@@ -557,21 +489,20 @@ export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leave
 
 /** A columnar cypress: a tall soft spindle in deep greens with a smaller tip lobe (about 3.6·s tall). */
 export function cypress(g: Geo, r: Rand, x: number, z: number, s: number, y = 0) {
-  // bronzed a little by the cold, so it sits with the winter lawn
-  const ramp: Ramp = plantingSeason() === 'winter' ? ['#43533a', '#4f6143', '#5d7049', '#6b7e51', '#7a8c5b'] : ['#2c4a2e', '#365a37', '#436b40', '#527d49', '#628f53'];
+  const ramp: Ramp = ['#2c4a2e', '#365a37', '#436b40', '#527d49', '#628f53'];
   g.cyl([x, y, z], [x, y + 0.3 * s, z], 0.1 * s, P.wood, 6, 0.08 * s);
   lobe(g, r, [x, y + 1.55 * s, z], [0.55 * s, 1.45 * s, 0.55 * s], ramp, 0.035, 0.82, false, LEAFY);
   lobe(g, r, [x + 0.06 * s, y + 2.75 * s, z], [0.32 * s, 0.75 * s, 0.32 * s], ramp, 0.035, 0.82, false, LEAFY);
 }
 
-/** A round leafy shrub: two or three overlapping leafy mounds in one green family, now and then in flower. An `evergreen` one keeps its leaves in winter. */
-export function shrub(g: Geo, outer: Rand, x: number, z: number, s = 1, y = 0, evergreen = false) {
+/** A round leafy shrub: two or three overlapping leafy mounds in one green family, now and then in flower. */
+export function shrub(g: Geo, outer: Rand, x: number, z: number, s = 1, y = 0) {
   const r = new Rand(Math.floor(outer.random() * 4294967296));
   const n = 2 + Math.floor(r.random() * 2), turn = r.uniform(0, 6.28);
   const blooms = r.random() < 0.4 ? [r.choice(['#fffaf0', '#f6a3b9', '#ffd97a'])] : [];
   for (let k = 0; k < n; k++) {
     const sz = (k ? 0.24 : 0.31) * r.uniform(0.92, 1.12) * s, a = turn + k * 2.3, q = k ? 0.24 * s : 0.05 * s;
-    leafyBush(g, r, [x + Math.cos(a) * q, y + sz * 0.62, z + Math.sin(a) * q], [sz, sz * 0.84, sz * 0.96], undefined, blooms, 0.8, evergreen);
+    leafyBush(g, r, [x + Math.cos(a) * q, y + sz * 0.62, z + Math.sin(a) * q], [sz, sz * 0.84, sz * 0.96], undefined, blooms, 0.8);
   }
 }
 

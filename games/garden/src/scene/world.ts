@@ -984,7 +984,7 @@ export class World {
     const lighthouseSite = ISLAND_DESIGN.lighthouse.at;
     art.island(lg, lighthouseGrassRadius, lighthouseSite.x, lighthouseSite.z, lighthouseSite.y, 3.96, 11, this.season,
       { vines: 8, pillars: 10, stones: 22 });
-    art.tree(lg, r, -36.4, -31.2, 0.6, leaves, this.season === 'winter', -3);
+    art.tree(lg, r, -36.4, -31.2, 0.6, leaves, -3);
     const lighthouseIsle = lg.toGroup({ glow: this.windowMat, cast: false, receive: false });
     lighthouseIsle.traverse((o) => { o.userData.lighthouse = true; });
     this.lighthouseIsle = lighthouseIsle;
@@ -992,12 +992,12 @@ export class World {
     // The bare far islet behind the farm, until the finished manor's garden islet takes its place.
     const far = new Geo();
     isl(31, -6, -33, 0.9, 23, far);
-    art.tree(far, r, 31, -33, 0.9, leaves, this.season === 'winter', -6);
-    art.tree(far, r, 33, -32, 0.6, leaves, this.season === 'winter', -6);
+    art.tree(far, r, 31, -33, 0.9, leaves, -6);
+    art.tree(far, r, 33, -32, 0.6, leaves, -6);
     this.farIslet.add(far.toGroup({ cast: false, receive: false }));
     this.distantScenery.add(this.farIslet);
     isl(38, -4, 8, 0.7, 31);
-    art.tree(g, r, 38, 8, 0.7, leaves, this.season === 'winter', -4);
+    art.tree(g, r, 38, 8, 0.7, leaves, -4);
     isl(-38, -8, 16, 0.8, 47);
     for (let k = 0; k < 3; k++) art.shrub(g, r, -38 + r.uniform(-1, 1), 16 + r.uniform(-1, 1), 2, -8);
     const grp = g.toGroup({ glow: this.windowMat, cast: false, receive: false });

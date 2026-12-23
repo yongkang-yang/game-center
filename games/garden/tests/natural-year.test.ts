@@ -6,8 +6,8 @@ import { barnModel, coopModel, pigstyModel } from '../src/scene/farm-buildings';
 import { flowerIsletGarden } from '../src/scene/flower-islet';
 import { shoreline } from '../src/scene/island-mesh';
 import { guestCottageModel, woodshopModel } from '../src/scene/manor-buildings';
-import { leafyBush, setPlantingSeason } from '../src/scene/planting';
-import { lawnDetail, ropeBridge, tree } from '../src/scene/scenery';
+import { flowerClump, leafyBush, setPlantingSeason } from '../src/scene/planting';
+import { lawnDetail, ropeBridge, tree, TREE_BY_SEASON } from '../src/scene/scenery';
 import { orangeYear } from '../src/scene/species-trees';
 import { treeModel } from '../src/scene/trees';
 import { FARM_BUILDINGS } from '../src/farm';
@@ -28,7 +28,8 @@ const leaf: Test = (r, g, b) => g > r * 1.25 && g > b * 1.8;
 // --- trees ---
 const cherry = Object.fromEntries(SEASONS.map(s => [s, count(treeModel('sakura', 2, 1, s, .5), blossom, 1)]));
 assert.ok(cherry.spring > 3000, `cherries blossom in spring ${JSON.stringify(cherry)}`);
-for (const s of ['summer', 'autumn', 'winter'] as const) assert.ok(cherry[s] < cherry.spring * .05, `no cherry blossom in ${s}: ${JSON.stringify(cherry)}`);
+for (const [s, some] of [['summer', .05], ['autumn', .05], ['winter', .16]] as const) assert.ok(cherry[s] < cherry.spring * some, // winter shows a few buds
+  `no cherry blossom in ${s}: ${JSON.stringify(cherry)}`);
 assert.equal(orangeYear('summer', .5).fallen, 0);
 for (let p = 0; p < 1; p += .25) {
   const a = orangeYear('winter', p), b = orangeYear('winter', p + .25);
@@ -71,22 +72,16 @@ assert.ok(bridge.geometry('glow')!.getAttribute('position').count > 0, 'their gl
 
 // --- buildings drawn in code ---
 const bounds = (build: (g: Geo) => void) => { const g = new Geo(); build(g); const o = g.toGroup(); let tris = 0, x = 0, z = 0, y = 0; o.traverse(m => { if (!(m instanceof Mesh)) return; const p = m.geometry.getAttribute('position'); tris += p.count / 3; for (let i = 0; i < p.count; i++) { assert.ok(Number.isFinite(p.getX(i) + p.getY(i) + p.getZ(i))); x = Math.max(x, Math.abs(p.getX(i))); z = Math.max(z, Math.abs(p.getZ(i))); y = Math.max(y, p.getY(i)); } }); return { x, y, z, tris, windows: !!g.geometry('glow') }; };
-// --- winter wood ---
+// --- winter stays green: nothing withers, bares or drops its leaves ---
 {
-  const straw: Test = (r, g, b) => r > g && g > b * 1.3 && r < g * 1.75 && r > .25, moss: Test = (r, g, b) => g > r * 1.08 && g > b * 1.5;
-  for (let seed = 1; seed < 9; seed++) {
-    const g = new Geo(); tree(g, new Rand(seed), 0, 0, 1, ['#74a645'], true); const o = g.toGroup(); let tris = 0, top = 0;
-    o.traverse(m => { if (m instanceof Mesh) { tris += (m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3; m.geometry.computeBoundingBox(); top = Math.max(top, m.geometry.boundingBox!.max.y); } });
-    const high = count(o, straw, 1.4), all = count(o, straw);
-    assert.ok(high > 300, `a resting tree keeps some leaves: ${high}`);
-    assert.ok(all - high > 150, `and stands in those it has shed: ${all - high}`);
-    assert.ok(count(o, moss, 1.8) > 50 && count(o, moss) > count(o, moss, 1.8) + 50, 'mistletoe above and moss below tie it to the lawn');
-    assert.ok(tris < 16000 && top < 5, `tree ${seed}: ${Math.round(tris)} triangles, ${top.toFixed(1)} high`);
-  }
+  const green: Test = (r, g, b) => g > r * 1.12 && g > b * 1.3, faded: Test = (r, g, b) => r > g * 1.02 && r < g * 3 && g > b * 1.3 && r > .2;
+  const g = new Geo(); tree(g, new Rand(3), 0, 0, 1, TREE_BY_SEASON.winter); const crown = g.toGroup();
+  assert.ok(count(crown, green, 2.6) > 5000 && count(crown, faded, 2.6) < 50, 'trees keep a full green crown');
   setPlantingSeason('winter');
-  let dry = 0;
-  for (let seed = 1; seed < 41; seed++) { const g = new Geo(); leafyBush(g, new Rand(seed), [0, .3, 0], [.4, .3, .4]); const o = g.toGroup(); if (count(o, straw) > count(o, moss)) dry++; }
-  assert.ok(dry > 10 && dry < 32, `withered bushes stand among evergreen ones: ${dry} of 40`);
+  for (let seed = 1; seed < 25; seed++) {
+    const bush = new Geo(), clump = new Geo(); leafyBush(bush, new Rand(seed), [0, .3, 0], [.4, .3, .4]); flowerClump(clump, new Rand(seed), 0, 0);
+    for (const [name, o] of [['bush', bush.toGroup()], ['clump', clump.toGroup()]] as const) assert.ok(count(o, green) > count(o, faded) * 3, `winter ${name} ${seed} is green`);
+  }
   setPlantingSeason('summer');
 }
 const plan = (id: string) => FARM_BUILDINGS.find(b => b.id === id)!;

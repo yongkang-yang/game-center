@@ -16,7 +16,7 @@ const at = ISLAND_DESIGN.factory.at;
 
 /** The clock on the square: a stone foot in a ring of flowers, a turned post and four lit faces under a little roof. */
 function clock(g: Geo, r: Rand, x: number, z: number) {
-  const winter = plantingSeason() === 'winter', kerb = .52;
+  const kerb = .52;
   for (const k of range(14)) { const a = k / 14 * 6.283; placed(g, x + Math.cos(a) * kerb, 0, z + Math.sin(a) * kerb, -a, () => g.box(0, 0, 0, .1, .13 + r.uniform(0, .015), .215, r.choice(['#d8d0be', '#c9c1b0', '#c1b59f']))); }
   g.cyl([x, 0, z], [x, .09, z], kerb - .03, '#6f5238', 14);
   const tones = BED[plantingSeason()];

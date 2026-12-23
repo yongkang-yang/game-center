@@ -8,7 +8,6 @@ import { boulder, FIELD_STONE, grassTuft, mixHex } from './island-mesh';
 import { BED, FOLIAGE, flowerClump, plantingSeason } from './planting';
 import { GRASS_BY_SEASON, type Ramp } from './scenery';
 import { surface } from './surface';
-import { limb } from './wood';
 
 const TAU = Math.PI * 2;
 export type ToWater = (x: number, z: number) => { x: number; z: number };
@@ -186,7 +185,7 @@ export function blade(g: Geo, base: V3, tip: V3, bow: V3, width: number, tone: s
   for (const k of range(2)) g.softPoly([edge(k * .38, w[k], -1), edge(k * .38, w[k], 1), edge((k + 1) * .38, w[k + 1], 1), edge((k + 1) * .38, w[k + 1], -1)], k ? tone : dark, n);
   g.softPoly([edge(.76, w[2], -1), edge(.76, w[2], 1), edge(.94, width * .42, 1), at(1), edge(.94, width * .42, -1)], tone, n);
 }
-const reedTones = { spring: ['#7fa84a', '#5f8c3c'], summer: ['#6d9a42', '#4f7d38'], autumn: ['#b9a04c', '#8f8440'], winter: ['#b7a878', '#94865f'] } as const;
+const reedTones = { spring: ['#7fa84a', '#5f8c3c'], summer: ['#6d9a42', '#4f7d38'], autumn: ['#b9a04c', '#8f8440'], winter: ['#6f9a4c', '#54803f'] } as const;
 /** A stand of cattails: arching leaves with a few brown heads above them. */
 export function cattails(g: Geo, r: Rand, x: number, z: number, foot: number, water: number, n = 5) {
   const [light, dark] = reedTones[plantingSeason()];
@@ -216,12 +215,12 @@ export function iris(g: Geo, r: Rand, x: number, y: number, z: number, tone: str
 
 /** One lily pad: a notched disc with pale veins and a lifted, darker rim. */
 function lilyPad(g: Geo, r: Rand, x: number, y: number, z: number, s: number) {
-  const season = plantingSeason(), base = season === 'winter' ? r.choice(['#8b7440', '#7d7c46', '#a07a45']) : r.random() < .1 || season === 'autumn' && r.random() < .5 ? '#8d9a48' : r.choice(['#5f9a4a', '#6ea853', '#558f47']), n = 14, turn = r.uniform(0, TAU), gap = .34;
+  const season = plantingSeason(), base = r.random() < .1 || season === 'autumn' && r.random() < .5 ? '#8d9a48' : r.choice(['#5f9a4a', '#6ea853', '#558f47']), n = 14, turn = r.uniform(0, TAU), gap = .34;
   const pt = (k: number, q: number, up: number): V3 => { const a = turn + gap + (TAU - gap * 2) * k / n; return [x + Math.cos(a) * s * q, y + up, z + Math.sin(a) * s * q * .96]; };
   for (const k of range(n)) {
-    const tone = k % 2 ? base : mixHex(base, season === 'winter' ? '#c9a868' : '#c8dc82', .22);
+    const tone = k % 2 ? base : mixHex(base, '#c8dc82', .22);
     g.tri([x, y, z], pt(k + 1, .82, .004), pt(k, .82, .004), tone);
-    g.quad(pt(k, .82, .004), pt(k + 1, .82, .004), pt(k + 1, 1, .018 + (k + 1) % 3 * .006), pt(k, 1, .018 + k % 3 * .006), mixHex(base, season === 'winter' ? '#5a4026' : '#2f5f35', season === 'winter' ? .4 : .2));
+    g.quad(pt(k, .82, .004), pt(k + 1, .82, .004), pt(k + 1, 1, .018 + (k + 1) % 3 * .006), pt(k, 1, .018 + k % 3 * .006), mixHex(base, '#2f5f35', .2));
   }
 }
 /** An open water lily: three rings of pointed petals round a gold heart. */
@@ -233,25 +232,9 @@ function waterLily(g: Geo, r: Rand, x: number, y: number, z: number, s: number, 
   }
   g.ell(x, y + .3 * s, z, .16 * s, .13 * s, .16 * s, P.gold, 7, 4);
 }
-/** What a lotus leaves standing: stems that have bent over, a crumpled leaf hanging from some, a seed head on others. */
-export function lotusRemains(g: Geo, r: Rand, x: number, z: number, water: number, n: number, ok: (x: number, z: number) => boolean) {
-  for (let k = 0, tries = 0; k < n && tries < 40; tries++) {
-    const a = r.uniform(0, TAU), q = r.uniform(.05, .42), px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q; if (!ok(px, pz)) continue;
-    const h = r.uniform(.2, .44), b = r.uniform(0, TAU), c = Math.cos(b), d = Math.sin(b), stem = r.choice(['#7d6238', '#8d7042', '#6b5533']), out = r.uniform(.07, .15), pod = k % 3 === 1;
-    const line: V3[] = [[px, water - .16, pz], [px + c * .015, water + h * .55, pz + d * .015], [px + c * out * .45, water + h, pz + d * out * .45], [px + c * out, water + h * (pod ? .97 : .74), pz + d * out]];
-    limb(g, r, line, .0085, .006, [stem, stem, stem], 4, 0, 3);
-    const [ex, ey, ez] = line[3]; k++;
-    if (pod) { g.cyl([ex, ey - .012, ez], [ex + c * .012, ey - .066, ez + d * .012], .012, '#6f5433', 8, .036); g.ell(ex + c * .013, ey - .068, ez + d * .013, .035, .008, .035, '#8c6c43', 8, 3); continue; }
-    // the leaf folds down round its stalk like a closed umbrella
-    const size = r.uniform(.075, .12), tone = r.choice(['#8f6b3d', '#a57f49', '#7c6040', '#8a7a48']), m = 9, turn = r.uniform(0, TAU);
-    const pt = (i: number, u: number): V3 => { const w = turn + i / m * TAU, pleat = i % 2 ? 1 : .68, fall = i % 3 ? 1 : .8; return [ex + Math.cos(w) * size * u * pleat * .72, ey - size * u * u * 1.15 * fall, ez + Math.sin(w) * size * u * pleat * .72]; };
-    for (const i of range(m)) { g.soft([ex, ey + .004, ez], pt(i + 1, .55), pt(i, .55), mixHex(tone, '#d2ab6c', .25), [0, 1, 0]); const lit = i % 2 ? tone : mixHex(tone, '#4f3a22', .3), w = turn + (i + .5) / m * TAU, n: V3 = [Math.cos(w) * .8, .6, Math.sin(w) * .8]; g.soft(pt(i, .55), pt(i + 1, .55), pt(i + 1, 1), lit, n); g.soft(pt(i, .55), pt(i + 1, 1), pt(i, 1), lit, n); }
-  }
-}
 /** Rafts of pads, larger outside and smaller at their edge, in flower in summer, with a bud or two in spring. */
 export function lilyRaft(g: Geo, r: Rand, x: number, z: number, water: number, n: number, ok: (x: number, z: number) => boolean, tone: string) {
   const placed: [number, number, number][] = [], season = plantingSeason();
-  if (season === 'winter') { lotusRemains(g, r, x, z, water, n, ok); n = 2; }
   for (let tries = 0; placed.length < n && tries < 60; tries++) {
     const a = r.uniform(0, TAU), s = placed.length ? r.uniform(.075, .16) : .18, q = placed.length ? r.uniform(.2, .2 + n * .055) : 0, px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q;
     if (!ok(px, pz) || placed.some(p => Math.hypot(p[0] - px, p[1] - pz) < p[2] + s * .82)) continue;

@@ -62,16 +62,16 @@ export function hedge(g: Geo, r: Rand, a: readonly [number, number], b: readonly
 
 /** A sunflower with broad leaves, facing `yaw`. */
 export function sunflower(g: Geo, r: Rand, x: number, z: number, h: number, yaw: number) {
-  // knee-high seedlings in spring, in flower in summer, bowed and heavy with seed in autumn, dry stalks in winter
-  const season = plantingSeason(), dry = season === 'winter', bow = season === 'autumn' || dry; if (season === 'spring') h *= .45; if (dry) h *= .8;
-  const tones = FOLIAGE[season], stem = dry ? '#a5854f' : season === 'autumn' ? '#8f9142' : '#6f9a46', lean = bow ? .12 : .05, top: V3 = [x + Math.sin(yaw) * lean, h, z + Math.cos(yaw) * lean];
+  // knee-high seedlings in spring, in flower in summer, bowed and heavy with seed in autumn, leafy seedlings again in winter
+  const season = plantingSeason(), young = season === 'spring' || season === 'winter', bow = season === 'autumn'; if (young) h *= .45;
+  const tones = FOLIAGE[season], stem = season === 'autumn' ? '#8f9142' : '#6f9a46', lean = bow ? .12 : .05, top: V3 = [x + Math.sin(yaw) * lean, h, z + Math.cos(yaw) * lean];
   g.cyl([x, 0, z], top, .017, stem, 5, .013);
-  for (const k of range(dry ? 3 : 5)) { const a = k * 2.4 + yaw, y = h * (.2 + k * .14); ivyLeaf(g, [x, y, z], [Math.cos(a), dry ? -.9 : .12, Math.sin(a)], [0, 1, 0], (dry ? .14 : .2) - k * .018, dry ? '#9c7646' : tones[k % 3], dry ? '#86643c' : tones[1]); }
-  if (season === 'spring') { g.ell(top[0], top[1] + .01, top[2], .035, .04, .035, '#8dbb4e', 6, 4); return; }
+  for (const k of range(5)) { const a = k * 2.4 + yaw, y = h * (.2 + k * .14); ivyLeaf(g, [x, y, z], [Math.cos(a), .12, Math.sin(a)], [0, 1, 0], .2 - k * .018, tones[k % 3], tones[1]); }
+  if (young) { g.ell(top[0], top[1] + .01, top[2], .035, .04, .035, '#8dbb4e', 6, 4); return; }
   // the head, tipped a little to the ground
   const up = bow ? -.62 : .3, flat = Math.sqrt(1 - up * up), n: V3 = [Math.sin(yaw) * flat, up, Math.cos(yaw) * flat], u: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)], v: V3 = [-Math.sin(yaw) * up, flat, -Math.cos(yaw) * up];
   const p = (a: number, q: number, d: number): V3 => [0, 1, 2].map(i => top[i] + (u[i] * Math.cos(a) + v[i] * Math.sin(a)) * q + n[i] * d) as V3;
-  if (!dry) for (const ring of range(bow ? 1 : 2)) for (const k of range(11)) { const a = (k + ring * .5) / 11 * 6.283, w = .24; g.quad(p(a, .055, .02), p(a - w, .11, .035 - ring * .01), p(a, .165 - ring * .015, .015 + ring * .02), p(a + w, .11, .035 - ring * .01), ring ? '#ffd23f' : '#f2ae2c'); g.tri(p(a + w, .11, .02), p(a, .165, .005), p(a - w, .11, .02), '#d9962a'); }
+  for (const ring of range(bow ? 1 : 2)) for (const k of range(11)) { const a = (k + ring * .5) / 11 * 6.283, w = .24; g.quad(p(a, .055, .02), p(a - w, .11, .035 - ring * .01), p(a, .165 - ring * .015, .015 + ring * .02), p(a + w, .11, .035 - ring * .01), ring ? '#ffd23f' : '#f2ae2c'); g.tri(p(a + w, .11, .02), p(a, .165, .005), p(a - w, .11, .02), '#d9962a'); }
   for (const k of range(9)) { const a = k / 9 * 6.283, b = (k + 1) / 9 * 6.283; g.quad(p(a, .072, .03), p(b, .072, .03), p(b, .035, .055), p(a, .035, .055), '#7a4a26'); g.tri(p(a, .035, .055), p(b, .035, .055), p(0, 0, .05), '#5a3620'); }
 }
 

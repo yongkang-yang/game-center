@@ -90,7 +90,7 @@ export const IVY: Record<Season, string[]> = {
   spring: ['#5f9a45', '#76ad4f', '#8cbd59', '#4f8840'],
   summer: ['#4f8a40', '#649a45', '#7bad4e', '#417a3b'],
   autumn: ['#a65a32', '#c2773a', '#8f8a3f', '#b4492f'],
-  winter: ['#5f7d43', '#74884a', '#8a6b45', '#4f6d3c'], // evergreen, bronzed by the cold
+  winter: ['#5f8c48', '#6f9a52', '#7fa65c', '#548040'],
 };
 const VINE_BLOOM: Record<Season, string[]> = {
   spring: ['#fff8ef', '#ffe0ea', '#fff8ef'],
@@ -208,7 +208,7 @@ export function shoreline(R: Outline, cx: number, cz: number, seed: number, arou
 
 /** What stands on the wild shore: crags breaking through the turf, grassy ledges below it, and rough growth between. */
 function* wildShore(g: Geo, r: Rand, R: Outline, shore: Outline, sink: Outline, cx: number, cz: number, top: number, around: number, reach: number, season: Season, opts: IslandOptions): Generator<void> {
-  const size = Math.min(1, 0.36 + reach / 14), [G1, G2, G3, LIP] = GRASS_BY_SEASON[season], blades = season === 'winter' ? ['#b3a266', '#a0945a', G3] : [G3, LIP, G2], here = season === plantingSeason();
+  const size = Math.min(1, 0.36 + reach / 14), [G1, G2, G3, LIP] = GRASS_BY_SEASON[season], blades = [G3, LIP, G2], here = season === plantingSeason();
   const spot = (a: number, off: number, y = 0): V3 => { const q = R(a) + off; return [cx + q * Math.cos(a), top + y, cz + q * Math.sin(a)]; };
   const clear = (a: number, room: number) => [-room, 0, room].every(d => { const p = spot(a + d / reach, 0.3); return !opts.keepOut?.(p[0], p[2]) && !opts.calm?.(p[0], p[2]); });
   const turf = (c: V3, w: number, h: number) => { // a cushion of grass over a rock
@@ -251,7 +251,7 @@ function* wildShore(g: Geo, r: Rand, R: Outline, shore: Outline, sink: Outline, 
     if (e < 0.16 || !clear(a, 0.3)) continue;
     const p = spot(a, e * f, -sink(a) * f ** 1.6 - 0.02);
     if (here && roll < 0.2 && e > 0.3) { const s = r.uniform(0.14, 0.26) * size; leafyBush(g, r, [p[0], p[1] + s * 0.6, p[2]], [s * 1.15, s * 0.9, s], undefined, [], 0.7); }
-    else if (here && roll < 0.36 && (season === 'autumn' || season === 'winter')) plumeGrass(g, r, p[0], p[1], p[2], r.uniform(0.4, 0.62) * size, 4);
+    else if (here && roll < 0.36 && season === 'autumn') plumeGrass(g, r, p[0], p[1], p[2], r.uniform(0.4, 0.62) * size, 4);
     else if (roll < 0.85) for (let i = 0; i < 2; i++) grassTuft(g, r, [p[0] + r.uniform(-0.14, 0.14), p[1], p[2] + r.uniform(-0.14, 0.14)], r.uniform(0.18, 0.36) * size, blades);
   }
 }

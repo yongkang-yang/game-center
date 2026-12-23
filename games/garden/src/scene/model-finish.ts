@@ -57,12 +57,12 @@ export function finishColor(c: Color, f: Finish): Color {
   return c.setHSL(h / 360, Math.min(1, s), Math.min(1, l), 'srgb');
 }
 
-/** Grass painted into a model, turned to the lawn's autumn olive or winter straw. */
+/** Grass painted into a model, turned to the lawn's autumn olive or the cooler green of winter. */
 export function seasonTurf(c: Color, season: Season): Color {
   if (season !== 'autumn' && season !== 'winter') return c;
   c.getHSL(hsl, 'srgb');
-  const h = hsl.h * 360, k = band(h, 72, 150, 12) * ramp(hsl.s, .15, .3), [hue, s] = season === 'winter' ? [66, .36] : [62, .44];
-  return c.setHSL(mix(h, hue, k) / 360, mix(hsl.s, Math.min(hsl.s, s), k), hsl.l + (season === 'winter' ? .05 : .02) * k, 'srgb');
+  const h = hsl.h * 360, k = band(h, 72, 150, 12) * ramp(hsl.s, .15, .3), [hue, s] = season === 'winter' ? [76, .4] : [62, .44];
+  return c.setHSL(mix(h, hue, k) / 360, mix(hsl.s, Math.min(hsl.s, s), k), hsl.l + (season === 'winter' ? .03 : .02) * k, 'srgb');
 }
 
 /** Largest corner-to-corner colour difference in a face that still reads as one tone. */
