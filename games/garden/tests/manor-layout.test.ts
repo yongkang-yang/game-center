@@ -12,7 +12,7 @@ import { plotPlace } from '../src/plot-layout';
 import { DogClearance, dogScenery } from '../src/scene/dog-clearance';
 import { PetNavigation } from '../src/scene/pet-navigation';
 import { inSecondaryCottage } from '../src/secondary-cottage';
-import { boardAt, decorSpotOk, defaultPetBed, newGarden, normalize, petBowlAt, petDoorAt, petPathClear, petWalkable, PLOTS, MAIN_PLOTS, type Garden } from '../src/sim';
+import { boardAt, decorSpotOk, defaultPetBed, ISLET_WIDE_RING, newGarden, normalize, petBowlAt, petDoorAt, petPathClear, petWalkable, PLOTS, MAIN_PLOTS, type Garden } from '../src/sim';
 
 const now = Date.UTC(2026, 11, 1, 12);
 const LV2: ProjectId[] = ['farm', 'home_land', 'home_cottage', 'home_pond'];
@@ -208,7 +208,7 @@ for (const p of Object.values(GARDEN_ISLET_PROPS)) {
   for (const p of Object.values(GARDEN_ISLET_PROPS)) assert.equal(clearance.center(toWorld(garden, p.x, p.z), 1), false);
   const at = (id: string, x: number, z: number) => { const w = toWorld(shown.find(i => i.id === id)!, x, z); return new Vector3(w.x, 0, w.z); };
   const door = petDoorAt(g), start = new Vector3(door.x, 0, door.z);
-  for (const goal of [at(FLOWER_ISLET, 2.33, 0), at(FLOWER_ISLET, -2.33, 0), at(FARM, 3.9, -.2), at(GARDEN_ISLET, 0, 0), new Vector3(1.8, 0, 1.2)]) {
+  for (const goal of [at(FLOWER_ISLET, ISLET_WIDE_RING, 0), at(FLOWER_ISLET, -ISLET_WIDE_RING, 0), at(FARM, 3.9, -.2), at(GARDEN_ISLET, 0, 0), new Vector3(1.8, 0, 1.2)]) {
     assert.ok(petWalkable(g, goal.x, goal.z), `goal ${goal.toArray()}`);
     const route = nav.plan(obstacles, start, goal, body);
     assert.ok(route.length, `no route to ${goal.toArray()}`);
@@ -224,5 +224,13 @@ for (const p of Object.values(GARDEN_ISLET_PROPS)) {
   for (const [x, z] of [[.5, 2.6], [.75, 2.85]]) {
     assert.ok(nav.plan(obstacles, new Vector3(door.x, 0, door.z), new Vector3(x, 0, z), { center: () => true, path: () => true }).length, `${x},${z} is reachable`);
   }
+}
+{ // the beds grew: old decorations beside them step out onto the grass once, and then stay put
+  const g = manor(LV3), spot = (x: number, z: number) => ({ ...pot(x, z), island: FLOWER_ISLET });
+  g.decor = [spot(1.75, .4), spot(-1.7, -1.7), spot(0, 2.4), spot(0, 0)];
+  normalize(g, now);
+  for (const d of g.decor) assert.ok(Math.max(Math.abs(d.x), Math.abs(d.z)) >= ISLET_BEDS_LV3.hx + .1 && insideIsland(shownIslands(g).find(i => i.id === FLOWER_ISLET)!, ...Object.values(toWorld(islet, d.x * .85, d.z * .85)).filter((_, i) => i !== 1) as [number, number]), `${d.x},${d.z}`);
+  const once = JSON.stringify(g.decor); normalize(g, now); assert.equal(JSON.stringify(g.decor), once);
+  assert.deepEqual([g.decor[2].x, g.decor[2].z], [0, 2.4], 'what is already clear is not moved');
 }
 console.log('manor layout: beds, cottage, pond, facilities, furniture and the garden islet agree between scene and rules');

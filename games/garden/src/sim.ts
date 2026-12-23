@@ -921,6 +921,7 @@ export function normalize(g: Garden, now = g.createdAt): Garden {
   normalizeAirport(g);
   normalizeTropicalIsland(g, now);
   repairMovedTransportPlacements(g);
+  repairIsletPlacements(g);
   for (const f of g.fish) if (!g.album.fishKinds.includes(f.kind)) g.album.fishKinds.push(f.kind);
   for (const kind of builtAmenities(g)) {
     const record = g.expansion.built.find(b => b.project === AMENITIES[kind].project)!;
@@ -1323,7 +1324,7 @@ export function islandRing(island: IslandId | Island, n = 10, r?: number) {
   const at = typeof island === 'string' ? manorIslandPose(island).at : island.at;
   return Array.from({ length: n }, (_, i) => ({ x: at.x + Math.cos(i * 2 * Math.PI / n) * radius, z: at.z + Math.sin(i * 2 * Math.PI / n) * radius }));
 }
-export const ISLET_WIDE_RING = 2.335;
+export const ISLET_WIDE_RING = 2.91;
 export const ISLET_RING = islandRing(FLOWER_ISLET);
 
 function cottageFootprint(g: CottageYard & Partial<Pick<Garden, 'expansion'>>): typeof COTTAGE_AT & { left?: number } {
@@ -1475,6 +1476,18 @@ function pathClearIn(c: PetContext, a: PathPoint, b: PathPoint): boolean {
 export const petDecorRadius = (kind: DecorKind) => wideDecor(kind) ? 0.85 : 0.55;
 
 /** Shift only objects inside the relocated transport footprints, keeping every other saved field. */
+/** The Lv3 beds are wider than they once were: anything standing where they now lie steps straight outward onto the grass. */
+function repairIsletPlacements(g: Garden) {
+  if (!lv3Finished(g)) return;
+  for (const item of [...g.trees, ...g.decor]) {
+    if (item.island !== FLOWER_ISLET || !Number.isFinite(item.x) || !Number.isFinite(item.z)) continue;
+    const reach = Math.max(Math.abs(item.x), Math.abs(item.z)), clear = ISLET_BEDS_LV3.hx + .3;
+    if (reach >= ISLET_BEDS_LV3.hx + .1) continue;
+    const k = reach > .01 ? clear / reach : 0;
+    item.x = Math.round((k ? item.x * k : clear) * 100) / 100;
+    item.z = Math.round(item.z * k * 100) / 100;
+  }
+}
 function repairMovedTransportPlacements(g: Garden) {
   const items = [...g.trees, ...g.decor].filter(item => item.island === 'resource-snow' || item.island?.startsWith('runway-'));
   if (!items.length) return;
