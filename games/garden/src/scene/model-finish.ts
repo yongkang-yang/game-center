@@ -2,7 +2,9 @@
 // across big faces, shade is burnt in, timber leans orange, stone lilac and moss olive. Here those
 // tones move to the garden's palette and plain walls get one clean colour per face, so buildings, props and planting
 // look like one set.
+import { seasonAt } from './seasons';
 import { BufferAttribute, Color, Mesh, MeshStandardMaterial, Vector3, type BufferGeometry, type Object3D } from 'three';
+import type { Season } from './scenery';
 
 export interface Finish {
   /** Move timber, stone and moss to the garden's palette. */
@@ -11,6 +13,8 @@ export interface Finish {
   crisp: boolean;
   /** Move timber as well (not autumn leaves). */
   timber: boolean;
+  /** The model brings its own patch of grass, which follows the season with the lawn round it. */
+  turf?: boolean;
   /** How far baked shade is opened up, 0..1. */
   lift: number;
 }
@@ -24,7 +28,7 @@ export function finishFor(url: string): Finish | null {
   if (/^cottage-lv/.test(name) || /^(dog|pets|fish)$/.test(set) || (set === 'interior' && name !== 'cottage-shell') || /^(cow|hen|pig)$/.test(name)) return null;
   if (set === 'island') return { palette: false, timber: false, crisp: false, lift: .3 }; // the volcano keeps its embers
   if (set === 'snow') return { palette: false, timber: false, crisp: false, lift: .15 };
-  return { palette: true, timber: set !== 'trees', crisp: /^(terminal|tower|observatory|woodshop|cottage-guest)$/.test(name), lift: set === 'gate' || set === 'trees' ? .12 : .3 };
+  return { palette: true, turf: /^(coop|pigsty|swing|cottage-guest)$/.test(name) || set === 'gate', timber: set !== 'trees', crisp: /^(terminal|tower|observatory|woodshop|cottage-guest)$/.test(name), lift: set === 'gate' || set === 'trees' ? .12 : .3 };
 }
 
 const hsl = { h: 0, s: 0, l: 0 };
@@ -51,6 +55,14 @@ export function finishColor(c: Color, f: Finish): Color {
     h = mix(h, 94, moss * .8); s = mix(s, Math.min(s, .56), moss); l = mix(l, l * 1.06 + .02, moss);
   }
   return c.setHSL(h / 360, Math.min(1, s), Math.min(1, l), 'srgb');
+}
+
+/** Grass painted into a model, turned to the lawn's autumn olive or winter straw. */
+export function seasonTurf(c: Color, season: Season): Color {
+  if (season !== 'autumn' && season !== 'winter') return c;
+  c.getHSL(hsl, 'srgb');
+  const h = hsl.h * 360, k = band(h, 72, 150, 12) * ramp(hsl.s, .15, .3), [hue, s] = season === 'winter' ? [66, .36] : [62, .44];
+  return c.setHSL(mix(h, hue, k) / 360, mix(hsl.s, Math.min(hsl.s, s), k), hsl.l + (season === 'winter' ? .05 : .02) * k, 'srgb');
 }
 
 /** Largest corner-to-corner colour difference in a face that still reads as one tone. */
@@ -98,7 +110,7 @@ export function crispFaces(geo: BufferGeometry, minEdge: number) {
 export function finishModel(url: string, root: Object3D) {
   const finish = finishFor(url);
   if (!finish) return;
-  const c = new Color(), done = new Set<BufferGeometry>();
+  const c = new Color(), done = new Set<BufferGeometry>(), season = seasonAt().season;
   root.traverse(node => {
     if (!(node instanceof Mesh)) return;
     const geo = node.geometry as BufferGeometry, paint = geo.getAttribute('color');
@@ -110,6 +122,7 @@ export function finishModel(url: string, root: Object3D) {
     const src = geo.getAttribute('color'), out = new BufferAttribute(new Uint8Array(src.count * 4), 4, true);
     for (let i = 0; i < src.count; i++) {
       finishColor(c.fromBufferAttribute(src, i), finish);
+      if (finish.turf) seasonTurf(c, season);
       out.setXYZW(i, c.r, c.g, c.b, src.itemSize > 3 ? src.getW(i) : 1);
     }
     geo.setAttribute('color', out);

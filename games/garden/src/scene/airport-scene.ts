@@ -66,6 +66,8 @@ export function runwayGround(present: boolean[], season: Season, cargo = false, 
     // No rim stones, and no rim cushions under the deck, which overhangs each segment's ends.
     island(geo, i === 2 && hangar ? hangarGround : angle => runwayGrassRadius(angle, i === 1), (i - 1) * RUNWAY_LENGTH, 0, 0, 4.2, 2190 + i * 17, season, {
       vines: distant ? 0 : 6, pillars: distant ? 0 : 6, stones: 0, rim: distant ? false : 1.8, coarseCap: distant, keepOut,
+      // the segments meet end to end: only their long sides grow a shore
+      calm: (x, z) => Math.abs(z) < 3 && Math.abs(x - (i - 1) * RUNWAY_LENGTH) > RUNWAY_LENGTH / 2 - 1.2,
     });
   });
   return geo;

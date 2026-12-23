@@ -13,6 +13,8 @@ import { cattails, iris, stoneGroup } from './pond-parts';
 import { GRASS_BY_SEASON } from './scenery';
 
 const WATER = .042, LAST = CREEK.length - 1;
+/** Where the brook leaves the island. */
+export const CREEK_MOUTH = CREEK[LAST];
 /** Half the water's width: it breathes, narrows between the barn and the coop, and opens out before the fall. */
 const half = (i: number) => { const z = CREEK[i][1]; return .235 + .025 * Math.sin(i * .83) + .16 * Math.max(0, Math.min(1, (z - 3) / 1.1)); };
 const across = (i: number) => {

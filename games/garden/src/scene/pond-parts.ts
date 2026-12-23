@@ -248,7 +248,7 @@ export function lotusRemains(g: Geo, r: Rand, x: number, z: number, water: numbe
     for (const i of range(m)) { g.soft([ex, ey + .004, ez], pt(i + 1, .55), pt(i, .55), mixHex(tone, '#d2ab6c', .25), [0, 1, 0]); const lit = i % 2 ? tone : mixHex(tone, '#4f3a22', .3), w = turn + (i + .5) / m * TAU, n: V3 = [Math.cos(w) * .8, .6, Math.sin(w) * .8]; g.soft(pt(i, .55), pt(i + 1, .55), pt(i + 1, 1), lit, n); g.soft(pt(i, .55), pt(i + 1, 1), pt(i, 1), lit, n); }
   }
 }
-/** Rafts of pads, larger outside and smaller at their edge, with flowers through the warm half of the year. */
+/** Rafts of pads, larger outside and smaller at their edge, in flower in summer, with a bud or two in spring. */
 export function lilyRaft(g: Geo, r: Rand, x: number, z: number, water: number, n: number, ok: (x: number, z: number) => boolean, tone: string) {
   const placed: [number, number, number][] = [], season = plantingSeason();
   if (season === 'winter') { lotusRemains(g, r, x, z, water, n, ok); n = 2; }
@@ -257,8 +257,8 @@ export function lilyRaft(g: Geo, r: Rand, x: number, z: number, water: number, n
     if (!ok(px, pz) || placed.some(p => Math.hypot(p[0] - px, p[1] - pz) < p[2] + s * .82)) continue;
     placed.push([px, pz, s]); lilyPad(g, r, px, water + .006, pz, s);
   }
-  if (season === 'winter' || !placed.length) return;
-  const [px, pz, s] = placed[0]; waterLily(g, r, px + s * .2, water + .02, pz, .125, tone);
+  if (season === 'winter' || season === 'autumn' || !placed.length) return;
+  const [px, pz, s] = placed[0]; if (season === 'summer') waterLily(g, r, px + s * .2, water + .02, pz, .125, tone);
   if (placed.length > 4) { const [bx, bz] = placed[3]; g.cyl([bx, water, bz], [bx, water + .1, bz], .008, '#6d9a42', 4); g.ell(bx, water + .13, bz, .026, .045, .026, tone, 6, 4); }
 }
 

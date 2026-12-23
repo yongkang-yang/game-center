@@ -22,6 +22,12 @@ export function seasonAt(d = PREVIEW ?? new Date()) {
   return { season, next, w };
 }
 
+/** How far through its season a date is, 0..1, in half-month steps, so trees change little by little without being rebuilt daily. */
+export function seasonProgress(d = PREVIEW ?? new Date()) {
+  const month = d.getMonth(), half = (month + 1) % 3 * 2 + (d.getDate() > 15 ? 1 : 0); // December, March, June and September open a season
+  return half / 5;
+}
+
 /** A palette that is mostly `cur` with a share `w` of `next` — leaves turning gradually instead of overnight. */
 export function blendPalette(cur: string[], next: string[], w: number) {
   if (w <= 0) return cur;
@@ -150,7 +156,7 @@ export class SeasonFx {
   update(t: number, dt: number, night: boolean, wind: number) {
     // which emitters drop things this season
     const active = this.emitters.filter((e) =>
-      this.season === 'autumn' ? e.kind === 'tree' || e.kind === 'maple'
+      this.season === 'autumn' ? e.kind === 'tree' || e.kind === 'maple' || e.kind === 'sakura'
       : this.season === 'spring' ? e.kind === 'sakura'
       : this.season === 'summer' ? e.kind === 'sakura' || e.kind === 'tree' : e.kind === 'tree' || e.kind === 'maple');
     const rate = this.season === 'autumn' ? 9 : this.season === 'spring' ? 6 : this.season === 'summer' ? 1.2 : 0.35; // per second, spread over emitters

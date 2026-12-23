@@ -37,7 +37,7 @@ export const ANIMALS: Record<AnimalKind, { name: string; names: string[]; level:
 };
 /** Where the farm's buildings stand (island-local, axis-aligned): the dog walks around them. */
 export const FARM_BUILDINGS: { id: 'coop' | 'pen' | 'barn'; level: number; x: number; z: number; hx: number; hz: number }[] = [
-  // footprints of the models in models/farm/ (coop.glb, pigsty.glb, barn.glb), fronts facing +Z
+  // footprints of the buildings drawn in scene/farm-buildings.ts, fronts facing +Z
   { id: 'coop', level: 1, x: 2.35, z: -2.0, hx: 1.2, hz: 1.2 },
   { id: 'pen', level: 2, x: 1.5, z: 1.5, hx: 1.45, hz: 1.44 },
   { id: 'barn', level: 3, x: -1.2, z: -2.2, hx: 1.7, hz: 0.9 },

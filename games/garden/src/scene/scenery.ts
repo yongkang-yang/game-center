@@ -1,7 +1,7 @@
 // Island scenery in the "artisan" style, laid out on the game's own coordinates (plots, pond, islet, paths).
 // Everything here is static and returns geometry into a Geo; World turns it into a few merged meshes.
 import { Color, IcosahedronGeometry, Vector3 } from 'three';
-import { Geo, Rand, P, V3, foliage, barrel, pottery, wheelbarrow, wateringCan, mushroom, lantern, linspace } from './artisan';
+import { Geo, Rand, P, V3, foliage, barrel, pottery, wheelbarrow, wateringCan, mushroom, lantern, lanternBox, linspace } from './artisan';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
@@ -24,7 +24,7 @@ export type Outline = (a: number) => number;
 
 import { grassTuft, ivyLeaf, mixHex, starFlower } from './island-mesh';
 import { limb, spray, unit } from './wood';
-import { flowerClump, leafyBush, paveStones, type PavingStone } from './planting';
+import { FOLIAGE, flowerClump, leafyBush, paveStones, plantingSeason, type PavingStone } from './planting';
 export { island, islandSteps } from './island-mesh';
 
 /** A five-petal blossom facing out and slightly up. */
@@ -304,16 +304,7 @@ export function keeperHut(g: Geo, x: number, y: number, z: number, rot = 0) {
   g.transformSince(m, ([px, py, pz]) => [x + px * c + pz * s, y + py, z - px * s + pz * c]);
 }
 
-/** A few snowdrops: nodding white bells on short green stems. */
-export function snowdrops(g: Geo, r: Rand, x: number, y: number, z: number, n = 3) {
-  for (let i = 0; i < n; i++) {
-    const a = r.uniform(0, 6.283), q = r.uniform(0.02, 0.09), h = r.uniform(0.09, 0.14), px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q, dx = Math.cos(a) * 0.022, dz = Math.sin(a) * 0.022;
-    g.cyl([px, y, pz], [px, y + h, pz], 0.005, '#6f9a4a', 3); g.cyl([px, y + h, pz], [px + dx, y + h - 0.008, pz + dz], 0.004, '#6f9a4a', 3);
-    g.cyl([px + dx, y + h - 0.045, pz + dz], [px + dx, y + h - 0.008, pz + dz], 0.022, '#fdfbf4', 5, 0.007);
-  }
-}
-
-/** Lawn detail: grass tufts and small patches of daisies and buttercups scattered over the grass. */
+/** Lawn detail: grass tufts, small patches of daisies and buttercups through spring and summer, fallen leaves after that. */
 export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: number) => boolean, y = 0, season: Season = 'summer') {
   const [G1, G2, G3, LIP] = GRASS_BY_SEASON[season], blades = [G1, G3, LIP, G2], winter = season === 'winter';
   for (let k = 0; k < 230; k++) {
@@ -327,16 +318,16 @@ export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: 
       if (!blocked(lx, lz)) ivyLeaf(g, [lx, y + 0.022, lz], [Math.cos(t * 3), 0, Math.sin(t * 3)], [0, 1, 0], s, r.choice(tones), r.choice(tones));
     }
     if (winter) {
-      // what autumn left behind, and the first snowdrops
+      // what autumn left behind
       const own = new Rand(r.seed);
       if (k % 3 === 0) for (let i = 0; i < 4; i++) {
         const t = own.uniform(0, 6.283), q = own.uniform(0.05, 0.5), lx = x + Math.cos(t) * q, lz = z + Math.sin(t) * q, tone = own.choice(['#9a6b3c', '#b07a42', '#8a5a38', '#c08f50']);
         if (!blocked(lx, lz)) ivyLeaf(g, [lx, y + 0.02, lz], [Math.cos(t * 3), 0, Math.sin(t * 3)], [0, 1, 0], own.uniform(0.06, 0.1), tone, tone);
-      } else if (k % 3 === 1) snowdrops(g, own, x, y, z);
+      }
       continue;
     }
-    if (r.random() < 0.5) continue;
-    const gold = r.random() < 0.3, f = 2 + Math.floor(r.random() * 4);
+    if (r.random() < (season === 'summer' ? 0.62 : 0.5) || season === 'autumn') continue;
+    const gold = r.random() < (season === 'spring' ? 0.45 : 0.15), f = 2 + Math.floor(r.random() * 4);
     for (let i = 0; i < f; i++) {
       const p: V3 = [x + r.uniform(-0.17, 0.17), y + r.uniform(0.05, 0.11), z + r.uniform(-0.17, 0.17)];
       g.cyl([p[0], y, p[2]], p, 0.005, LIP, 3);
@@ -492,8 +483,7 @@ function bareTree(g: Geo, r: Rand, x: number, y: number, z: number, s: number): 
 export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leaves: string[], winter = false, y = 0): Lobe[] {
   const r = new Rand(Math.floor(outer.random() * 4294967296)); // one draw from the caller, so its later layout is stable
   const base = r.choice(leaves), ramp = leafRamp(base), tint = new Color(base), inFlower = tint.b > tint.g; // a pink tree is one in flower
-  const bare = winter && r.random() < .5; // half the wood sleeps in winter, half is holly in berry
-  if (bare) return bareTree(g, r, x, y, z, s);
+  if (winter) return bareTree(g, r, x, y, z, s);
   const bark = P.wood, barkDark = P.wooddark;
   g.cyl([x, y, z], [x + 0.03 * s, y + 1.35 * s, z], 0.3 * s, bark, 9, 0.2 * s);
   for (let k = 0; k < 6; k++) {
@@ -526,7 +516,6 @@ export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leave
   }
   else {
     crownLeaves(g, r, crowns, ramp, .22 * s, 66);
-    if (winter) for (const l of crowns) berries(g, r, l.c, l.rad, 7, .055 * s);
   }
   return crowns;
 }
@@ -539,14 +528,14 @@ export function cypress(g: Geo, r: Rand, x: number, z: number, s: number, y = 0)
   lobe(g, r, [x + 0.06 * s, y + 2.75 * s, z], [0.32 * s, 0.75 * s, 0.32 * s], ramp, 0.035, 0.82, false, LEAFY);
 }
 
-/** A round leafy shrub: two or three overlapping leafy mounds in one green family, now and then in flower. */
-export function shrub(g: Geo, outer: Rand, x: number, z: number, s = 1, y = 0) {
+/** A round leafy shrub: two or three overlapping leafy mounds in one green family, now and then in flower. An `evergreen` one keeps its leaves in winter. */
+export function shrub(g: Geo, outer: Rand, x: number, z: number, s = 1, y = 0, evergreen = false) {
   const r = new Rand(Math.floor(outer.random() * 4294967296));
   const n = 2 + Math.floor(r.random() * 2), turn = r.uniform(0, 6.28);
   const blooms = r.random() < 0.4 ? [r.choice(['#fffaf0', '#f6a3b9', '#ffd97a'])] : [];
   for (let k = 0; k < n; k++) {
     const sz = (k ? 0.24 : 0.31) * r.uniform(0.92, 1.12) * s, a = turn + k * 2.3, q = k ? 0.24 * s : 0.05 * s;
-    leafyBush(g, r, [x + Math.cos(a) * q, y + sz * 0.62, z + Math.sin(a) * q], [sz, sz * 0.84, sz * 0.96], undefined, blooms, 0.8);
+    leafyBush(g, r, [x + Math.cos(a) * q, y + sz * 0.62, z + Math.sin(a) * q], [sz, sz * 0.84, sz * 0.96], undefined, blooms, 0.8, evergreen);
   }
 }
 
@@ -566,7 +555,7 @@ export function tufts(g: Geo, r: Rand, n: number, inArea: (x: number, z: number)
   for (let k = 0; k < n; k++) {
     const x = r.uniform(area[0], area[1]), z = r.uniform(area[2], area[3]);
     if (!inArea(x, z)) continue;
-    foliage(g, r, x, 0.16, z, 0.13);
+    foliage(g, r, x, 0.16, z, 0.13, FOLIAGE[plantingSeason()]);
   }
 }
 
@@ -575,13 +564,14 @@ export { barrel, pottery, wheelbarrow, wateringCan, mushroom };
 
 export function plantedBarrel(g: Geo, r: Rand, x: number, z: number, y = 0) {
   barrel(g, x, y, z);
-  leafyBush(g, r, [x, y + 0.62, z], [0.27, 0.2, 0.27], undefined, ['#fffaf0', '#f59ab4'], 1.1);
+  leafyBush(g, r, [x, y + 0.62, z], [0.27, 0.2, 0.27], undefined, ['#fffaf0', '#f59ab4'], 1.1, true);
 }
 
 /** A sagging rope bridge from a to b: plank rows with nails, posts with rope knots, two hand ropes. */
 export function ropeBridge(g: Geo, a: V3, b: V3, rows = 8, sag = .5,
   deckY = (t: number) => a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag,
-  landing?: { x: number; z: number }) {
+  landing?: { x: number; z: number }): V3[] {
+  const lamps: V3[] = [];
   const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
   const ux = dx / len, uz = dz / len, nx = -uz, nz = ux; // along and across
   const ang = Math.atan2(-uz, ux);
@@ -616,7 +606,11 @@ export function ropeBridge(g: Geo, a: V3, b: V3, rows = 8, sag = .5,
       const px = x + nx * side * width, pz = z + nz * side * width;
       if (i === 0 || i === rows - 1 || i === Math.floor(rows / 2)) {
         g.cyl([px, y, pz], [px, y + 1.12, pz], 0.074, P.wooddark, 7);
-        g.ell(px, y + 1.14, pz, 0.085, 0.04, 0.085, P.woodlight, 7, 3);
+        // a lantern on each post at either end lights the way on and off the bridge
+        if (i === 0 || i === rows - 1) {
+          g.box(px, y + 1.1, pz, 0.2, 0.05, 0.2, P.woodmid, ang);
+          lanternBox(g, px, y + 1.47, pz, 0.95); lamps.push([px, y + 1.31, pz]);
+        } else g.ell(px, y + 1.14, pz, 0.085, 0.04, 0.085, P.woodlight, 7, 3);
         for (const h of [0.88, 0.94, 1.0]) g.lathe(px, y, pz, [[0.075, h], [0.083, h + 0.005], [0.083, h + 0.025], [0.075, h + 0.03]], P.rope, 8);
       } else {
         const rt = at(t);
@@ -625,10 +619,11 @@ export function ropeBridge(g: Geo, a: V3, b: V3, rows = 8, sag = .5,
     }
   }
   for (const side of [-1, 1]) {
-    g.tube(linspace(0, 1, 33).map((t) => {
+    g.tube(linspace(.5 / rows, 1 - .5 / rows, 33).map((t) => {
       const [x, y, z] = at(t);
       return [x + nx * side * width, y + 0.98 + Math.sin(t * Math.PI) * sag * 0.6 - 0.16 * Math.sin(t * Math.PI * 2) ** 2, z + nz * side * width] as V3;
     }), 0.028, P.rope, 5);
   }
+  return lamps;
 }
 

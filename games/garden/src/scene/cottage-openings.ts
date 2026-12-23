@@ -251,7 +251,7 @@ function addFlowerBox(o: Opening, geo: Geo, put: Put, m: Matrix4) {
   const count = Math.max(3, Math.round(w / .075)), at = new Vector3(), out = new Vector3(0, 0, 1).transformDirection(m);
   for (let k = 0; k < count; k++) {
     at.set(-w / 2 + w * (k + .5) / count, y, n + d * .45).applyMatrix4(m);
-    leafyBush(geo, r, [at.x, at.y + .008, at.z], [.042, .034, .036]);
+    leafyBush(geo, r, [at.x, at.y + .008, at.z], [.042, .034, .036], undefined, [], 1, true);
     if (plantingSeason() !== 'winter') for (let j = 0; j < 3; j++) {
       const a = r.uniform(0, 6.283), tone = r.choice(BLOOMS);
       starFlower(geo, r, [at.x + Math.cos(a) * .026, at.y + r.uniform(.034, .052), at.z + Math.sin(a) * .022 + out.z * .012], [out.x + Math.cos(a) * .4, .7, out.z + Math.sin(a) * .4], r.uniform(.024, .034), tone);

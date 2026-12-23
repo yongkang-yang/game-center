@@ -201,8 +201,8 @@ export type TreeKind = 'sakura' | 'maple' | 'orange';
 export interface TreeInfo { kind: TreeKind; name: string; price: number; days: number; blurb: string; shake: [number, number] }
 export const TREES: TreeInfo[] = [
   { kind: 'maple', name: '枫树', price: 90, days: 5, blurb: '秋天会变成一树红叶', shake: [2, 4] },
-  { kind: 'orange', name: '小橘子树', price: 100, days: 5, blurb: '挂满小橘子，摇一摇会掉下来', shake: [3, 5] },
-  { kind: 'sakura', name: '樱花树', price: 120, days: 6, blurb: '一树粉色的花，最适合拍照', shake: [3, 6] },
+  { kind: 'orange', name: '小橘子树', price: 100, days: 5, blurb: '春天开白花，夏天挂青果，秋冬满树金橘', shake: [3, 5] },
+  { kind: 'sakura', name: '樱花树', price: 120, days: 6, blurb: '春天开满一树粉花，最适合拍照', shake: [3, 6] },
 ];
 export const treeOf = (k: string) => TREES.find((t) => t.kind === k)!;
 export const saplingName = (k: string) => treeOf(k).name.replace(/树$/, '') + '树苗';

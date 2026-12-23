@@ -18,7 +18,7 @@ const RUNS: { back: [Kind, string]; mid: [Kind, string]; front: string }[] = [
  * through to the edge again with a stone or two. `free(x, z, radius)` says where there is room.
  */
 export function rimBorder(g: Geo, outline: (a: number) => number, free: (x: number, z: number, radius: number) => boolean, seed: number, o: { inset?: number; scale?: number; from?: number; to?: number } = {}) {
-  const r = new Rand(seed), winter = plantingSeason() === 'winter', { inset = .5, scale: s = .82, from = 0, to = Math.PI * 2 } = o;
+  const r = new Rand(seed), { inset = .5, scale: s = .82, from = 0, to = Math.PI * 2 } = o;
   const step = .56 * s / .82, at = (a: number, q: number) => { const d = outline(a) - q; return { x: Math.cos(a) * d, z: Math.sin(a) * d }; };
   let run = seed % RUNS.length, k = 0, length = 4;
   for (let a = from; a < to; a += step / (outline(a) - inset)) {
@@ -30,9 +30,9 @@ export function rimBorder(g: Geo, outline: (a: number) => number, free: (x: numb
     }
     if (!free(p.x, p.z, .3 * s)) continue;
     const [kind, color] = i % 3 === 1 ? mid : back;
-    plant(g, r, { ...p, s: s * r.uniform(.9, 1.06), kind, color }, winter);
+    plant(g, r, { ...p, s: s * r.uniform(.9, 1.06), kind, color });
     const f = at(a + .3 * step / outline(a), inset + .42 * s);
-    if (i % 2 === 0 && free(f.x, f.z, .2)) plant(g, r, { ...f, s: s * .72, kind: 'daisies', color: front }, winter);
+    if (i % 2 === 0 && free(f.x, f.z, .2)) plant(g, r, { ...f, s: s * .72, kind: 'daisies', color: front });
   }
 }
 
@@ -62,15 +62,16 @@ export function hedge(g: Geo, r: Rand, a: readonly [number, number], b: readonly
 
 /** A sunflower with broad leaves, facing `yaw`. */
 export function sunflower(g: Geo, r: Rand, x: number, z: number, h: number, yaw: number) {
-  const season = plantingSeason(); if (season === 'winter' || season === 'spring' && h > .8) h *= .6;
-  const tones = FOLIAGE[season], top: V3 = [x + Math.sin(yaw) * .05, h, z + Math.cos(yaw) * .05];
-  g.cyl([x, 0, z], top, .017, '#6f9a46', 5, .013);
-  for (const k of range(5)) { const a = k * 2.4 + yaw, y = h * (.2 + k * .14); ivyLeaf(g, [x, y, z], [Math.cos(a), .12, Math.sin(a)], [0, 1, 0], .2 - k * .018, tones[k % 3], tones[1]); }
-  if (season === 'winter') return;
+  // knee-high seedlings in spring, in flower in summer, bowed and heavy with seed in autumn, dry stalks in winter
+  const season = plantingSeason(), dry = season === 'winter', bow = season === 'autumn' || dry; if (season === 'spring') h *= .45; if (dry) h *= .8;
+  const tones = FOLIAGE[season], stem = dry ? '#a5854f' : season === 'autumn' ? '#8f9142' : '#6f9a46', lean = bow ? .12 : .05, top: V3 = [x + Math.sin(yaw) * lean, h, z + Math.cos(yaw) * lean];
+  g.cyl([x, 0, z], top, .017, stem, 5, .013);
+  for (const k of range(dry ? 3 : 5)) { const a = k * 2.4 + yaw, y = h * (.2 + k * .14); ivyLeaf(g, [x, y, z], [Math.cos(a), dry ? -.9 : .12, Math.sin(a)], [0, 1, 0], (dry ? .14 : .2) - k * .018, dry ? '#9c7646' : tones[k % 3], dry ? '#86643c' : tones[1]); }
+  if (season === 'spring') { g.ell(top[0], top[1] + .01, top[2], .035, .04, .035, '#8dbb4e', 6, 4); return; }
   // the head, tipped a little to the ground
-  const n: V3 = [Math.sin(yaw) * .94, .3, Math.cos(yaw) * .94], u: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)], v: V3 = [-Math.sin(yaw) * .3, .95, -Math.cos(yaw) * .3];
+  const up = bow ? -.62 : .3, flat = Math.sqrt(1 - up * up), n: V3 = [Math.sin(yaw) * flat, up, Math.cos(yaw) * flat], u: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)], v: V3 = [-Math.sin(yaw) * up, flat, -Math.cos(yaw) * up];
   const p = (a: number, q: number, d: number): V3 => [0, 1, 2].map(i => top[i] + (u[i] * Math.cos(a) + v[i] * Math.sin(a)) * q + n[i] * d) as V3;
-  for (const ring of range(2)) for (const k of range(11)) { const a = (k + ring * .5) / 11 * 6.283, w = .24; g.quad(p(a, .055, .02), p(a - w, .11, .035 - ring * .01), p(a, .165 - ring * .015, .015 + ring * .02), p(a + w, .11, .035 - ring * .01), ring ? '#ffd23f' : '#f2ae2c'); g.tri(p(a + w, .11, .02), p(a, .165, .005), p(a - w, .11, .02), '#d9962a'); }
+  if (!dry) for (const ring of range(bow ? 1 : 2)) for (const k of range(11)) { const a = (k + ring * .5) / 11 * 6.283, w = .24; g.quad(p(a, .055, .02), p(a - w, .11, .035 - ring * .01), p(a, .165 - ring * .015, .015 + ring * .02), p(a + w, .11, .035 - ring * .01), ring ? '#ffd23f' : '#f2ae2c'); g.tri(p(a + w, .11, .02), p(a, .165, .005), p(a - w, .11, .02), '#d9962a'); }
   for (const k of range(9)) { const a = k / 9 * 6.283, b = (k + 1) / 9 * 6.283; g.quad(p(a, .072, .03), p(b, .072, .03), p(b, .035, .055), p(a, .035, .055), '#7a4a26'); g.tri(p(a, .035, .055), p(b, .035, .055), p(0, 0, .05), '#5a3620'); }
 }
 

@@ -149,8 +149,8 @@ function addLv3ArchitecturalDetails(shell: Group, glow: MeshStandardMaterial[], 
     [-1.35, .20, 1.48], [-.98, .20, 1.52], [-.66, .20, 1.52],
     [.76, .20, 1.52], [1.10, .20, 1.50], [1.44, .20, 1.46],
   ] as const) {
-    leafyBush(foliageGeo, rand, [fx, fy, fz], [.13, .1, .11], undefined, ['#fffaf0', '#f28fae']);
-    flowerClump(foliageGeo, rand, fx + .15, fz + .03, fy - .08, .62);
+    leafyBush(foliageGeo, rand, [fx, fy, fz], [.13, .1, .11], undefined, ['#fffaf0', '#f28fae'], 1, true);
+    flowerClump(foliageGeo, rand, fx + .15, fz + .03, fy - .08, .62, undefined, undefined, true);
   }
   for (const [x, z, s] of [
     [-2.05, -.32, .56], [-1.50, -.86, .64], [1.92, -.42, .56], [1.30, -.88, .50],

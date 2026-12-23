@@ -6,7 +6,7 @@ import {
   Object3D, PerspectiveCamera, Scene, SRGBColorSpace, Sphere, Vector3, WebGLRenderer,
 } from 'three';
 import type { DecorKind, FishKind, SpeciesId, TreeKind } from '../sim';
-import { treeModel } from './trees';
+import { BEST_SEASON, treeModel } from './trees';
 import { SEASON } from './world';
 import { buildPlant } from './plants';
 import { decorModel } from './props';
@@ -116,6 +116,6 @@ export const isletThumb = () => cached('islet', () => {
   return shoot(new Mesh(g.geometry('all')!, BASE_MAT), 0.42, 0.5, 0.98);
 });
 
-export const treeThumb = (kind: TreeKind, stage: 0 | 1 | 2) => cached(`t:${kind}:${stage}`, () => shoot(treeModel(kind, stage, 7, SEASON), 0.3, 0.5, 1.0));
+export const treeThumb = (kind: TreeKind, stage: 0 | 1 | 2) => cached(`t:${kind}:${stage}`, () => shoot(treeModel(kind, stage, 7, BEST_SEASON[kind], 1), 0.3, 0.5, 1.0));
 
 export const img = (src: string, alt = '') => (src ? `<img class="thumb" src="${src}" alt="${alt}" loading="lazy" decoding="async">` : '');

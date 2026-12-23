@@ -4,7 +4,8 @@
 // The island cap is one coarse mesh, so the hole is cut with the stencil buffer instead of geometry: an
 // invisible lid at ground level marks the opening (only where nothing nearer covers it), then the basin's
 // inside faces draw there ignoring the ground's depth, then fish, reeds and food draw normally inside.
-import { Geo, P, Rand, type V3 } from './artisan';
+import { seasonProgress } from './seasons';
+import { GLOW_MAT, Geo, P, Rand, type V3 } from './artisan';
 import { flowerClump, plantingSeason } from './planting';
 import { CHERRY, speciesTree } from './species-trees';
 import { POND_CENTER, POND_FALL_ANGLE, pondCenter, pondPoint, type PondShape } from '../home-expansion';
@@ -16,8 +17,8 @@ import { boulder, FIELD_STONE } from './island-mesh';
 import { fishGeometry, fishMaterial, FISH_SPECS, type SwimUniforms } from './fish-model';
 import { bankPlanting, bedDepth, cattails, lilyRaft, pondBank, pondBasin, pondBed, pondLevel, pondMist, pondSurface, pondWaterMaterial, stoneGroup, waterline } from './pond-parts';
 import { frostOnGround, snowOnGround } from './grass';
-import { ivyLeaf } from './island-mesh';
-import { WITHERED } from './scenery';
+import { ivyLeaf, mixHex } from './island-mesh';
+import { GRASS_BY_SEASON, WITHERED } from './scenery';
 import {
   Group, Mesh, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute, CylinderGeometry, CircleGeometry, InstancedMesh,
   OctahedronGeometry, Vector3, DoubleSide, RingGeometry, MeshBasicMaterial,
@@ -103,7 +104,7 @@ export class Pond {
     if (this.level === 1) return;
     // Only the full basin reserves ground for the waterfall, long deck, boat and pergola.
     const full = this.level === 3 && this.shoreline === 3;
-    const shore = new Group(), walk = manorBoardwalk(this.shoreline, full ? 3 : 2);
+    const shore = new Group(), walk = manorBoardwalk(this.shoreline, full ? 3 : 2, this.glow);
     shore.name = `home-pond-lv${this.level}`;
     walk.name = this.level === 3 ? 'home-boardwalk-lv3' : 'home-pond-dock';
     const geo = new Geo(), random = new Rand(341);
@@ -123,17 +124,18 @@ export class Pond {
     boulder(geo, random, [blossom.x, this.small ? .02 : -.02, blossom.z], [reach, .26, reach * .9], FIELD_STONE, 20, this.small ? .2 : .28);
     if (this.winter) for (let i = 0; i < 7; i++) { const a = TAU * i / 7 + random.uniform(-.2, .2), s = random.uniform(.16, .24) * (this.small ? .7 : 1); boulder(geo, random, [blossom.x + Math.cos(a) * reach * .92, this.surface + .02, blossom.z + Math.sin(a) * reach * .84], [s, s * 1.1, s * .9], FIELD_STONE, 14); }
     if (!this.small) {
-      geo.ell(blossom.x, .24, blossom.z, .44, .1, .39, '#8fb356', 11, 4);
+      geo.ell(blossom.x, .24, blossom.z, .44, .1, .39, mixHex(GRASS_BY_SEASON[plantingSeason()][0], '#6f9a46', .2), 11, 4);
       for (let i = 0; i < 9; i++) { const a = TAU * i / 9 + random.uniform(-.14, .14); stoneGroup(geo, random, blossom.x + Math.cos(a) * .52, .12, blossom.z + Math.sin(a) * .46, random.uniform(.1, .17)); }
       for (let i = 0; i < 4; i++) { const a = i * 1.7 + .5; flowerClump(geo, random, blossom.x + Math.cos(a) * .3, blossom.z + Math.sin(a) * .26, .3, .5, random.choice(['#fff6ee', '#f7a9c0'])); }
     }
-    speciesTree(geo, random, { kind: 'sakura', season: plantingSeason(), leaves: CHERRY, stage: 2, size: full ? .68 : this.small ? .48 : .55, at: [blossom.x, this.small ? .17 : .28, blossom.z], bare: true });
-    // blossom drifting on the water under the branches
-    if (plantingSeason() !== 'winter') for (let i = 0; i < (this.small ? 9 : 26); i++) {
+    speciesTree(geo, random, { kind: 'sakura', progress: seasonProgress(), season: plantingSeason(), leaves: CHERRY, stage: 2, size: full ? .68 : this.small ? .48 : .55, at: [blossom.x, this.small ? .17 : .28, blossom.z], bare: true });
+    // blossom drifting on the water under the branches in spring, red leaves in autumn
+    const fallen = { spring: ['#ffc6d6', '#ffdce6', '#f7a9c0'], autumn: ['#c9683c', '#dc9148', '#b9502f'], summer: null, winter: null }[plantingSeason()];
+    if (fallen) for (let i = 0; i < (this.small ? 9 : 26); i++) {
       const a = random.uniform(0, TAU), q = reach + random.uniform(.12, this.small ? .5 : 1.1), x = blossom.x + Math.cos(a) * q, z = blossom.z + Math.sin(a) * q, w = random.uniform(.018, .032), b = random.uniform(0, TAU);
       if (!this.wet(x, z, .1)) continue;
       const c = Math.cos(b) * w, d = Math.sin(b) * w;
-      geo.quad([x - c, this.surface + .012, z - d], [x + d * .6, this.surface + .015, z - c * .6], [x + c, this.surface + .012, z + d], [x - d * .6, this.surface + .015, z + c * .6], random.choice(['#ffc6d6', '#ffdce6', '#f7a9c0']));
+      geo.quad([x - c, this.surface + .012, z - d], [x + d * .6, this.surface + .015, z - c * .6], [x + c, this.surface + .012, z + d], [x - d * .6, this.surface + .015, z + c * .6], random.choice(fallen));
     }
     shore.add(geo.toGroup({ receive: true }));
     this.manorArt.add(shore, walk);
@@ -282,6 +284,8 @@ export class Pond {
   }
 
   get currentLevel() { return this.level; }
+  /** Lamp glass on the deck; the world swaps in its own so it follows the night. */
+  glow = GLOW_MAT;
   constructor(level = 1, loadArt = true, shoreline: PondShape = level >= 3 ? 3 : level >= 2 ? 2 : 1) {
     this.level = level;
     this.shoreline = shoreline;

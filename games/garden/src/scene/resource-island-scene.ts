@@ -161,7 +161,7 @@ export class ResourceIslandScene {
     yield;
     const base = new Geo();
     // The bay and the jetty take the seaward rim, so no turf cushions or flowers grow there.
-    yield* art.islandSteps(base, beachGrassRadius, 0, 0, 0, 4.8, 226, 'summer', { vines: this.low ? 4 : 12, pillars: 9, stones: this.low ? 4 : 12, keepOut: (_x, z) => z > 1.9 });
+    yield* art.islandSteps(base, beachGrassRadius, 0, 0, 0, 4.8, 226, 'summer', { vines: this.low ? 4 : 12, pillars: 9, stones: this.low ? 4 : 12, keepOut: (_x, z) => z > 1.9, coast: .6 });
     beachSand(base);
     this.mount('base', geometry(base), this.detail);
     yield;

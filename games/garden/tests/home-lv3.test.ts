@@ -414,7 +414,9 @@ try {
   const boardwalk = pond.group.getObjectByName('home-boardwalk-lv3')!;
   assert.ok(boardwalk.children.some(node => node instanceof Mesh), 'the curved deck is present at low detail');
   assert.equal(boardwalk.children[0].userData.modelUrl, undefined);
-  for (const kind of ['fountain', 'woodshop', 'observatory']) {
+  const woodshop = amenities.group.getObjectByName('manor-woodshop')!;
+  assert.ok(woodshop.children.length && woodshop.children[0].userData.modelUrl === undefined, 'the woodshop is drawn in code');
+  for (const kind of ['fountain', 'observatory']) {
     const anchor = amenities.group.getObjectByName(`manor-${kind}`)!;
     assert.equal(anchor.children[0].userData.modelUrl, `./models/manor/${kind}.lod.glb`);
   }

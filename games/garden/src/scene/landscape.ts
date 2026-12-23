@@ -1,3 +1,4 @@
+import { seasonProgress } from './seasons';
 import { inSecondaryCottage } from '../secondary-cottage';
 import { CHERRY, speciesTree } from './species-trees';
 import { COTTAGE_WIDE_FOOTPRINT, inCottage } from '../layout';
@@ -74,7 +75,9 @@ export class Landscape {
       boulder(g, r, [0.56, -0.02, 0.3], [0.32, 0.34, 0.3], FIELD_STONE, 15);
       boulder(g, r, [-0.5, -0.06, 0.5], [0.24, 0.24, 0.22], FIELD_STONE, 13);
     });
-    batch(LANDSCAPE.filter((x) => x.kind === 'shrub'), (g) => art.shrub(g, new Rand(77), 0, 0));
+    // three in five drop their leaves for the winter, the others are evergreen
+    LANDSCAPE.filter((x) => x.kind === 'shrub').reduce<LandscapeItem[][]>((sets, x, i) => { sets[i % 5 < 3 ? 0 : 1].push(x); return sets; }, [[], []])
+      .forEach((items, evergreen) => batch(items, (g) => art.shrub(g, new Rand(77), 0, 0, 1, 0, !!evergreen)));
     batch(LANDSCAPE.filter((x) => x.kind === 'mushroom'), (g) => art.mushroom(g, 0, 0, 0, 1));
     for (let color = 0; color < 4; color++) {
       batch(LANDSCAPE.filter((x) => x.kind === 'flower' && x.seed % 4 === color), (g) =>
@@ -87,7 +90,7 @@ export class Landscape {
       for (let v = 0; v < 4; v++) {
         const geo = new Geo(), r = new Rand(item.seed + v);
         if (v === 1) art.cypress(geo, r, 0, 0, item.size * 1.1);
-        else if (v === 2) speciesTree(geo, r, { kind: 'sakura', season, leaves: CHERRY, stage: 2, size: item.size * 1.5 });
+        else if (v === 2) speciesTree(geo, r, { kind: 'sakura', progress: seasonProgress(), season, leaves: CHERRY, stage: 2, size: item.size * 1.5 });
         else art.tree(geo, r, 0, 0, item.size * (v ? 0.9 : 1), v === 3 ? GOLDEN : leaves, winter);
         const tree = geo.toGroup();
         tree.position.set(item.x, item.y ?? 0, item.z);

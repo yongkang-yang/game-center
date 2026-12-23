@@ -86,14 +86,14 @@ function buildDecor(kind: DecorKind, seed: number, glow?: MeshStandardMaterial):
       const a = new Geo(), ar = new Rand(seed);
       if (kind === 'pot') {
         pottery(a, 0, 0, 0, 1.1);
-        leafyBush(a, ar, [0, 0.47, 0], [0.21, 0.13, 0.21], '#6ba34a', [AP.white], 0.9);
-        for (const [c, head] of [[AP.pink, 'daisy'], [AP.gold, 'cup'], [AP.pink2, 'star']] as const) flowerClump(a, ar, ar.uniform(-0.09, 0.09), ar.uniform(-0.07, 0.09), 0.46, 1.25, c, head);
+        leafyBush(a, ar, [0, 0.47, 0], [0.21, 0.13, 0.21], '#6ba34a', [AP.white], 0.9, true);
+        for (const [c, head] of [[AP.pink, 'daisy'], [AP.gold, 'cup'], [AP.pink2, 'star']] as const) flowerClump(a, ar, ar.uniform(-0.09, 0.09), ar.uniform(-0.07, 0.09), 0.46, 1.25, c, head, true);
       }
       if (kind === 'mushroom') { for (const [x, z, s] of [[0, 0, 0.22], [0.2, 0.1, 0.15], [-0.14, 0.15, 0.12]]) amushroom(a, x, 0, z, s); }
       if (kind === 'lamp') lantern(a, 0, 0, 0, 1.6);
       if (kind === 'barrel') plantedBarrel(a, ar, 0, 0);
       if (kind === 'can') wateringCan(a, 0, 0, 0);
-      if (kind === 'wheelbarrow') { wheelbarrow(a, 0, 0, 0); for (const [x, z, c] of [[-0.14, 0.16, AP.pink], [0.13, 0.02, AP.white], [-0.08, -0.17, AP.gold]] as const) { leafyBush(a, ar, [x, 0.6, z], [0.15, 0.13, 0.17], undefined, [c, AP.white], 0.9); flowerClump(a, ar, x, z, 0.62, 0.95, c, 'daisy'); } }
+      if (kind === 'wheelbarrow') { wheelbarrow(a, 0, 0, 0); for (const [x, z, c] of [[-0.14, 0.16, AP.pink], [0.13, 0.02, AP.white], [-0.08, -0.17, AP.gold]] as const) { leafyBush(a, ar, [x, 0.6, z], [0.15, 0.13, 0.17], undefined, [c, AP.white], 0.9, true); flowerClump(a, ar, x, z, 0.62, 0.95, c, 'daisy', true); } }
       const grp = a.toGroup({ glow });
       g.add(...grp.children);
       return g;
