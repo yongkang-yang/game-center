@@ -12,7 +12,7 @@ import { plotPlace } from '../src/plot-layout';
 import { DogClearance, dogScenery } from '../src/scene/dog-clearance';
 import { PetNavigation } from '../src/scene/pet-navigation';
 import { inSecondaryCottage } from '../src/secondary-cottage';
-import { boardAt, decorSpotOk, defaultPetBed, ISLET_WIDE_RING, newGarden, normalize, petBowlAt, petDoorAt, petPathClear, petWalkable, PLOTS, MAIN_PLOTS, type Garden } from '../src/sim';
+import { boardAt, decorSpotOk, defaultPetBed, ISLET_WIDE_RING, newGarden, normalize, petBowlAt, petDoorAt, petPathClear, petWalkable, treeSpotOk, wxz, PLOTS, MAIN_PLOTS, type Garden } from '../src/sim';
 
 const now = Date.UTC(2026, 11, 1, 12);
 const LV2: ProjectId[] = ['farm', 'home_land', 'home_cottage', 'home_pond'];
@@ -225,12 +225,17 @@ for (const p of Object.values(GARDEN_ISLET_PROPS)) {
     assert.ok(nav.plan(obstacles, new Vector3(door.x, 0, door.z), new Vector3(x, 0, z), { center: () => true, path: () => true }).length, `${x},${z} is reachable`);
   }
 }
-{ // the beds grew: old decorations beside them step out onto the grass once, and then stay put
+{ // the beds grew: whatever stood where they now lie moves to the nearest free legal spot once, and then stays put
   const g = manor(LV3), spot = (x: number, z: number) => ({ ...pot(x, z), island: FLOWER_ISLET });
-  g.decor = [spot(1.75, .4), spot(-1.7, -1.7), spot(0, 2.4), spot(0, 0)];
+  g.decor = [spot(1.75, .4), spot(-1.7, -1.7), spot(0, 2.4), spot(0, 0)].map((d, i) => ({ ...d, id: `d${i}` }));
+  g.trees = [{ id: 't', kind: 'maple', island: FLOWER_ISLET, x: 2.1, z: -.9, plantedAt: 0, by: 'a', shaken: {} }] as Garden['trees'];
   normalize(g, now);
-  for (const d of g.decor) assert.ok(Math.max(Math.abs(d.x), Math.abs(d.z)) >= ISLET_BEDS_LV3.hx + .1 && insideIsland(shownIslands(g).find(i => i.id === FLOWER_ISLET)!, ...Object.values(toWorld(islet, d.x * .85, d.z * .85)).filter((_, i) => i !== 1) as [number, number]), `${d.x},${d.z}`);
-  const once = JSON.stringify(g.decor); normalize(g, now); assert.equal(JSON.stringify(g.decor), once);
-  assert.deepEqual([g.decor[2].x, g.decor[2].z], [0, 2.4], 'what is already clear is not moved');
+  for (const d of g.decor) {
+    const rest = { ...g, decor: g.decor.filter(o => o !== d) } as Garden, at = wxz(d, 3);
+    assert.ok(decorSpotOk(at.x, at.z, rest, .71), `${d.id} ${d.x},${d.z}`);
+    assert.ok(rest.decor.every(o => Math.hypot(wxz(o, 3).x - at.x, wxz(o, 3).z - at.z) >= .7), `${d.id} has room`);
+  }
+  assert.ok(treeSpotOk(g, wxz(g.trees[0], 3).x, wxz(g.trees[0], 3).z, 't'), 'the tree stands clear of the beds');
+  const once = JSON.stringify([g.decor, g.trees]); normalize(g, now); assert.equal(JSON.stringify([g.decor, g.trees]), once);
 }
 console.log('manor layout: beds, cottage, pond, facilities, furniture and the garden islet agree between scene and rules');

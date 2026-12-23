@@ -1520,19 +1520,35 @@ function pathClearIn(c: PetContext, a: PathPoint, b: PathPoint): boolean {
 export const decorGap = (a: string, b: string) => WIDE_CRAFTS.has(a) || WIDE_CRAFTS.has(b) ? (WIDE_CRAFTS.has(a) && WIDE_CRAFTS.has(b) ? 1.6 : 1.2) : 0.7;
 export const petDecorRadius = (kind: DecorKind) => wideDecor(kind) ? 0.85 : 0.55;
 
-/** Shift only objects inside the relocated transport footprints, keeping every other saved field. */
-/** The Lv3 beds are wider than they once were: anything standing where they now lie steps straight outward onto the grass. */
+/**
+ * The Lv3 beds are wider than they once were: anything left on or against them moves to the nearest spot the
+ * placement rules allow. With no such spot free it steps straight outward onto the grass, and stays there.
+ */
 function repairIsletPlacements(g: Garden) {
   if (!lv3Finished(g)) return;
+  const terrain = terrainOf(g), at = (p: { x: number; z: number }) => wxz({ island: FLOWER_ISLET, x: p.x, z: p.z }, terrain);
   for (const item of [...g.trees, ...g.decor]) {
     if (item.island !== FLOWER_ISLET || !Number.isFinite(item.x) || !Number.isFinite(item.z)) continue;
-    const reach = Math.max(Math.abs(item.x), Math.abs(item.z)), clear = ISLET_BEDS_LV3.hx + .3;
+    const tree = 'plantedAt' in item, radius = tree ? .6 : petDecorRadius(item.kind);
+    const reach = Math.max(Math.abs(item.x), Math.abs(item.z)), from = at(item);
+    const island = shownIslands(g).find(i => i.id === FLOWER_ISLET);
+    if (!island || islandPlacementClear(island, from.x, from.z, tree ? .48 : radius + .16 > .9 ? .55 : .4)) continue;
+    const best = nearbyTransportSpot(item, 4, (x, z) => {
+      const p = at({ x, z });
+      if (placementIslandAt(islandsOf(g), p.x, p.z)?.id !== FLOWER_ISLET) return false;
+      if (tree) return treeSpotOk(g, p.x, p.z, item.id);
+      return decorSpotOk(p.x, p.z, g, radius + .16) && petPropsClear(g, p.x, p.z, radius)
+        && !g.decor.some(d => { const o = wxz(d, terrain); return d !== item && Math.hypot(o.x - p.x, o.z - p.z) < decorGap(d.kind, item.kind); })
+        && !g.trees.some(t => { const o = wxz(t, terrain); return Math.hypot(o.x - p.x, o.z - p.z) < .9; });
+    });
+    if (best) { Object.assign(item, best); continue; }
     if (reach >= ISLET_BEDS_LV3.hx + .1) continue;
-    const k = reach > .01 ? clear / reach : 0;
+    const clear = ISLET_BEDS_LV3.hx + .3, k = reach > .01 ? clear / reach : 0;
     item.x = Math.round((k ? item.x * k : clear) * 100) / 100;
     item.z = Math.round(item.z * k * 100) / 100;
   }
 }
+/** Shift only objects inside the relocated transport footprints, keeping every other saved field. */
 function repairMovedTransportPlacements(g: Garden) {
   const items = [...g.trees, ...g.decor].filter(item => item.island === 'resource-snow' || item.island?.startsWith('runway-'));
   if (!items.length) return;

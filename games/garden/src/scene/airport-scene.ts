@@ -434,14 +434,15 @@ export class AirportScene {
     const housed = isBuilt(this.g, 'airport_hangar');
     const passenger = operational && !active ? passengerFlight(mission, latest, now, housed) : undefined;
     const passengerMoving = !!passenger && passenger.visible && passenger.phase !== 'parked';
-    const showParked = !!opening && close && !active && (!passenger || passenger.phase === 'parked');
+    // The open hangar faces the garden, so its airliner is part of the view from home (the lightweight model).
+    const showParked = !!opening && (close || housed) && !active && (!passenger || passenger.phase === 'parked');
     this.placeTug(housed && close && !!opening, (operational && !active ? passenger : undefined) ?? passengerFlight(undefined, undefined, now, housed));
     // Keep active takeoffs and landings visible from the main island using the lightweight distant LOD.
     this.aircraft.visible = active || passengerMoving || showParked;
     if (!this.aircraft.visible) return;
     const lod = low || !close || camera.position.distanceTo(this.aircraft.position) > 65;
     const resolution = lod ? 'lod' : 'main';
-    // Start requests only when visited, replaying, or actively taking off / landing in view.
+    // Start requests only when visited, housed in the hangar, replaying, or actively taking off / landing in view.
     if (resolution !== this.resolution || !this.body) {
       const model = cachedModel(`airport/passenger${lod ? '.lod' : ''}`, () => { this.resolution = ''; }, object => {
         object.traverse(o => { if ((o as Mesh).isMesh) for (const mat of Array.isArray((o as Mesh).material) ? (o as Mesh).material as MeshStandardMaterial[] : [(o as Mesh).material as MeshStandardMaterial]) mat.fog = false; });

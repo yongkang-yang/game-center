@@ -100,7 +100,7 @@ console.log(JSON.stringify({
     localSP: LOCAL_SP, stationSP: STATION_SP, producerUnitsPerHour: PRODUCTION_RATE, handlingSPPerHour: HANDLING_RATE,
     legMinutes: LEG_MS / 60_000, bridgeCrossingMinutes: BRIDGE_MS / 60_000,
     scope: 'Seed producer and alternating spirit-herb/wood producer are independent. Real cargo follows island → owned plane → airport depot → reserved bridge transit → port → train → warehouse. Aircraft-specific fuel quantities remain unconfirmed; lighthouse navigation fuel is active.' },
-  unresolved: ['Snow-island ice production and cable logistics are implemented; cold_ore and jade are used by the woodshop's crafts and the harbour orders.',
+  unresolved: ['Snow-island ice production and cable logistics are implemented; cold_ore and jade are used by the woodshop\'s crafts and the harbour orders.',
     'Terminal/tower passenger travel and imports, tropical hard unlock and purchased resource freighter are implemented. The hangar has its own construction project after the tower.',
     'Seed/spirit_herb/spirit_wood have ordinary supply, surplus sales and expensive procurement. Spirit herb speeds a bloom up, spirit wood builds a pavilion and both can be asked for by harbour orders; separate aircraft fuel costs remain a future balance decision.'],
 }, null, 2));
