@@ -3,7 +3,7 @@ import { Geo, GLOW_MAT, P, Rand, lantern, lanternGlowY } from './artisan';
 import { flowerClump, leafyBush } from './planting';
 import { cypress } from './scenery';
 import { glassMask } from './home';
-import { finishManorFacade } from './manor-model';
+import { addPanes } from './night-windows';
 import { cachedModel } from './model-cache';
 import { SECONDARY_COTTAGE, secondaryCottageVisible, type SecondaryCottageState } from '../secondary-cottage';
 
@@ -37,8 +37,7 @@ export class SecondaryCottage {
  private mountModel = () => {
    const low = this.low;
    if (!this.group.visible || low === this.mountedLow) return;
-   const scene = cachedModel(low ? 'manor/cottage-guest.lod' : 'interior/cottage-shell', this.mountModel,
-    low ? model => model.traverse(o => { if (o instanceof Mesh) finishManorFacade(o, true); }) : undefined);
+   const scene = cachedModel(low ? 'manor/cottage-guest.lod' : 'interior/cottage-shell', this.mountModel);
    if (!scene) return;
    this.mountedLow = low;
    const model = scene.clone(true);
@@ -60,6 +59,7 @@ export class SecondaryCottage {
     }
     o.material = cloned;
    });
+   if (low) addPanes(model, 'cottage-guest', this.glow);
    if (!low) {
     // Fit the original Lv1 cottage inside the secondary yard fence.
     model.scale.setScalar(.50);

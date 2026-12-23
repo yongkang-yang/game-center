@@ -1,8 +1,8 @@
 import { AdditiveBlending, ConeGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight, SphereGeometry } from 'three';
 import { loadModel, loadProgress } from '../loading';
 import { lighthouseStatus, type Lighthouse } from '../lighthouse';
-import { Geo, P } from './artisan';
-import { finishManorFacade } from './manor-model';
+import { Geo, P, GLOW_MAT } from './artisan';
+import { addPanes } from './night-windows';
 import { keeperHut } from './scenery';
 
 /** Tower and keeper's cottage: the island and tree continue to belong to World.buildDistant(). */
@@ -66,16 +66,20 @@ export class LighthouseScene {
       } catch { /* Keep the fallback keeper hut if download/decode fails. */ }
     });
   }
+  /** Window glass of the tower and the keeper's cottage. */
+  private windows = GLOW_MAT.clone();
   private prepareKeeper(scene: Group) {
     const model = scene.clone(true);
     model.scale.setScalar(.96);
     model.traverse(o => {
       o.userData.lighthouse = true;
-      if (o instanceof Mesh) { finishManorFacade(o, true); o.castShadow = true; o.receiveShadow = true; }
+      if (o instanceof Mesh) { o.castShadow = true; o.receiveShadow = true; }
     });
+    addPanes(model, 'cottage-guest', this.windows).traverse(o => { o.userData.lighthouse = true; });
     return model;
   }
   private prepareTower(model: Group) {
+    addPanes(model, 'lighthouse', this.windows);
     model.traverse((o) => {
       if (!(o instanceof Mesh)) return;
       const prepare = (material: MeshStandardMaterial) => {
@@ -163,5 +167,6 @@ export class LighthouseScene {
     this.beam.rotation.y = t * .32;
     (this.beam.material as MeshBasicMaterial).opacity = .045 * weak;
     this.keeperLight.intensity = night ? 1.4 : 0;
+    this.windows.emissiveIntensity = night ? 1.1 : .2;
   }
 }

@@ -247,9 +247,17 @@ export function barrel(g: Geo, x: number, y: number, z: number, s = 1) {
 }
 
 export function mushroom(g: Geo, x: number, y: number, z: number, s = 0.13) {
-  g.cyl([x, y, z], [x, y + s, z], s * 0.2, P.white, 7, s * 0.15);
-  g.lathe(x, y + s, z, [[0, s * 0.42], [s * 0.44, s * 0.36], [s * 0.9, s * 0.15], [s, 0], [s * 0.55, -s * 0.1], [0, -s * 0.1]], P.roof2, 10);
-  for (const a of [0, 2.1, 4.2]) g.ell(x + Math.cos(a) * s * 0.43, y + s * 1.3, z + Math.sin(a) * s * 0.43, s * 0.13, s * 0.06, s * 0.13, P.white, 6, 3);
+  const cream = '#fbf0dc', cap = '#d8503a', shade = '#b93d30';
+  g.lathe(x, y, z, [[s * 0.27, 0], [s * 0.2, s * 0.25], [s * 0.16, s * 0.95]], cream, 9);
+  g.lathe(x, y, z, [[s * 0.17, s * 0.74], [s * 0.34, s * 0.6]], '#f1dfc2', 9); // the skirt left on the stem
+  g.lathe(x, y + s, z, [[0, s * 0.62], [s * 0.34, s * 0.56], [s * 0.66, s * 0.38]], cap, 11);
+  g.lathe(x, y + s, z, [[s * 0.66, s * 0.38], [s * 0.88, s * 0.14], [s * 0.92, -s * 0.05]], shade, 11);
+  g.lathe(x, y + s, z, [[s * 0.92, -s * 0.05], [s * 0.5, -s * 0.03], [s * 0.15, -s * 0.1]], '#ead3b2', 11); // gills
+  g.ell(x + s * 0.06, y + s * 1.61, z + s * 0.05, s * 0.13, s * 0.05, s * 0.13, cream, 6, 3);
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.047 + 0.3, q = k % 2 ? 0.74 : 0.47, up = k % 2 ? 1.31 : 1.51, d = k % 2 ? 0.085 : 0.11;
+    g.ell(x + Math.cos(a) * s * q, y + s * up, z + Math.sin(a) * s * q, s * d, s * d * 0.6, s * d, cream, 5, 3);
+  }
 }
 
 export function wateringCan(g: Geo, x: number, y: number, z: number) {

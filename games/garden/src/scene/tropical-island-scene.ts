@@ -8,6 +8,7 @@ import { TROPICAL_DECK, TROPICAL_PADS, TROPICAL_STRIP_Z, CARGO_APRON, CARGO_CONN
 import { tropicalFlight } from '../tropical-flight';
 import { loadModel } from '../loading';
 import { Geo } from './artisan';
+import { farTropical } from './far-isles';
 import { badge } from './props';
 
 interface ModelRegion { root: Group; revision: number; key: string }
@@ -75,10 +76,7 @@ export class TropicalIslandScene {
   private buildIsland(low: boolean) {
     const r = this.terrain; this.clear(r); this.lamps = [];
     const base = new Group(); base.position.y = -TROPICAL_DECK; r.root.add(base);
-    const fallback = new Geo();
-    fallback.ell(0, TROPICAL_DECK - 2, 0, 5.8, 2.2, 5.4, '#948b77', 10, 4);
-    fallback.ell(0, TROPICAL_DECK - .05, 0, 5.8, .2, 5.4, '#9bb36e', 12, 3);
-    base.add(ownedGeo(fallback)); this.mount('island_base', base, r, low);
+    base.add(ownedGeo(farTropical(TROPICAL_DECK))); this.mount('island_base', base, r, low);
     const jungle = new Group(); jungle.position.copy(point(TROPICAL_PADS.jungle)); r.root.add(jungle); this.mount('jungle_hill', jungle, r, low);
     for (const id of ['seed', 'herb', 'depot'] as const) {
       const f = this.garden!.tropicalIsland.facilities[id], pad = TROPICAL_PADS[id], root = new Group(); root.name = `tropical-${id}-mount`; root.position.copy(point(pad)); r.root.add(root);

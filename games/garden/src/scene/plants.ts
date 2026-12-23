@@ -55,6 +55,15 @@ function blade(c: Ctx, root: V3, angle: number, reach: number, rise: number, wid
   part(c, 'leaf', root, angle, reach, rise, width, [P.leaf, color, P.leaf3]);
 }
 
+/** Nods everything built since `mark` toward the viewer (+z) and a little to one side, about `at`. */
+function nod(c: Ctx, mark: ReturnType<Geo['mark']>, at: V3, front: number, side = 0) {
+  const cf = Math.cos(front), sf = Math.sin(front), cs = Math.cos(side), ss = Math.sin(side);
+  c.g.transformSince(mark, ([x, y, z]) => {
+    const dx = x - at[0], dy = y - at[1], dz = z - at[2], y1 = dy * cf - dz * sf, z1 = dy * sf + dz * cf;
+    return [at[0] + dx * cs + y1 * ss, at[1] - dx * ss + y1 * cs, at[2] + z1];
+  });
+}
+
 /** Spots for a clump of n stems inside the bed. */
 function spots(c: Ctx, n: number, spread = 0.26): [number, number][] {
   if (n === 1) return [[c.r.uniform(-0.05, 0.05), c.r.uniform(-0.05, 0.05)]];
@@ -68,8 +77,12 @@ function spots(c: Ctx, n: number, spread = 0.26): [number, number][] {
 }
 
 function mound(c: Ctx) {
-  c.g.ell(0, -0.02, 0, 0.26, 0.06, 0.22, P.soil2, 8, 3);
-  c.g.ell(0.05, 0.03, 0.03, 0.055, 0.035, 0.04, '#e1b572', 6, 3);
+  // freshly turned earth: a low heap with a few crumbs round it
+  c.g.ell(0, -0.03, 0, 0.29, 0.065, 0.26, P.soil2, 9, 4);
+  for (let k = 0; k < 5; k++) {
+    const a = k * 1.257 + 0.4, d = 0.24 + (k % 2) * 0.05, s = 0.034 + (k % 3) * 0.008;
+    c.g.ell(Math.cos(a) * d, 0.004, Math.sin(a) * d, s, s * 0.7, s, k % 2 ? P.soilrim : P.soil, 5, 2);
+  }
 }
 
 // ---------- species ----------
@@ -78,7 +91,7 @@ function tulip(c: Ctx, multi: string[] | null = null) {
   for (const [x, z] of spots(c, n, 0.22)) {
     const H = c.r.uniform(0.62, 0.92), h = H * c.veg;
     const col = c.pick();
-    c.g.cyl([x, 0, z], [x + 0.04, h, z + 0.02], 0.03, P.leaf, 6, 0.022);
+    c.g.cyl([x, 0, z], [x + 0.04, h, z + 0.02], 0.024, P.leaf2, 6, 0.018);
     // Upright blades wrap the cup, opening into a fan as the stem lengthens.
     for (let k = 0; k < 3; k++) {
       const a = Math.atan2(z, x) + k * 2.4;
@@ -131,12 +144,12 @@ function rose(c: Ctx, blue = false) {
     const col = hex(new Color(c.pick()).lerp(new Color(blue ? P.blue : P.pink), blue ? 0.16 : 0.12));
     const lean: [number, number] = [x * 0.12 + 0.025, z * 0.12];
     const top: V3 = [x + lean[0], h, z + lean[1]];
-    c.g.cyl([x, 0, z], top, 0.024, P.leaf2, 6, 0.016);
-    // Only two compound sprays, alternating outwards; no duplicate generic foliage.
+    c.g.cyl([x, 0, z], top, 0.019, P.leaf2, 6, 0.013);
+    // Three compound sprays, the lowest fullest, turning round the stem.
     const angle = Math.atan2(z, x) + c.r.uniform(-0.35, 0.35);
     const spread = 0.5 + 0.5 * c.veg;
-    for (const [f, side] of [[0.36, 1], [0.62, -1]]) {
-      const a = angle + (side < 0 ? Math.PI : 0), y = h * f;
+    for (const [f, turn] of [[0.2, 1.9], [0.4, 0], [0.64, Math.PI]]) {
+      const a = angle + turn, y = h * f;
       const root: V3 = [x + lean[0] * f, y, z + lean[1] * f];
       const tip: V3 = [root[0] + Math.cos(a) * 0.19 * spread, y + 0.06 * spread, root[2] + Math.sin(a) * 0.19 * spread];
       c.g.cyl(root, tip, 0.008, P.leaf, 4, 0.004);
@@ -166,7 +179,7 @@ function rose(c: Ctx, blue = false) {
 
 function sunflower(c: Ctx) {
   const H = c.r.uniform(1.45, 1.75), h = H * c.veg;
-  c.g.cyl([0, 0, 0], [0.04, h, 0.02], 0.038 + 0.027 * c.veg, P.leaf, 7, 0.03);
+  c.g.cyl([0, 0, 0], [0.04, h, 0.02], 0.03 + 0.02 * c.veg, P.leaf2, 7, 0.026);
   // Broad paired seed leaves, then alternating leaves higher up the stalk.
   for (let k = 0; k < 5; k++) {
     const f = k < 2 ? 0.22 : 0.4 + (k - 2) * 0.14;
@@ -238,7 +251,7 @@ function hydrangea(c: Ctx) {
   const heads: V3[] = [[-0.28, 0.73, 0.14], [0.28, 0.8, 0.1], [0, 1.02, -0.28]];
   for (let j = 0; j < heads.length; j++) {
     const [x, h, z] = heads[j].map(v => v * scale);
-    c.g.cyl([x * 0.35, 0, z * 0.35], [x, h, z], 0.025 * scale, P.leaf2, 5, 0.014 * scale);
+    c.g.cyl([x * 0.35, 0, z * 0.35], [x, h, z], 0.021 * scale, P.leaf2, 5, 0.013 * scale);
     for (const side of [-1, 1]) {
       const a = j * Math.PI * 2 / 3 + side * 0.8, y = (0.33 + (side + 1) * 0.06) * scale;
       const f = 0.35 + 0.65 * y / h;
@@ -276,13 +289,13 @@ function lavender(c: Ctx) {
     const col = c.pick();
     if (!(c.bud > 0 || c.bloom)) continue;
     const size = c.bloom ? 1 : 0.45 + 0.35 * c.bud;
-    const tint = tones(c.bloom ? col : budCol(col, c.bud), 0.25);
+    const tint = tones(c.bloom ? col : budCol(col, c.bud), 0.25), tip = tones(tint[2], 0.3);
     for (let k = 0; k < 6; k++) {
       const y = h - k * 0.055 * size, f = y / h;
       const root: V3 = [xx + (tx - xx) * f, y, zz + (tz - zz) * f];
       const w = size * (0.046 + 0.042 * Math.sin(k * 0.61));
       for (let lobe = 0; lobe < 3; lobe++) {
-        part(c, 'floret', root, a + k * 1.05 + lobe * 2.094, w, size * 0.091, w * 0.85, tint);
+        part(c, 'floret', root, a + k * 1.05 + lobe * 2.094, w, size * 0.091, w * 0.85, k < 2 ? tip : tint);
       }
     }
   }
@@ -293,7 +306,7 @@ function lily(c: Ctx) {
   for (const [x, z] of spots(c, n, 0.18)) {
     const H = c.r.uniform(0.95, 1.2), h = H * c.veg;
     const col = c.pick();
-    c.g.cyl([x, 0, z], [x + 0.05, h, z], 0.032, P.leaf, 6, 0.024);
+    c.g.cyl([x, 0, z], [x + 0.05, h, z], 0.022, P.leaf2, 6, 0.016);
     const nl = 3 + Math.floor(5 * c.veg);
     for (let k = 0; k < nl; k++) {
       const f = 0.15 + 0.09 * k, a = k * 2.4;
@@ -303,7 +316,7 @@ function lily(c: Ctx) {
     const cx = x + 0.05, cz = z;
     if (c.bloom) {
       // six recurved star petals with a pale throat, stamens with orange anthers
-      const tint: Tones = ['#ffda88', col, hex(new Color(col).lerp(new Color('#fff9ec'), 0.42))];
+      const head = c.g.mark(), tint: Tones = ['#ffda88', col, hex(new Color(col).lerp(new Color('#fff9ec'), 0.42))];
       for (let k = 0; k < 6; k++) {
         const a = k * Math.PI / 3;
         part(c, 'lily', [cx, h, cz], a, k % 2 ? 0.342 : 0.375, k % 2 ? 0.193 : 0.153, 0.122, tint);
@@ -314,6 +327,7 @@ function lily(c: Ctx) {
         c.g.cyl([cx, h, cz], tip, 0.006, '#d9c27a', 3);
         c.g.ell(tip[0], tip[1], tip[2], 0.026, 0.017, 0.017, '#bf582e', 5, 3);
       }
+      nod(c, head, [cx, h, cz], 0.6, (x > 0 ? 1 : -1) * 0.25);
     } else {
       const s = 0.5 + 0.5 * c.bud;
       const mark = c.g.mark();
@@ -331,14 +345,14 @@ function daisy(c: Ctx) {
     const H = c.r.uniform(0.62, 0.92), h = H * c.veg, radius = 0.205;
     const col = c.pick();
     const cx = x * 1.13, cy = h, cz = z * 1.13;
-    c.g.cyl([x, 0, z], [cx, cy, cz], 0.022, P.leaf, 5, 0.016);
+    c.g.cyl([x, 0, z], [cx, cy, cz], 0.016, P.leaf2, 5, 0.012);
     for (let k = 0; k < 4; k++) {
       blade(c, [x, 0.025, z], k * Math.PI / 2 + Math.atan2(z, x),
         0.11 + 0.16 * c.veg, 0.06 + 0.14 * c.veg, 0.045 + 0.035 * c.veg, LEAVES[k % 3]);
     }
     if (!(c.bud > 0 || c.bloom)) continue;
     if (c.bloom) {
-      const tint = tones(col, 0.35);
+      const tint = tones(col, 0.35), head = c.g.mark();
       for (let k = 0; k < 15; k++) {
         const a = k * Math.PI * 2 / 15;
         part(c, 'ray', [cx, cy + 0.014, cz], a, radius * (k % 2 ? 1.12 : 1), k % 2 ? 0.04 : 0.062, 0.048, tint);
@@ -348,6 +362,7 @@ function daisy(c: Ctx) {
         const a = k * 2.3999, rr = radius * 0.25 * Math.sqrt(k / 7);
         c.g.ell(cx + rr * Math.cos(a), cy + 0.113, cz + rr * Math.sin(a), 0.018, 0.014, 0.018, P.yellow, 5, 3);
       }
+      nod(c, head, [cx, cy, cz], 0.55, (cx > 0 ? 1 : -1) * 0.18);
     } else {
       const s = 0.5 + 0.5 * c.bud;
       c.g.ell(cx, cy + 0.04, cz, 0.095 * s, 0.085 * s, 0.095 * s, budCol(col, c.bud), 7, 4);
@@ -391,7 +406,7 @@ function starlight(c: Ctx) {
     c.g.leaf([0, 0.02, 0], [Math.cos(a) * len, 0.12 + 0.12 * c.veg, Math.sin(a) * len], 0.035, k % 2 ? '#8fbfae' : '#a9d1c2', '#6f9a8a', '#d6ece4');
   }
   const star = (cx: number, cy: number, cz: number, R: number, rot: number) => {
-    const r = R * 0.42, up = R * 0.18;
+    const r = R * 0.42, up = R * 0.18, head = c.g.mark();
     const P5 = (k: number, rad: number, lift: number): V3 => [cx + Math.cos(rot + k * Math.PI / 5) * rad, cy + lift, cz + Math.sin(rot + k * Math.PI / 5) * rad];
     for (let k = 0; k < 10; k += 2) {
       const tip = P5(k, R, up + 0.025), l = P5(k - 1, r, up * 0.35), rr = P5(k + 1, r, up * 0.35), mid = P5(k, R * 0.5, up * 0.7), ctr: V3 = [cx, cy + 0.005, cz];
@@ -400,7 +415,8 @@ function starlight(c: Ctx) {
       }
     }
     c.g.ell(cx, cy + 0.02, cz, R * 0.2, R * 0.14, R * 0.2, '#ffe9a0', 7, 3);
-    c.glow!.push([cx, cy + 0.035, cz]);
+    nod(c, head, [cx, cy, cz], 0.6);
+    c.glow!.push([cx, cy + 0.028, cz + 0.02]);
   };
   for (const [x, z] of spots(c, 3, 0.15)) {
     const H = c.r.uniform(0.62, 0.9), h = H * c.veg, top: V3 = [x + c.r.uniform(-0.05, 0.05), h, z + c.r.uniform(-0.05, 0.05)];

@@ -386,12 +386,26 @@ export function lobe(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, snow = false, 
     g.tri(a, b, d, snow && ny > 0.5 ? SNOW : ramp[step]);
   }
 }
+/** A crown's lobe: centre and half sizes. */
+export interface Lobe { c: V3; rad: V3 }
+/** Loose leaves over a crown, so its outline breaks up into foliage. Points buried in a neighbouring lobe are skipped. */
+export function crownLeaves(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp, size: number, perLobe: number, snow = false) {
+  const inside = (p: V3, own: Lobe) => lobes.some(l => l !== own && ((p[0] - l.c[0]) / l.rad[0]) ** 2 + ((p[1] - l.c[1]) / l.rad[1]) ** 2 + ((p[2] - l.c[2]) / l.rad[2]) ** 2 < 1);
+  for (const l of lobes) for (let i = 0; i < perLobe; i++) {
+    const y = r.uniform(-.75, .98), a = r.uniform(0, 6.283), q = Math.sqrt(1 - y * y), d: V3 = [q * Math.cos(a), y, q * Math.sin(a)];
+    const under = y < 0 ? .84 : 1, at: V3 = [l.c[0] + d[0] * l.rad[0], l.c[1] + d[1] * l.rad[1] * under, l.c[2] + d[2] * l.rad[2]];
+    const t = a + r.uniform(-1.2, 1.2), droop = r.uniform(-.9, -.45), turn = Math.sqrt(1 - droop * droop);
+    if (inside(at, l)) continue;
+    const lit = Math.max(1, Math.min(4, Math.round(y * 1.4 + 2.4 + r.uniform(-.6, .6)))), white = snow && y > .45;
+    ivyLeaf(g, at, [Math.cos(t) * turn, droop, Math.sin(t) * turn], d, size * r.uniform(.75, 1.25), white ? SNOW : ramp[lit], white ? SNOW : ramp[lit - 1]);
+  }
+}
 /**
  * A broadleaf tree. `leaves` is the season's palette: each tree takes one colour from it (so autumn mixes
  * orange, gold and green trees, spring brings blossom), and its lobes are shaded from that colour.
  * Footprint and height stay close to the previous tree (crown radius about 2·s, top about 4.4·s).
  */
-export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leaves: string[], snow = false, y = 0) {
+export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leaves: string[], snow = false, y = 0): Lobe[] {
   const r = new Rand(Math.floor(outer.random() * 4294967296)); // one draw from the caller, so its later layout is stable
   const ramp = leafRamp(r.choice(leaves));
   const bark = P.wood, barkDark = P.wooddark;
@@ -408,16 +422,19 @@ export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leave
     g.cyl([x, y + 1.15 * s, z], mid, 0.15 * s, bark, 6, 0.1 * s);
     g.cyl(mid, [x + ca * 1.05 * s, y + 2.3 * s, z + sa * 1.05 * s], 0.1 * s, bark, 6, 0.05 * s);
   }
+  const crowns: Lobe[] = [], crown = (c: V3, rad: V3) => { crowns.push({ c, rad }); lobe(g, r, c, rad, ramp, snow); };
   const cy = y + 2.75 * s, ph = r.uniform(0, 1);
   for (let k = 0; k < 6; k++) {
     const a = ((k + ph) / 6) * Math.PI * 2 + r.uniform(-0.2, 0.2), d = r.uniform(1.1, 1.25) * s, sz = r.uniform(0.72, 0.82) * s;
-    lobe(g, r, [x + Math.cos(a) * d, cy + r.uniform(-0.05, 0.12) * s, z + Math.sin(a) * d * 0.9], [sz, sz * 0.88, sz], ramp, snow);
+    crown([x + Math.cos(a) * d, cy + r.uniform(-0.05, 0.12) * s, z + Math.sin(a) * d * 0.9], [sz, sz * 0.88, sz]);
   }
   for (let k = 0; k < 4; k++) {
     const a = ((k + ph + 0.5) / 4) * Math.PI * 2, sz = r.uniform(0.78, 0.88) * s;
-    lobe(g, r, [x + Math.cos(a) * 0.65 * s, cy + 0.6 * s, z + Math.sin(a) * 0.65 * s * 0.9], [sz, sz * 0.78, sz], ramp, snow);
+    crown([x + Math.cos(a) * 0.65 * s, cy + 0.6 * s, z + Math.sin(a) * 0.65 * s * 0.9], [sz, sz * 0.78, sz]);
   }
-  lobe(g, r, [x, cy + 1.05 * s, z], [0.8 * s, 0.55 * s, 0.76 * s], ramp, snow);
+  crown([x, cy + 1.05 * s, z], [0.8 * s, 0.55 * s, 0.76 * s]);
+  crownLeaves(g, r, crowns, ramp, .2 * s, 95, snow);
+  return crowns;
 }
 
 /** A columnar cypress: a tall soft spindle in deep greens with a smaller tip lobe (about 3.6·s tall). */

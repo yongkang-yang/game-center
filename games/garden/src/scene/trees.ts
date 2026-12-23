@@ -1,7 +1,8 @@
 // Trees the two of you plant on the grass: sakura, maple, orange. Three sizes (sapling, young, grown),
 // coloured by season. Built with the same Geo toolkit as the island so they match the scenery.
 import { Color, Group, Vector3, type Mesh, type Object3D } from 'three';
-import { Geo, P, Rand } from './artisan';
+import { Geo, P, Rand, type V3 } from './artisan';
+import { grassTuft, ivyLeaf, starFlower } from './island-mesh';
 import * as art from './scenery';
 import type { Season } from './scenery';
 import type { TreeKind } from '../sim';
@@ -10,7 +11,7 @@ import { seasonAt, blendPalette } from './seasons';
 const LEAVES: Record<TreeKind, Record<Season, string[]>> = {
   sakura: {
     spring: ['#f9c5d5', '#f6b0c8', '#fde0ea', '#f7bcd0'],
-    summer: ['#f6b9cd', '#f3a9c2', '#fbd7e3', '#8fb15a'],
+    summer: ['#f6b9cd', '#f3a9c2', '#f9cbdb'],
     autumn: ['#f0b3c4', '#e99fb6', '#d9895e', '#f7cbd8'],
     winter: ['#e8c2cf', '#dcb2c1'],
   },
@@ -35,27 +36,39 @@ export function treeModel(kind: TreeKind, stage: 0 | 1 | 2, seed: number, season
   const sa = seasonAt();
   const leaves = sa.season === season ? blendPalette(LEAVES[kind][season], LEAVES[kind][sa.next], sa.w) : LEAVES[kind][season];
   if (stage === 0) {
-    // a sapling: a thin stake-supported stem with a few leaves, in a ring of turned soil
-    g.ell(0, 0.01, 0, 0.32, 0.04, 0.32, P.soil, 8, 2);
-    g.cyl([0, 0, 0], [0.02, 0.62, 0], 0.03, P.wood, 6, 0.018);
-    g.cyl([0.09, 0, 0.05], [0.09, 0.48, 0.05], 0.015, P.woodlight, 4, 0.015);
-    for (let k = 0; k < 4; k++) {
-      const a = k * 1.7 + r.uniform(0, 0.4);
-      g.ell(Math.cos(a) * 0.1, 0.5 + k * 0.05, Math.sin(a) * 0.1, 0.12, 0.08, 0.1, r.choice(leaves), 6, 3);
-    }
+    // a sapling: a slender curved stem tied to its stake, three leafy tufts, in a ring of turned soil and grass
+    for (const [rad, h, c] of [[0.3, 0.035, P.soil], [0.2, 0.06, P.soil2]] as const) art.lobe(g, r, [0, 0, 0], [rad, h, rad], [c, c, c, P.soil2, P.soilrim], false, 0.09, 0.2, true);
+    for (let k = 0; k < 6; k++) { const a = k * 1.05 + r.uniform(-0.3, 0.3); grassTuft(g, r, [Math.cos(a) * 0.29, 0, Math.sin(a) * 0.29], r.uniform(0.06, 0.1), [P.grass, P.grass2, P.leaf3]); }
+    const stem: V3[] = [[0, 0, 0], [0.025, 0.2, 0.01], [0.015, 0.42, 0.015], [-0.015, 0.66, 0.01]];
+    for (let k = 0; k < 3; k++) g.cyl(stem[k], stem[k + 1], 0.026 - k * 0.005, k % 2 ? P.woodmid : P.wood, 6, 0.021 - k * 0.005);
+    g.cyl([0.1, 0, 0.05], [0.085, 0.54, 0.045], 0.014, P.woodlight, 5, 0.012);
+    for (const y of [0.3, 0.33]) g.cyl([0.1, y, 0.05], [0.005, y + 0.01, 0.005], 0.008, P.rope, 4);
+    const ramp = art.leafRamp(r.choice(leaves)), snow = season === 'winter';
+    const tufts: art.Lobe[] = [{ c: [-0.015, 0.76, 0.01], rad: [0.14, 0.13, 0.14] }, { c: [0.12, 0.6, -0.03], rad: [0.1, 0.085, 0.1] }, { c: [-0.12, 0.56, 0.05], rad: [0.095, 0.08, 0.095] }];
+    for (const [k, t] of tufts.entries()) { if (k) g.cyl(stem[2], [t.c[0], t.c[1] - 0.03, t.c[2]], 0.012, P.wood, 4, 0.007); art.lobe(g, r, t.c, t.rad, ramp, snow, 0.06, 0.8, true); }
+    art.crownLeaves(g, r, tufts, ramp, 0.075, 34, snow);
   } else {
-    const s = SIZE[stage];
-    art.tree(g, r, 0, 0, s, leaves, season === 'winter');
+    const s = SIZE[stage], crown = art.tree(g, r, 0, 0, s, leaves, season === 'winter');
+    /** A point on the outside of the crown, low lobes first. */
+    const onCrown = (k: number, low: number, high: number): { at: V3; out: V3 } => {
+      const l = crown[k % 6], a = Math.atan2(l.c[2], l.c[0]) + r.uniform(-0.8, 0.8), y = r.uniform(low, high), q = Math.sqrt(1 - y * y), out: V3 = [Math.cos(a) * q, y, Math.sin(a) * q];
+      return { at: [l.c[0] + out[0] * l.rad[0], l.c[1] + out[1] * l.rad[1], l.c[2] + out[2] * l.rad[2]], out };
+    };
     if (kind === 'orange' && season !== 'winter') {
-      // little oranges hanging in the canopy
-      for (let k = 0; k < (stage === 2 ? 16 : 6); k++) {
-        const a = r.uniform(0, Math.PI * 2), d = r.uniform(1.0, 1.4) * s, o = 0.13 * s / 0.6;
-        g.ell(Math.cos(a) * d, r.uniform(2.2, 3.4) * s, Math.sin(a) * d * 0.85, o, o, o, r.choice(['#f39c32', '#f7a93e', '#ee8c25']), 7, 4);
+      // oranges at the edge of the canopy, each under its own leaf
+      for (let k = 0; k < (stage === 2 ? 20 : 9); k++) {
+        const { at, out } = onCrown(k, -0.55, 0.45), o = 0.2 * s;
+        g.ell(at[0], at[1], at[2], o, o * 0.95, o, r.choice(['#f39c32', '#f7a93e', '#ee8c25']), 8, 5);
+        ivyLeaf(g, [at[0], at[1] + o * 0.85, at[2]], [out[0], -0.1, out[2]], [0, 1, 0], o * 1.7, '#6fa848', '#4f8a3c');
       }
     }
-    if (kind === 'sakura' && season !== 'winter' && stage === 2) {
+    if (kind === 'sakura' && season !== 'winter') {
+      for (let k = 0; k < (stage === 2 ? 60 : 34); k++) {
+        const { at, out } = onCrown(k, -0.5, 0.95);
+        starFlower(g, r, at, out, 0.17 * s, r.choice(['#fff4f7', '#fde0ea', '#f7a9c4']), '#e8779c');
+      }
       // a few fallen petals at its feet
-      for (let k = 0; k < 14; k++) {
+      for (let k = 0; k < (stage === 2 ? 14 : 0); k++) {
         const a = r.uniform(0, Math.PI * 2), d = r.uniform(0.3, 1.3);
         g.ell(Math.cos(a) * d, 0.012, Math.sin(a) * d, 0.05, 0.008, 0.04, r.choice(['#f9c5d5', '#fde0ea']), 5, 2);
       }

@@ -77,9 +77,16 @@ export class ResourceIslandScene {
     this.group.add(this.detail, this.distant);
     this.boat.name = 'sailboat-mount'; this.boat.userData.resource = 'show';
     const silhouette = new Geo();
-    silhouette.ell(0, -1.7, 0, 6.1, 2.8, 5.7, P.rock1, 10, 4);
-    silhouette.ell(0, -.02, 0, 6.15, .22, 5.7, P.grass, 12, 3);
-    silhouette.ell(.4, 1.25, -2.7, 3.6, 2.1, 2.4, '#a9b3a1', 9, 4);
+    // what the manor sees of it: the same shore and turf, wooded hills and a jetty, in few faces
+    const far = new Rand(226);
+    art.island(silhouette, beachGrassRadius, 0, 0, 0, 4.8, 226, 'summer', { vines: 0, pillars: 0, stones: 0, rim: false, coarseCap: true });
+    silhouette.ell(-.2, .01, 3.1, 5.2, .13, 2.5, '#d8c49a', 14, 3);
+    const stone: art.Ramp = ['#7f8579', '#939a8a', '#a6ad9c', '#b8beab', '#cdd0bd'];
+    for (const [x, z, q] of [[-1.2, -3, 1.1], [1.5, -3, 1], [0, -1.8, .65]]) art.lobe(silhouette, far, [x, 1.1 * q, z], [1.9 * q, 2.5 * q, 1.6 * q], stone, false, .12, .5, true);
+    for (const [x, z, q] of [[-3.7, -1.6, .8], [-2.7, -.7, .6], [3.6, -1.7, .75], [2.8, -.6, .6], [-3.4, .4, .5], [4, .1, .5]]) {
+      silhouette.cyl([x, 0, z], [x, q, z], .1, P.wood, 5, .07);
+      art.lobe(silhouette, far, [x, q * 1.6, z], [q, q * .85, q], art.leafRamp(far.choice(['#6f9d48', '#7fae50', '#5f8f42'])), false, .08, .7, true);
+    }
     const distant = silhouette.toGroup({ cast: false, receive: false });
     distant.traverse((object) => { object.userData.noAO = true; });
     this.distant.add(distant);

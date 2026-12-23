@@ -2,6 +2,7 @@
 // the cottage model, the dog), plus a shared glTF loader that understands the build's mesh compression.
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { finishModel } from './scene/model-finish';
 import { standsOutdoors, weatherModel } from './scene/surface';
 
 /** Each step's share of the bar; models report byte progress within their share. */
@@ -62,5 +63,5 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 export function loadModel(url: string, step?: string): Promise<GLTF> {
   // no Content-Length (compressed responses): ease toward the end as bytes arrive (~1 MB models)
   return loader.loadAsync(url, (e) => { if (step) loadProgress.set(step, (e.total ? e.loaded / e.total : 1 - Math.exp(-e.loaded / 600_000)) * 0.95); })
-    .then((gltf) => { if (standsOutdoors(url)) weatherModel(gltf.scene); if (step) loadProgress.set(step, 1); return gltf; });
+    .then((gltf) => { finishModel(url, gltf.scene); if (standsOutdoors(url)) weatherModel(gltf.scene); if (step) loadProgress.set(step, 1); return gltf; });
 }

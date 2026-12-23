@@ -4,6 +4,11 @@
 export interface ChangeEntry { id: string; date: string; title: string; items: string[] }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { id: '2026-12-23-small-lives', date: '2026-12-23', title: '花草树木和小家伙们都更精致了', items: [
+    '来花圃的兔子、松鼠和蜗牛换了新模样；蝴蝶有了带斑点的翅膀，蜜蜂胖乎乎的，天上的候鸟也看得清翅膀了。',
+    '花朵微微低头，茎更纤细，叶子更多；树冠长出了一片片叶子，新种的小树苗绑着木桩。',
+    '木头、石头和墙面的颜色更干净；到了晚上，更多房子的窗户会亮起灯。',
+  ] },
   { id: '2026-12-22-garden-relit', date: '2026-12-22', title: '整座花园重新打磨了一遍', items: [
     '草地有了厚实的草沿，下面是大块的岩石，花藤从边上垂下来；小路和喷泉广场换成了一块块拼起来的石板。',
     '花丛、灌木、盆栽和路灯都重新做了。',

@@ -202,20 +202,35 @@ export class AirportScene {
     // Lightweight procedural building silhouettes keep the distant airport readable from the manor without GLB loads.
     if (this.g && this.built(1)) {
       if (isBuilt(this.g, 'airport_terminal')) {
-        geo.box(-1.4, .08, 5.95, 4.4, 1.3, 2.0, P.walls);
-        geo.box(-1.4, 1.38, 5.95, 4.7, .24, 2.3, P.roof2);
-        for (const wx of [-2.4, -1.4, -.4]) bulbs.box(wx, .58, 7.0, .48, .34, .06, '#ffe3af');
+        geo.box(-1.4, .08, 5.95, 4.3, 1.2, 1.9, '#d98a5a');
+        geo.box(-1.4, .3, 5.95, 3.5, .84, 1.98, '#6fa3b4');
+        for (let k = 0; k < 6; k++) geo.box(-3.15 + k * .7, .08, 5.95, .09, 1.2, 2.08, '#5b6470');
+        geo.box(-1.4, 1.28, 5.95, 4.8, .2, 2.4, P.walls2);
+        geo.box(-.6, 1.48, 5.8, .7, .16, .5, '#7b8794');
+        for (const wx of [-2.4, -1.4, -.4]) bulbs.box(wx, .52, 6.93, .48, .34, .06, '#ffe3af');
       }
       if (isBuilt(this.g, 'airport_tower')) {
-        geo.box(2.2, .08, 6.25, 1.05, 2.3, 1.05, P.walls);
-        geo.box(2.2, 2.38, 6.25, 1.55, .7, 1.55, '#89a3ae');
-        geo.box(2.2, 3.08, 6.25, 1.75, .2, 1.75, P.roof2);
-        bulbs.box(2.2, 2.55, 7.06, 1.15, .36, .06, '#ffe3af');
+        geo.box(2.2, .08, 6.25, 1.2, .8, 1.2, '#d98a5a');
+        geo.box(2.2, .88, 6.25, 1.3, .12, 1.3, P.walls2);
+        geo.cyl([2.2, 1, 6.25], [2.2, 2.3, 6.25], .46, '#c9bfae', 8, .38);
+        geo.cyl([2.2, 2.3, 6.25], [2.2, 2.45, 6.25], .5, P.walls2, 8, .74);
+        geo.cyl([2.2, 2.45, 6.25], [2.2, 2.95, 6.25], .6, '#5f9fae', 8, .74);
+        geo.cyl([2.2, 2.95, 6.25], [2.2, 3.06, 6.25], .84, P.walls2, 8, .84);
+        geo.cyl([2.2, 3.06, 6.25], [2.2, 3.26, 6.25], .74, '#7b8794', 8, .4);
+        geo.cyl([2.2, 3.26, 6.25], [2.2, 3.75, 6.25], .03, '#c9563a', 5);
+        bulbs.box(2.2, 2.6, 6.9, .52, .22, .06, '#ffe3af');
       }
       if (isBuilt(this.g, 'airport_hangar')) {
         geo.box(5.85, -.04, 5.8, 3.6, .16, 3.2, '#b6baa5');
-        geo.box(5.85, .08, 5.8, 3.0, 1.25, 2.6, P.walls);
-        geo.box(5.85, 1.33, 5.8, 3.2, .35, 2.8, P.tin2);
+        geo.box(5.85, .08, 5.8, 2.9, .6, 2.7, '#d98a5a');
+        // the vaulted roof runs along z over a cream gable with timber doors
+        const arch = (k: number, q: number): [number, number] => [5.85 + Math.cos(Math.PI * k / 8) * 1.52 * q, .62 + Math.sin(Math.PI * k / 8) * 1.05 * q];
+        for (let k = 0; k < 8; k++) {
+          const [x0, y0] = arch(k, 1), [x1, y1] = arch(k + 1, 1);
+          geo.quad([x0, y0, 4.4], [x1, y1, 4.4], [x1, y1, 7.2], [x0, y0, 7.2], k % 2 ? '#7f8f9c' : '#8b9ba7');
+        }
+        for (const z of [4.46, 7.14]) geo.poly(Array.from({ length: 9 }, (_, k): [number, number, number] => { const [x, y] = arch(k, .97); return [x, y, z]; }), P.walls);
+        for (const x of [5.3, 6.4]) geo.box(x, .1, 7.16, 1.02, 1.05, .06, P.woodlight);
       }
     }
     if (this.built(2)) this.shuttleLine(geo, bulbs, this.distant, false);

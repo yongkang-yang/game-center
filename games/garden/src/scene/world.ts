@@ -2412,7 +2412,7 @@ export class World {
       const u = o.userData;
       if (u.orbit) { const a = t * 0.12; o.position.set(Math.cos(a) * u.orbit, 7 + Math.sin(t * 0.5), Math.sin(a) * u.orbit); o.rotation.y = -a - Math.PI / 2; o.children.forEach((b) => { b.scale.y = 0.6 + 0.4 * Math.abs(Math.sin(t * 6 + b.userData.flap)); }); }
       if (u.rain) { o.position.y = -((t * 14) % 7); }
-      if (u.bees) o.children.forEach((b, k) => { const c = this.plotCenter(k % 6); b.position.set(c.x + Math.cos(t * 3 + b.userData.phase) * b.userData.rad, 0.9 + Math.sin(t * 5 + k) * 0.2, c.z + Math.sin(t * 2.4 + b.userData.phase) * b.userData.rad); });
+      if (u.bees) o.children.forEach((b, k) => { const c = this.plotCenter(k % 6); const p = b.userData.phase as number; b.position.set(c.x + Math.cos(t * 3 + p) * b.userData.rad, 0.9 + Math.sin(t * 5 + k) * 0.2, c.z + Math.sin(t * 2.4 + p) * b.userData.rad); b.rotation.y = Math.atan2(-Math.cos(t * 2.4 + p) * 2.4, -Math.sin(t * 3 + p) * 3); });
       if (u.flutter !== undefined) {
         const c = this.plotCenter(u.flutter);
         o.position.set(c.x + Math.sin(t * 0.7 + u.phase) * 0.6, c.y + 1.3 + Math.sin(t * 1.9 + u.phase) * 0.25, c.z + Math.cos(t * 0.5 + u.phase) * 0.5);

@@ -33,6 +33,9 @@ const VIEWS = {
   facade: [[-4.4, 3.6, 5.4], [-5.5, 2.1, -2.6]],
   door: [[-5.6, 1.9, 2.2], [-5.7, 1.35, -2.6]],
   back: [[-9.5, 4.2, -11], [-5.5, 1.5, -3]],
+  barnyard: [[23.5, 2.6, 0.5], [18.6, -0.1, -7]],
+  gate: [[-6, 3.6, 6], [-11.5, 1.2, -4]],
+  works: [[-19, 5, 0], [-27, 1.2, -9]],
   lawn: [[5.5, 3.2, 12.5], [0.2, 0.2, 0.4]],
   pond: [[-1.2, 5.2, 13], [-5, 0.1, 3.8]],
   rim: [[14, 2.2, 14.5], [4.5, -1.2, 4.5]],
@@ -47,6 +50,8 @@ const VIEWS = {
   tropical: [[6, 9, -40], [-6, -0.5, -62]],
   airport: [[14, 9, -16], [2, -2.5, -36]],
 };
+/** A named view, or any camera as `x:y:z/x:y:z` (position/target). */
+const camera = (view) => VIEWS[view] ?? view.split('/').map((p) => p.split(':').map(Number));
 const FAR = ['beach', 'volcano', 'ice', 'tropical', 'airport'];
 const BUILT = {
   1: ['farm'],
@@ -99,7 +104,7 @@ try {
         await page.evaluate((cam) => {
           const w = window.garden.world; w.controls.minDistance = 0; w.controls.maxDistance = 400; w.controls.maxTargetRadius = 200;
           w.controls.target.set(...cam[1]); w.camera.position.set(...cam[0]); w.controls.update();
-        }, VIEWS[view]);
+        }, camera(view));
         for (let i = 0; i < (FAR.includes(view) ? 12 : 0); i++) { await page.evaluate(() => { window.artUpdate(0.05); }); await page.waitForTimeout(400); }
       }
       // models load lazily once their visibility has been stepped
@@ -117,8 +122,8 @@ try {
           w.renderer.info.autoReset = false; w.renderer.info.reset(); const t0 = performance.now(); window.artDraw();
           const r = w.renderer.info.render; w.renderer.info.autoReset = true;
           return { calls: r.calls, triangles: r.triangles, ms: Math.round(performance.now() - t0) };
-        }, { cam: VIEWS[view], hour });
-        const name = `lv${level}-m${month}-${weather}-${view}-${hour}${low ? '-low' : ''}`;
+        }, { cam: camera(view), hour });
+        const name = `lv${level}-m${month}-${weather}-${view.replace(/[:/]/g, '_')}-${hour}${low ? '-low' : ''}`;
         // the drawing buffer is not preserved, so draw again and read it in the same task
         const png = await page.evaluate(() => { window.artDraw(); return window.garden.world.renderer.domElement.toDataURL('image/png'); });
         await writeFile(`${out}/${name}.png`, Buffer.from(png.split(',')[1], 'base64'));

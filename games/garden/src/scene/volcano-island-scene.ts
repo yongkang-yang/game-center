@@ -6,6 +6,7 @@ import { ISLAND_DESIGN, WORLD_PLAN } from '../islands';
 import { VOLCANO, VOLCANO_LINE, MOORING, PORT_ANCHOR, FACILITIES, hasVolcano, producerDepot } from '../volcano-island';
 import { loadModel } from '../loading';
 import { Geo, P, barrel } from './artisan';
+import { farVolcano } from './far-isles';
 import { badge } from './props';
 
 export { VOLCANO_PADS } from '../island-placement';
@@ -48,12 +49,7 @@ export class VolcanoIslandScene {
     this.group.add(this.detail); this.airship.add(this.shipShape, this.shipCargo, this.lamp);
     scene.add(this.group, this.airship, this.anchor);
     this.anchor.position.set(WORLD_PLAN.volcano.dock.x, .45, WORLD_PLAN.volcano.dock.z); this.anchor.userData.volcano = 'show'; this.group.visible = false; this.airship.visible = false;
-    const g = new Geo();
-    g.ell(0, -4, 0, 10.8, 5.7, 11.8, '#8a7776', 10, 4);
-    g.ell(0, -.1, 0, 10.7, .35, 11.7, '#746c70', 12, 3);
-    g.ell(-2, 2, -3, 4, 4, 3.8, '#8f7270', 9, 4);
-    g.ell(-2, 5, -3, 1.7, .25, 1.5, '#de8658', 9, 3);
-    this.fallbackTerrain = g.toGroup({ glow, cast: false, receive: false });
+    this.fallbackTerrain = farVolcano().toGroup({ glow, cast: false, receive: false });
   }
   sync(g: Garden, now: number) {
     this.garden = g; this.clock = now - Date.now();

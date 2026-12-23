@@ -5,6 +5,7 @@ import { Geo, GLOW_MAT, P, Rand, lantern, lanternGlowY } from './artisan';
 import { climber } from './manor-landscape';
 import { flowerClump, leafyBush, paveRings, pottedPlant, topiary } from './planting';
 import { disposeManorMesh, loadManorModel, mountManorModel } from './manor-model';
+import { addPanes } from './night-windows';
 
 function placeholder(kind: Amenity) {
   const geo = new Geo();
@@ -179,7 +180,7 @@ export class ManorAmenities {
         if (!model) return;
         if (this.active.get(kind) !== root) { model.scene.traverse(disposeManorMesh); return; }
         mountManorModel(anchor, model.scene);
-        if (kind === 'observatory') anchor.scale.setScalar(1);
+        if (kind === 'observatory') { anchor.scale.setScalar(1); addPanes(model.scene, 'observatory', this.glow); }
         if (kind === 'woodshop') {
           const scale = a === AMENITIES.woodshop ? 1.04 : .96;
           anchor.scale.set(scale, scale * 1.04, scale);

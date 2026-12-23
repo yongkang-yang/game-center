@@ -6,6 +6,7 @@ import { SP } from '../materials';
 import { SNOW_PADS, SNOW_DECK, SNOW_CABLE_FROM, SNOW_CABLE_TO, SNOW_GROUND_Y } from '../snow-island-assets';
 import { loadModel } from '../loading';
 import { Geo, P } from './artisan';
+import { farSnow } from './far-isles';
 import { badge } from './props';
 
 const vec = (p: { x: number; y: number; z: number }) => new Vector3(p.x, p.y, p.z);
@@ -124,11 +125,7 @@ export class SnowIslandScene {
     this.drive.name = 'snow-line-drive';
     scene.add(this.group, this.cable, this.connectors);
     // Keep a lightweight fallback while the terrain loads or if the model fails.
-    const geo = new Geo();
-    geo.ell(0, -3.5, 0, 9.7, 4.2, 9.8, '#a5b9c9', 10, 4);
-    geo.ell(0, -.1, 0, 9.6, .3, 9.7, '#e0edf1', 12, 3);
-    geo.ell(-1, 2, -3, 4.6, 3.7, 4, '#c9dfe9', 8, 4);
-    this.fallbackTerrain = geo.toGroup({ cast: false, receive: false });
+    this.fallbackTerrain = farSnow().toGroup({ cast: false, receive: false });
     this.group.visible = this.cable.visible = this.connectors.visible = false;
   }
   sync(g: Garden, now: number) {
