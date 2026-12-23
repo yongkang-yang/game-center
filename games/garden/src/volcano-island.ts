@@ -1,7 +1,7 @@
 // BD-227: discrete, server-owned production and handling. Scene lifetime never drives balances.
 import { GardenError, type Garden } from './sim.js';
 import { isBuilt } from './expansion.js';
-import { have, take, store, freeSP, SP } from './materials.js';
+import { have, take, store, freeSP, SP, type Stock, type Warehouse } from './materials.js';
 import { ledger } from './economy.js';
 import { ledgerTransfer } from './warehouse.js';
 import { installFreightLine } from './freight-scheduler.js';
@@ -38,6 +38,8 @@ export interface VolcanoIsland {
   receiving?: { item: VolcanoResource; readyAt: number };
   received: number; receivingTurn: number;
   turn: number; handled: number; produced: Partial<Record<VolcanoResource, number>>;
+  /** When the oil well first opened (0 or absent: before this was recorded). */
+  oilSince?: number;
 }
 export const emptyVolcanoIsland = (now: number): VolcanoIsland => ({ version: 1, cursor: now,
   facilities: Object.fromEntries(FACILITIES.map(id => [id, { level: 0, nextAt: now, produced: 0 }])) as Record<VolcanoFacility, Facility>,
@@ -55,7 +57,26 @@ export function normalizeVolcanoIsland(g: Garden, now: number) {
 }
 export const hasPortAccess = (g: Garden) => isBuilt(g, 'factory_2') || hasVolcano(g);
 export const hasVolcano = (g: Garden) => isBuilt(g, VOLCANO);
-const canHandle = (g: Garden, id: VolcanoResource) => have(g.freight.depots[producerDepot(owner(id))], id) > 0 && freeSP(g.freight.depots[MOORING]) >= SP[id];
+/**
+ * Every yard on the way to the refinery keeps some shelves for crude. Minerals pile up as soon as the manor is full,
+ * and without this they would fill the whole line and stop the fuel (and with it the airship that could clear them).
+ */
+export const CRUDE_YARD_SP = 40;
+const crudeRoom = (w: Warehouse, reserve: number) => Math.max(0, reserve - have(w, 'crude') * SP.crude);
+const stopRoom = (w: Warehouse) => crudeRoom(w, Math.floor((w.capacitySP ?? 0) / 3));
+/** Shelves at the industrial port that nothing but crude may take. */
+export const crudeYardRoom = (g: Garden) => g.volcanoIsland?.facilities.anchor.level ? crudeRoom(g.railway.depot, CRUDE_YARD_SP) : 0;
+const canHandle = (g: Garden, id: VolcanoResource) => have(g.freight.depots[producerDepot(owner(id))], id) > 0
+  && freeSP(g.freight.depots[MOORING]) - (id === 'crude' ? 0 : stopRoom(g.freight.depots[MOORING])) >= SP[id];
+const canReceive = (g: Garden, id: VolcanoResource) => have(g.freight.depots[PORT_ANCHOR], id) > 0
+  && portInputRoom(g) - (id === 'crude' ? 0 : crudeYardRoom(g)) >= SP[id];
+/** What the airship may load now: crude first, then minerals up to the shelves they may use at the port. */
+function airshipLimits(g: Garden, capacitySP: number): Stock {
+  const from = g.freight.depots[MOORING], to = g.freight.depots[PORT_ANCHOR], limits: Stock = { crude: 36 };
+  let room = Math.min(capacitySP, Math.max(0, freeSP(to) - stopRoom(to)));
+  for (const id of ['ore', 'obsidian', 'sulfur'] as const) { const n = Math.min(have(from, id), Math.floor(room / SP[id])); limits[id] = n; room -= n * SP[id]; }
+  return limits;
+}
 function nextItem(g: Garden, id: 'mine' | 'oil'): VolcanoResource {
   return id === 'oil' ? 'crude' : RESOURCES[g.volcanoIsland.facilities.mine.produced % 3];
 }
@@ -67,6 +88,7 @@ export function settleVolcano(g: Garden, at: number) {
     const f = r.facilities[id], c = f.construction;
     if (!c || c.readyAt > at) continue;
     f.level = c.target; delete f.construction;
+    if (id === 'oil') r.oilSince ??= c.target === 1 ? c.readyAt : 0;
     const producer = id === 'mine' || id === 'oil';
     f.nextAt = c.readyAt + (producer ? period(id, f.level) : 0);
     if (id === 'anchor') g.railway.depot.capacitySP ??= DEPOT_SP;
@@ -108,8 +130,7 @@ export function settleVolcano(g: Garden, at: number) {
   const anchor = r.facilities.anchor.level;
   if (anchor) {
     const source = g.freight.depots[PORT_ANCHOR], target = g.railway.depot;
-    const canReceive = (item: VolcanoResource) => have(source, item) > 0 && portInputRoom(g) >= SP[item];
-    if (r.receiving && r.receiving.readyAt <= at && canReceive(r.receiving.item)) {
+    if (r.receiving && r.receiving.readyAt <= at && canReceive(g, r.receiving.item)) {
       const item = r.receiving.item;
       take(source, item, 1); store(target, item, 1);
       ledgerTransfer({ [item]: 1 }, `shared:depot:${PORT_ANCHOR}`, 'shared:depot:rail-factory', `volcano:receive:${++r.received}`, at, null, 'volcano-port-handling');
@@ -117,7 +138,7 @@ export function settleVolcano(g: Garden, at: number) {
     }
     if (!r.receiving) for (let k = 0; k < RESOURCES.length; k++) {
       const item = RESOURCES[(r.receivingTurn + k) % RESOURCES.length];
-      if (!canReceive(item)) continue;
+      if (!canReceive(g, item)) continue;
       r.receiving = { item, readyAt: at + Math.ceil(SP[item] * HOUR / HANDLING_RATE[anchor - 1]) }; break;
     }
   }
@@ -126,10 +147,10 @@ export function settleVolcano(g: Garden, at: number) {
     if (!g.freight.lines?.[VOLCANO_LINE]) {
       const route = { id: VOLCANO_LINE, vehicle: 'lava-airship' as const, lighthouseManaged: true, distance: ROUTE_DISTANCE, milliseconds: LEG_MS };
       installFreightLine(g, [
-        { route: { ...route, from: MOORING, to: MAIN_BERTH }, limits: { ore: 36, obsidian: 36, sulfur: 72, crude: 36 }, capacitySP: AIRSHIP_SP[level - 1] },
+        { route: { ...route, from: MOORING, to: MAIN_BERTH }, limits: airshipLimits(g, AIRSHIP_SP[level - 1]), capacitySP: AIRSHIP_SP[level - 1] },
         { route: { ...route, from: MAIN_BERTH, to: MOORING }, limits: {} },
       ], at);
-    } else g.freight.lines[VOLCANO_LINE].legs[0].capacitySP = AIRSHIP_SP[level - 1];
+    } else Object.assign(g.freight.lines[VOLCANO_LINE].legs[0], { capacitySP: AIRSHIP_SP[level - 1], limits: airshipLimits(g, AIRSHIP_SP[level - 1]) });
   }
   r.cursor = at;
 }
@@ -144,7 +165,7 @@ export function nextVolcanoEvent(g: Garden, after: number, until: number) {
     if (f.level && freeSP(g.freight.depots[producerDepot(id)]) >= SP[nextItem(g, id)]) consider(f.nextAt);
   }
   if (r.handling && canHandle(g, r.handling.item)) consider(r.handling.readyAt);
-  if (r.receiving && have(g.freight.depots[PORT_ANCHOR], r.receiving.item) > 0 && portInputRoom(g) >= SP[r.receiving.item]) consider(r.receiving.readyAt);
+  if (r.receiving && canReceive(g, r.receiving.item)) consider(r.receiving.readyAt);
   return next;
 }
 export function buildVolcanoFacility(g: Garden, id: string, expected: number, who: string, now: number) {

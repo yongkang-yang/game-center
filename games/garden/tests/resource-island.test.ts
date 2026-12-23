@@ -1,4 +1,4 @@
-import { ownRefinery } from './fixtures';
+import { ownFuel } from './fixtures';
 import assert from 'node:assert/strict';
 import { newGarden, normalize, applyAll, applyWeather, HOUR, type Garden } from '../src/sim';
 import { availableProjects, isBuilt } from '../src/expansion';
@@ -24,7 +24,7 @@ export function fixture(level = 1) {
     }
   }
   g.freight.depots[PORT_DEPOT] = { level: 1, capacitySP: PORT_SP[level - 1], stock: {} };
-  return ownRefinery(g);
+  return ownFuel(g);
 }
 function totals(g: Garden) {
   return Object.fromEntries(POINTS.map((p) => {

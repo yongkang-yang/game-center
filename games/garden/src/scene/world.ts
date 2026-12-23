@@ -2141,7 +2141,7 @@ export class World {
     this.windowMat.emissiveIntensity = 0.3 + p.glow * 0.9;
     this.lanternMat.emissiveIntensity = 0.25 + p.glow * 1.0;
     for (const sp of this.glowSprites) (sp.material as SpriteMaterial).opacity = p.glow * 0.3;
-    for (const l of this.lampLights) l.intensity = p.glow * 2.8;
+    for (const l of this.lampLights) l.intensity = p.glow * LAMP_LIGHT;
     if (this.porchLight) this.porchLight.intensity = p.glow * (this.home.hasLv3Exterior ? 1.1 : 2);
     this.renderer.toneMappingExposure = p.exposure;
     gpu.day.value = Math.max(0, 1 - p.glow * 1.2) * (1 - 0.7 * this.overcast);
@@ -2190,7 +2190,7 @@ export class World {
     }
     this.poolsLit = true;
     // each PointLight flickers in step with the glow sprite of its own lantern (spots 2 and 0)
-    for (let i = 0; i < this.lampLights.length; i++) this.lampLights[i].intensity = g * 6 * lampFlicker(t, LAMP_SPOT[i] * 2);
+    for (let i = 0; i < this.lampLights.length; i++) this.lampLights[i].intensity = g * LAMP_LIGHT * lampFlicker(t, LAMP_SPOT[i] * 2);
     for (let i = 0; i < this.glowSprites.length; i++) (this.glowSprites[i].material as SpriteMaterial).opacity = g * 0.3 * lampFlicker(t, i * 2);
     if (this.porchLight) this.porchLight.intensity = g * (this.home.hasLv3Exterior ? 1.1 : 2) * lampFlicker(t, 11);
     if (this.isletLantern) this.isletLantern.intensity = g * 5 * lampFlicker(t, 17);
@@ -2399,6 +2399,8 @@ const UNDER_DAY = new Color('#d8b48c'), UNDER_NIGHT = new Color('#6d8ccc');
 /** How strongly a lamp's pool of light shows on the ground (see light-pools.ts). */
 const POOL_GAIN = 0.55;
 /** Which garden lantern (glow sprite) each lamp PointLight sits in; see buildLanterns. */
+/** Full night strength of the garden's lamp posts. */
+const LAMP_LIGHT = 2.8;
 const LAMP_SPOT = [2, 0];
 
 function glowTexture() {

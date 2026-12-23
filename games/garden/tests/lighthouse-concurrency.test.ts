@@ -1,4 +1,4 @@
-import { ownRefinery } from './fixtures';
+import { ownFuel } from './fixtures';
 import { inboundOf } from '../src/materials';
 import assert from 'node:assert/strict';
 import { update, type Sql } from '../../../lib/garden-store';
@@ -25,7 +25,7 @@ function database(initial: Garden) {
   }) as unknown as Sql;
   return { sql, read: () => state };
 }
-const make = (now: number) => { const g = newGarden('并发灯塔', { id: 'a', nick: '甲' }, now); join(g, { id: 'b', nick: '乙' }, now); g.warehouse.level = 3; return ownRefinery(g); };
+const make = (now: number) => { const g = newGarden('并发灯塔', { id: 'a', nick: '甲' }, now); join(g, { id: 'b', nick: '乙' }, now); g.warehouse.level = 3; return ownFuel(g); };
 {
   const now = Date.now(), g = make(now); g.petals = 900; g.lighthouse.fuel = 0;
   const db = database(g);

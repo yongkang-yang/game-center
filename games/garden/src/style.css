@@ -171,6 +171,10 @@ textarea { width: 100%; resize: none; }
 .leftcol > .title-card { pointer-events: auto; }
 .chips { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
 .chip { pointer-events: auto; border: 1px solid var(--line); background: var(--cream); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 800; box-shadow: 0 4px 12px rgba(30,20,10,.18); }
+.chips.open { overflow-y: auto; pointer-events: auto; scrollbar-width: thin; padding: 0 6px 4px 0; }
+.chips.open .chip { flex: none; }
+.chip.more { background: rgba(255, 252, 244, .82); color: var(--muted); }
+.chips.open .chip.more { position: sticky; bottom: 0; background: var(--cream); }
 .chip.love { background: #fff0f3; border-color: #f6bccb; color: #8a2f48; }
 .chip.warn { background: #ffece4; border-color: #f2b5a3; color: #8f3a22; }
 .chip.gold { background: #fff6d8; border-color: #f0d68a; color: #7a5a10; animation: wiggle 2.4s ease-in-out infinite; }

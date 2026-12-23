@@ -10,6 +10,7 @@ import { island, type Season } from './scenery';
 import { AIRPORT_BUILDING_PADS, AirportBuildings } from './airport-buildings';
 import { AIRPORT_FREIGHT_BRIDGE } from '../harbor-routes';
 import { airportFreightBridge } from './harbor';
+import { replayReadyAt } from '../airport-traffic';
 import { passengerFlight } from '../airport-passenger-flight';
 import { hasFreighter } from '../tropical-island';
 import { CARGO_APRON } from '../tropical-island-assets';
@@ -421,7 +422,8 @@ export class AirportScene {
     }
     for (const [i, sock] of this.socks.entries()) { sock.rotation.y = -.3 + Math.sin(time * .9 + i) * .16; sock.rotation.z = Math.sin(time * 2 + i) * .06; }
     const opening = airportOpened(this.g);
-    if (close && opening && this.played !== `${this.g.createdAt}:${opening.at}`) {
+    // The first flight starts by itself, but like a replay it waits while a real aircraft needs the runway.
+    if (close && opening && this.played !== `${this.g.createdAt}:${opening.at}` && replayReadyAt(this.g, now) <= now) {
       this.played = `${this.g.createdAt}:${opening.at}`;
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.seconds = 0;
     }

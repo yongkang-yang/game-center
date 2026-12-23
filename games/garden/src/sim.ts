@@ -709,7 +709,7 @@ export interface Garden {
   operatorViews?: OperatorView[]; // read-only operator visits, shown to both members
   /** An operator's test garden (test-garden.ts): limits can be skipped there, never in a player's garden. */
   test?: boolean;
-  /** Test gardens only: burn lighthouse fuel although no refinery stands yet. */
+  /** Test gardens only: burn lighthouse fuel although the garden cannot make any yet. */
   testOwnFuel?: true;
   /** Test gardens only: ms the garden's clock runs ahead of real time ("skip time"). */
   testSkew?: number;

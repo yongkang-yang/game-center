@@ -4,6 +4,7 @@ import { isBuilt } from './expansion.js';
 import { PLATFORM_SP, PLATFORM_RATE, platformProject, type PlatformId } from './harbor-projects.js';
 import { DEPOT_SP } from './railway.js';
 import { SP, stockSP, have, take, store, freeSP, type MaterialId } from './materials.js';
+import { crudeYardRoom } from './volcano-island.js';
 import { ledgerTransfer } from './warehouse.js';
 export const PLATFORM_IDS = ['sailboat', 'cable', 'airport'] as const;
 export function platformDepot(id: PlatformId) { return `harbor-${id}`; }
@@ -23,14 +24,14 @@ export function settleHarbor(g: Garden, at: number) {
     const key = platformDepot(id), w = g.freight.depots[key] ??= { level: 1, stock: {} };
     w.capacitySP = PLATFORM_SP[level - 1];
     const job = state.jobs[id];
-    if (job && job.readyAt <= at && have(w, job.item) && harborInputRoom(g) >= SP[job.item]) {
+    if (job && job.readyAt <= at && have(w, job.item) && harborInputRoom(g) - crudeYardRoom(g) >= SP[job.item]) {
       take(w, job.item, 1); store(g.railway.depot, job.item, 1);
       ledgerTransfer({ [job.item]: 1 }, `shared:depot:${key}`, 'shared:depot:rail-factory',
         `harbor:handle:${++state.handled}`, at, null, 'port-handling');
       delete state.jobs[id];
     }
     if (!state.jobs[id]) {
-      const item = (Object.keys(w.stock) as MaterialId[]).find(item => have(w, item) > 0 && harborInputRoom(g) >= SP[item]);
+      const item = (Object.keys(w.stock) as MaterialId[]).find(item => have(w, item) > 0 && harborInputRoom(g) - crudeYardRoom(g) >= SP[item]);
       if (item) state.jobs[id] = { item, readyAt: at + Math.ceil(SP[item] * 3600_000 / PLATFORM_RATE[level - 1]) };
     }
   }
