@@ -126,21 +126,4 @@ export function gpuSea(mat: MeshStandardMaterial) {
   };
 }
 
-/** Pond surface: slow moving glints, like light through ripples. */
-export function gpuPond(mat: MeshStandardMaterial) {
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = gpu.time;
-    sh.vertexShader = 'varying vec3 vPondW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vPondW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.uniforms.uDay = gpu.day;
-    sh.fragmentShader = 'uniform float uTime; uniform float uDay; varying vec3 vPondW;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      // Soft, organic sunlit caustic ribbons without any repeating dot grid; daylight only
-      vec2 q = vPondW.xz * 2.6;
-      float w1 = sin(q.x * 1.4 + q.y * 0.6 + uTime * 0.45) + sin(q.y * 1.8 - q.x * 0.5 - uTime * 0.38);
-      float w2 = sin((q.x * 0.9 - q.y * 1.3) * 1.2 + uTime * 0.32);
-      float lines = smoothstep(0.16, 0.0, abs(w1 + w2 * 0.6)) * 0.085;
-      float sheen = smoothstep(0.25, 0.0, abs(w1 - w2)) * 0.035;
-      totalEmissiveRadiance += vec3(0.86, 0.96, 1.0) * (lines + sheen) * uDay;`);
-  };
-}
-
 export type { Object3D };

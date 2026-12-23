@@ -17,13 +17,13 @@ const BUSH: Record<Season, string[]> = {
   winter: ['#5d7d5c', '#6a8867', '#527052'],
 };
 /** Bed flowers: whites and pinks lead, with yellow and violet between. Autumn turns to asters and rust. */
-const BED: Record<Season, string[]> = {
+export const BED: Record<Season, string[]> = {
   spring: ['#fff6ea', '#f7a6bd', '#ffd45e', '#b89be2', '#fff6ea', '#ef7f9f'],
   summer: ['#fffaf0', '#f28fae', '#ffd257', '#a98adb', '#fffaf0', '#8fa6ea'],
   autumn: ['#fff1d8', '#e98a4a', '#f0b64a', '#b678a8', '#d9603f'],
   winter: ['#f4efe6', '#d9667a'],
 };
-const FOLIAGE: Record<Season, string[]> = {
+export const FOLIAGE: Record<Season, string[]> = {
   spring: ['#6aa548', '#7db554', '#589345'],
   summer: ['#5a9242', '#6ea54b', '#4b833d'],
   autumn: ['#8c9142', '#a2843c', '#74863f'],

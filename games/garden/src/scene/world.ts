@@ -308,7 +308,7 @@ export class World {
   private stars: Points;
   private sea: Mesh;
   private soil: Mesh[] = [];
-  pond = new Pond();
+  pond!: Pond;
   readonly amenities = new ManorAmenities(this.lanternMat);
   readonly manorLandscape = new ManorLandscape(this.lanternMat);
   /** Empty replacement sockets. Existing cottage and pond remain the fallback. */
@@ -434,6 +434,7 @@ export class World {
     const current = seasonAt();
     this.season = season ?? current.season;
     setPlantingSeason(this.season);
+    this.pond = new Pond();
     this.leaves = blendPalette(TREE_BY_SEASON[this.season], TREE_BY_SEASON[current.next], season ? 0 : current.w);
     this.landscape = new Landscape(this.season, this.leaves);
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: true });
