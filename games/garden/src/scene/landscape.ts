@@ -1,4 +1,5 @@
 import { inSecondaryCottage } from '../secondary-cottage';
+import { CHERRY, speciesTree } from './species-trees';
 import { COTTAGE_WIDE_FOOTPRINT, inCottage } from '../layout';
 import { BufferGeometry, Group, InstancedMesh, LineBasicMaterial, LineLoop, Mesh, Object3D, Vector3 } from 'three';
 import { LANDSCAPE, GRASS_PATCH_SIZE, grassPatchId, landscapeBlocked, landscapeItem, landscapePosition, sceneryThinned, type LandscapeItem } from '../landscape';
@@ -80,13 +81,14 @@ export class Landscape {
         flowerClump(g, new Rand(11 + color), 0, 0, 0, 1, ['#fffaf0', '#f28fae', '#a98adb', '#ffd257'][color], (['daisy', 'cup', 'spire', 'star'] as const)[color]));
     }
     const winter = season === 'winter';
-    const BLOSSOM = ['#f2b8c6', '#f6c9d3', '#eaa3b6', '#f9dbe1'], GOLDEN = ['#e7b545', '#f0c862', '#d99d34', '#f4d88a'];
+    const GOLDEN = ['#e7b545', '#f0c862', '#d99d34', '#f4d88a'];
     for (const item of LANDSCAPE.filter((x) => x.kind === 'tree')) {
       const kinds: Group[] = [];
       for (let v = 0; v < 4; v++) {
         const geo = new Geo(), r = new Rand(item.seed + v);
         if (v === 1) art.cypress(geo, r, 0, 0, item.size * 1.1, winter);
-        else art.tree(geo, r, 0, 0, item.size * (v ? 0.9 : 1), v === 2 ? BLOSSOM : v === 3 ? GOLDEN : leaves, winter);
+        else if (v === 2) speciesTree(geo, r, { kind: 'sakura', season, leaves: CHERRY, stage: 2, size: item.size * 1.5 });
+        else art.tree(geo, r, 0, 0, item.size * (v ? 0.9 : 1), v === 3 ? GOLDEN : leaves, winter);
         const tree = geo.toGroup();
         tree.position.set(item.x, item.y ?? 0, item.z);
         tree.userData.landscape = item.id;

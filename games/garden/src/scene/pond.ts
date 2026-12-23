@@ -5,7 +5,8 @@
 // invisible lid at ground level marks the opening (only where nothing nearer covers it), then the basin's
 // inside faces draw there ignoring the ground's depth, then fish, reeds and food draw normally inside.
 import { Geo, P, Rand, type V3 } from './artisan';
-import { tree } from './scenery';
+import { plantingSeason } from './planting';
+import { CHERRY, speciesTree } from './species-trees';
 import { POND_CENTER, POND_FALL_ANGLE, pondCenter, pondPoint, type PondShape } from '../home-expansion';
 import { loadModel } from '../loading';
 import { manorBoardwalk, manorWaterfallShore, pondShorePoint } from './manor-landscape';
@@ -192,7 +193,7 @@ export class Pond {
       if (i % 3 === 0) geo.ell(blossom.x + Math.cos(a) * .32, .33, blossom.z + Math.sin(a) * .28, .06, .05, .06, random.choice([P.white, P.pink]), 6, 3);
     }
     }
-    tree(geo, random, blossom.x, blossom.z, full ? .42 : this.small ? .30 : .34, ['#f2b8c6', '#f6c9d3', '#eaa3b6', '#f9dbe1'], false, this.small ? .17 : .28);
+    speciesTree(geo, random, { kind: 'sakura', season: plantingSeason(), leaves: CHERRY, stage: 2, size: full ? .68 : this.small ? .48 : .55, at: [blossom.x, this.small ? .17 : .28, blossom.z], bare: true });
     shore.add(geo.toGroup({ receive: true }));
     this.manorArt.add(shore, walk);
 

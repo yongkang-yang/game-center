@@ -53,6 +53,10 @@ export class Geo {
     if (f) { a = f(a); b = f(b); c = f(c); }
     arr.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
   }
+  /** Adds everything another Geo holds. */
+  merge(other: Geo) {
+    for (const [color, a] of other.g) for (let i = 0; i < a.length; i += 9) this.tri([a[i], a[i + 1], a[i + 2]], [a[i + 3], a[i + 4], a[i + 5]], [a[i + 6], a[i + 7], a[i + 8]], color);
+  }
   poly(points: V3[], color: string) { for (let i = 1; i < points.length - 1; i++) this.tri(points[0], points[i], points[i + 1], color); }
   quad(a: V3, b: V3, c: V3, d: V3, color: string) { this.poly([a, b, c, d], color); }
   append(geo: BufferGeometry, color: string) {

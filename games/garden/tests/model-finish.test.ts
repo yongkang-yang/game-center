@@ -5,7 +5,6 @@ import { paneGeometry, PANES } from '../src/scene/night-windows';
 import { farSnow, farTropical, farVolcano } from '../src/scene/far-isles';
 import { critterModel } from '../src/scene/critters';
 import { bees, butterfly, flock } from '../src/scene/props';
-import { treeModel } from '../src/scene/trees';
 
 // Which files are repainted
 for (const keep of ['./models/manor/cottage-lv3.glb', '/garden/models/pets/rabbit.glb', './models/farm/cow.glb', './models/dog/dog.glb', 'nothing.glb']) assert.equal(finishFor(keep), null, `${keep} keeps its own paint`);
@@ -42,7 +41,6 @@ const measure = (o: Object3D) => { let tris = 0; o.traverse(n => { if (!(n insta
 for (const [name, panes] of Object.entries(PANES)) assert.ok(measure(paneGeometry(panes).toGroup()) < 800, `${name} panes`);
 for (const isle of [farVolcano(), farSnow(), farTropical(.4)]) assert.ok(measure(isle.toGroup()) < 2500, 'distant islands stay light');
 for (const kind of ['aphids', 'weeds', 'snail', 'mildew', 'rabbit', 'squirrel'] as const) assert.ok(measure(critterModel(kind, 7, .6)!) < 5000, `${kind} budget`);
-for (const kind of ['sakura', 'maple', 'orange'] as const) for (const stage of [0, 1, 2] as const) assert.ok(measure(treeModel(kind, stage, 3, 'autumn')) < 6000, `${kind} budget`);
 
 // What World animates by name
 const b = butterfly('#ffffff');

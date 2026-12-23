@@ -49,7 +49,7 @@ import { DogObservation, type DogObservationSuggestion } from './dog-observation
 import { safeDogCamera } from './dog-camera-safety';
 import { Post } from './post';
 import { Debris } from './debris';
-import { treeModel, treeTop, TREE_MODEL_SCALE, prepareTreeModel } from './trees';
+import { plantedTree, treeTop } from './trees';
 import { cachedModel } from './model-cache';
 import { Blackboard, Fireworks } from './blackboard';
 import { Mailbox } from './mailbox';
@@ -1371,12 +1371,10 @@ export class World {
   private problemsReady = false;
   private treeShake = new Map<string, number>();
   private petalFx: { m: Mesh; v: Vector3; t: number; spin: number; ground?: number }[] = [];
-  private treeList: Parameters<World['setTrees']>[0] = [];
   setTrees(list: { id: string; kind: TreeKind; island?: IslandId; x: number; z: number; stage: 0 | 1 | 2; ready: boolean }[]) {
     const key = this.homeTerrainLevel + ':' + list.map((t) => `${t.id}:${t.stage}:${t.ready ? 1 : 0}:${t.island ?? HOME}:${t.x}:${t.z}`).join('|');
     if (this.trees.userData.key === key) return;
-    this.trees.userData.key = key; this.treeList = list;
-    const redo = () => { this.trees.userData.key = ''; this.setTrees(this.treeList); };
+    this.trees.userData.key = key;
     const at = (t: { island?: IslandId; x: number; z: number }) => toWorld(manorIslandPose(t.island ?? HOME, this.homeTerrainLevel), t.x, t.z);
     this.seasonFx?.setTrees(list.map((t) => ({ x: at(t).x, z: at(t).z, stage: t.stage, kind: t.kind })));
     this.clearGroup(this.trees);
@@ -1384,10 +1382,7 @@ export class World {
       const holder = new Group();
       const point = at(t);
       holder.position.set(point.x, point.y + placementElevation(t.island ?? HOME, t.x, t.z), point.z);
-      // grown and young trees use the models in every season (winter adds snow cover on the canopy); saplings stay code-built
-      const glb = t.stage ? cachedModel(`trees/${t.kind}`, redo, (o) => prepareTreeModel(o, t.kind, this.season)) : null;
-      const m = glb ? glb.clone(true) : treeModel(t.kind, t.stage, t.id.length * 31 + t.id.charCodeAt(0), this.season);
-      if (glb) m.scale.setScalar(TREE_MODEL_SCALE[t.stage]);
+      const m = plantedTree(t.kind, t.stage, t.id.length * 31 + t.id.charCodeAt(0), this.season);
       m.rotation.y = (t.id.charCodeAt(t.id.length - 1) % 12) * 0.5;
       holder.add(m);
       if (t.ready) {
@@ -1509,16 +1504,8 @@ export class World {
     this.ghost.traverse((o) => { const m = o as Mesh; if (m.isMesh) (m.material as MeshStandardMaterial).emissive?.set(ok ? '#1a4010' : '#601010'); });
   }
 
-  /** The same model `setTrees` shows for this kind and stage (the code-built one until the model has loaded). */
-  private treeGhost(kind: TreeKind, stage: 0 | 1 | 2) {
-    const glb = stage ? cachedModel(`trees/${kind}`, () => {}, (o) => prepareTreeModel(o, kind, this.season)) : null;
-    if (!glb) return treeModel(kind, stage, 1, this.season);
-    const m = glb.clone(true);
-    m.scale.setScalar(TREE_MODEL_SCALE[stage]);
-    const holder = new Group();
-    holder.add(m);
-    return holder;
-  }
+  /** The same model `setTrees` shows for this kind and stage. */
+  private treeGhost(kind: TreeKind, stage: 0 | 1 | 2) { return plantedTree(kind, stage, 1, this.season); }
 
   spotPosition(id: string) {
     const spot = SPOT_POS[id];

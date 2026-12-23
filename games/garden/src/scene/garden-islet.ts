@@ -7,6 +7,7 @@ import * as art from './scenery';
 import { IVY, ivyLeaf, starFlower } from './island-mesh';
 import { flowerDrift, layPath, paveStones, type PavingStone } from './planting';
 import type { Season } from './scenery';
+import { CHERRY, speciesTree } from './species-trees';
 
 export { flowerDrift };
 
@@ -14,7 +15,7 @@ export function gardenIslet(season: Season, leaves: string[]) {
   const ground = new Geo(), detail = new Geo(), r = new Rand(23), winter = season === 'winter';
   art.island(ground, gardenIsletOutline, 0, 0, 0, 3.2, 23, season, { vines: 12, pillars: 10, stones: 16,
     keepOut: (x, z) => Math.hypot(x + 1.05, z - 2.95) < .95 }); // the bridge landing stays open
-  art.tree(detail, r, AT.sakura.x, AT.sakura.z, .62, ['#f4b4c6', '#f8cad6', '#ea9eb4', '#fcdde5'], false);
+  speciesTree(detail, r, { kind: 'sakura', season, leaves: CHERRY, stage: 2, size: .96, at: [AT.sakura.x, 0, AT.sakura.z] });
   art.tree(detail, r, AT.tree.x, AT.tree.z, .34, leaves, winter);
 
   const mid = (AT.archLeft.x + AT.archRight.x) / 2, half = (AT.archRight.x - AT.archLeft.x) / 2, az = AT.archLeft.z;

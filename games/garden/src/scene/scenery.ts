@@ -388,16 +388,28 @@ export function lobe(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, snow = false, 
 }
 /** A crown's lobe: centre and half sizes. */
 export interface Lobe { c: V3; rad: V3 }
+/** Whether a point on `own` lies inside a neighbouring lobe. */
+const buried = (lobes: readonly Lobe[], p: V3, own: Lobe) => lobes.some(l => l !== own && ((p[0] - l.c[0]) / l.rad[0]) ** 2 + ((p[1] - l.c[1]) / l.rad[1]) ** 2 + ((p[2] - l.c[2]) / l.rad[2]) ** 2 < 1);
 /** Loose leaves over a crown, so its outline breaks up into foliage. Points buried in a neighbouring lobe are skipped. */
 export function crownLeaves(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp, size: number, perLobe: number, snow = false) {
-  const inside = (p: V3, own: Lobe) => lobes.some(l => l !== own && ((p[0] - l.c[0]) / l.rad[0]) ** 2 + ((p[1] - l.c[1]) / l.rad[1]) ** 2 + ((p[2] - l.c[2]) / l.rad[2]) ** 2 < 1);
   for (const l of lobes) for (let i = 0; i < perLobe; i++) {
     const y = r.uniform(-.75, .98), a = r.uniform(0, 6.283), q = Math.sqrt(1 - y * y), d: V3 = [q * Math.cos(a), y, q * Math.sin(a)];
     const under = y < 0 ? .84 : 1, at: V3 = [l.c[0] + d[0] * l.rad[0], l.c[1] + d[1] * l.rad[1] * under, l.c[2] + d[2] * l.rad[2]];
     const t = a + r.uniform(-1.2, 1.2), droop = r.uniform(-.9, -.45), turn = Math.sqrt(1 - droop * droop);
-    if (inside(at, l)) continue;
+    if (buried(lobes, at, l)) continue;
     const lit = Math.max(1, Math.min(4, Math.round(y * 1.4 + 2.4 + r.uniform(-.6, .6)))), white = snow && y > .45;
     ivyLeaf(g, at, [Math.cos(t) * turn, droop, Math.sin(t) * turn], d, size * r.uniform(.75, 1.25), white ? SNOW : ramp[lit], white ? SNOW : ramp[lit - 1]);
+  }
+}
+/** Blossom all over a crown in flower: nearly white in the sun, the crown's own pink in the shade. */
+function crownBlossom(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp, size: number) {
+  const n = 150, pale = [ramp[2], ramp[3], ramp[4], '#fdeaf0', '#fff4f6'];
+  for (const l of lobes) for (let i = 0; i < n; i++) {
+    const y = 1 - 1.8 * (i + .5) / n, a = i * 2.399963 + r.uniform(-.12, .12), q = Math.sqrt(1 - y * y), d: V3 = [q * Math.cos(a), y, q * Math.sin(a)];
+    const at: V3 = [l.c[0] + d[0] * l.rad[0], l.c[1] + d[1] * l.rad[1] * (y < 0 ? .84 : 1), l.c[2] + d[2] * l.rad[2]];
+    if (buried(lobes, at, l)) continue;
+    const lit = Math.max(0, Math.min(4, Math.round(y * 1.5 + 2.2 + r.uniform(-.7, .7))));
+    starFlower(g, r, [at[0] + d[0] * .012, at[1] + d[1] * .012, at[2] + d[2] * .012], d, size * r.uniform(.8, 1.15), pale[lit], '#e07a9c');
   }
 }
 /**
@@ -407,7 +419,7 @@ export function crownLeaves(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp,
  */
 export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leaves: string[], snow = false, y = 0): Lobe[] {
   const r = new Rand(Math.floor(outer.random() * 4294967296)); // one draw from the caller, so its later layout is stable
-  const ramp = leafRamp(r.choice(leaves));
+  const base = r.choice(leaves), ramp = leafRamp(base), tint = new Color(base), inFlower = tint.b > tint.g; // a pink tree is one in flower
   const bark = P.wood, barkDark = P.wooddark;
   g.cyl([x, y, z], [x + 0.03 * s, y + 1.35 * s, z], 0.3 * s, bark, 9, 0.2 * s);
   for (let k = 0; k < 6; k++) {
@@ -433,7 +445,8 @@ export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leave
     crown([x + Math.cos(a) * 0.65 * s, cy + 0.6 * s, z + Math.sin(a) * 0.65 * s * 0.9], [sz, sz * 0.78, sz]);
   }
   crown([x, cy + 1.05 * s, z], [0.8 * s, 0.55 * s, 0.76 * s]);
-  crownLeaves(g, r, crowns, ramp, .2 * s, 95, snow);
+  if (inFlower) crownBlossom(g, r, crowns, ramp, .14 * s);
+  else crownLeaves(g, r, crowns, ramp, .2 * s, 95, snow);
   return crowns;
 }
 

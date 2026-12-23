@@ -1,4 +1,4 @@
-// Yongkang's AI models for decorations and the trees you plant (models/decor/*.glb, models/trees/*.glb), loaded the
+// Yongkang's AI models for decorations (models/decor/*.glb), loaded the
 // first time one is needed — never part of the start-up wait. Until a model has arrived (or if it can't load) the
 // caller keeps showing its code-built version. Clones share the loaded geometry (`userData.shared`, never disposed).
 import type { Mesh, Object3D } from 'three';
