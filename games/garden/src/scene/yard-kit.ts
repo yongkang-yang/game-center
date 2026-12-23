@@ -141,3 +141,10 @@ export function scaffold(g: Geo, hx = 1, z0 = -.7, z1 = .75, h = 1.45) {
   for (const x of [-hx, hx]) for (const y of [.62, 1.22]) g.cyl([x, y, z0 - .06], [x, y, z1 + .06], .024, P.woodmid, 5);
   g.box(0, .64, z1 - .1, hx * 2, .035, .24, '#d9aa70'); g.box(0, 1.24, z0 + .1, hx * 2, .035, .24, '#d9aa70');
 }
+export const ROCK = ['#a07a5e', '#8f6c55', '#b08a6a'], TURF = ['#6fae3f', '#7dbb49'];
+/** A shelf of rock under a paved strip, centred at (x, z): deeper in the middle, with turf along both long edges. */
+export function rockShelf(g: Geo, r: Rand, x0: number, z: number, length: number, half: number, top: number, spare: (x: number, side: number) => boolean = () => false) {
+  const n = Math.round(length / .77), step = length / n;
+  for (const k of range(n)) { const x = -length / 2 + step * (k + .5), t = Math.abs(x) / (length * .9), depth = half * (1 - t) + r.uniform(-.1, .15); g.ell(x0 + x, top - .04 - depth * .62, z + r.uniform(-.12, .12), step * .8, depth * .7, half * (.9 - t * .2), r.choice(ROCK), 7, 4); }
+  const m = Math.round(length / .63); for (const k of range(m)) for (const s of [-1, 1]) { const x = x0 - length / 2 + length / m * (k + .5); if (!spare(x, s)) g.ell(x, top + .02, z + s * half, .4, .11, .2, r.choice(TURF), 7, 3); }
+}

@@ -1,7 +1,7 @@
 // Real window panes for the supplied buildings whose windows are only paint. Each pane sits just proud of the painted
 // glass, inside its stone reveal, and lights up with the garden's lamps. Positions are measured in glTF space from
 // both detail levels, so one set serves either.
-import type { Group, Material } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Mesh, type Group, type Material, type Object3D } from 'three';
 import { Geo, P, type V3 } from './artisan';
 
 export interface Pane {
@@ -61,4 +61,29 @@ export function addPanes(model: Group | { add(o: Group): unknown }, name: keyof 
   panes.name = `${name}-panes`;
   model.add(panes);
   return panes;
+}
+
+/** Window blue as painted on the supplied airport models: clearly bluer and greener than it is red (a slate-blue roof is not). */
+const isGlass = (r: number, g: number, b: number) => g - r > .08 && b - r > .13 && b > g * .92 && r < b * .4;
+/**
+ * The painted window glass of a model as a mesh of its own, so it can light up at night. It follows the model's
+ * surface exactly; the material needs a polygon offset. Undefined when the model has no such glass.
+ */
+export function glassOf(model: Object3D, material: Material): Mesh | undefined {
+  const at: number[] = [];
+  model.updateWorldMatrix(true, true); const inverse = model.matrixWorld.clone().invert();
+  model.traverse(o => {
+    if (!(o instanceof Mesh)) return;
+    const p = o.geometry.getAttribute('position'), c = o.geometry.getAttribute('color'), index = o.geometry.getIndex(); if (!c) return;
+    const m = inverse.clone().multiply(o.matrixWorld), v = o.position.clone(), n = index ? index.count : p.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      const ids = [i, i + 1, i + 2].map(k => index ? index.getX(k) : k), mean = (f: (k: number) => number) => (f(ids[0]) + f(ids[1]) + f(ids[2])) / 3;
+      if (!isGlass(mean(k => c.getX(k)), mean(k => c.getY(k)), mean(k => c.getZ(k)))) continue;
+      for (const k of ids) { v.fromBufferAttribute(p, k).applyMatrix4(m); at.push(v.x, v.y, v.z); }
+    }
+  });
+  if (!at.length) return;
+  const geometry = new BufferGeometry(); geometry.setAttribute('position', new Float32BufferAttribute(at, 3)); geometry.computeVertexNormals();
+  const mesh = new Mesh(geometry, material); mesh.name = 'night-glass'; mesh.castShadow = mesh.receiveShadow = false;
+  return mesh;
 }

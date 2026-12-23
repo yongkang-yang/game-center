@@ -32,7 +32,7 @@ import {
   Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
   bloomsLeftOf, CROPS, cropOf, cropOpen, homeLevel, stageName, LEVEL_NAMES,
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, fishFeedsLeft, fishFeedNeed, FISH_FEED_HOURS, POND, ALL, PROBLEMS, HAPPENINGS, LEGACY_CAT_VISIT, legacyCatVisitActive, problemsAt,
-  FISH, fishOf, fishCapacity, DECOR, SHOP_DECOR, decorOf, have, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
+  FISH, fishOf, fishCapacity, decorGap, DECOR, SHOP_DECOR, decorOf, have, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
   NOTE_AREA_R, NOTE_DECOYS, MAX_HIDDEN_NOTES, noteAreaCentre, noteAreas, noteSpotIsland, noteCircles, noteCircleAt, toWorld, type NoteCircle, HOME, FLOWER_ISLET, type IslandId,
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, hiddenManorScenery, landscapeClearReason, landscapeCleanup, regrown, treeVariants,
@@ -909,7 +909,7 @@ const decorOk = (x: number, z: number) => {
   };
   return decorSpotOk(x, z, garden, petDecorRadius(decorKind as DecorKind) + .16)
     && petPropsClear(garden, x, z, petDecorRadius(decorKind as DecorKind))
-    && !garden.decor.some(d => tooClose(d, .7))
+    && !garden.decor.some(d => tooClose(d, decorGap(d.kind, decorKind as DecorKind)))
     && !garden.trees.some(t => tooClose(t, .9));
 };
 

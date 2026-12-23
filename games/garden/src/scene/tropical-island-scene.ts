@@ -9,19 +9,17 @@ import { tropicalFlight } from '../tropical-flight';
 import { loadModel } from '../loading';
 import { Geo, P, Rand, range } from './artisan';
 import { farTropical } from './far-isles';
-import { goodsPile, scaffold, stakedPlot } from './yard-kit';
+import { ROCK, goodsPile, rockShelf, scaffold, stakedPlot } from './yard-kit';
 import { badge } from './props';
 
 interface ModelRegion { root: Group; revision: number; key: string }
 const region = (): ModelRegion => ({ root: new Group(), revision: 0, key: '' });
 const point = (p: { x: number; y: number; z: number }) => new Vector3(p.x, p.y, p.z);
 /** Geo uses shared artisan materials by default; these meshes belong to one disposable region. */
-/** The strip rests on a shelf of rock growing out of the island, with turf along its foot and lamps on its edge. */
+/** The strip rests on a shelf of rock growing out of the island, with lamps on its edge. */
 function flightLedge(g: Geo) {
-  const r = new Rand(226), rock = ['#a07a5e', '#8f6c55', '#b08a6a'], turf = ['#6fae3f', '#7dbb49'];
-  for (const k of range(13)) { const x = -4.6 + k * .77, depth = 1.15 * (1 - Math.abs(x) / 9) + r.uniform(-.1, .15); g.ell(x, -.12 - depth * .62, TROPICAL_STRIP_Z - .15 + r.uniform(-.12, .12), .62, depth * .7, .98 - Math.abs(x) * .03, r.choice(rock), 7, 4); }
-  for (const k of range(8)) { const x = -3.6 + k * 1.03; g.ell(x, -.5 - r.uniform(0, .2), 4.75 + r.uniform(-.15, .15), .75, .62, .8, r.choice(rock), 7, 4); }
-  for (const k of range(16)) { const x = -4.7 + k * .63; g.ell(x, -.02, TROPICAL_STRIP_Z - 1.12 + r.uniform(-.06, .06), .42, .12, .3, r.choice(turf), 7, 3); g.ell(x, -.05, TROPICAL_STRIP_Z + 1.1, .4, .1, .16, r.choice(turf), 7, 3); }
+  const r = new Rand(226); rockShelf(g, r, 0, TROPICAL_STRIP_Z, 10, 1.12, -.08);
+  for (const k of range(8)) { const x = -3.6 + k * 1.03; g.ell(x, -.5 - r.uniform(0, .2), 4.75 + r.uniform(-.15, .15), .75, .62, .8, r.choice(ROCK), 7, 4); }
   for (const s of [-1, 1]) for (const k of range(7)) { const x = -4.65 + k * 1.55, z = TROPICAL_STRIP_Z + s * 1.0; g.cyl([x, .12, z], [x, .2, z], .045, '#6c6a60', 6); g.ell(x, .235, z, .05, .05, .05, P.window, 6, 4); }
 }
 function ownedGeo(geo: Geo) {
@@ -116,7 +114,9 @@ export class TropicalIslandScene {
     apron.box(x, -.06, 0, CARGO_APRON.width, .06, CARGO_APRON.depth, '#85928a');
     // The connector meets the runway edge without overlapping the marked pavement.
     apron.box(x, -.12, CARGO_CONNECTOR.zOffset, CARGO_APRON.width, .12, CARGO_CONNECTOR.depth, '#85928a');
-    for (const brace of [x - 3.5, x + 3.5]) apron.cyl([brace, -1.1, 2.1], [brace, -.24, -.8], .1, '#a8a392', 6);
+    // The apron stands on a shelf of the airport's rock; the side toward the runway stays clear for taxiing.
+    rockShelf(apron, new Rand(228), x, 0, CARGO_APRON.width, CARGO_APRON.depth / 2, -.24, (_x, side) => side > 0);
+    for (const k of range(6)) for (const [px, pz] of [[x - CARGO_APRON.width / 2 + .6 + k * (CARGO_APRON.width - 1.2) / 5, -CARGO_APRON.depth / 2 + .1]]) { apron.cyl([px, 0, pz], [px, .08, pz], .045, '#6c6a60', 6); apron.ell(px, .115, pz, .05, .05, .05, P.window, 6, 4); }
     root.add(ownedGeo(apron));
     const lamp = new PointLight('#ffe0ad', 0, 9, 1.8);
     lamp.position.set(x, 2.4, 0.2);

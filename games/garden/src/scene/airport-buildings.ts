@@ -2,8 +2,10 @@ import { Group, Mesh, MeshStandardMaterial, PointLight, Texture, type Object3D }
 import type { Garden } from '../sim';
 import { isBuilt } from '../expansion';
 import { loadModel } from '../loading';
+import { rockShelf } from './yard-kit';
+import { glassOf } from './night-windows';
 import { badge } from './props';
-import { Geo, P } from './artisan';
+import { Geo, P, Rand } from './artisan';
 
 export const AIRPORT_BUILDING_PADS = {
   terminal: { x: -1.4, y: .17, z: 5.95, width: 4.98, depth: 2.42, marker: '航' },
@@ -27,11 +29,14 @@ export class AirportBuildings {
       }
     } });
   }
+  private glass: Mesh[] = [];
+  private night = false;
   update(g: Garden, close: boolean, low: boolean, night: boolean) {
+    if (night !== this.night) { this.night = night; for (const pane of this.glass) pane.visible = night; }
     const parts = (['terminal', 'tower', 'hangar'] as const).filter(id => isBuilt(g, `airport_${id}`));
     const key = close ? JSON.stringify([parts, low]) : '';
     if (key !== this.key) {
-      this.key = key; this.revision++; this.dispose(this.group); this.group.clear(); this.lamps = [];
+      this.key = key; this.revision++; this.dispose(this.group); this.group.clear(); this.lamps = []; this.glass = [];
       const revision = this.revision;
       if (close) for (const id of parts) {
         const root = new Group(), pad = AIRPORT_BUILDING_PADS[id]; root.name = `airport-${id}-mount`;
@@ -41,6 +46,8 @@ export class AirportBuildings {
         if (id === 'hangar') {
           // The apron addition is part of the hangar site, with a taxiway alongside the existing apron.
           foundation.box(-.08, -.33, .15, 4.4, .33, 3.9, '#b6baa5');
+          // its far corner reaches past the turf, so rock carries it
+          rockShelf(foundation, new Rand(229), -.08, .1, 4, 1.75, -.33, () => true);
           foundation.box(-.08, -.025, 1.77, 4.4, .026, .46, '#85928a');
           foundation.box(0, .003, 1.76, .05, .014, .44, '#ead39c');
         }
@@ -69,6 +76,8 @@ export class AirportBuildings {
           marker.visible = false;
           if (placeholder) { placeholder.removeFromParent(); this.dispose(placeholder); }
           root.add(scene);
+          const glass = glassOf(scene, new MeshStandardMaterial({ color: '#ffdc9a', emissive: '#ffb65e', emissiveIntensity: .7, roughness: .6, flatShading: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+          if (glass) { glass.visible = this.night; scene.add(glass); this.glass.push(glass); }
         }).catch(() => { /* A failed decoration keeps the existing airport interaction available. */ });
       }
     }
