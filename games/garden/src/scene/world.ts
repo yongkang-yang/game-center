@@ -1842,6 +1842,11 @@ export class World {
     this.loc = ok ? { lat: lat!, lon: lon! } : null;
     this.applyTime(true);
   }
+  /** How bright the sky looks behind text, 0 black .. 1 white. */
+  get skyBrightness() {
+    const lum = (c: Color) => { const [r, g, b] = c.getStyle().match(/[\d.]+/g)!.map(Number); return (r * 0.299 + g * 0.587 + b * 0.114) / 255; };
+    return (lum(this.skyMat.uniforms.top.value) + lum(this.skyMat.uniforms.horizon.value)) / 2;
+  }
   get night() { const { sr, ss } = this.solar(); const h = this.hour; return h >= ss + 1.5 || h < sr - 0.5; }
 
   /** Low-end mode: lower resolution, smaller shadows, cheaper sea. */

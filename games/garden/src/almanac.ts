@@ -10,6 +10,8 @@ export function poemOf(name: string, year: number): Poem {
   const list = POEMS[name], shift = SOLAR_TERMS.findIndex(t => t.name === name) + 1;
   return list[(year + shift) % list.length];
 }
+/** The lines of a poem as columns of vertical writing, which carry no closing punctuation. */
+export const verseLines = (text: string) => text.split(/[，。？]/).filter(Boolean);
 /** Today's occasions, the festival first. `dayOf` numbers the garden's local days (days since 1970). */
 export function occasionsOn(t: number, dayOf: (t: number) => number): Occasion[] {
   const day = dayOf(t), year = new Date(day * 86_400_000).getUTCFullYear(), out: Occasion[] = [];

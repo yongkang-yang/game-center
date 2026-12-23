@@ -40,7 +40,7 @@ import {
   CHALK_COLORS, CHALK_SIZES, CHALK_W, CHALK_H, MAX_CHALK_POINTS, MAX_CHALK_STROKES, type ChalkStroke,
   TREES, treeOf, saplingName, canWater, waterHours, WATERINGS_PER_BLOOM, treeAge, treeShakeReady, treeSpotOk, treeMoveOk, shakePetals, TreeKind, MAX_TREES, PETS_COUNTED, PLAYS_COUNTED, wxz, projectOf, shownIslands, type Island,
 } from './sim';
-import { occasionsOn, type Occasion } from './almanac';
+import { occasionsOn, verseLines, type Occasion } from './almanac';
 import { daylightText, termFor } from './solar-terms';
 import { dayMinutes } from './solar';
 import { previewDate } from './preview-date';
@@ -2292,23 +2292,30 @@ function sunHtml(g: Garden) {
   const next = s.days ? `下一个节气是${s.term.name}，${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日。` : '';
   return `${occasions(g).map(occasionHtml).join('')}${long || next ? `<p class="sun-line">${long ? `${long}。` : ''}${next}</p>` : ''}`;
 }
-/** The first time someone comes in on a festival or solar term, its name and a poem float over the garden for a while.
- *  They never block it: play goes on underneath, and a click or Escape lets them drift away. A previewed day always shows them. */
+/** The first time someone comes in on a festival or solar term, its name and a poem are written down the sky, like an
+ *  inscription on a painting. They never block the garden: play goes on underneath, and a click or Escape lets them
+ *  fade early. A previewed day always shows them. */
 let verseTimer: ReturnType<typeof setTimeout> | undefined, verseSince = 0;
 function greetDay() {
-  if (!garden || showcase.active || operator.active) return;
+  if (!garden || showcase.active || operator.active || !occasions(garden).length) return;
+  if (!$('loading').classList.contains('gone')) { clearTimeout(verseTimer); verseTimer = setTimeout(greetDay, 400); return; }
   const list = occasions(garden), key = `garden:day:${code}:${me}`, today = String(dayOf(garden, calendarNow()));
-  if (!list.length || document.querySelector('.modal:not([hidden])')) return;
+  if (document.querySelector('.modal:not([hidden])')) return;
   if (!previewDay) {
     try { if (localStorage.getItem(key) === today) return; localStorage.setItem(key, today); } catch { return; }
   }
-  const [first, ...rest] = list, el = $('dayVerse');
-  el.innerHTML = `<h2>今天是${first.name}</h2><p>${first.line}${rest.map((o) => `今天也是${o.name}。`).join('')}</p>${poemHtml(first)}`;
-  el.classList.remove('out');
-  el.hidden = false;
-  verseSince = performance.now();
-  clearTimeout(verseTimer);
-  verseTimer = setTimeout(endVerse, 16_000);
+  const [first, ...rest] = list, [text, poet, title] = first.poem, el = $('dayVerse');
+  const columns = [...verseLines(text).map((s) => `<span>${s}</span>`), `<cite>${poet}《${title}》</cite>`];
+  el.innerHTML = `<h2>${first.name}</h2>${rest.map((o) => `<small>又逢${o.name}</small>`).join('')}<p>${columns.join('')}</p>`;
+  // the brush fonts are small; if they are slow or missing, the system's own Kaiti takes over
+  void Promise.race([Promise.all([document.fonts.load('60px "Duet Garden Brush"', first.name), document.fonts.load('30px "Duet Garden Kai"', text)]), new Promise((done) => setTimeout(done, 1500))]).catch(() => {}).then(() => {
+    el.classList.toggle('light', world.skyBrightness < 0.55);
+    el.classList.remove('out');
+    el.hidden = false;
+    verseSince = performance.now();
+    clearTimeout(verseTimer);
+    verseTimer = setTimeout(endVerse, 16_000);
+  });
 }
 function endVerse() {
   const el = $('dayVerse');

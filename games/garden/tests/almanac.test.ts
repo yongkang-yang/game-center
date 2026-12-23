@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { occasionsOn, poemOf } from '../src/almanac';
 import { DATES, FESTIVALS, festivalOn } from '../src/festivals';
 import { POEMS } from '../src/poems';
@@ -51,4 +52,9 @@ assert.deepEqual([boardToday(g, at).big, boardToday(g, at).sub], ['第 172 天',
 g.memos.push({ id: 'b', title: '小甲', date: '1999-06-21', kind: 'birthday' });
 assert.equal(boardToday(g, at).sub, '小甲 生日快乐 · 今天夏至');
 assert.equal(boardToday(g, at).theme, 'birthday');
+// The bundled brush and Kai fonts hold only the characters below; run scripts/verse-fonts.sh after changing a name or a poem.
+const glyphs = JSON.parse(readFileSync(new URL('../scripts/verse-glyphs.json', import.meta.url), 'utf8')) as { brush: string; kai: string };
+const names = [...SOLAR_TERMS.map(t => t.name), ...count.keys()].join('');
+for (const ch of names) assert.ok(glyphs.brush.includes(ch), `brush font lacks ${ch}`);
+for (const ch of names + '又逢《》' + Object.values(POEMS).flat(2).join('')) assert.ok(glyphs.kai.includes(ch), `Kai font lacks ${ch}`);
 console.log('almanac ok');
