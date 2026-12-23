@@ -5,7 +5,7 @@ import type { Garden } from './sim.js';
 import { GardenError } from './sim.js';
 import { hasIndustry, FACTORIES, ordersFor, type FactoryOrder } from './industry.js';
 import { remainingConstruction } from './expansion.js';
-import { have, store, take, isMaterial, freeSP, stockSP, reserveInbound, releaseInbound, inboundOf, SP,
+import { have, store, take, isMaterial, freeSP, capacity as storageCapacity, stockSP, reserveInbound, releaseInbound, inboundOf, SP,
   type MaterialId, type Stock, type Warehouse } from './materials.js';
 import { type Account } from './economy.js';
 import { ledgerProduction, ledgerTransfer, recordStorage } from './warehouse.js';
@@ -16,6 +16,8 @@ export const LEG_MS = 30 * 60_000;
 export const TRAIN_SP = [16, 32, 64] as const;
 /** Factory station buffer (allocated + in transit + at the factory), in shared SP. */
 export const DEPOT_SP = 160;
+/** Share of the central warehouse that raw surplus leaves free. */
+export const SURPLUS_HEADROOM = 0.15;
 export type RailDock = 'home' | 'factory';
 export interface RailTrip { id: number; from: RailDock; to: RailDock; departedAt: number; arrivesAt: number; cargo: Stock }
 export interface Railway {
@@ -84,6 +86,8 @@ function factoryLoad(g: Garden, at: number): { stock: Stock; raw: Stock; orders:
       Math.max(0, have(g.railway.depot, id) - (needed[id] ?? 0)), Math.floor(Math.min(room, home) / SP[id]));
     if (n > 0) { raw[id] = n; stock[id] = (stock[id] ?? 0) + n; room -= n * SP[id]; home -= n * SP[id]; }
   }
+  // Surplus never takes the last shelves: finished goods, eggs and milk must still find room at the manor.
+  home = Math.max(0, home - Math.ceil(storageCapacity(g.warehouse) * SURPLUS_HEADROOM));
   // Return renewable volcanic mineral surplus on the same
   // automatic train after finished orders, so they cannot permanently crowd out refining.
   for (const id of ['ore', 'obsidian', 'sulfur'] as const) {

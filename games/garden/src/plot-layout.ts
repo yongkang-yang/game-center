@@ -26,8 +26,8 @@ export function plotPlace(i: number, terrainLevel = 1, finished = false): PlotPl
     // Four main plots sit at each bed's corners, with one of the islet's own plots in the middle.
     const [bx, bz] = ISLET_BEDS_LV3.centers[main ? Math.floor(i / 4) : i - MAIN];
     const slot = i % 4;
-    lx = bx + (main ? (slot % 2 - .5) * .72 : 0);
-    lz = bz + (main ? (Math.floor(slot / 2) - .5) * .72 : 0);
+    lx = bx + (main ? (slot % 2 - .5) * ISLET_BEDS_LV3.gap : 0);
+    lz = bz + (main ? (Math.floor(slot / 2) - .5) * ISLET_BEDS_LV3.gap : 0);
   } else {
     const k = i - MAIN;
     lx = (k % 2 - 0.5) * 0.98;

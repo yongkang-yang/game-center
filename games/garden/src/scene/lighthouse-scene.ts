@@ -1,8 +1,9 @@
 import { AdditiveBlending, ConeGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight, SphereGeometry } from 'three';
 import { loadModel, loadProgress } from '../loading';
 import { lighthouseStatus, type Lighthouse } from '../lighthouse';
-import { Geo, P } from './artisan';
-import { finishManorFacade } from './manor-model';
+import { Geo, P, GLOW_MAT } from './artisan';
+import { lampOilTank } from './fuel-works';
+import { addPanes } from './night-windows';
 import { keeperHut } from './scenery';
 
 /** Tower and keeper's cottage: the island and tree continue to belong to World.buildDistant(). */
@@ -66,16 +67,20 @@ export class LighthouseScene {
       } catch { /* Keep the fallback keeper hut if download/decode fails. */ }
     });
   }
+  /** Window glass of the tower and the keeper's cottage. */
+  private windows = GLOW_MAT.clone();
   private prepareKeeper(scene: Group) {
     const model = scene.clone(true);
     model.scale.setScalar(.96);
     model.traverse(o => {
       o.userData.lighthouse = true;
-      if (o instanceof Mesh) { finishManorFacade(o, true); o.castShadow = true; o.receiveShadow = true; }
+      if (o instanceof Mesh) { o.castShadow = true; o.receiveShadow = true; }
     });
+    addPanes(model, 'cottage-guest', this.windows).traverse(o => { o.userData.lighthouse = true; });
     return model;
   }
   private prepareTower(model: Group) {
+    addPanes(model, 'lighthouse', this.windows);
     model.traverse((o) => {
       if (!(o instanceof Mesh)) return;
       const prepare = (material: MeshStandardMaterial) => {
@@ -119,8 +124,9 @@ export class LighthouseScene {
       this.showTower();
     }).catch(() => { /* LOD or fallback keeper hut stays available. */ });
   }
-  sync(l: Lighthouse, now: number) {
-    this.state = l; this.offset = now - Date.now();
+  private managed = true;
+  sync(l: Lighthouse, now: number, managed = true) {
+    this.state = l; this.managed = managed; this.offset = now - Date.now();
     const key = `${l.tank}:${l.power}`;
     if (key === this.key) return;
     this.key = key;
@@ -128,13 +134,7 @@ export class LighthouseScene {
     this.propMaterials = [];
     const clear = (group: Group) => { for (const c of [...group.children]) { group.remove(c); c.traverse((o) => { const m = o as Mesh; m.geometry?.dispose(); }); } };
     clear(this.tank); clear(this.lenses);
-    const tank = new Geo(), height = .75 + .2 * l.tank;
-    tank.box(1.75, .02, .5, 1.4, .2, 1.25, P.stone);
-    tank.cyl([1.75, .22, .5], [1.75, .22 + height, .5], .58, P.tin2, 10);
-    for (const y of [.3, height]) tank.cyl([1.75, y, .5], [1.75, y + .07, .5], .6, P.metal2, 10);
-    tank.cyl([1.75, height + .22, .5], [1.75, height + .35, .5], .16, P.roof3, 8);
-    tank.cyl([1.2, .38, .5], [.85, .38, .5], .065, P.metal, 6);
-    tank.cyl([.85, .38, .5], [.85, .1, .5], .065, P.metal, 6);
+    const tank = lampOilTank(l.tank); this.tank.position.set(1.75, .1, .5);
     this.tank.add(tank.toGroup({ cast: false, receive: false }));
     const lens = new Geo();
     for (let k = 0; k < l.power; k++) lens.cyl([0, -.2 + k * .14, 0], [0, -.15 + k * .14, 0], .42 + l.power * .05, P.gold, 12);
@@ -152,10 +152,10 @@ export class LighthouseScene {
     });
   }
   update(t: number, night: boolean, badWeather: boolean) {
-    const s = this.state && lighthouseStatus(this.state, Date.now() + this.offset);
+    const s = this.state && lighthouseStatus(this.state, Date.now() + this.offset, this.managed);
     const visible = !!s?.lit && (night || badWeather);
     this.lighthouseLamp.visible = visible; this.beam.visible = visible;
-    const weak = s && s.fuel < 6 ? .25 : 1;
+    const weak = s && s.days < .6 ? .25 : 1;
     for (const material of this.modelLampMaterials) material.emissiveIntensity = visible ? weak * (.9 + .1 * Math.sin(t * 2)) : 0;
     (this.lighthouseLamp.material as MeshBasicMaterial).color.set(P.window2).multiplyScalar((.6 + .4 * Math.max(0, Math.sin(t * 2))) * weak);
     for (const { material, part } of this.propMaterials) material.emissiveIntensity = night ? part === 'tank' ? .055 : visible ? .12 * weak : .035 : 0;
@@ -163,5 +163,6 @@ export class LighthouseScene {
     this.beam.rotation.y = t * .32;
     (this.beam.material as MeshBasicMaterial).opacity = .045 * weak;
     this.keeperLight.intensity = night ? 1.4 : 0;
+    this.windows.emissiveIntensity = night ? 1.1 : .2;
   }
 }

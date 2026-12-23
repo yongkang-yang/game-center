@@ -3,7 +3,8 @@
 // everything collects into one vertex-coloured geometry (plus optional metal / glow parts) so a whole
 // scene piece is a single draw call.
 import {
-  BufferGeometry, BoxGeometry, CylinderGeometry, SphereGeometry, Color, Float32BufferAttribute, Quaternion, Vector3,
+  BufferAttribute,
+  BufferGeometry, BoxGeometry, CylinderGeometry, SphereGeometry, Color, Quaternion, Vector3,
   Mesh, MeshStandardMaterial, DoubleSide, Group, Material,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -44,6 +45,8 @@ export class Geo {
   g = new Map<string, number[]>();
   /** Optional per-vertex transform applied as triangles are added (for posing whole sub-parts). */
   xf: ((p: V3) => V3) | null = null;
+  /** Colours of dug earth, which get their own material so snow lies thinner on them. */
+  earth = new Set<string>();
 
   tri(a: V3, b: V3, c: V3, color: string) {
     let arr = this.g.get(color);
@@ -51,6 +54,10 @@ export class Geo {
     const f = this.xf;
     if (f) { a = f(a); b = f(b); c = f(c); }
     arr.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  }
+  /** Adds everything another Geo holds. */
+  merge(other: Geo) {
+    for (const [color, a] of other.g) for (let i = 0; i < a.length; i += 9) this.tri([a[i], a[i + 1], a[i + 2]], [a[i + 3], a[i + 4], a[i + 5]], [a[i + 6], a[i + 7], a[i + 8]], color);
   }
   poly(points: V3[], color: string) { for (let i = 1; i < points.length - 1; i++) this.tri(points[0], points[i], points[i + 1], color); }
   quad(a: V3, b: V3, c: V3, d: V3, color: string) { this.poly([a, b, c, d], color); }
@@ -157,25 +164,34 @@ export class Geo {
   }
 
   /** All triangles as one flat-shaded, vertex-coloured geometry. `kind` filters glow/metal/base parts. */
-  geometry(kind: 'all' | 'base' | 'glow' | 'metal' = 'all', tint?: (c: Color) => Color): BufferGeometry | null {
-    const pos: number[] = [], col: number[] = [];
-    const c = new Color();
-    for (const [hex, arr] of this.g) {
-      const k = GLOW.has(hex) ? 'glow' : METAL.has(hex) ? 'metal' : 'base';
-      if (kind !== 'all' && k !== kind) continue;
+  geometry(kind: 'all' | 'base' | 'glow' | 'metal' | 'earth' = 'all', tint?: (c: Color) => Color): BufferGeometry | null {
+    const kindOf = (hex: string) => GLOW.has(hex) ? 'glow' : METAL.has(hex) ? 'metal' : this.earth.has(hex) ? 'earth' : 'base';
+    const parts = [...this.g].filter(([hex]) => kind === 'all' || kindOf(hex) === kind);
+    const size = parts.reduce((sum, [, arr]) => sum + arr.length, 0);
+    if (!size) return null;
+    // written straight into typed arrays: whole gardens are rebuilt with this while someone is playing
+    const pos = new Float32Array(size), col = new Float32Array(size), nor = new Float32Array(size), c = new Color();
+    let o = 0;
+    for (const [hex, arr] of parts) {
       c.set(hex);
       if (tint) tint(c);
-      for (let i = 0; i < arr.length; i += 9) {
+      pos.set(arr, o);
+      for (let i = 0; i < arr.length; i += 9, o += 9) {
         // tiny per-face shade jitter keeps the faceted look lively
         const j = 1 + (((i * 2654435761) >>> 0) % 1000 / 1000 - 0.5) * 0.035;
-        for (let v = 0; v < 3; v++) { pos.push(arr[i + v * 3], arr[i + v * 3 + 1], arr[i + v * 3 + 2]); col.push(c.r * j, c.g * j, c.b * j); }
+        const ax = arr[i + 3] - arr[i], ay = arr[i + 4] - arr[i + 1], az = arr[i + 5] - arr[i + 2];
+        const bx = arr[i + 6] - arr[i], by = arr[i + 7] - arr[i + 1], bz = arr[i + 8] - arr[i + 2];
+        const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        for (let v = o; v < o + 9; v += 3) {
+          col[v] = c.r * j; col[v + 1] = c.g * j; col[v + 2] = c.b * j;
+          nor[v] = nx / len; nor[v + 1] = ny / len; nor[v + 2] = nz / len;
+        }
       }
     }
-    if (!pos.length) return null;
     const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new Float32BufferAttribute(col, 3));
-    g.computeVertexNormals();
+    g.setAttribute('position', new BufferAttribute(pos, 3));
+    g.setAttribute('color', new BufferAttribute(col, 3));
+    g.setAttribute('normal', new BufferAttribute(nor, 3));
     return g;
   }
 
@@ -189,6 +205,7 @@ export class Geo {
       grp.add(m);
     };
     add(this.geometry('base'), BASE_MAT);
+    add(this.geometry('earth'), EARTH_MAT);
     add(this.geometry('metal'), METAL_MAT);
     add(this.geometry('glow'), opts.glow ?? GLOW_MAT);
     return grp;
@@ -196,6 +213,7 @@ export class Geo {
 }
 
 export const BASE_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.9, metalness: 0 });
+export const EARTH_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.95, metalness: 0 });
 export const METAL_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.48, metalness: 0.28 });
 export const GLOW_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.9, emissive: '#ffc477', emissiveIntensity: 0.35 });
 
@@ -237,9 +255,17 @@ export function barrel(g: Geo, x: number, y: number, z: number, s = 1) {
 }
 
 export function mushroom(g: Geo, x: number, y: number, z: number, s = 0.13) {
-  g.cyl([x, y, z], [x, y + s, z], s * 0.2, P.white, 7, s * 0.15);
-  g.lathe(x, y + s, z, [[0, s * 0.42], [s * 0.44, s * 0.36], [s * 0.9, s * 0.15], [s, 0], [s * 0.55, -s * 0.1], [0, -s * 0.1]], P.roof2, 10);
-  for (const a of [0, 2.1, 4.2]) g.ell(x + Math.cos(a) * s * 0.43, y + s * 1.3, z + Math.sin(a) * s * 0.43, s * 0.13, s * 0.06, s * 0.13, P.white, 6, 3);
+  const cream = '#fbf0dc', cap = '#d8503a', shade = '#b93d30';
+  g.lathe(x, y, z, [[s * 0.27, 0], [s * 0.2, s * 0.25], [s * 0.16, s * 0.95]], cream, 9);
+  g.lathe(x, y, z, [[s * 0.17, s * 0.74], [s * 0.34, s * 0.6]], '#f1dfc2', 9); // the skirt left on the stem
+  g.lathe(x, y + s, z, [[0, s * 0.62], [s * 0.34, s * 0.56], [s * 0.66, s * 0.38]], cap, 11);
+  g.lathe(x, y + s, z, [[s * 0.66, s * 0.38], [s * 0.88, s * 0.14], [s * 0.92, -s * 0.05]], shade, 11);
+  g.lathe(x, y + s, z, [[s * 0.92, -s * 0.05], [s * 0.5, -s * 0.03], [s * 0.15, -s * 0.1]], '#ead3b2', 11); // gills
+  g.ell(x + s * 0.06, y + s * 1.61, z + s * 0.05, s * 0.13, s * 0.05, s * 0.13, cream, 6, 3);
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.047 + 0.3, q = k % 2 ? 0.74 : 0.47, up = k % 2 ? 1.31 : 1.51, d = k % 2 ? 0.085 : 0.11;
+    g.ell(x + Math.cos(a) * s * q, y + s * up, z + Math.sin(a) * s * q, s * d, s * d * 0.6, s * d, cream, 5, 3);
+  }
 }
 
 export function wateringCan(g: Geo, x: number, y: number, z: number) {
@@ -281,12 +307,27 @@ export function foliage(g: Geo, r: Rand, x: number, y: number, z: number, w = 0.
   }
 }
 
-/** The pack's lantern: dark post, tiled cap, glass box with a warm core. Glass parts glow. */
+/** Height of the light in a garden lantern of size `h`. */
+export const lanternGlowY = (h: number) => h * 1.35 - 0.15 * lampHead(h);
+/** Small lamps have small heads: a slim post carrying its light, never a hut on a stump. */
+const lampHead = (h: number) => Math.min(1.25, 0.42 + h * 0.5);
+
+/**
+ * A garden lamp post: stepped foot, slim dark timber post with a collar and little brackets, a four-paned glass box
+ * with a warm core and a red tiled cap with a brass finial. Glass parts glow. It stands about 1.6 × h tall.
+ */
 export function lantern(g: Geo, x: number, z: number, y = 0, h = 1.75) {
-  g.box(x, y, z, 0.17, h, 0.17, P.wooddark);
-  g.box(x, y + h, z, 0.4, 0.12, 0.4, P.roof3);
-  g.cone(x, y + h + 0.08, z, 0.33, 0.34, P.roof2, 4);
-  for (const xx of [-0.14, 0.14]) for (const zz of [-0.14, 0.14]) g.box(x + xx, y + h - 0.47, z + zz, 0.045, 0.5, 0.044, P.wooddark);
-  g.box(x, y + h - 0.46, z, 0.31, 0.43, 0.31, P.window);
-  g.ell(x, y + h - 0.25, z, 0.13, 0.15, 0.14, P.window2, 7, 3);
+  const k = lampHead(h), top = y + h * 1.35, dark = '#4a3128', w = 0.105 * k, box = 0.3 * k;
+  g.box(x, y, z, 0.24 * k, 0.05 * k, 0.24 * k, P.stone);
+  g.box(x, y + 0.05 * k, z, 0.17 * k, 0.1 * k, 0.17 * k, dark);
+  g.box(x, y, z, w, top - box - y, w, dark);
+  g.box(x, top - box - 0.12 * k, z, 0.15 * k, 0.03 * k, 0.15 * k, P.wood);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) g.cyl([x + dx * w * 0.4, top - box - 0.13 * k, z + dz * w * 0.4], [x + dx * 0.11 * k, top - box - 0.01 * k, z + dz * 0.11 * k], 0.013 * k, dark, 4);
+  g.box(x, top - box - 0.015 * k, z, 0.27 * k, 0.03 * k, 0.27 * k, dark);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.cyl([x + sx * 0.1 * k, top - box, z + sz * 0.1 * k], [x + sx * 0.12 * k, top, z + sz * 0.12 * k], 0.013 * k, dark, 4);
+  g.cyl([x, top - box + 0.012, z], [x, top - 0.005, z], 0.118 * k, P.window, 4, 0.142 * k);
+  g.ell(x, top - box * 0.55, z, 0.055 * k, 0.085 * k, 0.055 * k, P.window2, 6, 4);
+  g.box(x, top - 0.01, z, 0.31 * k, 0.03 * k, 0.31 * k, dark);
+  g.lathe(x, top + 0.02 * k, z, [[0.245 * k, 0], [0.13 * k, 0.1 * k], [0.05 * k, 0.21 * k], [0, 0.24 * k]], P.roof2, 9);
+  g.ell(x, top + 0.27 * k, z, 0.024 * k, 0.04 * k, 0.024 * k, P.gold, 5, 3);
 }

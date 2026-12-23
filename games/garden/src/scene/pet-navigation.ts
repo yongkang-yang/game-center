@@ -39,7 +39,7 @@ export class PetNavigation {
       const ok = new Set(reachable(g.islands, HOME, 'bridge'));
       const sats = g.islands.filter((i) => i.id !== HOME && ok.has(i.id));
       for (const p of [...bridgePaths(g.islands), ...sats.flatMap((i) => islandRing(i))]) if (walkable(p.x, p.z)) points.push(new Vector3(p.x, 0, p.z));
-      for (const i of sats) { const at = i.at, wide = i.theme === 'flower-islet' && isletScale(i.terrainLevel) > 1; for (const p of islandRing({ ...i, at }, 20, wide ? ISLET_WIDE_RING : 1.45)) if (walkable(p.x, p.z)) points.push(new Vector3(p.x, 0, p.z)); }
+      for (const i of sats) { const at = i.at, wide = i.theme === 'flower-islet' && isletScale(i.terrainLevel) > 1; for (const p of islandRing({ ...i, at }, wide ? 24 : 20, wide ? ISLET_WIDE_RING : 1.45)) if (walkable(p.x, p.z)) points.push(new Vector3(p.x, 0, p.z)); }
       const farm = sats.find(i => i.id === FARM);
       if (farm && ok.has(GARDEN_ISLET)) for (const [lx, lz] of FARM_GARDEN_WALK) {
         const p = toWorld(farm, lx, lz);

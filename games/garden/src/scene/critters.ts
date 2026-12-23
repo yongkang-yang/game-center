@@ -1,11 +1,13 @@
-// Code-built bed problems in the storybook low-poly style: aphids, weeds, a snail, mildew, a rabbit and a squirrel.
+// Bed problems in the storybook low-poly style: aphids, weeds, a snail and mildew are code-built; the rabbit and the
+// squirrel use the pets' models.
 // Everything is drawn with the artisan Geo kit (faceted, vertex-coloured, soft rounded lobes) so the markers sit
 // with the flowers and trees instead of reading as loose primitives. Each model is centred on the bed it troubles
 // (origin = bed centre, ground at y = 0) and keeps the footprint and height of the earlier marker so the plant,
 // the badge above it and the tap target stay where they were.
-import type { Group } from 'three';
+import { Group } from 'three';
 import { Geo, Rand, P, type V3 } from './artisan';
 import { lobe, leafRamp } from './scenery';
+import { petVisitor } from './seed-bird';
 import type { ProblemKind } from '../sim';
 
 const INK = '#2f2622';
@@ -17,16 +19,21 @@ function leafHeights(n: number, plant: number) {
 }
 
 /** A leaf out on a short stalk from the plant's stem (the bed centre), curled up; returns the leaf's direction. */
-function stalkLeaf(g: Geo, r: Rand, angle: number, out: number, y: number, size: number, color: string, under: string) {
+function stalkLeaf(g: Geo, _r: Rand, angle: number, out: number, y: number, size: number, color: string, under: string) {
   const at: V3 = [Math.cos(angle) * out, y, Math.sin(angle) * out];
   g.cyl([0, y - 0.08, 0], at, 0.008, '#6d8f3c', 4, 0.006);
-  const tip: V3 = [at[0] + Math.cos(angle) * size, y + size * 0.3, at[2] + Math.sin(angle) * size];
-  g.leaf([at[0], y - size * 0.05, at[2]], tip, size * 0.42, color, under, under);
+  // curled at the edges and drooping past its middle, the way a sick leaf hangs
+  const c = Math.cos(angle), s = Math.sin(angle), rows: [number, number, number][] = [[0, 0, 0], [0.3, 0.3, 0.13], [0.62, 0.34, 0.17], [0.88, 0.17, 0.1], [1.08, 0, 0]];
+  const p = (k: number, side: number): V3 => {
+    const [t, w, h] = rows[k], q = side * w * size;
+    return [at[0] + c * t * size - s * q, y + (h + (side ? 0.1 : 0)) * size, at[2] + s * t * size + c * q];
+  };
+  for (let k = 0; k < rows.length - 1; k++) for (const side of [-1, 1]) g.quad(p(k, 0), p(k + 1, 0), p(k + 1, side), p(k, side), (k + (side > 0 ? 1 : 0)) % 2 ? color : under);
   return at;
 }
 
 function aphids(g: Geo, r: Rand, plant: number) {
-  // colonies of dark aphids crowding yellowed, curled leaves through the plant, with an ant tending the lowest
+  // colonies of green aphids crowding yellowed, curled leaves through the plant, with an ant tending the lowest
   const hs = leafHeights(4, plant);
   hs.forEach((y, i) => {
     const a = i * 2.2 + r.uniform(-0.3, 0.3), out = r.uniform(0.1, 0.18);
@@ -36,8 +43,8 @@ function aphids(g: Geo, r: Rand, plant: number) {
       const t = r.uniform(0.05, 0.85), side = r.uniform(-0.04, 0.04);
       const x = at[0] + Math.cos(a) * 0.16 * t - Math.sin(a) * side, z = at[2] + Math.sin(a) * 0.16 * t + Math.cos(a) * side;
       const yy = y + 0.022 + 0.045 * t;
-      g.ell(x, yy, z, 0.024, 0.019, 0.03, r.choice(['#3f4d1f', '#34411a', '#4d5a24']), 6, 4);
-      g.ell(x + Math.cos(a) * 0.026, yy, z + Math.sin(a) * 0.026, 0.012, 0.011, 0.012, '#252a16', 5, 3);
+      g.ell(x, yy, z, 0.024, 0.019, 0.03, r.choice(['#7f9a3a', '#6d8a33', '#94ab48']), 6, 4);
+      g.ell(x + Math.cos(a) * 0.026, yy, z + Math.sin(a) * 0.026, 0.012, 0.011, 0.012, '#4c5a26', 5, 3);
     }
     if (i === 0) {
       // an ant walking up the leaf: head, waist and abdomen in a row along it
@@ -87,28 +94,31 @@ function placed(g: Geo, x: number, z: number, rot: number, build: () => void) {
 function snail(g: Geo, r: Rand) {
   // beside the bed's front corner, sliding toward the plant over a faint shiny trail (built facing +x)
   placed(g, 0.32, 0.3, 2.4, () => {
-    for (let k = 0; k < 6; k++) g.ell(-0.1 - k * 0.045, 0.01, Math.sin(k * 1.3) * 0.008, 0.032, 0.003, 0.022, '#dfe5cf', 7, 2);
-    // foot and neck: a soft tapered body, the head lifted a little
-    const body = ['#cdb48a', '#d8c39b', '#bea27a'];
-    const path: [number, number, number][] = [[-0.12, 0.018, 0.026], [-0.04, 0.028, 0.04], [0.04, 0.032, 0.038], [0.1, 0.052, 0.032], [0.14, 0.08, 0.028]];
-    for (let k = 0; k < path.length - 1; k++) g.cyl([path[k][0], path[k][1], 0], [path[k + 1][0], path[k + 1][1], 0], path[k][2], body[k % 3], 8, path[k + 1][2]);
-    g.ell(0.145, 0.085, 0, 0.032, 0.03, 0.03, body[1], 7, 4);
+    for (let k = 0; k < 7; k++) g.ell(-0.14 - k * 0.05, 0.004, Math.sin(k * 1.3) * 0.012, 0.034, 0.002, 0.016 - k * 0.0012, '#dfe5cf', 7, 2);
+    // a long soft foot that rises into the neck, with a pale sole
+    const body = leafRamp('#cfae80'), sole = '#ead9b8';
+    g.ell(0, 0.012, 0, 0.165, 0.012, 0.045, sole, 12, 3);
+    lobe(g, r, [-0.02, 0.026, 0], [0.145, 0.03, 0.042], body, false, 0.03, 0.6, true);
+    g.cyl([0.07, 0.03, 0], [0.135, 0.085, 0], 0.036, body[2], 8, 0.027);
+    lobe(g, r, [0.145, 0.1, 0], [0.036, 0.032, 0.031], body, false, 0.02, 0.9, true);
     for (const side of [-1, 1]) {
-      const tip: V3 = [0.19, 0.165, side * 0.03];
-      g.cyl([0.15, 0.105, side * 0.014], tip, 0.006, body[2], 4, 0.004);
-      g.ell(tip[0], tip[1], tip[2], 0.011, 0.011, 0.011, INK, 5, 3);
+      const tip: V3 = [0.178, 0.178, side * 0.034];
+      g.cyl([0.155, 0.115, side * 0.013], tip, 0.0065, body[1], 5, 0.005);
+      g.ell(tip[0], tip[1], tip[2], 0.013, 0.013, 0.013, INK, 6, 4);
+      g.cyl([0.17, 0.09, side * 0.012], [0.196, 0.083, side * 0.022], 0.005, body[1], 4, 0.003); // feelers
     }
-    // the shell: a round, slightly flattened coil standing on the back, its spiral drawn on both faces
-    lobe(g, r, [-0.015, 0.11, 0], [0.078, 0.078, 0.05], leafRamp('#b5773f'), false, 0.025, 0.95);
-    for (const side of [-1, 1]) {
-      const pts: V3[] = [];
-      for (let k = 0; k <= 18; k++) {
-        const t = k / 18, a = t * Math.PI * 2.6 - 1.2, rad = 0.066 * (1 - t * 0.85);
-        pts.push([-0.015 + Math.cos(a) * rad, 0.11 + Math.sin(a) * rad, side * (0.044 + t * 0.008)]);
-      }
-      g.tube(pts, 0.007, '#ecd3a0', 5);
-      g.ell(-0.015, 0.11, side * 0.052, 0.012, 0.012, 0.006, '#e2c48a', 6, 3);
+    // the shell: one tube coiling up and out toward the viewer's side, thinning to its heart
+    const turns = 2.35, n = 34, coil = (t: number): [V3, number] => {
+      const a = -0.75 - t * turns * Math.PI * 2, tube = 0.047 * (1 - t) ** 0.85 + 0.007, rad = 0.074 * (1 - t) ** 0.95;
+      return [[-0.03 + Math.cos(a) * rad, 0.123 + Math.sin(a) * rad, 0.034 * t], tube];
+    };
+    const bands = ['#c2743c', '#d58a4a', '#c2743c', '#efc78c'];
+    for (let k = 0; k < n; k++) {
+      const [p, rad] = coil(k / n), [q, rad2] = coil((k + 1) / n);
+      g.cyl(p, q, rad, bands[k % 4], 8, rad2);
     }
+    const [mouth, wide] = coil(0);
+    g.ell(mouth[0], mouth[1], mouth[2], wide * 1.06, wide * 0.5, wide * 1.06, '#f3dcb2', 9, 4);
   });
 }
 
@@ -128,6 +138,7 @@ function mildew(g: Geo, r: Rand, plant: number) {
   for (let k = 0; k < 6; k++) g.ell(r.uniform(-0.25, 0.25), r.uniform(0.3, top), r.uniform(-0.25, 0.25), 0.012, 0.012, 0.012, '#f6f6f0', 4, 2);
 }
 
+/** Stands in until the rabbit's model has arrived. */
 function rabbit(g: Geo, r: Rand) {
   // a round brown rabbit sitting beside the bed, nibbling a leaf it pulled out
   const x = 0.3, z = 0.28, fur = leafRamp('#c3a888'), light = '#f1e8da', pink = '#e9a6a6';
@@ -153,6 +164,7 @@ function rabbit(g: Geo, r: Rand) {
   g.leaf([x + 0.03, 0.2, z + 0.22], [x + 0.1, 0.17, z + 0.3], 0.04, P.leaf3, P.leaf, P.leaf2);
 }
 
+/** Stands in until the squirrel's model has arrived. */
 function squirrel(g: Geo, r: Rand) {
   // a red squirrel upright with an acorn, its bushy tail curling up behind, next to the hole it dug
   const x = 0.32, z = 0.3, fur = leafRamp('#c06a2c'), tail = leafRamp('#d07f3c'), light = '#f3dcc0';
@@ -173,6 +185,9 @@ function squirrel(g: Geo, r: Rand) {
   const tailPath: [number, number, number][] = [[0.07, -0.1, 0.06], [0.18, -0.15, 0.085], [0.3, -0.11, 0.09]];
   for (const [y, dz, sz] of tailPath) lobe(g, r, [x, y, z + dz], [sz * 0.8, sz * 1.05, sz], tail, false, 0.07, 0.9);
   lobe(g, r, [x, 0.36, z - 0.04], [0.05, 0.045, 0.05], leafRamp('#e9b27a'), false, 0.07, 0.9);
+}
+
+function squirrelHole(g: Geo, r: Rand) {
   // the hole: a dark pit with a ring of turned soil
   const hx = 0.15, hz = 0.36;
   g.ell(hx, 0.012, hz, 0.075, 0.006, 0.07, '#3e2b1f', 8, 2);
@@ -182,13 +197,25 @@ function squirrel(g: Geo, r: Rand) {
   }
 }
 
-const BUILD: Partial<Record<ProblemKind, (g: Geo, r: Rand, plant: number) => void>> = { aphids, weeds, snail, mildew, rabbit, squirrel };
+const BUILD: Partial<Record<ProblemKind, (g: Geo, r: Rand, plant: number) => void>> = { aphids, weeds, snail, mildew };
 
 /**
  * The model for a bed problem, or null for kinds drawn elsewhere (the seed bird) or not drawn at a bed.
  * `plant` is the height of what grows in the bed, so pests on its leaves stay inside it and under the badge.
  */
 export function critterModel(kind: ProblemKind, seed: number, plant = 0.8): Group | null {
+  if (kind === 'rabbit' || kind === 'squirrel') {
+    // the stand-ins are built at their own spot in the bed; the model turns there toward the plant it is after
+    const at = kind === 'rabbit' ? { x: 0.3, z: 0.28 } : { x: 0.27, z: 0.27 }, stand = new Geo(), rand = new Rand(Math.imul(seed, 2654435761));
+    (kind === 'rabbit' ? rabbit : squirrel)(stand, rand);
+    const fallback = stand.toGroup({ cast: false, receive: true });
+    fallback.position.set(kind === 'rabbit' ? -0.3 : -0.32, 0, kind === 'rabbit' ? -0.28 : -0.3);
+    const holder = new Group(), animal = petVisitor(kind, fallback, undefined, kind === 'rabbit' ? 0.46 : 0.36);
+    animal.position.set(at.x, 0, at.z); animal.rotation.y = -0.55;
+    holder.add(animal);
+    if (kind === 'squirrel') { const dug = new Geo(); squirrelHole(dug, rand); holder.add(...dug.toGroup({ cast: false, receive: true }).children); }
+    return holder;
+  }
   const build = BUILD[kind];
   if (!build) return null;
   const g = new Geo();

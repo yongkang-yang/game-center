@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { newGarden, normalize, applyAll, join, HOUR, type Garden } from '../src/sim';
-import { FACILITIES, PRODUCERS, RESOURCES, VOLCANO, VOLCANO_LINE, MOORING, PORT_ANCHOR, AIRSHIP_SP, MOORING_SP, LOCAL_SP, producerDepot, rates } from '../src/volcano-island';
+import { FACILITIES, PRODUCERS, RESOURCES, VOLCANO, VOLCANO_LINE, MOORING, PORT_ANCHOR, AIRSHIP_SP, MOORING_SP, LOCAL_SP, producerDepot, rates, CRUDE_YARD_SP } from '../src/volcano-island';
+import { lampLit } from '../src/lighthouse';
 import { advanceFreight } from '../src/freight-scheduler';
 import { applyTestCheat, validateTestCheat } from '../src/test-garden';
 import { freeSP, stockSP, reservedSP, SP } from '../src/materials';
@@ -131,6 +132,32 @@ for (const level of [1, 2, 3] as const) {
   assert.equal(g.volcanoIsland.facilities.anchor.level, 2);
   assert.equal(g.volcanoIsland.facilities.mooring.level, 1); assert.equal(g.volcanoIsland.facilities.airship.level, 1);
   assert.deepEqual(v.loaded, original); assert.equal(g.freight.depots[PORT_ANCHOR].capacitySP, MOORING_SP[1]);
+}
+
+{ // the refinery opens long before the oil well, the tank is dry and the manor is full: fuel must still come
+  const DAY = 24 * HOUR, start = () => {
+    const g = newGarden('Refinery first', { id: 'a', nick: 'A' }, t0); g.loc = null; g.petals = 500;
+    for (const project of ['farm', 'factory', 'resource-beach', 'sawmill', 'brick_kiln', 'factory_2', 'volcano_anchor', VOLCANO] as const) g.expansion.built.push({ project, at: t0, by: ['a'], names: ['A'] });
+    normalize(g, t0); g.railway.enabled = true; g.lighthouse.fuel = 0;
+    for (const f of ['mine', 'mooring', 'airship'] as const) g.volcanoIsland.facilities[f].construction = { target: 1, startedAt: t0, readyAt: t0, by: 'a' };
+    g.expansion.built.push({ project: 'refinery', at: t0 + DAY, by: ['a'], names: ['A'] });
+    g.volcanoIsland.facilities.oil.construction = { target: 1, startedAt: t0, readyAt: t0 + 3 * DAY, by: 'a' };
+    return g;
+  };
+  const g = start(), depotCrude = (x: Garden) => x.railway.depot.stock.crude ?? 0;
+  applyAll(g, [], 'a', t0 + 3 * DAY - HOUR);
+  assert.equal(g.lighthouse.fuel, 0); assert(lampLit(g), 'the harbour keeps the lamp until the well stands');
+  assert(freeSP(g.railway.depot) >= CRUDE_YARD_SP, 'minerals leave the crude shelves free');
+  applyAll(g, [], 'a', t0 + 4 * DAY);
+  assert(g.lighthouse.handed && Math.abs(g.lighthouse.fuel - 50) < 1e-6, 'a full tank at the handover, then the garden burns its own');
+  assert(depotCrude(g) >= 2, 'crude reaches the refinery although the manor and the port are full of minerals');
+  applyAll(g, [{ op: 'queueFactory', factory: 'refinery', recipe: 'fuel' } as never], 'a', t0 + 4 * DAY);
+  applyAll(g, [], 'a', t0 + 5 * DAY);
+  assert((g.warehouse.stock.fuel ?? 0) >= 1, 'the first batch comes home');
+  g.lighthouse.fuel = 0; applyAll(g, [], 'a', t0 + 6 * DAY); assert.equal(g.lighthouse.fuel, 0, 'the tank is only filled once');
+  const batch = start(), polled = start(); applyAll(batch, [], 'a', t0 + 4 * DAY);
+  for (let h = 5; h <= 96; h += 7) applyAll(polled, [], 'a', t0 + h * HOUR); applyAll(polled, [], 'a', t0 + 4 * DAY);
+  assert(Math.abs(batch.lighthouse.fuel - polled.lighthouse.fuel) < 1e-6); assert.equal(depotCrude(batch), depotCrude(polled));
 }
 
 function database(initial: Garden) {

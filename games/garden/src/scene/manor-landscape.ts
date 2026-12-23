@@ -5,12 +5,13 @@ import { AMENITIES, amenityPlot, builtAmenities, type Amenity } from '../manor-a
 import { HOME, homeOutline, bridgeLanding, linkEnds, linksFor, manorGrassOutline } from '../islands';
 import { COTTAGE_AT, cottagePoint, cottageShift, inCottage, wideDecor } from '../layout';
 import { manorGroundProps } from '../manor-grounds';
-import { flowerDrift } from './garden-islet';
 import { LANDSCAPE, LV2_RESERVED } from '../landscape';
 import { inSecondaryCottage } from '../secondary-cottage';
 import { originalPresent, type Garden } from '../sim';
-import { Geo, GLOW_MAT, P, Rand, lantern, type V3 } from './artisan';
-import { shrub, tree } from './scenery';
+import { Geo, GLOW_MAT, P, Rand, lantern, lanternGlowY, type V3 } from './artisan';
+import { boulder, FIELD_STONE, IVY, ivyLeaf, starFlower } from './island-mesh';
+import { flowerDrift, layPath, leafyBush, paveStones, plantingSeason, pottedPlant, topiary, type PavingStone } from './planting';
+import { shrub, tree, TREE_BY_SEASON } from './scenery';
 
 const TAU = Math.PI * 2;
 const PAVING = ['#c6b298', '#cbb8a0', '#cebaa0', '#c2ad92', '#c9b49a'];
@@ -92,24 +93,10 @@ export function manorPathSegments(g: Garden) {
   }));
 }
 
-const FLAGSTONES = ['#e4d8bf', '#dbd0b5', '#d2c4a6', '#e8dec9', '#d7cab0'];
-
-/** Two staggered rows of warm stones along a route, so every path reads as one continuous walk. */
-function pave(geo: Geo, random: Rand, points: Point[], blocked: (x: number, z: number) => boolean, half = .25) {
+/** Lays a smooth, slightly wandering flagstone walk through `points`; the caller paves every route together. */
+function pave(stones: PavingStone[], random: Rand, points: Point[], blocked: (x: number, z: number) => boolean, half = .4) {
   const curve = new CatmullRomCurve3(points.map(p => new Vector3(p.x, 0, p.z)));
-  const count = Math.max(3, Math.ceil(curve.getLength() / .40));
-  const samples = curve.getSpacedPoints(count);
-  for (let i = 0; i < samples.length; i++) {
-    const p = samples[i], prev = samples[Math.max(0, i - 1)], next = samples[Math.min(samples.length - 1, i + 1)];
-    const length = Math.hypot(next.x - prev.x, next.z - prev.z) || 1;
-    const nx = -(next.z - prev.z) / length, nz = (next.x - prev.x) / length;
-    for (const side of [-1, 1]) {
-      const off = side * half * random.uniform(.82, 1.08);
-      const x = p.x + nx * off + random.uniform(-.035, .035), z = p.z + nz * off + random.uniform(-.035, .035);
-      if (blocked(x, z)) continue;
-      geo.ell(x, .022, z, random.uniform(.20, .26), .028, random.uniform(.17, .22), random.choice(FLAGSTONES), 7, 3);
-    }
-  }
+  layPath(stones, random, curve.getSpacedPoints(Math.max(3, Math.ceil(curve.getLength() / .3))), half, blocked);
 }
 
 /** Draw the furniture that the shared rules say is standing. */
@@ -123,7 +110,7 @@ function furnish(geo: Geo, random: Rand, g: Garden) {
         geo.cyl([x, .46, z], [x, .49, z], .044, P.woodlight, 6);
       }
       for (const y of [.35, .18]) geo.cyl([p.x, y, p.z], [p.x2, y, p.z2], .025, P.woodmid, 5);
-    } else if (p.kind === 'tree') tree(geo, random, p.x, p.z, .66, [P.leaf, P.leaf2, P.leaf3, '#97bf5a'], false, 0);
+    } else if (p.kind === 'tree') tree(geo, random, p.x, p.z, .66, plantingSeason() === 'summer' ? [P.leaf2, P.leaf3, '#8fb653'] : TREE_BY_SEASON[plantingSeason()], plantingSeason() === 'winter', 0);
     else if (p.kind === 'table') {
       geo.cyl([p.x, 0, p.z], [p.x, .36, p.z], .09, P.wooddark, 7);
       geo.cyl([p.x, .36, p.z], [p.x, .42, p.z], .40, P.woodlight, 10);
@@ -146,18 +133,50 @@ const placedOnLawn = (g: Garden) => [
   ...(g.pet?.bed ? [{ ...g.pet.bed, r: .5 }] : []),
 ].filter(o => (o.island ?? HOME) === HOME);
 
+type Covered = (x: number, z: number) => boolean;
+/** A quick test for ground hidden under paving. */
+function underPaving(stones: readonly PavingStone[]): Covered {
+  const cells = new Map<string, PavingStone[]>(), key = (x: number, z: number) => `${Math.round(x * 2)},${Math.round(z * 2)}`;
+  for (const s of stones) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const k = key(s.x + i * .5, s.z + j * .5), cell = cells.get(k);
+    if (cell) cell.push(s); else cells.set(k, [s]);
+  }
+  return (x, z) => (cells.get(key(x, z)) ?? []).some(s => (s.x - x) ** 2 + (s.z - z) ** 2 < (s.r + .06) ** 2);
+}
+
+/** Dressing for the turf outside the placeable lawn: lamp posts, low stone piers, topiary and flowers, never in the way. */
+function rimPlanting(geo: Geo, r: Rand, g: Garden, stones: readonly PavingStone[], shape: PondShape) {
+  const water = pondCenter(shape), bridges = linksFor(shownIslands(g), 'bridge').filter(l => l.a.island === HOME).map(l => l.a);
+  const paved = underPaving(stones), n = 58;
+  for (let k = 0; k < n; k++) {
+    const a = ((k + r.uniform(-.25, .25)) / n) * TAU, edge = manorGrassOutline(a), d = edge - r.uniform(.34, .5);
+    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if ((x / 10.9) ** 2 + (z / 9.9) ** 2 < 1.05 || paved(x, z)) continue;
+    if (bridges.some(b => Math.hypot(b.x - x, b.z - z) < 1.35) || inPond(x, z, shape, .9)) continue;
+    if (Math.hypot(water.x - x, water.z - z) < 1) continue;
+    const kind = k % 6;
+    if (kind === 0) {
+      // a low stone pier with a pot on it
+      geo.box(x, 0, z, .24, .05, .24, P.stone, -a);
+      geo.box(x, .05, z, .18, .3, .18, '#d8ccb6', -a);
+      geo.box(x, .35, z, .24, .05, .24, '#e6dcc8', -a);
+      if (k % 12 === 0) pottedPlant(geo, r, x, .4, z, .34, k % 24 === 0);
+      flowerDrift(geo, r, x - Math.sin(a) * .45, z + Math.cos(a) * .45, 3, .16);
+    } else if (kind === 3 && z < 0) topiary(geo, r, x, 0, z, r.uniform(.24, .32), true);
+    else if (kind === 2 || kind === 5) {
+      boulder(geo, r, [x, .08, z], [r.uniform(.2, .3), r.uniform(.16, .24), r.uniform(.18, .24)], FIELD_STONE, 17);
+      boulder(geo, r, [x - Math.sin(a) * .34, .04, z + Math.cos(a) * .34], [.15, .13, .14], FIELD_STONE, 14);
+      leafyBush(geo, r, [x + Math.sin(a) * .36, .13, z - Math.cos(a) * .36], [.22, .18, .21], undefined, [['#fffaf0', '#f28fae', '#a98adb'][k % 3]], .9);
+    } else flowerDrift(geo, r, x, z, 4 + (k % 3), .24);
+  }
+}
+
 function perimeter(g: Garden) {
   const geo = new Geo(), random = new Rand(214);
-  for (const { a, b, nx, nz, wa, wb, route } of manorPathSegments(g)) {
-    const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
-    if (route > 0) {
-      geo.ell(x, .021, z, .18 + (wa + wb) * .18, .029, .14 + (wa + wb) * .16, random.choice(FLAGSTONES), 7, 3);
-      continue;
-    }
-    for (const side of [-1, 1]) {
-      const off = side * (wa + wb) * .33;
-      geo.ell(x + nx * off, .022, z + nz * off, random.uniform(.24, .31), .028, random.uniform(.20, .25), random.choice(FLAGSTONES), 7, 3);
-    }
+  const stones: PavingStone[] = [];
+  for (const { a, b, wa, wb, route } of manorPathSegments(g)) {
+    const width = wa + wb;
+    layPath(stones, random, [a, b], route > 0 ? Math.min(.36, width * .62) : width * .66);
   }
   // Edge groups stay beyond the placeable lawn. Low plants leave the sky and the two-person estate open.
   for (const a of [.4, 1.35, 2.05, 3.14, 4.1, 4.78, 5.9]) {
@@ -165,9 +184,9 @@ function perimeter(g: Garden) {
     const [x, , z] = polar(a, r, 0);
     const placeable = (x / 10.9) ** 2 + (z / 9.9) ** 2;
     if (placeable < 1.12) continue;
-    shrub(geo, random, x, z, .42);
-    geo.ell(x + .15, .055, z - .17, .22, .12, .18, P.rock2, 7, 3);
-    geo.ell(x - .17, .05, z + .12, .12, .10, .12, P.rock1, 7, 3);
+    shrub(geo, random, x, z, .5);
+    boulder(geo, random, [x + .24, .07, z - .2], [.2, .17, .17], FIELD_STONE, 16);
+    boulder(geo, random, [x - .22, .04, z + .2], [.13, .11, .12], FIELD_STONE, 13);
   }
 
   const placed = placedOnLawn(g), shape = homePondShape(g), shift = cottageShift(g);
@@ -196,7 +215,8 @@ function perimeter(g: Garden) {
     // east side: workshop to observatory
     [{ x: 8.3, z: 4.5 }, { x: 8.55, z: 2.3 }, { x: 8.2, z: .5 }, { x: 7.6, z: -1.2 }],
   ];
-  for (const points of routes) pave(geo, random, points, blocked);
+  for (const points of routes) pave(stones, random, points, blocked);
+  paveStones(geo, random, stones);
 
   // Generous drifts beside the house, the water, the paths and the facilities. They leave the lawn open.
   const at = (across: number, forward: number): [number, number] => {
@@ -211,9 +231,11 @@ function perimeter(g: Garden) {
   ];
   for (const [x, z] of drifts) {
     if (clearAt(x, z, .4) && !inPond(x, z, shape, .3) && !inSecondaryCottage(x, z, -.1)
-      && [fountain, shop, tower].every(p => Math.hypot(x - p.x, z - p.z) > p.radius + .25)) flowerDrift(geo, random, x, z, 5, .25);
+      && [fountain, shop, tower].every(p => Math.hypot(x - p.x, z - p.z) > p.radius + .25)) flowerDrift(geo, random, x, z, 7, .3);
   }
-  return geo.toGroup({ receive: true });
+  rimPlanting(geo, new Rand(733), g, stones, shape);
+  const paved = underPaving(stones);
+  return { group: geo.toGroup({ receive: true }), covered: (x: number, z: number) => paved(x, z) || [fountain, shop, tower].some((p, i) => built.includes((['fountain', 'woodshop', 'observatory'] as const)[i]) && Math.hypot(x - p.x, z - p.z) < p.radius) || inSecondaryCottage(x, z, 0) };
 }
 
 /** Lv2 stone paths, furniture and the two stone-bordered earth plots. */
@@ -227,7 +249,7 @@ function lv2Grounds(g: Garden) {
     const world = (lx: number, lz: number): [number, number] => [plot.x + lx * c + lz * s, plot.z - lx * s + lz * c];
     const stone = (lx: number, lz: number) => {
       const [x, z] = world(lx, lz);
-      geo.ell(x, .055, z, random.uniform(.13, .19), .068, random.uniform(.11, .16), random.choice(['#cdc6b7', '#c2baa9', '#d4cebf']), 7, 3);
+      boulder(geo, random, [x, .05, z], [random.uniform(.14, .19), random.uniform(.075, .1), random.uniform(.11, .15)], FIELD_STONE, 13);
     };
     const nx = Math.round(plot.w / .34), nz = Math.round(plot.d / .34);
     for (let i = 0; i <= nx; i++) for (const side of [-1, 1]) stone(-plot.w / 2 + plot.w * i / nx, side * plot.d / 2);
@@ -257,11 +279,17 @@ function lv2Grounds(g: Garden) {
     // to the farm bridge
     [{ x: 4.0, z: -1.0 }, { x: 5.9, z: -2.0 }, { x: 7.7, z: -2.2 }, { x: 9.2, z: -2.75 }],
   ];
-  for (const points of routes) pave(geo, random, points, blocked, .21);
+  const stones: PavingStone[] = [];
+  for (const points of routes) pave(stones, random, points, blocked, .34);
+  paveStones(geo, random, stones);
   for (const [x, z] of [[-3.9, 3.95], [-1.4, 6.6], [1.5, 5.6], [3.4, 6.9], [6.5, 5.3], [4.4, -2.0], [7.5, 1.5], [7.6, -.8], [-8.7, .1], [-2.4, -4.5], [2.6, -4.3], [5.9, 3.5]]) {
-    if (!blocked(x, z)) flowerDrift(geo, random, x, z, 4, .22);
+    if (!blocked(x, z)) flowerDrift(geo, random, x, z, 5, .26);
   }
-  return geo.toGroup({ receive: true });
+  const paved = underPaving(stones);
+  return { group: geo.toGroup({ receive: true }), covered: (x: number, z: number) => paved(x, z) || LV2_RESERVED.some(p => {
+    const c = Math.cos(p.rot), n = Math.sin(p.rot), dx = x - p.x, dz = z - p.z;
+    return Math.abs(dx * c - dz * n) < p.w / 2 + .1 && Math.abs(dx * n + dz * c) < p.d / 2 + .1;
+  }) };
 }
 
 function lotMarkers(kind: Amenity) {
@@ -286,6 +314,17 @@ export function pondShorePoint(shape: PondShape, angle: number, offset = 0) {
   const tx = next.x - prev.x, tz = next.z - prev.z;
   const len = Math.hypot(tx, tz) || 1;
   return { x: p.x + (tz / len) * offset, z: p.z - (tx / len) * offset };
+}
+
+/** Climbing leaves and roses along a beam, with a few tendrils hanging below it. */
+export function climber(geo: Geo, r: Rand, a: V3, b: V3, width = .12) {
+  const season = plantingSeason(), tones = IVY[season], n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 58);
+  for (let i = 0; i < n; i++) {
+    const t = r.random(), u = r.uniform(0, TAU), hang = r.random() < .18 ? r.uniform(.05, .26) : 0;
+    const p: V3 = [a[0] + (b[0] - a[0]) * t + Math.cos(u) * width * r.random(), a[1] + (b[1] - a[1]) * t + r.uniform(-.02, .09) - hang, a[2] + (b[2] - a[2]) * t + Math.sin(u) * width * r.random()];
+    ivyLeaf(geo, p, [Math.cos(u) * .7, -.5, Math.sin(u) * .7], [Math.cos(u) * .5, .85, Math.sin(u) * .5], r.uniform(.07, .115), r.choice(tones), r.choice(tones));
+    if (season !== 'winter' && r.random() < .16) starFlower(geo, r, [p[0], p[1] + .04, p[2]], [Math.cos(u) * .6, .6, Math.sin(u) * .6], r.uniform(.045, .065), r.choice(['#f28fae', '#fffaf0', '#f8b7c8', '#ffd257']));
+  }
 }
 
 /** A straight wooden pier at Lv2 and a wider, continuous curved deck at Lv3. */
@@ -367,8 +406,7 @@ export function manorBoardwalk(shape: PondShape = 3, level = 3) {
         const ox = p0o.x + (p1o.x - p0o.x) * t, oz = p0o.z + (p1o.z - p0o.z) * t;
         geo.cyl([ix, h + .04, iz], [ox, h + .04, oz], .032, P.woodlight, 6);
         const mx = (ix + ox) / 2, mz = (iz + oz) / 2;
-        geo.ell(mx, h + .08, mz, .14, .07, .14, rand.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-        if (k % 2 === 0) geo.ell(mx, h + .14, mz, .055, .042, .055, rand.choice([P.pink, P.white, P.yellow]), 5, 3);
+        climber(geo, rand, [ix, h + .06, iz], [ox, h + .06, oz]);
       }
     }
   }
@@ -390,11 +428,10 @@ export function manorWaterfallShore(shape: PondShape) {
       const x = p.x - Math.sin(POND_FALL_ANGLE) * side, z = p.z + Math.cos(POND_FALL_ANGLE) * side;
       const top = topY * (channel ? .86 : 1.05 + (1 - Math.abs(u)) * .25) + rand.uniform(-.03, .06);
       const w = size * rand.uniform(.95, 1.2), h = top * .62;
-      geo.ell(x, top - h, z, w, h, w * rand.uniform(.82, 1), [P.rock1, P.rock2, '#b4b2a1', '#a9a899'][(i + tierIdx) % 4], 8, 5);
-      geo.ell(x, (top - h) * .4, z, w * 1.08, Math.max(.12, h * .8), w, [P.rock2, '#a9a899'][i % 2], 8, 4);
+      boulder(geo, rand, [x, top - h, z], [w * .95, h, w * rand.uniform(.8, .95)], FIELD_STONE, 18);
+      boulder(geo, rand, [x, (top - h) * .4, z], [w, Math.max(.12, h * .8), w * .95], FIELD_STONE, 16);
       if (!channel) {
-        geo.ell(x, top - .015, z, w * .56, .06, w * .5, rand.choice(['#98b468', '#89a75c', '#a6be74']), 7, 3);
-        if (tierIdx < 2) for (let k = 0; k < 2; k++) geo.ell(x + rand.uniform(-.14, .14), top + .07, z + rand.uniform(-.12, .12), .05, .042, .05, rand.choice([P.white, P.pink, P.yellow]), 5, 3);
+        if (rand.random() < .75) leafyBush(geo, rand, [x, top + .02, z], [w * .42, .09, w * .38], undefined, ['#fffaf0', '#f28fae', '#ffd257']);
       }
     }
   }
@@ -408,8 +445,8 @@ export function manorWaterfallShore(shape: PondShape) {
     const p = pondPoint(shape, POND_FALL_ANGLE, out);
     const x = p.x - Math.sin(POND_FALL_ANGLE) * side;
     const z = p.z + Math.cos(POND_FALL_ANGLE) * side;
-    geo.ell(x, y, z, w, h, d, [P.rock1, P.rock2, '#b4b2a1'][i % 3], 8, 4);
-    if (i < 4) geo.ell(x, y + h * .76, z, w * .70, .08, d * .68, '#95b265', 7, 3);
+    boulder(geo, rand, [x, y, z], [w * .95, h, d], FIELD_STONE, 18);
+    if (i < 4 && i % 2 === 0) leafyBush(geo, rand, [x, y + h * .82, z], [w * .42, .09, d * .4], undefined, ['#fffaf0']);
   }
   return geo.toGroup({ receive: true });
 }
@@ -467,7 +504,12 @@ export class ManorLandscape {
     if (this.pondLamp) this.pondLamp.intensity = night ? 1.1 : 0;
   }
 
-  sync(g: Garden) {
+  /** Places the lawn's grass and daisies keep off: paths, earth lots and terraces. */
+  readonly covers = (x: number, z: number) => this.group.visible && this.covered(x, z);
+  private covered: Covered = () => false;
+
+  /** Returns true when the ground cover changed, so the lawn can be cut around it. */
+  sync(g: Garden): boolean {
     const lv2 = homeComplete(g);
     const complete = homeLv3Complete(g);
     if (lv2 && !this.pondLantern) {
@@ -475,7 +517,7 @@ export class ManorLandscape {
       lantern(geometry, 0, 0, 0, .88);
       this.pondLantern = geometry.toGroup({ glow: this.glow, receive: true });
       this.pondLamp = new PointLight('#ffd294', 0, 2.9, 1.6);
-      this.pondLamp.position.y = .82;
+      this.pondLamp.position.y = lanternGlowY(.88);
       this.pondLantern.add(this.pondLamp);
       this.group.add(this.pondLantern);
     }
@@ -487,6 +529,7 @@ export class ManorLandscape {
       }
     }
     const site = constructionSiteOn(g.expansion, HOME);
+    let changed = this.group.visible !== lv2;
     this.group.visible = lv2;
     if (lv2) {
       const pondShape = homePondShape(g);
@@ -499,7 +542,10 @@ export class ManorLandscape {
         this.groundsKey = key;
         this.grounds?.removeFromParent();
         this.grounds?.traverse(o => { if (o instanceof Mesh) o.geometry.dispose(); });
-        this.grounds = complete ? perimeter(g) : lv2Grounds(g);
+        const { group, covered } = complete ? perimeter(g) : lv2Grounds(g);
+        this.grounds = group;
+        this.covered = covered;
+        changed = true;
         this.grounds.name = complete ? 'manor-perimeter-path' : 'manor-lv2-grounds';
         this.group.add(this.grounds);
       }
@@ -509,13 +555,14 @@ export class ManorLandscape {
 
     const pos = site && manorLv3Project(site.project) ? workPosition(g, site) : null;
     const key = site && pos ? [site.project, pos.x, pos.z, Object.keys(site.stones).length, site.startedAt, Math.ceil(deliveredShare(site) * 3)].join(':') : '';
-    if (key === this.siteKey) return;
+    if (key === this.siteKey) return changed;
     this.siteKey = key;
     this.site.traverse(node => { if (node instanceof Mesh) node.geometry.dispose(); });
     this.site.clear();
-    if (!site || !pos) return;
+    if (!site || !pos) return changed;
     this.site.position.set(pos.x, 0, pos.z);
     this.site.userData.manorSite = true;
     this.site.add(workDetails(site));
+    return changed;
   }
 }

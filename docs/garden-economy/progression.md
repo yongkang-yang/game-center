@@ -52,19 +52,19 @@ All numbers are candidate petals per unit, centralized in `games/garden/src/mark
 | stone (implemented) | Beach quarry; daily gift; renewable scenery cleanup | Construction; kiln; mixer | 2 | 1 | 50 |
 | sand (implemented) | Beach sand point | Glass workshop | 1 | 1 | 35 |
 | ore (implemented) | Volcano mine, airship to port | Blacksmith | 2 | 2 | 90 |
-| obsidian (implemented) | Volcano mine, airship to port | Future process TBD; surplus sale | 2 | 2 | 100 |
-| sulfur (implemented) | Volcano mine, airship to port | Future process TBD; surplus sale | 1 | 1 | 80 |
+| obsidian (implemented) | Volcano mine, airship to port | Workbench crafts (obsidian lamp, sundial); harbour orders; sale | 2 | 2 | 100 |
+| sulfur (implemented) | Volcano mine, airship to port | Workbench craft (hot spring); harbour orders; sale | 1 | 1 | 80 |
 | crude (implemented) | Volcano oil well, airship to port | Refinery; cannot refuel the lighthouse directly | 2 | 3 | 120 |
-| seed (implemented) | Tropical collection → freighter → airport → port → train | Airport platform Lv3 construction; future gardening/processing TBD | 1 | 4 | 240 |
-| spirit_herb (implemented) | Tropical herb producer, alternating with spirit wood; same cargo chain | Future processing TBD; surplus sale | 1 | 5 | 300 |
-| spirit_wood (implemented) | Tropical herb producer, alternating with spirit herb; same cargo chain | Future processing TBD; surplus sale | 2 | 6 | 360 |
-| ice (implemented) | Snow mine → cable → industrial port → train | Port/platform construction; surplus sale | 1 | 2 | 100 |
-| cold_ore (implemented) | Snow mine → cable → industrial port → train | Future processing TBD; surplus sale | 2 | 3 | 150 |
-| jade (implemented) | Snow mine → cable → industrial port → train | Future processing TBD; surplus sale | 2 | 4 | 200 |
+| seed (implemented) | Tropical collection → freighter → airport → port → train | Airport platform Lv3 construction; workbench craft (tropical planter); harbour orders; sale | 1 | 4 | 240 |
+| spirit_herb (implemented) | Tropical herb producer, alternating with spirit wood; same cargo chain | Growth tonic, once per bloom (+40% growth); harbour orders; sale | 1 | 5 | 300 |
+| spirit_wood (implemented) | Tropical herb producer, alternating with spirit herb; same cargo chain | Workbench craft (spirit pavilion); harbour orders; sale | 2 | 6 | 360 |
+| ice (implemented) | Snow mine → cable → industrial port → train | Port/platform construction; workbench craft (ice lantern); harbour orders; sale | 1 | 2 | 100 |
+| cold_ore (implemented) | Snow mine → cable → industrial port → train | Workbench crafts (wind chime, ice lantern); harbour orders; sale | 2 | 3 | 150 |
+| jade (implemented) | Snow mine → cable → industrial port → train | Workbench craft (jade table); harbour orders; sale | 2 | 4 | 200 |
 | milk (implemented) | Farm cow | Shared milk ritual; sale | 1 | 3 | — |
 | egg (implemented) | Farm hens | Farm construction; sale | 1 | 2 | — |
 | fertilizer (implemented) | Pig-pen cleanup | Construction; flower fertilization; sale | 1 | 1 | — |
-| plank (implemented) | Sawmill | Construction; warehouse upgrades | 2 | 2 | — |
+| plank (implemented) | Sawmill | Construction; warehouse upgrades; workbench crafts (picnic table, glasshouse, pavilion); harbour orders | 2 | 2 | — |
 | brick (implemented) | Kiln | Construction; mixer; warehouse upgrades | 2 | 2 | — |
 | glass (implemented) | Glass workshop | Construction; warehouse upgrades | 1 | 3 | — |
 | metal (implemented) | Blacksmith Lv1 | Steel; workshop/platform construction | 1 | 4 | — |
@@ -77,7 +77,17 @@ Every recipe's output sells for no more than its inputs' total buyback value. Pr
 
 Wood/stone/sand and volcanic-resource emergency prices are preserved. Existing milk/egg/fertilizer buyback remains 3/2/1. Other active materials now have low surplus buyback, including snow ice/cold_ore/jade and tropical seed/spirit_herb/spirit_wood. Fuel costs 60 through either purchase path: warehouse purchases occupy 2 SP per fuel unit; direct lighthouse purchases enter only the tank and remain usable with a full warehouse. Neither path requires an operating lighthouse.
 
-Snow ice/cold_ore/jade now have an implemented source and emergency/surplus prices. Tropical seed/spirit_herb/spirit_wood use 4/5/6 surplus buyback and 240/300/360 emergency prices. These are conservative initial values; ordinary procurement never grants island completion or aircraft ownership. Obsidian and sulfur currently have no consuming production recipe; they can be sold to clear storage, and their future uses remain unconfirmed. These are explicit gaps, not evidence of a completed supply chain.
+Snow ice/cold_ore/jade now have an implemented source and emergency/surplus prices. Tropical seed/spirit_herb/spirit_wood use 4/5/6 surplus buyback and 240/300/360 emergency prices. These are conservative initial values; ordinary procurement never grants island completion or aircraft ownership.
+
+### Lasting uses
+
+Construction runs out, so everything the workshops and islands keep producing also has a use that does not (`tests/resource-flow.test.ts` enforces this):
+
+- **Workbench crafts** (`src/craft-recipes.ts`): the woodshop turns warehouse goods into 12 placeable decorations plus the ordinary pot. A recipe is shown only when the garden has met all of its materials; the rest are counted, never named.
+- **Harbour orders** (`src/harbor-orders.ts`): from industrial harbour zone 2 on, two neighbouring towns at a time ask for goods the garden can already make. Orders never expire, pay 1.6× the buyback, rest 20 hours after a delivery and can be swapped (4 hours).
+- **Spirit herb** is a growth tonic for flowers and vegetables, once per bloom, next to ordinary fertilizer.
+
+The lighthouse burns no fuel until the garden's own refinery stands; before that its keeper supplies the oil.
 
 ## Storage and pacing findings
 
@@ -103,6 +113,6 @@ The fourth island requires the completed snow stage, full industrial port, three
 
 Seed collection, herb cultivation, loading station and freighter upgrades remain independent. Local producer storage is 24/60/120 SP; the loading station holds 30/80/160 SP. Each producer yields 2/4/6 units per hour; herb cultivation alternates spirit herb and spirit wood. Loading handles 15/30/60 SP/hour. The plane carries 8/16/32 SP per 30-minute leg and must physically reposition from the airport before its first pickup. Each stop has a one-minute turnaround. Individual facilities cost 60/160/360 petals with 30-minute/2-hour/4-hour construction; the purchased plane starts at Lv1 and pays only its subsequent upgrades.
 
-Cargo unloads into a separate airport depot, follows a reserved bridge transit job to the industrial port, then uses the existing platform handler and train. Airport loading uses the cargo-platform tier rate, followed by one minute of bridge crossing; it never credits the manor warehouse directly. Full buffers pause production and transport without hidden production backlog or discarded cargo. Lighthouse outages stop new flights, including empty positioning, while committed flights finish. Only verified weather periods can cause ordinary-resource loss. Passenger and cargo movements reserve a one-minute runway window on both sides of takeoff/landing.
+Cargo unloads into a separate airport depot, follows a reserved bridge transit job to the industrial port, then uses the existing platform handler and train. Airport loading uses the cargo-platform tier rate, followed by one minute of bridge crossing; it never credits the manor warehouse directly. Full buffers pause production and transport without hidden production backlog or discarded cargo. Lighthouse outages stop new flights, including empty positioning, while committed flights finish. Only verified weather periods can cause ordinary-resource loss. Passenger and cargo movements reserve a 100-second runway window on both sides of takeoff/landing.
 
 At Lv3, tropical production alone is 15 SP/hour (6 seed + 3 herb + 3 wood), near a starter train's 16 SP/hour theoretical return rate. Other islands and workshop output share that train. Selling all Lv3 tropical output at the candidate prices gives a theoretical 57 petals/hour, or 1,368 per day before transport, capacity, weather, fuel and player activity limit actual payouts. Track realized sales alongside fuel costs and congestion before treating these prices as stable. Dedicated aircraft fuel-tank and engine consumption remain future balance decisions in DUET-40. The implemented line uses the existing lighthouse navigation fuel.

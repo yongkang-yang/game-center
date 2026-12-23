@@ -116,9 +116,10 @@ export function setupWarehouse(ctx: {
       content = `${bagHtml(g, true)}<div class="warehouse-grid">${cards || '<p class="muted">这里暂时没有物品。</p>'}</div>${detail}${specialIds.filter((id) => c.items[id].kind !== 'collection' && c.items[id].category === (tab === 0 ? 'raw' : tab === 1 ? 'processed' : 'farm')).map((id) => specialHtml(g, id)).join('')}`;
     } else if (tab === 3) {
       content = '<p class="muted">装饰与树苗不占仓库容量。摆放时可旋转，点场景中的装饰可收回。</p><div class="warehouse-decor-grid">';
-      content += DECOR.filter((d) => (g.inventory[d.kind] ?? 0) + g.decor.filter((x) => x.kind === d.kind).length > 0).map((d) => {
+      content += DECOR.filter((d) => (g.inventory[d.kind] ?? 0) + g.decor.filter((x) => x.kind === d.kind).length > 0)
+        .sort((a, b) => Number((g.inventory[b.kind] ?? 0) > 0) - Number((g.inventory[a.kind] ?? 0) > 0)).map((d) => {
         const placed = g.decor.filter((x) => x.kind === d.kind), n = g.inventory[d.kind] ?? 0;
-        return `<article class="warehouse-decor">${img(decorThumb(d.kind), d.name)}<b>${d.name}</b><small>可摆放 ${n} · 已摆放 ${placed.length}</small><p>${esc(d.blurb)}</p><small>来源：${d.questOnly ? '已领取的探索奖励' : '小店、每日小惊喜'} · 用途：花园摆放</small><div class="btns"><button class="pill small" data-wh-place="${d.kind}" ${n ? '' : 'disabled'}>摆放 / 旋转</button>${placed.map((x) => `<button class="pill small" data-wh-pickup="${esc(x.id)}">收回一件</button>`).join('')}</div></article>`;
+        return `<article class="warehouse-decor">${img(decorThumb(d.kind), d.name)}<b>${d.name}</b><small>可摆放 ${n} · 已摆放 ${placed.length}</small><p>${esc(d.blurb)}</p><small>来源：${d.questOnly ? '已领取的探索奖励' : d.craftOnly ? '木工作坊手作' : '小店、每日小惊喜'} · 用途：花园摆放</small><div class="btns"><button class="pill small" data-wh-place="${d.kind}" ${n ? '' : 'disabled'}>摆放 / 旋转</button>${placed.map((x) => `<button class="pill small" data-wh-pickup="${esc(x.id)}">收回一件</button>`).join('')}</div></article>`;
       }).join('');
       content += TREES.filter((tree) => (g.saplings[tree.kind] ?? 0) > 0).map((tree) => `<article class="warehouse-decor">${img(treeThumb(tree.kind, 0), tree.name)}<b>${saplingName(tree.kind)}</b><small>可种植 ${g.saplings[tree.kind]} · 已种植 ${g.trees.filter((x) => x.kind === tree.kind).length}</small><button class="pill small" data-wh-place="tree:${tree.kind}">种在花园</button></article>`).join('');
       content += '</div><button class="pill" data-wh-shop>去小店挑装饰</button>';
@@ -151,8 +152,8 @@ export function setupWarehouse(ctx: {
     if (pending) body.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button, select').forEach((b) => { b.disabled = true; });
   }
   function close() { modal.hidden = true; button.setAttribute('aria-expanded', 'false'); button.focus(); }
-  function open() { modal.hidden = false; button.setAttribute('aria-expanded', 'true'); render(); document.getElementById('warehouseClose')!.focus(); }
-  button.addEventListener('click', open);
+  function open(at?: number) { if (typeof at === 'number') { tab = at; selected = ''; } modal.hidden = false; button.setAttribute('aria-expanded', 'true'); render(); document.getElementById('warehouseClose')!.focus(); }
+  button.addEventListener('click', () => open());
   document.getElementById('warehouseClose')!.addEventListener('click', close);
   modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
   modal.addEventListener('keydown', (e) => {

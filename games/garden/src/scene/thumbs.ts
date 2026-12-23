@@ -10,10 +10,10 @@ import { treeModel } from './trees';
 import { SEASON } from './world';
 import { buildPlant } from './plants';
 import { decorModel } from './props';
-import { fishGeometry } from './pond';
+import { fishGeometry } from './fish-model';
 import { Dog } from './dog';
 import { Geo, GLOW_MAT, BASE_MAT, Rand } from './artisan';
-import { withoutLightPools } from './light-pools';
+import { withoutWeather } from './surface';
 import * as art from './scenery';
 import { rng } from './lowpoly';
 
@@ -68,7 +68,7 @@ function shoot(obj: Object3D, elev = 0.32, azim = 0.55, pad = 1.08): string {
   camera.near = dist / 50; camera.far = dist * 4;
   camera.updateProjectionMatrix();
   camera.lookAt(s.center);
-  withoutLightPools(() => r.render(scene, camera));
+  withoutWeather(() => r.render(scene, camera));
   const url = r.domElement.toDataURL('image/png');
   scene.remove(holder);
   scheduleDispose();
@@ -89,7 +89,7 @@ export const flowerThumb = (id: SpeciesId) => cached(`f:${id}`, () =>
   shoot(buildPlant({ species: id, seed: 7, t: 1, stage: 4, thirsty: false }).mesh, 0.28, 0.4, 1.0));
 
 export const fishThumb = (kind: FishKind) => cached(`fish:${kind}`, () => {
-  const m = new Mesh(fishGeometry(kind, rng(3)), fishMat);
+  const m = new Mesh(fishGeometry(kind), fishMat);
   m.rotation.set(0.15, -0.35, 0);
   return shoot(m, 0.35, 0.1, 1.0);
 });

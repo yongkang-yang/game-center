@@ -5,7 +5,8 @@ import { have, take, isMaterial, materialOf, type MaterialId, type Stock, type W
 import { SP, freeSP, stockSP, isIncoming, type StorageEntry } from './warehouse-capacity.js';
 import { ledger, actionEventId, type Account, type LedgerKind } from './economy.js';
 import { FACTORIES, factoryOf, factoryBuilt, ordersFor, queueFactory, type FactoryOrder } from './industry.js';
-import { SELL_PRICE, EMERGENCY_CATALOG } from './market.js';
+import { SELL_PRICE, EMERGENCY_CATALOG, NOT_ORDERED } from './market.js';
+import { CRAFTS } from './craft-recipes.js';
 import { PROJECTS } from './expansion.js';
 
 export type WarehouseAction =
@@ -84,7 +85,7 @@ export function recordStockChange(g: Garden, snapshot: ReturnType<typeof ledgerS
     queueFactory: '分配工厂原料', supplyFactory: '原料装车前往工厂', collectFactory: '旧版工厂收取入库', sell: '出售',
     deliver: '扩建捐献', leaveMilk: '留一杯牛奶', fertilize: '花圃施肥',
     warehouseDonate: '仓库升级预交', warehouseDeposit: '本人选择共享入库',
-    emergencyPurchase: '高价应急采购',
+    emergencyPurchase: '高价应急采购', craft: '木工台手作', craftPlanter: '木工台手作', fillHarborOrder: '港口订单交货',
   };
   for (const id of new Set([...Object.keys(before), ...Object.keys(g.warehouse.stock)])) {
     const amount = have(g.warehouse, id as MaterialId) - (before[id as MaterialId] ?? 0);
@@ -232,10 +233,14 @@ export function materialDetails(id: MaterialId) {
   const uses = FACTORIES.filter((f) => f.recipes.some((r) => (r.inputs[id] ?? 0) > 0)).map((f) => f.name);
   if (PROJECTS.some((p) => (p.materials[id] ?? 0) > 0)) uses.push('建设工程');
   if (Object.values(UPGRADE_COSTS).some((cost) => cost[id])) uses.push('仓库升级');
+  const crafts = CRAFTS.filter(c => c.inputs[id]);
+  if (crafts.length) uses.push(`木工作坊手作：${crafts.map(c => c.name).join('、')}`);
   if (id === 'fertilizer') uses.push('花圃施肥');
+  if (id === 'spirit_herb') uses.push('催花：让一株花或菜马上长一大截');
   if (id === 'milk') uses.push('留一杯热牛奶', '农场出售');
   if (SELL_PRICE[id]) uses.push(`仓库出售（每件 ✿${SELL_PRICE[id]}）`);
-  if (id === 'fuel') uses.push('灯塔补油');
+  if (id === 'fuel') uses.unshift('灯塔补油');
+  if (SELL_PRICE[id] && !NOT_ORDERED.includes(id)) uses.push('港口订单');
   return { sources: [...new Set(sources)], uses: uses.length ? uses : ['用途尚未明晰'],
     production: producers.map((f) => `工厂岛·${f.name}`).join('、') || sources[0] };
 }

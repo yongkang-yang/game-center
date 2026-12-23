@@ -1,11 +1,14 @@
 import { inSecondaryCottage } from '../secondary-cottage';
+import { CHERRY, speciesTree } from './species-trees';
 import { COTTAGE_WIDE_FOOTPRINT, inCottage } from '../layout';
 import { BufferGeometry, Group, InstancedMesh, LineBasicMaterial, LineLoop, Mesh, Object3D, Vector3 } from 'three';
 import { LANDSCAPE, GRASS_PATCH_SIZE, grassPatchId, landscapeBlocked, landscapeItem, landscapePosition, sceneryThinned, type LandscapeItem } from '../landscape';
 import { inPond, type PondShape } from '../home-expansion';
-import { BASE_MAT, Geo, P, Rand } from './artisan';
+import { BASE_MAT, Geo, Rand } from './artisan';
 import * as art from './scenery';
 import type { Season } from './scenery';
+import { boulder, FIELD_STONE } from './island-mesh';
+import { flowerClump } from './planting';
 
 interface Batch { mesh: InstancedMesh; items: readonly LandscapeItem[]; active: LandscapeItem[] }
 
@@ -47,7 +50,7 @@ export class Landscape {
       } else if (!item.spot && this.pondLevel !== 1 && inPond(item.x, item.z, this.pondLevel, .08)) return false;
       if (sceneryThinned(item, this.homeLevel, this.finished)) return false;
     }
-    if (item.island === 'farm' && sceneryThinned(item, this.homeLevel, this.finished)) return false;
+    if ((item.island === 'farm' || item.island === 'factory') && sceneryThinned(item, this.homeLevel, this.finished)) return false;
     return !this.cleared.has(id) || this.back.has(id);
   };
   private scaleOf = (id: string) => this.cleared.has(id) ? this.back.get(id) ?? 0 : 1;
@@ -63,37 +66,29 @@ export class Landscape {
       this.batches.push({ mesh, items, active: [] });
       this.group.add(mesh);
     };
-    // rounded boulders after the reference art: a main lobe and a smaller one leaning on it, warm grey,
-    // within the same footprint as the old single stone (tap radius unchanged)
-    const STONE: art.Ramp = ['#8f857b', '#a39889', '#b5aa9a', '#c6bcac', '#d6cdbd'];
+    // weathered field stones: a large faceted one with two smaller ones leaning on it, within the same footprint as
+    // the original single stone (tap radius unchanged)
     batch(LANDSCAPE.filter((x) => x.kind === 'stone'), (g) => {
       const r = new Rand(31);
-      art.lobe(g, r, [0, 0.02, 0], [0.92, 0.58, 0.76], STONE, false, 0.07, 0.5);
-      art.lobe(g, r, [0.5, -0.04, 0.32], [0.46, 0.36, 0.42], STONE, false, 0.07, 0.5);
+      boulder(g, r, [-0.08, 0.06, -0.04], [0.68, 0.56, 0.58], FIELD_STONE, 20);
+      boulder(g, r, [0.56, -0.02, 0.3], [0.32, 0.34, 0.3], FIELD_STONE, 15);
+      boulder(g, r, [-0.5, -0.06, 0.5], [0.24, 0.24, 0.22], FIELD_STONE, 13);
     });
     batch(LANDSCAPE.filter((x) => x.kind === 'shrub'), (g) => art.shrub(g, new Rand(77), 0, 0));
     batch(LANDSCAPE.filter((x) => x.kind === 'mushroom'), (g) => art.mushroom(g, 0, 0, 0, 1));
     for (let color = 0; color < 4; color++) {
-      batch(LANDSCAPE.filter((x) => x.kind === 'flower' && x.seed % 4 === color), (g) => {
-        // three flowers growing straight out of the grass, with a few slim leaves at their feet
-        // (no moss ball under them: green cushions are separate scenery)
-        const r = new Rand(11 + color), petal = [P.white, P.pink, P.purple, P.yellow][color];
-        for (let k = 0; k < 4; k++) { const a = k * 1.57 + r.uniform(-0.3, 0.3); g.leaf([0, 0, 0], [Math.cos(a) * 0.09, 0.07, Math.sin(a) * 0.09], 0.03, r.choice([P.leaf, P.leaf2, P.leaf3])); }
-        for (const [dx, dz, h] of [[0, 0, 0.27], [0.08, 0.05, 0.21], [-0.07, 0.06, 0.18]] as const) {
-          g.cyl([dx * 0.4, 0.05, dz * 0.4], [dx, h, dz], 0.012, P.leaf, 4);
-          for (let p = 0; p < 5; p++) { const a = p * 1.2566; g.ell(dx + Math.cos(a) * 0.035, h + 0.01, dz + Math.sin(a) * 0.035, 0.03, 0.012, 0.03, petal, 5, 2); }
-          g.ell(dx, h + 0.02, dz, 0.016, 0.012, 0.016, P.gold, 5, 2);
-        }
-      });
+      batch(LANDSCAPE.filter((x) => x.kind === 'flower' && x.seed % 4 === color), (g) =>
+        flowerClump(g, new Rand(11 + color), 0, 0, 0, 1, ['#fffaf0', '#f28fae', '#a98adb', '#ffd257'][color], (['daisy', 'cup', 'spire', 'star'] as const)[color]));
     }
     const winter = season === 'winter';
-    const BLOSSOM = ['#f2b8c6', '#f6c9d3', '#eaa3b6', '#f9dbe1'], GOLDEN = ['#e7b545', '#f0c862', '#d99d34', '#f4d88a'];
+    const GOLDEN = ['#e7b545', '#f0c862', '#d99d34', '#f4d88a'];
     for (const item of LANDSCAPE.filter((x) => x.kind === 'tree')) {
       const kinds: Group[] = [];
       for (let v = 0; v < 4; v++) {
         const geo = new Geo(), r = new Rand(item.seed + v);
         if (v === 1) art.cypress(geo, r, 0, 0, item.size * 1.1, winter);
-        else art.tree(geo, r, 0, 0, item.size * (v ? 0.9 : 1), v === 2 ? BLOSSOM : v === 3 ? GOLDEN : leaves, winter);
+        else if (v === 2) speciesTree(geo, r, { kind: 'sakura', season, leaves: CHERRY, stage: 2, size: item.size * 1.5 });
+        else art.tree(geo, r, 0, 0, item.size * (v ? 0.9 : 1), v === 3 ? GOLDEN : leaves, winter);
         const tree = geo.toGroup();
         tree.position.set(item.x, item.y ?? 0, item.z);
         tree.userData.landscape = item.id;

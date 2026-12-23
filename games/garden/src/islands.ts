@@ -110,7 +110,7 @@ export function manorIslandPose(id: IslandId, terrainLevel = 1): IslandPose {
   const base = ISLAND_DESIGN[id] ?? ISLAND_DESIGN[HOME];
   if (terrainLevel < 2 || (id !== FLOWER_ISLET && id !== FARM)) return base;
   // The Lv3 flower islet is also wider, so it moves out far enough to keep its bridge a bridge.
-  const gap = (terrainLevel - 1) * (id === FLOWER_ISLET ? 2.25 : 2.6) + (id === FLOWER_ISLET && terrainLevel >= 3 ? 1.1 : 0);
+  const gap = (terrainLevel - 1) * (id === FLOWER_ISLET ? 2.25 : 2.6) + (id === FLOWER_ISLET && terrainLevel >= 3 ? 1.8 : 0);
   const { x, y, z } = base.at, length = Math.hypot(x, z);
   return { at: { x: x + x * gap / length, y, z: z + z * gap / length }, rot: base.rot };
 }
@@ -151,10 +151,10 @@ export const manorGrassOutline = (angle: number) => {
 /** The flower islet's outline (island-local, around its four beds). */
 export const isletOutline = (a: number) => 1.95 + 0.12 * Math.sin(a * 3 + 1) + 0.25 * Math.abs(Math.cos(a));
 /** The final land expansion widens the islet, making room for every flower bed. */
-export const isletScale = (terrainLevel = 1) => terrainLevel >= 3 ? 1.4 : 1;
+export const isletScale = (terrainLevel = 1) => terrainLevel >= 3 ? 1.7 : 1;
 /** The islet's own tree and bush step out to the wider rim, clear of the larger beds and the bridge. */
 const ISLET_RIM_SCENERY: Record<string, { x: number; z: number }> = {
-  'native-tree:islet': { x: 1.75, z: -1.95 }, 'islet-bush': { x: -2.45, z: .95 },
+  'native-tree:islet': { x: 3.12, z: -1.02 }, 'islet-bush': { x: -3.02, z: 1.2 },
 };
 export function isletSceneryPoint(id: string, lx: number, lz: number, terrainLevel = 1) {
   const k = isletScale(terrainLevel);
@@ -180,7 +180,7 @@ export function islandDisc(i: Pick<Island, 'id' | 'theme' | 'level' | 'terrainLe
 /** The islet's grass: a disc inside its rocky rim around the block of four beds. */
 export const ISLET_R = 1.7, ISLET_BEDS = { hx: 0.93, hz: 0.89 };
 /** Finished Lv3: four raised beds with a cross path. `half` is each bed's half width, border included. */
-export const ISLET_BEDS_LV3 = { centers: [[-.9, -.9], [.9, -.9], [-.9, .9], [.9, .9]], half: .7, hx: 1.6, hz: 1.6 } as const;
+export const ISLET_BEDS_LV3 = { centers: [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]], half: .9, hx: 2, hz: 2, gap: .96 } as const;
 /** Radius of the factory island's grass, shared with its scene and camera framing. */
 export const FACTORY_R = 6.3;
 export const factoryRadius = (level: number) => level >= 2 ? 7.6 : FACTORY_R;
@@ -206,7 +206,7 @@ function walkableRadii(island: GroundIsland): [number, number] | null {
     const ring = 1.5 * ((island.terrainLevel ?? island.level) - 1);
     return [8.2 + ring, 7 + ring];
   }
-  if (island.theme === 'flower-islet') { const r = ISLET_R * isletScale(island.terrainLevel); return [r, r]; }
+  if (island.theme === 'flower-islet') { const r = isletScale(island.terrainLevel) > 1 ? 3 : ISLET_R; return [r, r]; }
   if (island.theme === 'garden-islet') return [GARDEN_R - .2, GARDEN_R - .2];
   if (island.theme === 'farm') return [FARM_R - 0.35, FARM_R - 0.35];
   return null;

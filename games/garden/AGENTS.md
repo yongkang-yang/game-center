@@ -183,7 +183,7 @@ inspect_and_preview.py reports file size, object counts, triangle counts, textur
 
 Implement repeatable mesh cleanup, decimation, recoloring, node naming, and scaling in scripts/blender/ rather than one-off snippets.
 
-Existing golden retriever pipeline: scripts/blender/golden_from_ai.py cleans an AI-generated draft into a static mesh (assets/garden/blender/golden-retriever-ai.glb). The scripts/build-golden.sh pipeline binds the skeleton, transfers animation clips from assets/garden/blender/golden-clips/, raises the tail/body to avoid intersections, and exports public/models/dog/golden.glb. Puppy, juvenile, and adult stages share a model and are scaled by age at runtime.
+Existing golden retriever pipeline: scripts/blender/golden_from_ai.py cleans an AI-generated draft into a static mesh (assets/garden/blender/golden-retriever-ai.glb). The scripts/build-golden.sh pipeline binds the skeleton (scripts/rig-golden.mjs), bakes the body clips authored as poses with planted paws in scripts/golden-clips.mjs, keeps the mouth clips from assets/garden/blender/golden-clips/, raises the tail/body to avoid intersections, and exports public/models/dog/golden.glb plus its manifest. See docs/golden-retriever-animations.md. Puppy, juvenile, and adult stages share a model and are scaled by age at runtime.
 
 ### 2.7 Integrating a model
 

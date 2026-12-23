@@ -1,132 +1,45 @@
-// Planted tree GLB preparation: seasonal maple recolouring and winter canopy snow cover
-// work on both raw and meshopt-quantised (node-transformed, normalised-attribute) meshes.
+// Planted trees: every kind, stage and season stays finite, in bounds and in budget, and looks like its own kind.
 import assert from 'node:assert/strict';
-import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial } from 'three';
-import { prepareTreeModel, seasonMaple, winterTreeSnow } from '../src/scene/trees';
+import { Box3, Mesh, Triangle, Vector3, type Group } from 'three';
+import { Geo, Rand } from '../src/scene/artisan';
+import { CHERRY, speciesTree } from '../src/scene/species-trees';
+import { plantedTree, treeModel, treeTop } from '../src/scene/trees';
 
-/** Build a synthetic tree mesh with trunk, canopy underside, side, and crown top vertices. */
-function makeTree(leafHex: string, quantized = false) {
-  const leaf = new Color(leafHex);
-  const bark = new Color('#5c3a21');
-  // Model-space vertices in metres (matching the 2.6 m tall planted tree GLBs):
-  // 0: lower trunk (upward root flare)
-  // 1: inner upper trunk under canopy
-  // 2: canopy underside (ny = -0.8)
-  // 3: canopy vertical side (ny = 0.05)
-  // 4: lower canopy shoulder (ny = 0.6)
-  // 5: crown top crest (ny = 0.96)
-  const worldPos: [number, number, number][] = [
-    [0.18, 0.25, 0.12],
-    [0.12, 0.95, 0.08],
-    [0.95, 1.35, 0.4],
-    [1.15, 1.55, 0.2],
-    [0.85, 1.35, -0.5],
-    [0.15, 2.48, -0.1],
-  ];
-  const normals: [number, number, number][] = [
-    [0.2, 0.98, 0],
-    [0.1, 0.99, 0],
-    [0.3, -0.95, 0],
-    [0.99, 0.05, 0],
-    [0.75, 0.66, 0],
-    [0.1, 0.99, 0.05],
-  ];
-  const cols = [bark, bark, leaf, leaf, leaf, leaf];
+const meshes = (o: Group) => { const out: Mesh[] = []; o.traverse(n => { if (n instanceof Mesh) out.push(n); }); return out; };
+const triangles = (o: Group) => meshes(o).reduce((n, m) => n + m.geometry.getAttribute('position').count / 3, 0);
+/** Share of the crown's surface (above the trunk) whose colour passes `test`. */
+const crownShare = (o: Group, from: number, test: (r: number, g: number, b: number) => boolean) => {
+  let all = 0, hit = 0;
+  const a = new Vector3(), b = new Vector3(), d = new Vector3(), face = new Triangle();
+  for (const m of meshes(o)) { const p = m.geometry.getAttribute('position'), c = m.geometry.getAttribute('color'); for (let i = 0; i < p.count; i += 3) if (p.getY(i) > from) { const area = face.set(a.fromBufferAttribute(p, i), b.fromBufferAttribute(p, i + 1), d.fromBufferAttribute(p, i + 2)).getArea(); all += area; if (test(c.getX(i), c.getY(i), c.getZ(i))) hit += area; } }
+  return hit / all;
+};
 
-  const geo = new BufferGeometry();
-  const root = new Group();
-  const mesh = new Mesh(geo, new MeshStandardMaterial({ vertexColors: true }));
-
-  if (quantized) {
-    // Match scripts/build.mjs meshopt quantisation: Int16 normalised positions + node scale/translation, Uint8 normalised colours.
-    const tx = 0.05, ty = 1.3, tz = -0.04, scale = 1.38;
-    mesh.position.set(tx, ty, tz);
-    mesh.scale.setScalar(scale);
-    const pArr = new Int16Array(worldPos.length * 3);
-    const nArr = new Int16Array(normals.length * 3);
-    const cArr = new Uint8Array(cols.length * 3);
-    worldPos.forEach(([x, y, z], i) => {
-      pArr[i * 3] = Math.round(((x - tx) / scale) * 32767);
-      pArr[i * 3 + 1] = Math.round(((y - ty) / scale) * 32767);
-      pArr[i * 3 + 2] = Math.round(((z - tz) / scale) * 32767);
-    });
-    normals.forEach(([x, y, z], i) => {
-      nArr[i * 3] = Math.round(x * 32767);
-      nArr[i * 3 + 1] = Math.round(y * 32767);
-      nArr[i * 3 + 2] = Math.round(z * 32767);
-    });
-    cols.forEach((c, i) => {
-      cArr[i * 3] = Math.round(c.r * 255);
-      cArr[i * 3 + 1] = Math.round(c.g * 255);
-      cArr[i * 3 + 2] = Math.round(c.b * 255);
-    });
-    geo.setAttribute('position', new BufferAttribute(pArr, 3, true));
-    geo.setAttribute('normal', new BufferAttribute(nArr, 3, true));
-    geo.setAttribute('color', new BufferAttribute(cArr, 3, true));
-  } else {
-    geo.setAttribute('position', new BufferAttribute(new Float32Array(worldPos.flat()), 3));
-    geo.setAttribute('normal', new BufferAttribute(new Float32Array(normals.flat()), 3));
-    geo.setAttribute('color', new BufferAttribute(new Float32Array(cols.flatMap((c) => [c.r, c.g, c.b])), 3));
-  }
-  root.add(mesh);
-  const read = (i: number) => {
-    const c = geo.getAttribute('color');
-    return [c.getX(i), c.getY(i), c.getZ(i)] as const;
-  };
-  return { root, geo, read };
+const LIMIT = [4000, 9000, 20000], REACH = [.4, 1, 1.65];
+for (const kind of ['sakura', 'maple', 'orange'] as const) for (const stage of [0, 1, 2] as const) for (const season of ['spring', 'summer', 'autumn', 'winter'] as const) for (const seed of [1, 7, 101, 138, 175]) {
+  const tree = treeModel(kind, stage, seed, season), label = `${kind} ${stage} ${season} ${seed}`, box = new Box3().setFromObject(tree);
+  assert.ok(meshes(tree).every(m => Array.from(m.geometry.getAttribute('position').array).every(Number.isFinite)), `${label}: finite`);
+  assert.ok(triangles(tree) < LIMIT[stage], `${label}: ${triangles(tree)} triangles`);
+  assert.equal(meshes(tree).length, 1, `${label}: one draw call`);
+  assert.ok(Math.abs(box.max.y - treeTop(stage)) < .25, `${label}: badge height fits a tree ${box.max.y.toFixed(2)} tall`);
+  assert.ok(box.min.y > -.2 && Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) < REACH[stage], `${label}: stays over its spot`);
 }
 
-for (const quantized of [false, true]) {
-  // Winter snow cover applies to sakura, maple, and orange crowns while keeping trunks and undersides intact.
-  for (const [kind, hex] of [['sakura', '#f39bb8'], ['maple', '#c83b24'], ['orange', '#4c7c32']] as const) {
-    const { root, geo, read } = makeTree(hex, quantized);
-    const trunk0 = read(0), trunk1 = read(1), underBefore = read(2), sideBefore = read(3), topBefore = read(5);
-    prepareTreeModel(root, kind, 'winter');
+const green = (r: number, g: number, b: number) => g > r && g > b, red = (r: number, g: number, b: number) => r > g * 2 && r > b * 2, white = (r: number, g: number, b: number) => Math.min(r, g, b) > .6 && Math.max(r, g, b) - Math.min(r, g, b) < .15;
+assert.ok(crownShare(treeModel('maple', 2, 1, 'autumn'), 1.1, red) > .6, 'maples redden in autumn');
+assert.ok(crownShare(treeModel('maple', 2, 1, 'summer'), 1.1, green) > .7, 'and are green in summer');
+assert.ok(crownShare(treeModel('orange', 2, 1, 'autumn'), 1.1, green) > .6, 'orange trees are evergreen');
+for (const kind of ['sakura', 'maple', 'orange'] as const) assert.ok(crownShare(treeModel(kind, 2, 1, 'winter'), 1.1, white) > crownShare(treeModel(kind, 2, 1, 'summer'), 1.1, white) + .12, `${kind}: snow settles in winter`);
 
-    assert.deepEqual(read(0), trunk0, `${kind} (quantized=${quantized}): lower trunk stays snow-free`);
-    assert.deepEqual(read(1), trunk1, `${kind} (quantized=${quantized}): inner stem stays snow-free`);
+// Trees of one look share geometry, and World must not dispose it
+const one = plantedTree('sakura', 2, 4, 'summer'), twin = plantedTree('sakura', 2, 7, 'summer'), other = plantedTree('sakura', 2, 5, 'summer');
+assert.equal(meshes(one)[0].geometry, meshes(twin)[0].geometry); assert.notEqual(meshes(one)[0].geometry, meshes(other)[0].geometry);
+assert.ok(one !== twin && meshes(one)[0].userData.shared);
 
-    const underAfter = read(2), sideAfter = read(3), topAfter = read(5);
-    if (kind !== 'maple') {
-      assert.deepEqual(underAfter, underBefore, `${kind} (quantized=${quantized}): canopy underside keeps species colour`);
-      assert.deepEqual(sideAfter, sideBefore, `${kind} (quantized=${quantized}): vertical canopy side keeps species colour`);
-    }
-    // Crown top is brightened and whitened close to the winter snow tone (#eef2f6).
-    const lumaBefore = (topBefore[0] + topBefore[1] + topBefore[2]) / 3;
-    const lumaAfter = (topAfter[0] + topAfter[1] + topAfter[2]) / 3;
-    const spreadAfter = Math.max(...topAfter) - Math.min(...topAfter);
-    assert.ok(lumaAfter > 0.78 && lumaAfter > lumaBefore, `${kind} (quantized=${quantized}): crown top is snow-capped`);
-    assert.ok(spreadAfter < 0.1, `${kind} (quantized=${quantized}): snow cap is near-white, got ${topAfter.join(',')}`);
-
-    const col = geo.getAttribute('color');
-    for (let i = 0; i < col.count; i++) {
-      for (const v of [col.getX(i), col.getY(i), col.getZ(i)]) {
-        assert.ok(Number.isFinite(v) && v >= 0 && v <= 1, `colour component stays in [0,1], got ${v}`);
-      }
-    }
-    geo.dispose();
-  }
-
-  // Spring does not add snow; maple still shifts from autumn red to spring green even when quantised.
-  const sakuraSpring = makeTree('#f39bb8', quantized);
-  const sakuraBefore = sakuraSpring.read(5);
-  prepareTreeModel(sakuraSpring.root, 'sakura', 'spring');
-  assert.deepEqual(sakuraSpring.read(5), sakuraBefore, `spring sakura (quantized=${quantized}) is not snowed`);
-  sakuraSpring.geo.dispose();
-
-  const mapleSpring = makeTree('#c83b24', quantized);
-  seasonMaple(mapleSpring.root, 'spring');
-  const side = mapleSpring.read(3);
-  assert.ok(side[1] > side[0], `spring maple (quantized=${quantized}) shifts red leaves to green, got ${side.join(',')}`);
-  mapleSpring.geo.dispose();
-
-  // Calling winterTreeSnow on a mesh without normals is a safe no-op.
-  const bare = makeTree('#4c7c32', quantized);
-  bare.geo.deleteAttribute('normal');
-  const before = bare.read(5);
-  winterTreeSnow(bare.root);
-  assert.deepEqual(bare.read(5), before);
-  bare.geo.dispose();
-}
-
+// A scenery cherry takes one draw from its caller, so whatever is laid out after it keeps its place
+const r = new Rand(5), same = new Rand(5), geo = new Geo();
+speciesTree(geo, r, { kind: 'sakura', season: 'spring', leaves: CHERRY, stage: 2, size: .7, at: [3, .2, -1], bare: true }); same.random();
+assert.equal(r.random(), same.random());
+const at = new Box3().setFromObject(geo.toGroup());
+assert.ok(at.min.y > .1 && Math.abs((at.min.x + at.max.x) / 2 - 3) < .5 && at.max.y < 2.2, 'placed and scaled');
 console.log('trees ok');

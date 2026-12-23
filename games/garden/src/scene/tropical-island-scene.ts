@@ -7,13 +7,22 @@ import { isBuilt } from '../expansion';
 import { TROPICAL_DECK, TROPICAL_PADS, TROPICAL_STRIP_Z, CARGO_APRON, CARGO_CONNECTOR, CARGO_DOCK, CARGO_STAND, TROPICAL_STAND } from '../tropical-island-assets';
 import { tropicalFlight } from '../tropical-flight';
 import { loadModel } from '../loading';
-import { Geo } from './artisan';
+import { Geo, P, Rand, range } from './artisan';
+import { boulder, FIELD_STONE } from './island-mesh';
+import { farTropical } from './far-isles';
+import { ROCK, goodsPile, rockShelf, scaffold, stakedPlot } from './yard-kit';
 import { badge } from './props';
 
 interface ModelRegion { root: Group; revision: number; key: string }
 const region = (): ModelRegion => ({ root: new Group(), revision: 0, key: '' });
 const point = (p: { x: number; y: number; z: number }) => new Vector3(p.x, p.y, p.z);
 /** Geo uses shared artisan materials by default; these meshes belong to one disposable region. */
+/** The strip rests on a shelf of rock growing out of the island, with lamps on its edge. */
+function flightLedge(g: Geo) {
+  const r = new Rand(226); rockShelf(g, r, 0, TROPICAL_STRIP_Z, 10, 1.12, -.08);
+  for (const k of range(8)) { const x = -3.6 + k * 1.03; g.ell(x, -.5 - r.uniform(0, .2), 4.75 + r.uniform(-.15, .15), .75, .62, .8, r.choice(ROCK), 7, 4); }
+  for (const s of [-1, 1]) for (const k of range(7)) { const x = -4.65 + k * 1.55, z = TROPICAL_STRIP_Z + s * 1.0; g.cyl([x, .12, z], [x, .2, z], .045, '#6c6a60', 6); g.ell(x, .235, z, .05, .05, .05, P.window, 6, 4); }
+}
 function ownedGeo(geo: Geo) {
   const group = geo.toGroup({ cast: true, receive: true });
   group.traverse(o => { if (o instanceof Mesh) { o.material = (o.material as MeshStandardMaterial).clone(); (o.material as MeshStandardMaterial).fog = false; } });
@@ -29,6 +38,7 @@ function dispose(root: Object3D) {
   } }); // Badge sprites use the shared application cache and remain untouched.
 }
 /** Owned terrain/aircraft/dock models have separate loading and revision guards. */
+const YARD_SCALE = { seed: 1.16, herb: 1.1, depot: 1.28 } as const;
 export class TropicalIslandScene {
   readonly group = new Group();
   readonly plane = new Group();
@@ -51,8 +61,8 @@ export class TropicalIslandScene {
     this.plane.name = 'tropical-freighter'; this.plane.userData.tropical = 'show'; this.plane.add(this.aircraft.root);
     this.cargoDock.name = 'tropical-airport-dock'; this.cargoDock.userData.tropical = 'show'; this.cargoDock.position.copy(point(CARGO_DOCK)); this.cargoDock.add(this.dock.root);
     this.group.add(this.detail);
-    const crate = new Geo(); crate.box(0, 0, 0, .36, .4, .36, '#ba9b75'); this.bridgeCrate.add(ownedGeo(crate));
-    const handling = new Geo(); handling.box(0, .15, 0, .28, .3, .28, '#b5a379'); this.loadingCrate.add(ownedGeo(handling));
+    const crate = new Geo(); goodsPile(crate, { seed: 1 }, false); this.bridgeCrate.add(ownedGeo(crate));
+    const handling = new Geo(); goodsPile(handling, { herb: 1 }, false); this.loadingCrate.add(ownedGeo(handling));
     scene.add(this.group, this.plane, this.cargoDock, this.bridgeCrate, this.loadingCrate);
     this.group.visible = this.plane.visible = this.cargoDock.visible = this.bridgeCrate.visible = false;
     this.loadingCrate.visible = false;
@@ -75,18 +85,22 @@ export class TropicalIslandScene {
   private buildIsland(low: boolean) {
     const r = this.terrain; this.clear(r); this.lamps = [];
     const base = new Group(); base.position.y = -TROPICAL_DECK; r.root.add(base);
-    const fallback = new Geo();
-    fallback.ell(0, TROPICAL_DECK - 2, 0, 5.8, 2.2, 5.4, '#948b77', 10, 4);
-    fallback.ell(0, TROPICAL_DECK - .05, 0, 5.8, .2, 5.4, '#9bb36e', 12, 3);
-    base.add(ownedGeo(fallback)); this.mount('island_base', base, r, low);
+    base.add(ownedGeo(farTropical(TROPICAL_DECK))); this.mount('island_base', base, r, low);
     const jungle = new Group(); jungle.position.copy(point(TROPICAL_PADS.jungle)); r.root.add(jungle); this.mount('jungle_hill', jungle, r, low);
     for (const id of ['seed', 'herb', 'depot'] as const) {
       const f = this.garden!.tropicalIsland.facilities[id], pad = TROPICAL_PADS[id], root = new Group(); root.name = `tropical-${id}-mount`; root.position.copy(point(pad)); r.root.add(root);
       const marker = badge(f.construction ? '工' : !f.level ? '建' : id === 'seed' ? '种' : id === 'herb' ? '草' : '站', '#899c6d', .55); marker.position.y = 1.9; marker.userData.tropical = 'show'; root.add(marker);
+      if (!f.level) { const plot = new Geo(); if (f.construction) scaffold(plot, .95, -.75, .75, 1.3); else stakedPlot(plot, pad.width / 2 - .1, pad.depth / 2 - .1); root.add(ownedGeo(plot)); }
       if (f.level) {
         const foundation = new Geo();
-        foundation.plinth(pad.width, pad.depth, pad.footing, '#bdb28e');
-        const model = new Group(); model.scale.setScalar(pad.scale);
+        // the supplied yards were miniatures beside the planes; they fill their lots now, on a stone-edged terrace
+        const grow = YARD_SCALE[id], hw = pad.width / 2 * grow, hd = pad.depth / 2 * grow, stones = new Rand(id.length * 17);
+        foundation.plinth(pad.width * grow, pad.depth * grow, pad.footing, '#c9b98c');
+        for (const s of [-1, 1]) {
+          for (let x = -hw; x <= hw; x += .26) if (stones.random() < .55) boulder(foundation, stones, [x, pad.footing * .35, s * (hd + .02)], [stones.uniform(.08, .14), pad.footing * .62, .1], FIELD_STONE, 11);
+          for (let z = -hd; z <= hd; z += .26) if (stones.random() < .55) boulder(foundation, stones, [s * (hw + .02), pad.footing * .35, z], [.1, pad.footing * .62, stones.uniform(.08, .14)], FIELD_STONE, 11);
+        }
+        const model = new Group(); model.scale.setScalar(pad.scale * grow);
         root.add(ownedGeo(foundation), model);
         this.mount(`${id}_lv${f.level}`, model, r, low);
         const lamp = new PointLight('#ffe0ad', 0, 4, 1.8); lamp.position.set(.4, 1.2, 1); root.add(lamp); this.lamps.push(lamp);
@@ -96,7 +110,7 @@ export class TropicalIslandScene {
       // Reuse the approved runway's pavement/stripe language on a short cantilever flight deck.
       const deck = new Geo(); deck.box(0, -.08, TROPICAL_STRIP_Z, 10, .2, 2.2, '#bcb8a6'); deck.box(0, .12, TROPICAL_STRIP_Z, 9.6, .03, 1.8, '#85928a');
       for (const x of [-4, -2, 0, 2, 4]) deck.box(x, .15, TROPICAL_STRIP_Z, .65, .008, .1, '#eee6d2');
-      for (const x of [-4, 4]) deck.cyl([x, -1.1, 4.2], [x, -.08, TROPICAL_STRIP_Z + .9], .08, '#a8a392', 6);
+      flightLedge(deck);
       r.root.add(ownedGeo(deck));
     }
   }
@@ -108,7 +122,9 @@ export class TropicalIslandScene {
     apron.box(x, -.06, 0, CARGO_APRON.width, .06, CARGO_APRON.depth, '#85928a');
     // The connector meets the runway edge without overlapping the marked pavement.
     apron.box(x, -.12, CARGO_CONNECTOR.zOffset, CARGO_APRON.width, .12, CARGO_CONNECTOR.depth, '#85928a');
-    for (const brace of [x - 3.5, x + 3.5]) apron.cyl([brace, -1.1, 2.1], [brace, -.24, -.8], .1, '#a8a392', 6);
+    // The apron stands on a shelf of the airport's rock; the side toward the runway stays clear for taxiing.
+    rockShelf(apron, new Rand(228), x, 0, CARGO_APRON.width, CARGO_APRON.depth / 2, -.24, (_x, side) => side > 0);
+    for (const k of range(6)) for (const [px, pz] of [[x - CARGO_APRON.width / 2 + .6 + k * (CARGO_APRON.width - 1.2) / 5, -CARGO_APRON.depth / 2 + .1]]) { apron.cyl([px, 0, pz], [px, .08, pz], .045, '#6c6a60', 6); apron.ell(px, .115, pz, .05, .05, .05, P.window, 6, 4); }
     root.add(ownedGeo(apron));
     const lamp = new PointLight('#ffe0ad', 0, 9, 1.8);
     lamp.position.set(x, 2.4, 0.2);
@@ -127,7 +143,7 @@ export class TropicalIslandScene {
     for (const lamp of this.lamps) { lamp.visible = islandNear; lamp.intensity = night ? 1.1 : 0; }
     const line = g.freight.lines?.[TROPICAL_LINE], voyage = line?.voyage && g.freight.voyages.find(v => v.id === line.voyage);
     const atAirport = !line || line.leg === 1;
-    const flight = tropicalFlight(voyage || undefined, now, atAirport); this.plane.position.copy(flight.at); this.plane.lookAt(flight.ahead);
+    const flight = tropicalFlight(voyage || undefined, now, atAirport); this.plane.position.copy(flight.at); this.plane.lookAt(flight.ahead); this.plane.rotateZ(flight.bank);
     const planeMoving = flight.phase !== 'parked';
     const planeNear = hasFreighter(g) && (planeMoving || islandNear || airportNear || camera.distanceTo(this.plane.position) < 22 || target.distanceTo(this.plane.position) < 18);
     this.plane.visible = planeNear;

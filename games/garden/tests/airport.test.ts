@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { HANGAR, HANGAR_APRON, hangarGround } from '../src/airport-hangar';
 import { newGarden, join, apply, tick, normalize, boardToday, HOUR } from '../src/sim';
 import { PROJECTS, availableProjects, airportOpened, shownIslands } from '../src/expansion';
 import { ISLAND_DESIGN, RUNWAYS, AIRPORT_AT, WORLD_PLAN } from '../src/islands';
@@ -117,8 +118,9 @@ console.log('airport: gates, three paid milestones, offline completion, two-memb
   const distant = runwayGround([true, true, true], 'summer', false, true);
   const vertexCount = (terrain: typeof ground) => [...terrain.g.values()].reduce((sum, positions) => sum + positions.length / 3, 0);
   assert(vertexCount(distant) < vertexCount(ground) / 3, 'distant runways use substantially simpler island bodies');
+  const withHangar = runwayGround([true, true, true], 'summer', false, false, true);
   const covered = (x: number, z: number) => Math.abs(x) < 18 && (Math.abs(z) < 2.2 || z > 2.45 && z < 3.55) || Math.abs(x) < 4.3 && z > 3.2 && z < 7.2;
-  for (const terrain of [ground, distant]) {
+  for (const terrain of [ground, distant, withHangar]) {
     let checked = 0;
     for (const tris of terrain.g.values()) for (let k = 0; k < tris.length; k += 3) {
       if (!covered(tris[k], tris[k + 2])) continue;
@@ -126,6 +128,13 @@ console.log('airport: gates, three paid milestones, offline completion, two-memb
       assert(tris[k + 1] < .04, 'no island dressing pokes through the runway deck or apron');
     }
     assert(checked > 1000, 'the deck footprint sits on island ground');
+  }
+  // The hangar's lot lies on solid ground, and nothing grows up through its floor or apron.
+  const lot = (x: number, z: number) => Math.abs(x - HANGAR.x) < HANGAR.halfWidth && Math.abs(z - HANGAR.z) < HANGAR.halfDepth || Math.abs(x - HANGAR_APRON.x) < HANGAR_APRON.width / 2 && Math.abs(z - HANGAR_APRON.z) < HANGAR_APRON.depth / 2;
+  for (const tris of withHangar.g.values()) for (let k = 0; k < tris.length; k += 3) if (lot(tris[k], tris[k + 2])) assert(tris[k + 1] < .04, 'the hangar floor stays clear');
+  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const px = x * HANGAR.halfWidth, pz = HANGAR.z + z * HANGAR.halfDepth;
+    assert(Math.hypot(px, pz) < hangarGround(Math.atan2(pz, px)) - .5, 'the hall stands well inside the rim');
   }
 }
 console.log('airport: runway island bodies stay under the deck');

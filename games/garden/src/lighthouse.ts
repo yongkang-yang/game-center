@@ -23,6 +23,8 @@ export interface Lighthouse {
   version: 1; tank: LighthouseLevel; power: LighthouseLevel; fuel: number; settledAt: number;
   /** Cumulative fuel burned since installation; whole units are reported to the ledger (BD-295). */
   burned?: number;
+  /** The harbour has handed the lamp over, with a full tank. Happens once. */
+  handed?: true;
   weather: { from: number; to: number; kind: WeatherKind; station: string; measured: string } | null;
   navigation: NavigationPeriod[];
   /** Permanent business-operation receipts; request-cache eviction must never allow a second debit. */
@@ -35,10 +37,26 @@ export function normalizeLighthouse(g: Garden, now: number) {
   // Installation is today, never a retroactive bill for an old garden.
   g.lighthouse ??= emptyLighthouse(now);
 }
+/**
+ * The harbour keeps the lamp burning until the garden can make its own fuel, which takes both the refinery and the
+ * oil well: before that the tank must not run dry and stop every ship, the one that brings the crude included.
+ * It then hands the lamp over with a full tank, so the first batches have days to arrive. Gardens that already had
+ * both when this rule came in get the same tank once.
+ */
+type FuelGarden = Pick<Garden, 'expansion'> & Partial<Pick<Garden, 'testOwnFuel' | 'volcanoIsland'>>;
+/** Since when the garden burns its own fuel; undefined while the harbour still keeps the lamp. */
+function ownFuelSince(g: FuelGarden) {
+  if (g.testOwnFuel) return 0;
+  const refinery = g.expansion.built.find(b => b.project === 'refinery'), island = g.volcanoIsland;
+  return refinery && island?.facilities.oil?.level ? Math.max(refinery.at, island.oilSince ?? 0) : undefined;
+}
+export const fuelManaged = (g: FuelGarden) => ownFuelSince(g) !== undefined;
+export const lampLit = (g: FuelGarden & Pick<Garden, 'lighthouse'>) => !fuelManaged(g) || g.lighthouse.fuel > 0 || !g.testOwnFuel && !g.lighthouse.handed;
 export const weatherBurn = (kind: WeatherKind | null) => kind === 'thunder' ? 2.5 : kind === 'heavy' || kind === 'hail' ? 2.2
   : kind === 'rain' || kind === 'fog' || kind === 'sleet' ? 1.8 : kind === 'drizzle' ? 1.4 : 1;
 export const ordinaryDays = (l: Lighthouse) => l.fuel / POWER_BURN[l.power];
-export function lighthouseStatus(l: Lighthouse, now: number) {
+export function lighthouseStatus(l: Lighthouse, now: number, managed = true) {
+  if (!managed) return { fuel: l.fuel, lit: true, range: POWER_RANGE[l.power], days: Infinity };
   const known = l.weather && l.weather.from <= now && now < l.weather.to ? l.weather.kind : null;
   const elapsed = Math.max(0, now - l.settledAt);
   const extraWeatherTime = l.weather ? Math.max(0, Math.min(now, l.weather.to) - Math.max(l.settledAt, l.weather.from)) : 0;
@@ -58,15 +76,19 @@ export function settleLighthouse(g: Garden, now: number) {
   const l = g.lighthouse;
   if (now <= l.settledAt) return;
   let from = l.settledAt;
+  const since = ownFuelSince(g), free = Math.min(now, since ?? now); // the harbour's own oil, up to the handover
   const w = l.weather;
   while (from < now) {
     const known = w && from >= w.from && from < w.to;
-    const to = Math.min(now, w && from < w.from ? w.from : known ? w.to : now);
+    const kept = from < free;
+    if (!kept && since !== undefined && !g.testOwnFuel && !l.handed) { l.handed = true; l.fuel = Math.max(l.fuel, TANK_CAPACITY[l.tank]); }
+    const to = Math.min(kept ? free : now, w && from < w.from ? w.from : known ? w.to : now);
     const rate = POWER_BURN[l.power] * weatherBurn(known ? w.kind : null) / DAY;
-    const until = Math.min(to, from + l.fuel / rate);
+    const until = kept ? to : Math.min(to, from + l.fuel / rate);
     const evidence = { weather: known ? w.kind : null, ...(known ? { station: w.station, measured: w.measured } : {}) };
     if (until > from) append(l, { from, to: until, lit: true, power: l.power, ...evidence });
     if (until < to) append(l, { from: until, to, lit: false, power: l.power, ...evidence });
+    if (kept) { from = to; continue; }
     const used = Math.min(l.fuel, (to - from) * rate);
     l.fuel = Math.max(0, l.fuel - (to - from) * rate);
     if (l.fuel < 1e-8) l.fuel = 0;

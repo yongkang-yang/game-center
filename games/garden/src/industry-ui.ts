@@ -8,6 +8,7 @@ import { nanTianMenLevel } from './nantianmen';
 import { hasResourceIsland } from './resource-island';
 import { hasSnow } from './snow-island';
 import type { Garden } from './sim';
+import { harborOrdersOpen } from './harbor-orders';
 import { addNeeds, type Need } from './needs';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const duration = (ms: number) => ms >= 3600_000 ? `${Math.ceil(ms / 3600_000)} 小时` : `${Math.max(1, Math.ceil(ms / 60_000))} 分钟`;
@@ -70,7 +71,7 @@ export function setupIndustry(ctx: ManorContext & { followTrain: () => void; col
   const shopHtml = (inPlan = false) => {
     const g = ctx.garden(); if (!g || !hasIndustry(g)) return '';
     return `<h3 class="sec">工厂岛</h3><p>港区进度：${harborMilestones(g).filter((m, i, all) => m.done || i === all.findIndex(x => !x.done)).map(m => `${m.done ? "✓" : "下一步"} ${m.name}`).join(" · ")}</p><p class="muted">每间一次做一单，最多排 ${QUEUE_CAP} 单。先建哪间由你们选。</p>
-      <div class="btns"><button class="pill" data-industry="railway">查看${FACTORY_STATION_NAME}</button><button class="pill" data-industry="visit">去工厂岛</button></div>
+      <div class="btns"><button class="pill" data-industry="railway">查看${FACTORY_STATION_NAME}</button><button class="pill" data-industry="visit">去工厂岛</button>${harborOrdersOpen(g) ? '<button class="pill" data-bench="orders">港口订单</button>' : ''}</div>
       ${FACTORIES.filter(f => factoryVisible(g, f.id)).map((f) => `<div class="item"><div class="item-t"><b>${f.name}</b><small>${factoryBuilt(g, f.id) ? `Lv${factoryLevel(g, f.id)} · ${readyOrders(g, f.id, ctx.now()).length} 单可收 · 队列 ${ordersFor(g, f.id).length}/${QUEUE_CAP}` : factoryClosed(f.id) ? '暂时还不能开工' : inPlan ? '在上面的建设列表里开工' : '到小黑板的「建设」栏建造'}</small></div>
         ${factoryBuilt(g, f.id) ? `<button class="primary small" data-industry="factory:${f.id}">查看订单</button>` : ''}</div>`).join('')}`;
   };

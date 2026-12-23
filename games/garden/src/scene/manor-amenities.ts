@@ -1,8 +1,11 @@
 import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, PointLight } from 'three';
 import { AMENITIES, amenityPlot, builtAmenities, type Amenity } from '../manor-amenities';
 import type { Garden } from '../sim';
-import { Geo, GLOW_MAT, P, Rand, lantern } from './artisan';
+import { Geo, GLOW_MAT, P, Rand, lantern, lanternGlowY } from './artisan';
+import { climber } from './manor-landscape';
+import { flowerClump, leafyBush, paveRings, pottedPlant, topiary } from './planting';
 import { disposeManorMesh, loadManorModel, mountManorModel } from './manor-model';
+import { addPanes } from './night-windows';
 
 function placeholder(kind: Amenity) {
   const geo = new Geo();
@@ -34,7 +37,12 @@ const OBSERVATORY_BASE = .12;
 function observatoryTerrace() {
   const geo = new Geo(), r = new Rand(347), TAU = Math.PI * 2;
   geo.cyl([0, 0, 0], [0, .12, 0], 2.08, '#d4cab4', 24);
-  geo.cyl([0, .12, 0], [0, .16, 0], 1.88, '#e4dcc8', 24);
+  geo.cyl([0, .12, 0], [0, .14, 0], 1.9, '#cdb288', 28);
+  paveRings(geo, r, 0, 0, .14, [[1.3, 1.62, 19], [1.62, 1.9, 24]]);
+  for (let i = 0; i < 26; i++) { // the retaining wall's own stones
+    const a = i * TAU / 26, c = ['#ddd2bc', '#cfc3ab', '#e4dac6'][i % 3];
+    geo.box(Math.cos(a) * 2.04, .0, Math.sin(a) * 2.04, .13, .15 + (i % 2) * .012, .45, c, -a);
+  }
   const door = 1.98; // faces the front steps toward the lawn
   const out = (a: number, d: number): [number, number] => [Math.cos(a) * d, Math.sin(a) * d];
   for (let i = 0; i < 18; i++) {
@@ -46,11 +54,12 @@ function observatoryTerrace() {
     }
     if (i % 2) continue;
     const [fx, fz] = out(a + .08, 1.80);
-    geo.ell(fx, .24, fz, .13, .10, .13, r.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-    for (let k = 0; k < 3; k++) geo.ell(fx + r.uniform(-.08, .08), .35, fz + r.uniform(-.08, .08), .045, .035, .045, r.choice([P.pink, P.white, P.yellow, P.purple]), 5, 3);
+    if (i % 4 === 0) leafyBush(geo, r, [fx, .26, fz], [.17, .13, .17], undefined, ['#fffaf0', '#f28fae']);
+    else flowerClump(geo, r, fx, fz, .16, .95);
   }
   const [lx, lz] = out(door + .78, 1.72);
   lantern(geo, lx, lz, .14, .52);
+  for (const side of [-.5, .5]) { const [x, z] = out(door + side, 1.74); pottedPlant(geo, r, x, .16, z, .5, true); }
   return geo;
 }
 
@@ -121,24 +130,15 @@ export class ManorAmenities {
           const r = new Rand(311);
           lantern(geo, -1.32, -.25, 0, .70);
           const wide = a === AMENITIES.fountain ? 1.9 : 1.2; // the earlier plot has less room
-          geo.cyl([0, 0, 0], [0, .024, 0], wide, '#d1c4aa', 32);
-          geo.cyl([0, .024, 0], [0, .038, 0], wide - .13, '#e3d9c3', 32);
-          geo.cyl([0, .038, 0], [0, .050, 0], .82, '#d8ceb7', 20);
-          // 16 pale stone radial paving blocks around the plaza ring
-          for (let i = 0; i < 24; i++) {
-            const ang = i * Math.PI * 2 / 24, d = wide - .38;
-            geo.box(Math.cos(ang) * d, .030, Math.sin(ang) * d, .40, .018, .25,
-              i % 2 ? '#e9e1ce' : '#dfd5bf', -ang);
-          }
-          // 4 symmetrical lush flowerbed arcs framing the fountain basin
-          for (let q = 0; q < 4; q++) {
-            const baseA = q * Math.PI / 2 + Math.PI / 4;
-            for (let k = -2; k <= 2; k++) {
-              const ang = baseA + k * .18;
-              const fx = Math.cos(ang) * .84, fz = Math.sin(ang) * .84;
-              geo.ell(fx, .10, fz, .13, .09, .12, r.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-              geo.ell(fx, .17, fz, .058, .048, .058, r.choice([P.pink, P.yellow, P.white, P.purple]), 5, 3);
-            }
+          geo.cyl([0, 0, 0], [0, .02, 0], wide, '#cdb288', 40);
+          paveRings(geo, r, 0, 0, .02, wide > 1.5 ? [[.6, .92, 12], [.92, 1.24, 17], [1.24, 1.55, 22], [1.55, 1.88, 27]] : [[.6, .9, 12], [.9, 1.18, 17]]);
+          // four curved beds round the basin, with walks between them
+          for (let q = 0; q < 4; q++) for (let k = -2; k <= 2; k++) {
+            const ang = q * Math.PI / 2 + Math.PI / 4 + k * .2, fx = Math.cos(ang) * .86, fz = Math.sin(ang) * .86;
+            geo.box(Math.cos(ang) * 1.02, .02, Math.sin(ang) * 1.02, .07, .1, .19, k % 2 ? '#ddd2bc' : '#cfc3ab', -ang);
+            if (k === 0) topiary(geo, r, fx, .05, fz, .12);
+            else if (k % 2) leafyBush(geo, r, [fx, .11, fz], [.12, .1, .12], undefined, ['#fffaf0', '#f28fae', '#ffd257']);
+            else flowerClump(geo, r, fx, fz, .05, .7);
           }
         } else {
           // Woodshop: compact left vine pergola trellis + low wooden courtyard fences + flower clusters (Lv3 reference)
@@ -152,8 +152,7 @@ export class ManorAmenities {
           for (let k = 0; k <= 3; k++) {
             const px = px0 + (px1 - px0) * k / 3;
             geo.cyl([px, ph + .025, pz0], [px, ph + .025, pz1], .024, P.woodlight, 5);
-            geo.ell(px, ph + .065, (pz0 + pz1) / 2, .13, .065, .42, r.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-            if (k % 2 === 0) geo.ell(px, ph + .11, (pz0 + pz1) / 2, .058, .042, .058, r.choice([P.pink, P.purple, P.yellow]), 5, 3);
+            climber(geo, r, [px, ph + .05, pz0], [px, ph + .05, pz1], .14);
           }
           // Low wooden courtyard rail segments in front of the woodshop
           for (const [x0, z0, x1, z1] of [[-1.45, .92, -.42, 1.02], [.48, 1.0, 1.32, .80]] as const) {
@@ -165,13 +164,13 @@ export class ManorAmenities {
             geo.cyl([x0, .14, z0], [x1, .14, z1], .018, P.woodmid, 5);
           }
           for (const [fx, fz] of [[-1.30, .86], [-.82, .96], [.76, .92], [1.24, .65]] as const) {
-            geo.ell(fx, .095, fz, .15, .11, .14, r.choice([P.leaf, P.leaf2, P.leaf3]), 6, 3);
-            geo.ell(fx, .17, fz, .06, .045, .06, r.choice([P.pink, P.yellow, P.purple, P.white]), 5, 3);
+            leafyBush(geo, r, [fx, .1, fz], [.16, .13, .15], undefined, ['#fffaf0', '#a98adb', '#ffd257']);
+            flowerClump(geo, r, fx + .16, fz + .06, 0, .85);
           }
         }
         const light = new PointLight('#ffcd8b', 0, 3, 1.6);
         light.name = 'amenity-light';
-        light.position.set(x, scale - .20, z);
+        light.position.set(x, lanternGlowY(scale), z);
         root.add(geo.toGroup({ glow: this.glow, receive: true }), light);
       }
       if (kind === 'fountain') this.addWater(root, false, anchor.scale.x);
@@ -181,7 +180,7 @@ export class ManorAmenities {
         if (!model) return;
         if (this.active.get(kind) !== root) { model.scene.traverse(disposeManorMesh); return; }
         mountManorModel(anchor, model.scene);
-        if (kind === 'observatory') anchor.scale.setScalar(1);
+        if (kind === 'observatory') { anchor.scale.setScalar(1); addPanes(model.scene, 'observatory', this.glow); }
         if (kind === 'woodshop') {
           const scale = a === AMENITIES.woodshop ? 1.04 : .96;
           anchor.scale.set(scale, scale * 1.04, scale);

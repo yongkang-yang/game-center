@@ -1,5 +1,6 @@
-// Seed birds share decoded geometry. Failed files retain a small procedural fallback.
-import { Group, LOD, Mesh, MeshStandardMaterial, IcosahedronGeometry, type Object3D } from 'three';
+// The pets' models also visit the beds: the seed bird, a rabbit and a squirrel. They share decoded geometry, and
+// `fallback` stands in until a file arrives, or for good if it cannot load.
+import { Box3, Group, LOD, Mesh, MeshStandardMaterial, IcosahedronGeometry, type Object3D } from 'three';
 import { loadModel } from '../loading';
 const cache = new Map<string, Promise<Object3D>>();
 function model(path: string) {
@@ -13,14 +14,11 @@ function model(path: string) {
   }
   return promise;
 }
-export function seedBird(problem?: string) {
+/** `height` scales the model to that many metres; without it the model keeps its own size. */
+export function petVisitor(kind: 'bird' | 'rabbit' | 'squirrel', fallback: Object3D, problem?: string, height?: number) {
   const group = new Group(), lod = new LOD();
-  const fallback = new Mesh(new IcosahedronGeometry(.12, 1),
-    new MeshStandardMaterial({ color: '#aa805a', flatShading: true }));
-  fallback.userData.ownedMaterial = true;
-  fallback.position.y = .14;
   group.add(fallback, lod);
-  group.userData.animal = 'bird';
+  group.userData.animal = kind;
   const attached = () => {
     let root: Object3D = group;
     while (root.parent) root = root.parent;
@@ -28,15 +26,26 @@ export function seedBird(problem?: string) {
   };
   queueMicrotask(() => {
     if (!attached()) return;
-    for (const [path, distance] of [['bird-lod', 18], ['bird', 0]] as const) {
+    for (const [path, distance] of [[`${kind}-lod`, 18], [kind, 0]] as const) {
       void model(path).then((source) => {
         if (!attached()) return;
-        const clone = source.clone(true);
-        if (problem) clone.traverse((o) => { o.userData.problem = problem; });
+        const clone = source.clone(true), id = problem ?? group.userData.problem as string | undefined;
+        if (height) { const box = new Box3().setFromObject(source); lod.scale.setScalar(height / (box.max.y - box.min.y)); }
+        if (id) clone.traverse((o) => { o.userData.problem = id; });
         lod.addLevel(clone, distance);
-        if (fallback.parent) { fallback.removeFromParent(); fallback.geometry.dispose(); fallback.material.dispose(); }
+        if (fallback.parent) {
+          fallback.removeFromParent();
+          fallback.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); if (o.userData.ownedMaterial) (o.material as MeshStandardMaterial).dispose(); } });
+        }
       }).catch(() => { /* Either available LOD or the fallback keeps the garden usable. */ });
     }
   });
   return group;
+}
+
+export function seedBird(problem?: string) {
+  const fallback = new Mesh(new IcosahedronGeometry(.12, 1), new MeshStandardMaterial({ color: '#aa805a', flatShading: true }));
+  fallback.userData.ownedMaterial = true;
+  fallback.position.y = .14;
+  return petVisitor('bird', fallback, problem);
 }

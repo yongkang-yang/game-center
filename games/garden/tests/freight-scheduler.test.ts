@@ -1,3 +1,4 @@
+import { ownFuel } from './fixtures';
 import { inboundOf } from '../src/materials';
 import assert from 'node:assert/strict';
 import { applyAll, applyWeather, newGarden, normalize, type Garden } from '../src/sim';
@@ -15,7 +16,7 @@ function legs(vehicle: FreightVehicle = 'lava-airship'): [FreightLeg, FreightLeg
   ];
 }
 function make(vehicle: FreightVehicle = 'lava-airship') {
-  const g = newGarden('自动航线', { id: 'a', nick: '甲' }, t0); g.warehouse.level = 3; // 400 SP
+  const g = newGarden('自动航线', { id: 'a', nick: '甲' }, t0); g.warehouse.level = 3; ownFuel(g); // 400 SP
   g.freight.depots.island = { level: 1, stock: { wood: 80 } };
   installFreightLine(g, legs(vehicle), t0);
   return g;

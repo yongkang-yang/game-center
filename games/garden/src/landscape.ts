@@ -1,5 +1,5 @@
 import { cottagePoint, inCottage, islandRadius } from './layout.js';
-import { HOME, FARM, FLOWER_ISLET, nearGardenDock, ISLAND_DESIGN, isletSceneryPoint, manorIslandPose, toLocal, toWorld, homeOutline, type IslandId } from './islands.js';
+import { HOME, FARM, FACTORY, FLOWER_ISLET, nearGardenDock, ISLAND_DESIGN, isletSceneryPoint, manorIslandPose, toLocal, toWorld, homeOutline, type IslandId } from './islands.js';
 import { ISLAND_SCENERY } from './island-scenery.js';
 import { inPond, pondCenter, pondPoint, type PondShape } from './home-expansion.js';
 
@@ -111,7 +111,9 @@ function buildLandscape(): readonly LandscapeItem[] {
   for (const row of ISLAND_SCENERY) {
     const w = toWorld(row.island, row.lx, row.lz), y = ISLAND_DESIGN[row.island]?.at.y ?? 0;
     items.push({ id: row.id, kind: row.kind, name: row.name, island: row.island, lx: row.lx, lz: row.lz, x: w.x, z: w.z,
-      y: y + (row.kind === 'stone' ? 0.04 : 0), size: row.size, radius: row.radius, reward: row.reward, seed: Math.floor(random2() * 0x7fffffff) });
+      y: y + (row.kind === 'stone' ? 0.04 : 0),
+      // the farm's two trees are drawn as orchard trees, so they no longer hide the yard behind them
+      size: row.id.startsWith('farm-tree:') ? row.size * .56 : row.size, radius: row.radius, reward: row.reward, seed: Math.floor(random2() * 0x7fffffff) });
   }
   // Append Lv2 scenery with its own seed and IDs: v1 coordinates, seeds and cleared IDs never change.
   let ringSeed = 212;
@@ -166,7 +168,11 @@ export const LV2_RESERVED = [
  * and the dog must not walk around it. Saved IDs stay untouched.
  */
 export function sceneryThinned(item: LandscapeItem, terrainLevel: number, finished = false) {
-  if (item.island === FARM) return finished && nearGardenDock(item.lx, item.lz);
+  // The working islands have planted borders now: a few loose flowers and field stones stay out on their lawns.
+  if (item.island === FARM || item.island === FACTORY) {
+    if (item.island === FARM && finished && nearGardenDock(item.lx, item.lz)) return true;
+    return item.kind === 'shrub' || item.kind === 'flower' && item.seed % 3 > 0 || item.kind === 'stone' && item.seed % 5 > 1;
+  }
   if (item.island !== HOME || item.spot || terrainLevel < 2) return false;
   // Nothing grows on the reserved earth, whatever its kind.
   if (terrainLevel === 2 && ['stone', 'shrub', 'flower'].includes(item.kind)

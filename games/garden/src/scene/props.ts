@@ -8,9 +8,13 @@ import {
 import { paint, place, merge, rng, Rng, jitter } from './lowpoly';
 import { Geo, Rand, P as AP, type V3, pottery, mushroom as amushroom, lantern, wateringCan, wheelbarrow } from './artisan';
 import { plantedBarrel } from './scenery';
+import { flowerClump, leafyBush } from './planting';
+import { mixHex } from './island-mesh';
 import { ancientChest, twinStarLamp, crystalTree, roseArch } from './decor-fancy';
 import { oldMailbox, rainbowArch, goldenTree, glassBottle } from './decor-quest';
 import { critterModel } from './critters';
+import { craftModel } from './decor-crafts';
+import { CRAFT_KINDS, type CraftKind } from '../craft-recipes';
 import type { DecorKind, ProblemKind } from '../sim';
 
 const flat = (o: Record<string, unknown> = {}) => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, ...o });
@@ -43,7 +47,22 @@ export function badge(char: string, bg: string, scale = 0.55): Sprite {
 }
 
 // ---------- decorations ----------
+/**
+ * How large each piece stands beside a cottage door of 0.85: a bench seat at knee height, a lamp under the eaves,
+ * a watering can you could lift. Pieces not listed stand as modelled. Spacing rules and saves are unaffected.
+ */
+export const DECOR_SCALE: Partial<Record<DecorKind, number>> = {
+  lamp: 0.64, can: 0.56, pot: 0.7, barrel: 0.78, wheelbarrow: 0.8, bench: 0.8, feeder: 0.72, scarecrow: 0.74, mushroom: 0.8,
+  old_mailbox: 0.88, ancient_chest: 0.78, glass_bottle: 0.7, picnic_table: 0.82, brick_planter: 0.85, fire_pit: 0.85, sundial: 0.78,
+  tropical_planter: 0.82, ice_lantern: 0.88, wind_chime: 0.9, jade_table: 0.86,
+};
 export function decorModel(kind: DecorKind, seed = 1, glow?: MeshStandardMaterial): Group {
+  const model = buildDecor(kind, seed, glow);
+  model.scale.setScalar(DECOR_SCALE[kind] ?? 1);
+  return model;
+}
+function buildDecor(kind: DecorKind, seed: number, glow?: MeshStandardMaterial): Group {
+  if ((CRAFT_KINDS as readonly string[]).includes(kind)) return craftModel(kind as CraftKind, seed, glow);
   const r = rng(seed);
   const g = new Group();
   const wood = '#a8743f', dark = '#7a5230';
@@ -67,18 +86,14 @@ export function decorModel(kind: DecorKind, seed = 1, glow?: MeshStandardMateria
       const a = new Geo(), ar = new Rand(seed);
       if (kind === 'pot') {
         pottery(a, 0, 0, 0, 1.1);
-        for (let j = 0; j < 8; j++) {
-          const x = ar.uniform(-0.2, 0.2), z = ar.uniform(-0.18, 0.18), y = ar.uniform(0.6, 0.78);
-          a.cyl([x, 0.38, z], [x, y, z], 0.014, AP.leaf, 4);
-          a.ell(x, y, z, 0.07, 0.055, 0.07, ar.choice([AP.white, AP.gold, AP.pink, AP.pink2]), 7, 3);
-        }
-        for (let k = 0; k < 3; k++) a.ell(ar.uniform(-0.1, 0.1), 0.42, ar.uniform(-0.1, 0.1), 0.13, 0.08, 0.13, ar.choice([AP.leaf2, AP.leaf3]), 6, 3);
+        leafyBush(a, ar, [0, 0.47, 0], [0.21, 0.13, 0.21], '#6ba34a', [AP.white], 0.9);
+        for (const [c, head] of [[AP.pink, 'daisy'], [AP.gold, 'cup'], [AP.pink2, 'star']] as const) flowerClump(a, ar, ar.uniform(-0.09, 0.09), ar.uniform(-0.07, 0.09), 0.46, 1.25, c, head);
       }
       if (kind === 'mushroom') { for (const [x, z, s] of [[0, 0, 0.22], [0.2, 0.1, 0.15], [-0.14, 0.15, 0.12]]) amushroom(a, x, 0, z, s); }
       if (kind === 'lamp') lantern(a, 0, 0, 0, 1.6);
       if (kind === 'barrel') plantedBarrel(a, ar, 0, 0);
       if (kind === 'can') wateringCan(a, 0, 0, 0);
-      if (kind === 'wheelbarrow') { wheelbarrow(a, 0, 0, 0); pottery(a, 0, 0.42, 0.05, 0.62); for (let j = 0; j < 5; j++) a.ell(ar.uniform(-0.1, 0.1), 0.72, 0.05 + ar.uniform(-0.1, 0.1), 0.06, 0.05, 0.06, ar.choice([AP.pink, AP.white, AP.gold]), 6, 3); }
+      if (kind === 'wheelbarrow') { wheelbarrow(a, 0, 0, 0); for (const [x, z, c] of [[-0.14, 0.16, AP.pink], [0.13, 0.02, AP.white], [-0.08, -0.17, AP.gold]] as const) { leafyBush(a, ar, [x, 0.6, z], [0.15, 0.13, 0.17], undefined, [c, AP.white], 0.9); flowerClump(a, ar, x, z, 0.62, 0.95, c, 'daisy'); } }
       const grp = a.toGroup({ glow });
       g.add(...grp.children);
       return g;
@@ -218,30 +233,63 @@ export function problemModel(kind: ProblemKind, seed: number, plantHeight?: numb
 }
 
 // ---------- visitors ----------
+/** A butterfly facing +z: two pairs of rounded wings with a dark rim and pale spots, a slim furry body and feelers. */
 export function butterfly(color: string): Group {
-  const g = new Group();
-  const mat = new MeshStandardMaterial({ color, side: DoubleSide, flatShading: true, roughness: 0.7 });
-  const wing = new BufferGeometry();
-  wing.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 0.09, 0.02, 0.06, 0.1, 0, -0.05, 0, 0, 0, 0.06, -0.01, -0.07, 0.03, 0, -0.01], 3));
-  wing.computeVertexNormals();
+  const g = new Group(), pale = mixHex(color, '#ffffff', 0.45), deep = mixHex(color, '#8a4a5e', 0.3), rim = '#3b2b33';
+  // [across, along] outlines, hinge first
+  const FORE: [number, number][] = [[0.004, 0.018], [0.05, 0.075], [0.1, 0.098], [0.128, 0.078], [0.122, 0.036], [0.082, 0.004], [0.004, 0.0]];
+  const HIND: [number, number][] = [[0.004, 0.004], [0.074, 0.0], [0.096, -0.034], [0.082, -0.07], [0.054, -0.09], [0.026, -0.066], [0.004, -0.022]];
   for (const s of [-1, 1]) {
-    const w = new Mesh(wing, mat);
-    w.scale.x = s;
-    w.userData.wing = s;
-    g.add(w);
+    const w = new Geo();
+    for (const [shape, inner, lift] of [[FORE, color, 0.003], [HIND, deep, 0]] as const) {
+      const cx = shape.reduce((v, p) => v + p[0], 0) / shape.length, cz = shape.reduce((v, p) => v + p[1], 0) / shape.length;
+      const at = (p: readonly [number, number], k: number, y: number): V3 => [s * (cx + (p[0] - cx) * k), lift + y, cz + (p[1] - cz) * k];
+      w.poly(shape.map((p) => at(p, 1, 0)), rim);
+      for (const y of [0.0014, -0.0014]) {
+        w.poly(shape.map((p) => at(p, 0.8, y)), inner);
+        w.poly(shape.map((p) => at(p, 0.42, y * 2)), pale);
+      }
+      for (const k of [2, 3, 4]) for (const y of [0.002, -0.002]) {
+        const [x, , z] = at(shape[k], 0.9, 0), d = 0.0055;
+        w.quad([x - d, lift + y, z], [x, lift + y, z + d], [x + d, lift + y, z], [x, lift + y, z - d], '#fff6e6');
+      }
+    }
+    const wing = w.toGroup({ cast: false, receive: false }).children[0];
+    wing.userData.wing = s;
+    g.add(wing);
   }
-  g.add(new Mesh(new CylinderGeometry(0.008, 0.008, 0.08, 3).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: '#2a2018' })));
+  const b = new Geo();
+  b.ell(0, 0.002, 0.016, 0.0095, 0.0095, 0.02, '#4a3638', 6, 4);
+  b.ell(0, 0, -0.028, 0.007, 0.007, 0.032, '#5b4442', 6, 4);
+  b.ell(0, 0.004, 0.042, 0.009, 0.009, 0.009, '#4a3638', 6, 4);
+  for (const s of [-1, 1]) {
+    const tip: V3 = [s * 0.022, 0.026, 0.084];
+    b.cyl([s * 0.003, 0.009, 0.047], tip, 0.0012, rim, 3);
+    b.ell(...tip, 0.0032, 0.0032, 0.0032, rim, 4, 2);
+  }
+  g.add(...b.toGroup({ cast: false, receive: false }).children);
   return g;
 }
 
+/** Migrating geese in a loose V, flying toward +x. World beats their wings by squashing each bird's height. */
 export function flock(n: number): Group {
-  const g = new Group();
-  const mat = new LineBasicMaterial({ color: '#3a3a44' });
+  const g = new Group(), bird = new Geo();
+  const back = '#8d7f78', belly = '#f0e8dc', tip = '#4a4348';
+  bird.ell(0, 0, 0, 0.2, 0.055, 0.06, back, 8, 5);
+  bird.ell(0.01, -0.018, 0, 0.17, 0.046, 0.05, belly, 8, 4);
+  bird.cyl([0.15, 0.01, 0], [0.33, 0.03, 0], 0.028, tip, 6, 0.018);
+  bird.ell(0.35, 0.034, 0, 0.034, 0.024, 0.022, tip, 6, 4);
+  bird.cyl([0.375, 0.032, 0], [0.42, 0.024, 0], 0.012, '#e39a4a', 4, 0.004);
+  bird.tri([-0.15, 0.01, 0], [-0.31, 0.02, 0.055], [-0.31, 0.02, -0.055], tip);
+  for (const s of [-1, 1]) {
+    bird.quad([0.09, 0.02, s * 0.03], [-0.09, 0.02, s * 0.03], [-0.07, 0.12, s * 0.24], [0.07, 0.13, s * 0.24], back);
+    bird.quad([0.07, 0.13, s * 0.24], [-0.07, 0.12, s * 0.24], [-0.12, 0.1, s * 0.46], [-0.05, 0.11, s * 0.5], mixHex(back, tip, 0.45));
+    bird.tri([-0.05, 0.11, s * 0.5], [-0.12, 0.1, s * 0.46], [-0.15, 0.085, s * 0.6], tip);
+  }
   for (let k = 0; k < n; k++) {
-    const geo = new BufferGeometry();
-    geo.setAttribute('position', new Float32BufferAttribute([-0.3, 0.1, 0, 0, 0, 0, 0, 0, 0, 0.3, 0.1, 0], 3));
-    const b = new LineSegments(geo, mat);
-    b.position.set((k % 3) * -0.6 - Math.floor(k / 3) * 0.3, 0, (Math.floor(k / 3) - 1) * 0.7 + (k % 3) * 0.3);
+    // the leader first, then alternating down both arms
+    const row = Math.ceil(k / 2), b = bird.toGroup({ cast: false, receive: false }).children[0];
+    b.position.set(-row * 0.72, (row % 2) * 0.06, (k % 2 ? 1 : -1) * row * 0.52);
     b.userData.flap = k;
     g.add(b);
   }
@@ -279,11 +327,19 @@ export function rain(n = 500): LineSegments {
   return new LineSegments(geo, new LineBasicMaterial({ color: '#cfe4f6', transparent: true, opacity: 0.45 }));
 }
 
+/** Round honey bees facing +x: striped bodies, pale wings and tiny feelers. */
 export function bees(): Group {
-  const g = new Group();
-  const r = rng(5);
+  const g = new Group(), r = rng(5), bee = new Geo(), honey = '#f7bd3a', dark = '#3a2a20';
+  bee.ell(0.03, 0, 0, 0.026, 0.024, 0.024, '#e0a03c', 8, 5);
+  bee.ell(0.058, 0.002, 0, 0.015, 0.015, 0.016, dark, 7, 4);
+  for (const [x, rad, c] of [[0.008, 0.023, dark], [-0.008, 0.027, honey], [-0.024, 0.027, dark], [-0.039, 0.022, honey], [-0.052, 0.013, dark]] as const) bee.ell(x, 0, 0, 0.0115, rad, rad, c, 9, 4);
+  for (const s of [-1, 1]) {
+    bee.cyl([0.066, 0.01, s * 0.006], [0.084, 0.024, s * 0.014], 0.0016, dark, 3);
+    for (const [back, out] of [[-0.03, 0.06], [-0.056, 0.036]] as const)
+      bee.quad([0.028, 0.022, s * 0.006], [0.02 + back * 0.2, 0.05, s * out], [back, 0.048, s * out * 0.92], [back * 0.4, 0.026, s * 0.008], '#f1f7f8');
+  }
   for (let k = 0; k < 7; k++) {
-    const b = new Mesh(new SphereGeometry(0.04, 5, 4), new MeshStandardMaterial({ color: k % 2 ? '#ffd23a' : '#2a2318', flatShading: true }));
+    const b = bee.toGroup({ cast: false, receive: false }).children[0];
     b.userData.phase = r() * 6; b.userData.rad = 0.3 + r() * 0.5;
     g.add(b);
   }

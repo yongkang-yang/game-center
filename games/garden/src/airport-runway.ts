@@ -1,6 +1,7 @@
 // Passenger and resource aircraft are distinct, but share the airport's short runway windows.
 import type { Garden } from './sim.js';
-export const RUNWAY_WINDOW_MS = 60_000;
+/** Longer than one departure and one arrival together, so the two aircraft are never on or near the runway at once. */
+export const RUNWAY_WINDOW_MS = 100_000;
 export const AIRPORT_CARGO = 'airport-cargo';
 /** Delay a prospective cargo airport movement without changing its in-flight arrival time. */
 export function cargoRunwayReadyAt(g: Garden, now: number, flightToAirport: number) {

@@ -5,7 +5,7 @@ import { GardenError, type Garden } from './sim.js';
 import { have, isMaterial, store, take, freeSP, stockSP, reserveInbound, releaseInbound, type MaterialId, type Stock, type Warehouse } from './materials.js';
 import { ledger, type Account } from './economy.js';
 import { ledgerTransfer, recordStorage } from './warehouse.js';
-import { POWER_RANGE, settleLighthouse, type NavigationPeriod } from './lighthouse.js';
+import { POWER_RANGE, lampLit, settleLighthouse, type NavigationPeriod } from './lighthouse.js';
 
 export type FreightVehicle = 'flying-sailboat' | 'lava-airship' | 'cargo-plane' | 'train' | 'cable-car';
 export interface FreightRoute {
@@ -86,7 +86,7 @@ const arrivalLocation = (v: Voyage) => v.legacyWarehouse ? 'home' : v.route.to;
 /** Guard ALL new managed departures, even empty repositioning; in-flight voyages are never turned back. */
 export function mayDepartFreight(g: Garden, route: FreightRoute, now: number) {
   settleLighthouse(g, now);
-  return !managed(route) || g.lighthouse.fuel > 0;
+  return !managed(route) || lampLit(g);
 }
 /** Internal server scheduler API. Transfers only ordinary catalogue materials out of an actual source. */
 export function departFreight(g: Garden, route: FreightRoute, manifest: Stock, now: number): Voyage | null {

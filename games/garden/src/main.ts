@@ -1,3 +1,4 @@
+import { replayReadyAt } from './airport-traffic';
 import { setupShowcase } from './showcase';
 import { setupTropical } from './tropical-island-ui';
 import { setupAirport, airportPostcardsHtml } from './airport-ui';
@@ -7,6 +8,7 @@ import { setupIndustry } from './industry-ui';
 import { setupSnow } from './snow-island-ui';
 import { setupVolcano } from './volcano-island-ui';
 import { setupResourceIsland } from './resource-island-ui';
+import { setupWorkbench } from './workbench-ui';
 import { setupLighthouse } from './lighthouse-ui';
 import { setupDogFinds } from './dog-finds-ui';
 import { setupGardenObservations } from './garden-observations-ui';
@@ -27,10 +29,10 @@ import { pointWorld } from './islands';
 import { COTTAGE_AT, cottageShift } from './layout';
 import { buildPlant } from './scene/plants';
 import {
-  Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, STAGE_NAMES, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
-  bloomsLeftOf,
+  Garden, Action, Plant, SPECIES, SpeciesId, PLOTS, MAIN_PLOTS, HOUR, speciesOf, apply, progress, isWet, isThirsty, needsWaterFrom, raining,
+  bloomsLeftOf, CROPS, cropOf, cropOpen, homeLevel, stageName, LEVEL_NAMES,
   partnerSummary, growthAt, GardenError, normalize, tick, signVisible, fishHungry, fishFeedsLeft, fishFeedNeed, FISH_FEED_HOURS, POND, ALL, PROBLEMS, HAPPENINGS, LEGACY_CAT_VISIT, legacyCatVisitActive, problemsAt,
-  FISH, fishOf, fishCapacity, DECOR, decorOf, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
+  FISH, fishOf, fishCapacity, decorGap, DECOR, SHOP_DECOR, decorOf, have, DecorKind, decorSpotOk, SPOTS, ISLET_PRICE, plotOpen, giftReady, dailyGift, dayOf,
   Note, Problem, petAge, petHungry, PET_STAGES, PET_FOODS, FEED_HOURS, petFood, petMealsLeft, petTreatsLeft, petHealth, petSick, petLonely, petWaiting, VET_PRICE, WORKDAYS, type PetFoodId, CRITTERS,
   NOTE_AREA_R, NOTE_DECOYS, MAX_HIDDEN_NOTES, noteAreaCentre, noteAreas, noteSpotIsland, noteCircles, noteCircleAt, toWorld, type NoteCircle, HOME, FLOWER_ISLET, type IslandId,
   petBedSpotOk, ballSpotOk, petPropsClear, petDecorRadius, hiddenManorScenery, landscapeClearReason, landscapeCleanup, regrown, treeVariants,
@@ -43,6 +45,8 @@ import { FramePacer, IDLE_MS } from './pacing';
 import { api, getPlayer, ApiError, operator, operatorApi, identityApi } from './net';
 import { setupNoticeCenter } from './notice-center';
 import { loadProgress } from './loading';
+import { goalHtml, goalNext, goalTitle, homeGoal } from './home-goal';
+import { nextStep } from './construction-guide';
 import { addNeeds, bindNeeds, renderNeeds, type Need } from './needs';
 import { paintBoard, type BoardFace, type Rect } from './scene/blackboard';
 import { sfx, unlockAudio, toggleSound, soundOn, setNight, setRain } from './sound';
@@ -204,12 +208,16 @@ const industryUI = setupIndustry({ garden: () => garden, me: () => me, now, act:
 });
 const airportUI = setupAirport({ garden: () => garden, now, me: () => me, act, openInfo,
   visit: () => { hideInfo(); setView(`island:${(garden && shownIslands(garden).find((i) => i.theme === 'runway')?.id) ?? 'runway-1'}`); },
-  replay: () => world.airport.replay(), construction: () => { hideInfo(); noticeCenter.open('construction'); },
+  replay: () => { const wait = garden ? replayReadyAt(garden, now()) - now() : 0; if (wait > 0) toast(`跑道正要起降飞机，约 ${Math.ceil(wait / 60_000)} 分钟后再回放`); else world.airport.replay(); }, construction: () => { hideInfo(); noticeCenter.open('construction'); },
   album: () => { hideInfo(); noticeCenter.open('album'); },
 });
 const lighthouseUI = setupLighthouse({ garden: () => garden, now, act, openInfo,
   visit: () => { hideInfo(); setView('lighthouse'); },
 });
+const workbenchUI = setupWorkbench({ garden: () => garden, me: () => me, now, act, openInfo, hideInfo, toast, openShop,
+  openConstruction: () => noticeCenter.open('construction'),
+  flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); }, sfx,
+  decorate: () => warehouseUI.open(3) });
 const resourceUI = setupResourceIsland({ garden: () => garden, me: () => me, now, act, openInfo, hideInfo, toast, openShop,
   openConstruction: () => noticeCenter.open('construction'),
   flyToIsland: (id) => { if (world.insideHome) world.exitHome(); world.flyTo(`island:${id}`); },
@@ -409,12 +417,16 @@ addNeeds(() => {
   const dry = dryAll.filter((i) => !isStar(i)), dryStars = dryAll.filter(isStar);
   if (dry.length) {
     const wilting = dry.some((i) => isThirsty(garden!.plots[i]!, t));
-    out.push({ id: 'water', tone: wilting ? 'warn' : 'water', priority: wilting ? 90 : 70, text: `💧 ${dry.length} 株花${wilting ? '口渴了' : '要浇水'} · 一键浇`, run: () => waterPlots(dry) });
+    out.push({ id: 'water', tone: wilting ? 'warn' : 'water', priority: wilting ? 90 : 70, text: `💧 ${dry.length} 株${dry.every((i) => cropOf(garden!.plots[i]!.species)) ? '菜' : dry.some((i) => cropOf(garden!.plots[i]!.species)) ? '花和菜' : '花'}${wilting ? '口渴了' : '要浇水'} · 一键浇`, run: () => waterPlots(dry) });
   }
   if (dryStars.length) out.push({ id: 'water-starlight', tone: 'water', priority: 88, text: `💧 你的${stars(dryStars.length)}口渴了 · 一键浇`, run: () => waterPlots(dryStars) });
   const ripeAll = plotsWhere((p, _i, tt) => progress(p, tt).stage === 4);
-  const ripe = ripeAll.filter((i) => !isStar(i)), ripeStars = ripeAll.filter(isStar);
+  const isCrop = (i: number) => !!cropOf(garden!.plots[i]!.species);
+  const ripe = ripeAll.filter((i) => !isStar(i) && !isCrop(i)), ripeCrops = ripeAll.filter(isCrop), ripeStars = ripeAll.filter(isStar);
   if (ripe.length) out.push({ id: 'harvest', tone: 'gold', priority: 75, text: `✿ ${ripe.length} 株花开了 · 一键收获`, run: () => harvestPlots(ripe) });
+  if (ripeCrops.length) out.push({ id: 'harvest-crops', tone: 'gold', priority: 74, text: `🧺 ${ripeCrops.length} 块地的菜熟了 · 一键收`, run: () => harvestPlots(ripeCrops) });
+  const fresh = untriedCrops();
+  if (fresh.length) out.push({ id: 'try-crops', tone: 'gold', priority: 42, text: `🥕 可以种${fresh[0].level === 2 ? '菜' : '新的菜'}了：${fresh.slice(0, 3).map((c) => c.name).join('、')}${fresh.length > 3 ? '…' : ''}`, run: () => { seed = fresh[0].id; seedGroup = 'crops'; setTool('plant'); } });
   if (ripeStars.length) out.push({ id: 'harvest-starlight', tone: 'gold', priority: 76, text: `✦ ${stars(ripeStars.length)}开了 · 一键收获`, run: () => harvestPlots(ripeStars) });
   const notes = hiddenForMe();
   if (notes.length) out.push({ id: 'note', tone: 'love', priority: 60, text: `✉ TA 藏了 ${notes.length} 张纸条`, run: () => {
@@ -469,7 +481,7 @@ function plotMarks(): { plot: number; kind: PlotMark }[] {
   const pond = fishFeedNeed(garden, me, t) && !problemsAt(garden, POND).length ? [{ plot: POND, kind: 'hungry' as PlotMark }] : [];
   return pond.concat(garden.plots.flatMap((p, i): { plot: number; kind: PlotMark }[] => {
     if (!p || !plotOpen(garden!, i) || problemsAt(garden!, i).length) return [];
-    if (progress(p, t).stage === 4) return [{ plot: i, kind: 'harvest' as const }];
+    if (progress(p, t).stage === 4) return [{ plot: i, kind: cropOf(p.species) ? 'crop' as const : 'harvest' as const }];
     if (needsWater(p, t)) return [{ plot: i, kind: (isThirsty(p, t) ? 'thirsty' : 'water') as 'thirsty' | 'water' }];
     return [];
   }));
@@ -699,6 +711,8 @@ type Tool = 'look' | 'plant' | 'sign' | 'feed' | 'decor' | 'dig';
 const TOOLS: Tool[] = ['look', 'plant', 'sign', 'feed', 'decor', 'dig'];
 let tool: Tool = 'look';
 let seed: SpeciesId = 'tulip';
+/** Which half of the seed bar is open. */
+let seedGroup: 'flowers' | 'crops' = 'flowers';
 let signMode: 'sign' | 'note' = 'sign';
 let noteHintTurn = 0;
 /** What the decor tool is holding: a decoration, or a tree sapling (`tree:sakura`). */
@@ -711,7 +725,7 @@ let ghostAt: { x: number; z: number } | null = null;
 
 const HINTS: Record<Tool, string> = {
   look: '点地块、池塘、装饰看看；拖动挪动视图，右键旋转，滚轮在指着的地方缩放',
-  plant: '点空地种下选好的种子；点口渴的会浇水，点开好的花会收获。按住拖过几块地可以一起浇或一起收',
+  plant: '点空地种下选好的种子；点口渴的会浇水，点开好的花、熟了的菜会收获。按住拖过几块地可以一起浇或一起收',
   sign: '',
   feed: '点一下池塘撒鱼食',
   decor: '',
@@ -747,11 +761,48 @@ document.querySelector('.tools')!.addEventListener('click', (e) => {
   if (b) { setTool(b.dataset.tool as Tool); sfx.tap(); }
 });
 
+const LOCK = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a5 5 0 0 1 10 0V10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="4.5" y="10" width="15" height="11" rx="3" fill="currentColor"/></svg>';
+/** Vegetables of the newest open level that nobody has planted yet. */
+function untriedCrops() {
+  if (!garden) return [];
+  const g = garden, list = CROPS.filter((c) => c.level === homeLevel(g));
+  return list.some((c) => g.album.bloomed[c.id] || g.plots.some((p) => p?.species === c.id)) ? [] : list;
+}
+/** The vegetables in the seed bar. Locked ones stay visible and explain themselves when tapped. */
+function cropCards() {
+  const g = garden!;
+  return CROPS.map((c) => {
+    const locked = !cropOpen(g, c);
+    return `<button class="seed${c.id === seed ? ' on' : ''}${locked ? ' locked' : ''}" data-seed="${c.id}"${locked ? ` aria-label="${c.name}，主岛${LEVEL_NAMES[c.level]}解锁，点开看怎么解锁"` : ''}>
+      <span class="seed-art">${img(flowerThumb(c.id), c.name)}${locked ? LOCK : ''}</span>
+      <b>${c.name}</b><small>${locked ? `主岛${LEVEL_NAMES[c.level]}` : `约${c.hours}小时 · ✿${c.yield}`}</small>
+    </button>`;
+  }).join('');
+}
+function seedTabs() {
+  const tab = (id: typeof seedGroup, name: string, extra = '') => `<button data-seedgroup="${id}" class="${seedGroup === id ? 'on' : ''}" aria-pressed="${seedGroup === id}">${name}${extra}</button>`;
+  return `<div class="seed-tabs" role="group" aria-label="种什么">${tab('flowers', '花')}${tab('crops', '菜', garden && homeLevel(garden) < 2 ? LOCK : untriedCrops().length ? '<i class="fresh"></i>' : '')}</div>`;
+}
+/** Why a vegetable is locked: the main island's checklist, what to do now, and a way there. */
+function openUnlock(id: string) {
+  const crop = cropOf(id);
+  if (!garden || !crop) return;
+  const goal = homeGoal(garden);
+  if (!goal || cropOpen(garden, crop)) return;
+  const next = goalNext(goal), step = next ? nextStep(garden, me, now()) : null;
+  $('unlockBody').innerHTML = `<div class="unlock-head"><span class="seed-art">${img(flowerThumb(crop.id), crop.name)}${LOCK}</span><div><h2>${crop.name}还没解锁</h2>
+      <p>${crop.blurb}。<b>主岛升到${LEVEL_NAMES[crop.level]}</b>就能种${crop.level > goal.level ? `，先升到${LEVEL_NAMES[goal.level]}` : ''}。</p></div></div>
+    ${goalHtml(goal, false)}
+    ${step && next ? `<p class="unlock-next"><b>现在做什么</b>${esc(step.project && step.project.id !== next.project.id && next.state !== 'ready' ? `${next.project.name}：${next.hint}` : `${step.title}${step.detail ? `。${step.detail}` : ''}`)}</p>` : ''}`;
+  $('unlockModal').hidden = false;
+}
+$('unlockGo').addEventListener('click', () => { $('unlockModal').hidden = true; $('shopModal').hidden = true; noticeCenter.open('construction'); });
 function renderSeeds() {
   const owned = garden?.species ?? [];
   const star = garden && starlightSeedFor(garden, me)
     ? `<button class="seed starlight${seed === 'starlight' ? ' on' : ''}" data-seed="starlight">${img(flowerThumb('starlight'), garden.mysteries?.catalog?.find(it => it.id === 'starlight_seed')?.name ?? '收好的种子')}<b>${esc(garden.mysteries?.catalog?.find(it => it.id === 'starlight_seed')?.name ?? '收好的种子')}</b><small>收好的种子</small></button>` : '';
-  $('seedBar').innerHTML = star + SPECIES.map((s) => {
+  if (garden && seedGroup === 'crops') { $('seedBar').innerHTML = seedTabs() + cropCards(); return; }
+  $('seedBar').innerHTML = seedTabs() + star + SPECIES.map((s) => {
     const locked = !owned.includes(s.id);
     return `<button class="seed${s.id === seed ? ' on' : ''}${locked ? ' locked' : ''}" data-seed="${s.id}">
       ${img(flowerThumb(s.id), s.name)}
@@ -766,12 +817,16 @@ function saplingCards() {
   return '<span class="seed-div" aria-hidden="true"></span>' + saps.map((x) => `<button class="seed" data-sapling="${x.kind}">${img(treeThumb(x.kind, 0), x.name)}<b>${saplingName(x.kind)}</b><small>树苗 · ${garden!.saplings[x.kind]} 棵</small></button>`).join('');
 }
 $('seedBar').addEventListener('click', (e) => {
+  const group = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-seedgroup]');
+  if (group) { seedGroup = group.dataset.seedgroup as typeof seedGroup; $('seedBar').scrollLeft = 0; renderSeeds(); sfx.tap(); return; }
   const sap = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sapling]');
   if (sap) { setTool('decor'); decorKind = `tree:${sap.dataset.sapling as TreeKind}`; renderDecorBar(); updateHint(); return; }
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-seed]');
   if (!b || !garden) return;
   const id = b.dataset.seed as SpeciesId;
-  if (id !== 'starlight' && !garden.species.includes(id)) { openShop('seeds'); return; }
+  const crop = cropOf(id);
+  if (crop) { if (!cropOpen(garden, crop)) { openUnlock(id); return; } }
+  else if (id !== 'starlight' && !garden.species.includes(id)) { openShop('seeds'); return; }
   seed = id;
   renderSeeds();
 });
@@ -854,7 +909,7 @@ const decorOk = (x: number, z: number) => {
   };
   return decorSpotOk(x, z, garden, petDecorRadius(decorKind as DecorKind) + .16)
     && petPropsClear(garden, x, z, petDecorRadius(decorKind as DecorKind))
-    && !garden.decor.some(d => tooClose(d, .7))
+    && !garden.decor.some(d => tooClose(d, decorGap(d.kind, decorKind as DecorKind)))
     && !garden.trees.some(t => tooClose(t, .9));
 };
 
@@ -892,7 +947,7 @@ function showPlot(i: number) {
     const probs = problemsAt(garden, i);
     let html = '';
     if (!p) {
-      html = `<h3>空地</h3><p>${plotName(i)}还空着。用<b>种花</b>工具种点什么吧。</p>`;
+      html = `<h3>空地</h3><p>${plotName(i)}还空着。用<b>种植</b>工具种点什么吧。</p>`;
     } else {
       const sp = speciesOf(p.species), pr = progress(p, t);
       const wet = isWet(p, t);
@@ -900,18 +955,22 @@ function showPlot(i: number) {
       const left = (sp.hours - growthAt(p, t)) / Math.max(0.25, rate);
       const bloomsLeft = bloomsLeftOf(p);
       const capped = bloomsLeft !== Infinity;
-      const status = pr.stage === 4 ? `开花了 ✿${capped && bloomsLeft <= 1 ? ' · 最后一茬' : ''}` : `${p.cut && pr.stage < 2 ? '修剪后再长' : STAGE_NAMES[pr.stage]} · ${Math.round(pr.t * 100)}%${p.cut && capped ? ` · 还能开 ${bloomsLeft} 次` : ''}`;
+      const crop = !!cropOf(p.species), again = bloomsLeft > 1, stem = stageName(p.species, pr.stage);
+      const status = pr.stage === 4 ? `${crop ? '成熟了' : '开花了 ✿'}${capped && !again && !(crop && sp.cuts === 1) ? ' · 最后一茬' : ''}` : `${p.cut && pr.stage < 2 ? (crop ? '摘过一茬，正在再长' : '修剪后再长') : stem} · ${Math.round(pr.t * 100)}%${p.cut && capped ? ` · 还能${crop ? '收' : '开'} ${bloomsLeft} 次` : ''}`;
       const water = wet
         ? `土壤湿润，还能保持 <b>${Math.max(1, Math.round((p.wateredUntil - t) / HOUR))} 小时</b>`
-        : `<span class="warn">口渴了</span>，${pr.stage === 4 ? '浇点水让花开得更精神' : '浇水后才会继续长'}`;
-      const eta = pr.stage === 4 ? `<p class="muted">可以收获 ✿ ${sp.yield} 片花瓣。${!capped ? '收完会剪回一小丛，再浇 3 次水又会开。' : bloomsLeft <= 1 ? '这是最后一茬，收完这株就谢了，这块地又能重新种。' : `收完会剪回一小丛，再浇 3 次水又会开（还能再开 ${bloomsLeft - 1} 次）。`}</p>`
+        : `<span class="warn">口渴了</span>，${pr.stage === 4 ? (crop ? '不过已经熟了，随时可以收' : '浇点水让花开得更精神') : '浇水后才会继续长'}`;
+      const after = crop
+        ? again ? `摘完还会再结（还能收 ${bloomsLeft - 1} 次）。` : '收完这块地就空出来，又能重新种。'
+        : !capped ? '收完会剪回一小丛，再浇 3 次水又会开。' : again ? `收完会剪回一小丛，再浇 3 次水又会开（还能再开 ${bloomsLeft - 1} 次）。` : '这是最后一茬，收完这株就谢了，这块地又能重新种。';
+      const eta = pr.stage === 4 ? `<p class="muted">可以收获，${crop ? '能换' : ''} ✿ ${sp.yield} 片花瓣。${after}</p>`
         : rate === 0 ? '<p class="warn">有麻烦没处理，现在不长了。</p>'
-        : `<p class="muted">保持土壤湿润，大约还要 ${left < 1 ? `${Math.max(5, Math.round(left * 60))} 分钟` : `${left.toFixed(1)} 小时`}开花。每茬可收 ${sp.yield} 片花瓣。</p>`;
+        : `<p class="muted">保持土壤湿润，大约还要 ${left < 1 ? `${Math.max(5, Math.round(left * 60))} 分钟` : `${left.toFixed(1)} 小时`}${crop ? '成熟' : '开花'}。${crop && sp.cuts === 1 ? '收下来能换' : '每茬可收'} ${sp.yield} 片花瓣。</p>`;
       html = `<h3>${sp.name}<small>${status}</small></h3>
         <div class="bar"><i style="width:${Math.round(pr.t * 100)}%"></i></div>
         <p>${water}</p>${eta}${(() => { if (pr.stage === 4) return ''; const more = Math.max(0, Math.ceil((sp.hours - growthAt(p, t) - Math.max(0, p.wateredUntil - t) / HOUR) / waterHours(p) - 0.01)); return `<p class="muted small-print">每次浇水够长 ${Math.round(waterHours(p) * 10) / 10} 小时，${more ? `这一轮还要再浇大约 ${more} 次。` : '这一轮的水已经够了。'}</p>`; })()}
         <p class="muted">${nickOf(p.plantedBy)}在 ${ago(p.plantedAt)}种下${p.lastWateredBy ? `，上次是${nickOf(p.lastWateredBy)}浇的水` : ''}。</p>
-        <div class="btns">${!wet ? `<button class="primary small" data-water="${i}">浇水</button>` : ''}${pr.stage === 4 ? `<button class="primary small gold" data-harvest="${i}">收获</button>` : ''}${pr.stage < 4 && !p.fertilized && (garden.warehouse.stock.fertilizer ?? 0) ? `<button class="primary small wood" data-manor="fert:${i}">施肥 💩</button>` : ''}</div>`;
+        <div class="btns">${!wet ? `<button class="primary small" data-water="${i}">浇水</button>` : ''}${pr.stage === 4 ? `<button class="primary small gold" data-harvest="${i}">收获</button>` : ''}${pr.stage < 4 && !p.fertilized && (garden.warehouse.stock.fertilizer ?? 0) ? `<button class="primary small wood" data-manor="fert:${i}">施肥 💩</button>` : ''}${pr.stage < 4 && !p.tonic && have(garden.warehouse, 'spirit_herb') ? `<button class="primary small wood" data-manor="herb:${i}">用灵草催花 🌿</button>` : ''}</div>`;
     }
     html += problemRows(probs);
     // only messages you haven't read yet (as of opening this card); read ones are kept on the message board
@@ -1042,14 +1101,17 @@ function harvestPlots(list: number[]) {
   if (!garden) return;
   const t = now();
   const ready = [...new Set(list)].filter((i) => { const p = garden!.plots[i]; return p && progress(p, t).stage === 4; });
-  if (!ready.length) { toast('还没有开好的花可以收获'); return; }
+  if (!ready.length) { toast('还没有可以收的'); return; }
   const got = ready.reduce((s, i) => s + speciesOf(garden!.plots[i]!.species).yield, 0);
   for (const i of ready) {
     world.burst(world.plantTop(i), speciesOf(garden.plots[i]!.species).colors, 10, 0.45, 1.3);
     flyPetals(world.toScreen(world.plantTop(i)), Math.min(5, speciesOf(garden.plots[i]!.species).yield));
   }
   const spent = ready.filter((i) => bloomsLeftOf(garden!.plots[i]!) <= 1).length;
-  act([{ op: 'harvest', plots: ready }], `收获了 ${ready.length} 株，✿ +${got}${spent ? `，其中 ${spent} 株开完这茬就谢了` : ''}`, sfx.harvest);
+  const crops = ready.filter((i) => cropOf(garden!.plots[i]!.species));
+  const names = [...new Set(crops.map((i) => speciesOf(garden!.plots[i]!.species).name))].join('、');
+  act([{ op: 'harvest', plots: ready }], crops.length === ready.length ? `收了${names}，换来 ✿ ${got}${spent ? `，空出 ${spent} 块地` : ''}`
+    : `收获了 ${ready.length} 株，✿ +${got}${spent ? `，空出 ${spent} 块地` : ''}`, sfx.harvest);
 }
 
 /** Little ✿ that fly from a point on screen into the petal counter, which then gives a small bounce. */
@@ -1687,7 +1749,7 @@ function tap(x: number, y: number, pointer: string) {
         return;
       }
       if(hit.id==='fountain') {hideInfo();world.amenities.toggleFountain();sfx.water();return;}
-      openInfo(()=>'<h2>木工作坊</h2><p>2份木头制作一个小花盆，做好后放入装饰仓库，可自由摆放。</p><button id=craftPlanter data-craft-planter=1 class=primary>制作花盆（木头 ×2）</button>');
+      workbenchUI.showBench();
       return;
     case 'gift': openGift(); return;
     case 'industry': if (hit.id === 'airport') { airportUI.show(); return; } void industryUI.onPick(hit.id!); return;
@@ -1718,7 +1780,7 @@ function tap(x: number, y: number, pointer: string) {
       if (tool === 'look') showDecor(hit.id!);
       return;
     case 'mark':
-      if (hit.id === 'hungry') feedFish(); else if (hit.id === 'harvest') harvestPlots([hit.plot]); else waterPlots([hit.plot]);
+      if (hit.id === 'hungry') feedFish(); else if (hit.id === 'harvest' || hit.id === 'crop') harvestPlots([hit.plot]); else waterPlots([hit.plot]);
       return;
     case 'questChest': {
       const q = garden.mysteries?.instances.find((x) => x.questId === 'stone_secret' && x.ownerMemberId === me);
@@ -1867,14 +1929,19 @@ function renderShop() {
         const owned = g.species.includes(s.id);
         return card(s.name, `${s.blurb} · 约 ${s.hours} 小时开花 · 每茬 ✿ ${s.yield}`, owned ? 0 : s.price, owned ? '已解锁' : '解锁', `data-unlock="${s.id}"`, owned,
           img(flowerThumb(s.id), s.name));
-      }).join('') + `<p class="muted small-print">基础花种（雏菊、郁金香、薰衣草、百合、绣球、玫瑰、向日葵）一直免费。</p>`;
+      }).join('') + `<p class="muted small-print">基础花种（雏菊、郁金香、薰衣草、百合、绣球、玫瑰、向日葵）一直免费。</p>`
+        + `<h3 class="sec">蔬菜<small>跟着主岛的等级解锁，不用花瓣</small></h3>` + CROPS.map((c) => {
+          const open = cropOpen(g, c);
+          return `<div class="item${open ? '' : ' is-locked'}"><span class="seed-art">${img(flowerThumb(c.id), c.name)}${open ? '' : LOCK}</span><div class="item-t"><b>${c.name}</b><small>${c.blurb} · 约 ${c.hours} 小时成熟 · ${c.cuts === 1 ? '收一次' : `每茬`} ✿ ${c.yield}</small></div>
+            <button class="${open ? 'primary small off' : 'pill small'}" ${open ? 'disabled' : `data-whylocked="${c.id}"`}>${open ? '已解锁' : `主岛${LEVEL_NAMES[c.level]}`}</button></div>`;
+        }).join('');
       break;
     case 'fish':
       html = FISH.map((f) => card(f.name, `${f.blurb}${g.fish.some((x) => x.kind === f.kind) ? ' · 池塘里有' : ''}`, f.price, f.price ? '买一条' : '领一条', `data-fish="${f.kind}"`, g.fish.length + airportFishReserved(g) >= fishCapacity(g), img(fishThumb(f.kind), f.name)))
         .join('') + `<p class="muted small-print">池塘最多 ${fishCapacity(garden!)} 条，现在 ${g.fish.length} 条。鱼要每天喂，不喂会不动，但不会死。</p>`;
       break;
     case 'decor':
-      html = DECOR.filter((d) => !d.questOnly).map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`, false, img(decorThumb(d.kind), d.name))).join('')
+      html = SHOP_DECOR.map((d) => card(d.name, `${d.blurb}${g.inventory[d.kind] ? ` · 仓库里 ${g.inventory[d.kind]} 个` : ''}`, d.price, '买', `data-buydecor="${d.kind}"`, false, img(decorThumb(d.kind), d.name))).join('')
         + `<p class="muted small-print">买来的装饰放在仓库里，从<b>仓库 → 装饰</b>选择摆放。稻草人能防偷种子的鸟。</p>`;
       break;
     case 'tree':
@@ -1889,7 +1956,7 @@ function renderShop() {
       break;
     case 'land':
       // Only what the shop sells here; building projects live on the blackboard's 建设 page.
-      html = card('小岛花圃', '吊桥那边的小岛，多 4 块地', g.isletOpen ? 0 : ISLET_PRICE, g.isletOpen ? '已开垦' : '开垦', 'data-expand="1"', g.isletOpen, img(isletThumb(), '小岛'))
+      html = `<div class="item shop-link"><div class="item-t"><b>${(() => { const goal = homeGoal(g); return goal ? `${goalTitle(goal.level)} · ${goal.done} / ${goal.total}` : '主岛已经是三级'; })()}</b><small>${(() => { const goal = homeGoal(g); return goal ? `升级以后：${goal.gains.join('；')}` : '还可以在建设页添置庄园设施'; })()}</small></div><button class="pill small" data-open-construction="1">看进度</button></div>` + card('小岛花圃', '吊桥那边的小岛，多 4 块地', g.isletOpen ? 0 : ISLET_PRICE, g.isletOpen ? '已开垦' : '开垦', 'data-expand="1"', g.isletOpen, img(isletThumb(), '小岛'))
         + `<div class="item shop-link"><div class="item-t"><b>庄园与工厂建设</b><small>两人各放一块奠基石、一起送材料来建造。进度和材料都在门口小黑板的「建设」页。</small></div><button class="pill small" data-open-construction="1">去看看</button></div>`;
       break;
   }
@@ -1902,6 +1969,7 @@ $('shopTabs').addEventListener('click', (e) => {
 $('shopList').addEventListener('click', async (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
   if (!b || b.disabled || !garden) return;
+  if (b.dataset.whylocked) { openUnlock(b.dataset.whylocked); return; }
   if (b.dataset.unlock) {
     const sp = speciesOf(b.dataset.unlock);
     if (await act([{ op: 'unlock', species: sp.id }], `解锁了${sp.name}，去种吧`, sfx.coin)) seed = sp.id;
@@ -1930,7 +1998,7 @@ function confirmBox(title: string, text: string, ok: string, fn: () => void) {
 $('confirmOk').addEventListener('click', () => { $('confirmModal').hidden = true; confirmFn?.(); confirmFn = null; });
 function openExpand() {
   if (!garden || garden.isletOpen) return;
-  confirmBox('开垦小岛花圃', `吊桥那边的小岛可以再种 4 株花。要花 ✿ ${ISLET_PRICE}（现在有 ${garden.petals}）。`, `开垦 ✿ ${ISLET_PRICE}`,
+  confirmBox('开垦小岛花圃', `吊桥那边的小岛可以再种 4 株。要花 ✿ ${ISLET_PRICE}（现在有 ${garden.petals}）。`, `开垦 ✿ ${ISLET_PRICE}`,
     () => act([{ op: 'expand' }], '小岛开垦好了！', sfx.harvest));
 }
 
@@ -2020,12 +2088,6 @@ $('subBar').addEventListener('click', async (e) => {
   if (petInteraction !== interaction) return;
   interaction.pending = false;
   if (ok) cancelPetInteraction(); else renderPetInteraction();
-});
-
-$('infoBody').addEventListener('click', async (e) => {
-  if ((e.target as HTMLElement).closest('[data-craft-planter]')) {
-    await act([{op:'craftPlanter'}], '花盆做好，已放入装饰仓库', sfx.tap);
-  }
 });
 
 // ---------- the dog ----------
@@ -2349,7 +2411,7 @@ $('giftOk').addEventListener('click', () => {
 
 // ---------- 纪念册 (keepsake album, a page of the notice center) ----------
 type AlbumPage = 'overview' | 'flowers' | 'fish' | 'keepsakes' | 'built' | 'postcards';
-const ALBUM_PAGES: [AlbumPage, string][] = [['overview', '概览'], ['flowers', '花'], ['fish', '鱼'], ['keepsakes', '收藏'], ['built', '扩建'], ['postcards', '明信片']];
+const ALBUM_PAGES: [AlbumPage, string][] = [['overview', '概览'], ['flowers', '花和菜'], ['fish', '鱼'], ['keepsakes', '收藏'], ['built', '扩建'], ['postcards', '明信片']];
 function albumHtml(page: AlbumPage) {
   if (!garden) return '';
   const a = garden.album;
@@ -2363,6 +2425,7 @@ function albumHtml(page: AlbumPage) {
       <div><b>${a.fixed}</b><small>个麻烦</small></div><div><b>${a.notesFound}</b><small>张纸条</small></div><div><b>${a.claimed}</b><small>次奇遇</small></div></div>
       <ul class="album-sum">
         <li data-album="flowers"><b>花</b><span>${bloomed} / ${SPECIES.length}</span></li>
+        <li data-album="flowers"><b>菜</b><span>${CROPS.filter((c) => a.bloomed[c.id]).length} / ${CROPS.length}</span></li>
         <li data-album="fish"><b>鱼</b><span>${a.fishKinds.length} / ${FISH.length}</span></li>
         <li data-album="keepsakes"><b>收藏</b><span>${keep} 件</span></li>
         <li data-album="built"><b>扩建</b><span>${garden.expansion.built.length} 处</span></li></ul>`;
@@ -2370,6 +2433,9 @@ function albumHtml(page: AlbumPage) {
     body = `<div class="album">${SPECIES.map((s) => {
       const n = a.bloomed[s.id] ?? 0;
       return `<div class="al${n ? '' : ' none'}"><span class="sw big">${s.colors.slice(0, 3).map((c) => `<i style="background:${n ? c : '#d8cbb4'}"></i>`).join('')}</span><b>${s.name}</b><small>${n ? `开过 ${n} 次` : garden!.species.includes(s.id) ? '还没开过' : '未解锁'}</small></div>`;
+    }).join('')}</div><h3 class="sec">菜</h3><div class="album">${CROPS.map((c) => {
+      const n = a.bloomed[c.id] ?? 0;
+      return `<div class="al${n ? '' : ' none'}"><span class="sw big">${c.colors.map((x) => `<i style="background:${n ? x : '#d8cbb4'}"></i>`).join('')}</span><b>${c.name}</b><small>${n ? `熟过 ${n} 次` : cropOpen(garden!, c) ? '还没种熟过' : `主岛${LEVEL_NAMES[c.level]}解锁`}</small></div>`;
     }).join('')}</div>`;
   } else if (page === 'fish') {
     body = `<div class="album">${FISH.map((f) => { const has = a.fishKinds.includes(f.kind); return `<div class="al${has ? '' : ' none'}"><b>${has ? f.name : '？？？'}</b><small>${has ? f.blurb : '还没养过'}</small></div>`; }).join('')}</div>`;

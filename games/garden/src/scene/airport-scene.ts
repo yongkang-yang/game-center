@@ -10,9 +10,13 @@ import { island, type Season } from './scenery';
 import { AIRPORT_BUILDING_PADS, AirportBuildings } from './airport-buildings';
 import { AIRPORT_FREIGHT_BRIDGE } from '../harbor-routes';
 import { airportFreightBridge } from './harbor';
-import { passengerFlight, PASSENGER_STAND } from '../airport-passenger-flight';
+import { replayReadyAt } from '../airport-traffic';
+import { passengerFlight } from '../airport-passenger-flight';
 import { hasFreighter } from '../tropical-island';
 import { CARGO_APRON } from '../tropical-island-assets';
+import { HANGAR, HANGAR_APRON, hangarGround } from '../airport-hangar';
+import { hangarModel, tugModel } from './hangar-model';
+import { placed, scaffold } from './yard-kit';
 
 const CENTRE = ISLAND_DESIGN['runway-2'].at;
 const TERMINAL = AIRPORT_BUILDING_PADS.terminal;
@@ -39,6 +43,8 @@ function shuttleCurveFor(terrainLevel: number) {
   mid.y -= .30;
   return new CatmullRomCurve3([a, mid, b]);
 }
+/** Flight paths run this far above the paving; the drawn wheels touch it. */
+const WHEELS = .05;
 /** Target distance from the middle segment that counts as visiting; stays short of the port and the beach island. */
 const VISIT_RADIUS = 22;
 /**
@@ -48,16 +54,17 @@ const VISIT_RADIUS = 22;
 export const underDeck = (x: number, z: number) => z > -2.7 && z < 4 || Math.abs(x) < 5.2 && z > 0 && z < 7.4;
 /** A runway segment's footprint: a rounded rectangle under its 12 m deck, wider to the south (+z) under the apron. */
 /** Island bodies for the present segments, airport-local. */
-export function runwayGround(present: boolean[], season: Season, cargo = false, distant = false) {
+export function runwayGround(present: boolean[], season: Season, cargo = false, distant = false, hangar = false) {
   const geo = new Geo();
   const keepOut = (x: number, z: number) => underDeck(x, z)
     || Math.abs(x - TERMINAL_DOCK.x) < 1.5 && Math.abs(z - TERMINAL_DOCK.z + .26) < 1.25
     || cargo && Math.abs(x - CARGO_APRON.x) <= CARGO_APRON.width / 2 + .7
-      && z > CARGO_APRON.z - CARGO_APRON.depth / 2 - .7 && z <= -1.9;
+      && z > CARGO_APRON.z - CARGO_APRON.depth / 2 - .7 && z <= -1.9
+    || hangar && x > 6.4 && z > 3 && (Math.abs(x - HANGAR_APRON.x) < HANGAR_APRON.width / 2 + .3 && z < 5.7 || Math.abs(x - HANGAR.x) < 5.2 && z < 12.5);
   present.forEach((here, i) => {
     if (!here) return;
     // No rim stones, and no rim cushions under the deck, which overhangs each segment's ends.
-    island(geo, angle => runwayGrassRadius(angle, i === 1), (i - 1) * RUNWAY_LENGTH, 0, 0, 4.2, 2190 + i * 17, season, {
+    island(geo, i === 2 && hangar ? hangarGround : angle => runwayGrassRadius(angle, i === 1), (i - 1) * RUNWAY_LENGTH, 0, 0, 4.2, 2190 + i * 17, season, {
       vines: distant ? 0 : 6, pillars: distant ? 0 : 6, stones: 0, rim: distant ? false : 1.8, coarseCap: distant, keepOut,
     });
   });
@@ -95,6 +102,7 @@ export class AirportScene {
   private ready = false;
   private body: Object3D | null = null;
   private near = false;
+  private tug: Group | null = null;
   private clock = 0;
   private arrivalKey = '';
   private replaying = false;
@@ -124,8 +132,8 @@ export class AirportScene {
     }
     const site = g.expansion.site && projectOf(g.expansion.site.project)?.island;
     const built = RUNWAYS.map((_, i) => isBuilt(g, `runway_${i + 1}` as 'runway_1'));
-    const buildings = (['terminal', 'tower', 'hangar'] as const).map(id => isBuilt(g, `airport_${id}`));
-    const key = JSON.stringify([built, site, hasFreighter(g), buildings, terrainLevel]);
+    const buildings = (['terminal', 'tower', 'hangar'] as const).map(id => isBuilt(g, `airport_${id}`)), hangarSite = g.expansion.site?.project === 'airport_hangar';
+    const key = JSON.stringify([built, site, hasFreighter(g), buildings, hangarSite, terrainLevel]);
     this.root.visible = built.some(Boolean) || RUNWAYS.some(id => id === site);
     const freightOpen = isBuilt(g, 'airport_platform_1');
     if (freightOpen && !this.freightBridge) {
@@ -162,6 +170,8 @@ export class AirportScene {
   private present(index: number) {
     return !!this.g && (isBuilt(this.g, `runway_${index + 1}` as 'runway_1') || projectOf(this.g.expansion.site?.project ?? '')?.island === RUNWAYS[index]);
   }
+  /** The hangar's ground is there from the day its site opens. */
+  private hangarLot() { return !!this.g && this.present(2) && (isBuilt(this.g, 'airport_hangar') || this.g.expansion.site?.project === 'airport_hangar'); }
   private built(index: number) { return !!this.g && isBuilt(this.g, `runway_${index + 1}` as 'runway_1'); }
   private mesh(geo: Geo) {
     const group = geo.toGroup({ cast: true, receive: true });
@@ -185,7 +195,7 @@ export class AirportScene {
   }
   private buildDistant() {
     if (!this.root.visible) return;
-    this.distantGround.add(this.distantMesh(runwayGround(RUNWAYS.map((_, i) => this.present(i)), this.season, hasFreighter(this.g ?? {}), true)));
+    this.distantGround.add(this.distantMesh(runwayGround(RUNWAYS.map((_, i) => this.present(i)), this.season, hasFreighter(this.g ?? {}), true, this.hangarLot())));
     const geo = new Geo(), bulbs = new Geo();
     RUNWAYS.forEach((_, i) => {
       if (!this.present(i)) return;
@@ -202,20 +212,30 @@ export class AirportScene {
     // Lightweight procedural building silhouettes keep the distant airport readable from the manor without GLB loads.
     if (this.g && this.built(1)) {
       if (isBuilt(this.g, 'airport_terminal')) {
-        geo.box(-1.4, .08, 5.95, 4.4, 1.3, 2.0, P.walls);
-        geo.box(-1.4, 1.38, 5.95, 4.7, .24, 2.3, P.roof2);
-        for (const wx of [-2.4, -1.4, -.4]) bulbs.box(wx, .58, 7.0, .48, .34, .06, '#ffe3af');
+        geo.box(-1.4, .08, TERMINAL.z, 4.3, 1.2, 1.9, '#d98a5a');
+        geo.box(-1.4, .3, TERMINAL.z, 3.5, .84, 1.98, '#6fa3b4');
+        for (let k = 0; k < 6; k++) geo.box(-3.15 + k * .7, .08, TERMINAL.z, .09, 1.2, 2.08, '#5b6470');
+        geo.box(-1.4, 1.28, TERMINAL.z, 4.8, .2, 2.4, P.walls2);
+        geo.box(-.6, 1.48, TERMINAL.z - .15, .7, .16, .5, '#7b8794');
+        for (const wx of [-2.4, -1.4, -.4]) bulbs.box(wx, .52, TERMINAL.z + .98, .48, .34, .06, '#ffe3af');
       }
       if (isBuilt(this.g, 'airport_tower')) {
-        geo.box(2.2, .08, 6.25, 1.05, 2.3, 1.05, P.walls);
-        geo.box(2.2, 2.38, 6.25, 1.55, .7, 1.55, '#89a3ae');
-        geo.box(2.2, 3.08, 6.25, 1.75, .2, 1.75, P.roof2);
-        bulbs.box(2.2, 2.55, 7.06, 1.15, .36, .06, '#ffe3af');
+        geo.box(2.2, .08, 6.25, 1.2, .8, 1.2, '#d98a5a');
+        geo.box(2.2, .88, 6.25, 1.3, .12, 1.3, P.walls2);
+        geo.cyl([2.2, 1, 6.25], [2.2, 2.3, 6.25], .46, '#c9bfae', 8, .38);
+        geo.cyl([2.2, 2.3, 6.25], [2.2, 2.45, 6.25], .5, P.walls2, 8, .74);
+        geo.cyl([2.2, 2.45, 6.25], [2.2, 2.95, 6.25], .6, '#5f9fae', 8, .74);
+        geo.cyl([2.2, 2.95, 6.25], [2.2, 3.06, 6.25], .84, P.walls2, 8, .84);
+        geo.cyl([2.2, 3.06, 6.25], [2.2, 3.26, 6.25], .74, '#7b8794', 8, .4);
+        geo.cyl([2.2, 3.26, 6.25], [2.2, 3.75, 6.25], .03, '#c9563a', 5);
+        bulbs.box(2.2, 2.6, 6.9, .52, .22, .06, '#ffe3af');
       }
       if (isBuilt(this.g, 'airport_hangar')) {
-        geo.box(5.85, -.04, 5.8, 3.6, .16, 3.2, '#b6baa5');
-        geo.box(5.85, .08, 5.8, 3.0, 1.25, 2.6, P.walls);
-        geo.box(5.85, 1.33, 5.8, 3.2, .35, 2.8, P.tin2);
+        placed(geo, HANGAR.x, HANGAR.floor, HANGAR.z, 0, () => {
+          geo.box(0, -.2, 0, HANGAR.halfWidth * 2 + .3, .2, HANGAR.halfDepth * 2 + .2, '#b6baa5');
+          geo.box(HANGAR_APRON.x - HANGAR.x, -.2, HANGAR_APRON.z - HANGAR.z, HANGAR_APRON.width, .19, HANGAR_APRON.depth, '#b6baa5');
+          const shape = hangarModel(false); geo.merge(shape.outside); geo.merge(shape.gables);
+        });
       }
     }
     if (this.built(2)) this.shuttleLine(geo, bulbs, this.distant, false);
@@ -238,18 +258,21 @@ export class AirportScene {
         }
         return;
       }
-      geo.box(x, .04, 3, 12, .12, 1.1, '#85928a');
+      // wide enough for the airliner's wheels, which stand 1.5 m apart
+      geo.box(x, .04, 3.05, 12, .12, 1.66, '#85928a'); geo.box(x, .162, 3, 12, .006, .05, '#e9bc4a');
       for (const z of [-1.7, 1.7]) geo.box(x, .165, z, 12, .015, .065, '#f2e9d3');
       for (let dx = -5; dx <= 5; dx += 2) geo.box(x + dx, .166, 0, .95, .018, .12, '#f2e9d3');
       const freighter = hasFreighter(this.g ?? {});
       for (const z of [-2.08, 2.08]) for (const dx of [-5, -2.5, 0, 2.5, 5]) {
         const wx = x + dx;
         if (freighter && z < 0 && wx >= CARGO_APRON.x - CARGO_APRON.width / 2 - .5 && wx <= CARGO_APRON.x + CARGO_APRON.width / 2 + .5) continue;
+        // the tug swings across the edge of the runway here, so the lights are set into the paving
+        if (this.hangarLot() && z > 0 && wx > 11 && wx < 16) { geo.cyl([wx, .15, z], [wx, .168, z], .1, P.metal, 8); bulbs.ell(wx, .168, z, .07, .014, .07, '#ffe3af', 8, 3); continue; }
         geo.cyl([wx, .12, z], [wx, .29, z], .06, P.metal, 6);
         bulbs.ell(wx, .32, z, .095, .07, .095, '#ffe3af', 6, 3);
       }
       // Each segment joins its predecessor with a short, level paved bridge.
-      if (i && this.built(i - 1)) { geo.box(x - 6, -.1, 0, .45, .26, 4.4, '#74817c'); geo.box(x - 6, -.1, 3, .45, .26, 1.1, '#85928a'); }
+      if (i && this.built(i - 1)) { geo.box(x - 6, -.1, 0, .45, .26, 4.4, '#74817c'); geo.box(x - 6, -.1, 3.05, .45, .26, 1.66, '#85928a'); }
       // Keep the north-west cargo apron clear of poles; segments 2 and 3 carry the runway windsocks.
       if (i > 0) {
         const sock = new Group(), fabric = new Geo();
@@ -262,6 +285,10 @@ export class AirportScene {
     if (this.built(2)) for (const dz of [-.55, -.25, .25, .55]) geo.box(17, .17, dz, .8, .02, .12, '#f2e9d3');
     // Keep a clear apron for BD-220 terminal/tower/hangar and the future cargo handoff.
     if (this.built(1)) { geo.box(0, -.1, 5.2, 8.6, .22, 4, '#b6baa5'); geo.box(0, .12, 4.6, 7.4, .03, 2.6, '#85928a'); }
+    if (this.hangarLot()) geo.box(13.5, .03, 2.06, 4.6, .128, .4, '#85928a');
+    if (this.hangarLot() && this.g && !isBuilt(this.g, 'airport_hangar')) placed(geo, HANGAR.x, .02, HANGAR.z, 0, () => {
+      geo.box(0, -.06, 0, HANGAR.halfWidth * 2, .08, HANGAR.halfDepth * 2, '#b6baa5'); scaffold(geo, HANGAR.halfWidth, -HANGAR.halfDepth, HANGAR.halfDepth, 1.7);
+    });
     if (this.built(2)) this.shuttleLine(geo, bulbs, this.detailed, true);
     this.detailed.add(this.mesh(geo));
     const geometry = bulbs.geometry();
@@ -352,7 +379,7 @@ export class AirportScene {
       // Keep the coarse ground until all detailed segments are ready, building at most one per frame.
       const segment = this.groundSegment++;
       if (this.present(segment)) {
-        this.ground.add(this.mesh(runwayGround(RUNWAYS.map((_, i) => i === segment), this.season, hasFreighter(this.g))));
+        this.ground.add(this.mesh(runwayGround(RUNWAYS.map((_, i) => i === segment), this.season, hasFreighter(this.g), false, this.hangarLot())));
       }
     } else if (!close && this.ready) this.releaseDetailed();
     this.ground.visible = close && this.groundSegment === RUNWAYS.length;
@@ -395,7 +422,8 @@ export class AirportScene {
     }
     for (const [i, sock] of this.socks.entries()) { sock.rotation.y = -.3 + Math.sin(time * .9 + i) * .16; sock.rotation.z = Math.sin(time * 2 + i) * .06; }
     const opening = airportOpened(this.g);
-    if (close && opening && this.played !== `${this.g.createdAt}:${opening.at}`) {
+    // The first flight starts by itself, but like a replay it waits while a real aircraft needs the runway.
+    if (close && opening && this.played !== `${this.g.createdAt}:${opening.at}` && replayReadyAt(this.g, now) <= now) {
       this.played = `${this.g.createdAt}:${opening.at}`;
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.seconds = 0;
     }
@@ -405,27 +433,38 @@ export class AirportScene {
     const mission = this.g.airport?.mission, latest = this.g.airport?.lastArrival;
     const operational = !!mission || !!latest;
     const active = (!operational || this.replaying) && !!opening && seconds < FLIGHT_SECONDS;
-    const passenger = operational && !active ? passengerFlight(mission, latest, now) : undefined;
+    const housed = isBuilt(this.g, 'airport_hangar');
+    const passenger = operational && !active ? passengerFlight(mission, latest, now, housed) : undefined;
     const passengerMoving = !!passenger && passenger.visible && passenger.phase !== 'parked';
-    const showParked = !!opening && close && !active && (!passenger || passenger.phase === 'parked');
+    // The open hangar faces the garden, so its airliner is part of the view from home (the lightweight model).
+    const showParked = !!opening && (close || housed) && !active && (!passenger || passenger.phase === 'parked');
+    this.placeTug(housed && close && !!opening, (operational && !active ? passenger : undefined) ?? passengerFlight(undefined, undefined, now, housed));
     // Keep active takeoffs and landings visible from the main island using the lightweight distant LOD.
     this.aircraft.visible = active || passengerMoving || showParked;
     if (!this.aircraft.visible) return;
     const lod = low || !close || camera.position.distanceTo(this.aircraft.position) > 65;
     const resolution = lod ? 'lod' : 'main';
-    // Start requests only when visited, replaying, or actively taking off / landing in view.
+    // Start requests only when visited, housed in the hangar, replaying, or actively taking off / landing in view.
     if (resolution !== this.resolution || !this.body) {
       const model = cachedModel(`airport/passenger${lod ? '.lod' : ''}`, () => { this.resolution = ''; }, object => {
         object.traverse(o => { if ((o as Mesh).isMesh) for (const mat of Array.isArray((o as Mesh).material) ? (o as Mesh).material as MeshStandardMaterial[] : [(o as Mesh).material as MeshStandardMaterial]) mat.fog = false; });
       });
-      if (model) { this.aircraft.clear(); this.body = model.clone(true); this.aircraft.add(this.body); this.resolution = resolution; }
+      if (model) { this.aircraft.clear(); this.body = model.clone(true); this.body.position.y -= WHEELS; this.aircraft.add(this.body); this.resolution = resolution; }
     }
     if (!this.body) { this.aircraft.visible = false; return; } // model failure omits the decoration; garden still works
-    if (showParked) { this.aircraft.position.set(CENTRE.x + PASSENGER_STAND.x, CENTRE.y + PASSENGER_STAND.y, CENTRE.z + PASSENGER_STAND.z); this.aircraft.rotation.set(0, -Math.PI / 2, 0); return; }
+    if (showParked) { const { at, ahead } = passengerFlight(undefined, undefined, now, housed); this.aircraft.position.copy(at); this.aircraft.lookAt(ahead); return; }
     if (passenger) { this.aircraft.position.copy(passenger.at); this.aircraft.lookAt(passenger.ahead); return; }
     const flight = inauguralFlight(seconds);
     this.aircraft.position.set(flight.at.x, flight.at.y, flight.at.z);
     this.aircraft.lookAt(flight.ahead.x, flight.ahead.y, flight.ahead.z);
+  }
+  /** The tow tractor waits behind the parked airliner and draws it out before a trip. */
+  private placeTug(shown: boolean, flight: ReturnType<typeof passengerFlight>) {
+    if (shown && !this.tug) { this.tug = this.mesh(tugModel()); this.tug.name = 'airport-tug'; this.root.add(this.tug); }
+    if (!this.tug) return;
+    this.tug.visible = shown && !!flight.tug;
+    if (!flight.tug) return;
+    this.tug.position.set(flight.tug.x, HANGAR.floor - .005, flight.tug.z); this.tug.rotation.y = Math.atan2(flight.tug.hx, flight.tug.hz);
   }
   get focused() { return this.near; }
 }

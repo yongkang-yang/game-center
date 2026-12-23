@@ -1,3 +1,4 @@
+import { ownFuel } from './fixtures';
 import assert from 'node:assert/strict';
 import { newGarden, normalize, join, applyAll, applyWeather, HOUR, type Garden, type Action } from '../src/sim';
 import { applyTestCheat, validateTestCheat } from '../src/test-garden';
@@ -16,7 +17,7 @@ import { tropicalFlight } from '../src/tropical-flight';
 const t0 = Date.UTC(2026, 10, 17), MIN = 60_000;
 function make(level: 1 | 2 | 3 = 1) {
   const g = newGarden('Tropical test', { id: 'a', nick: 'A' }, t0); g.test = true; g.loc = null;
-  applyTestCheat(g, { kind: 'tropical', level }, t0); g.warehouse.capacitySP = 100000; return g;
+  applyTestCheat(g, { kind: 'tropical', level }, t0); g.warehouse.capacitySP = 100000; return ownFuel(g);
 }
 function eligible() {
   const g = newGarden('Purchase test', { id: 'a', nick: 'A' }, t0); g.test = true; g.loc = null;

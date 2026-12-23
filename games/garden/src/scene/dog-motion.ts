@@ -4,6 +4,7 @@ export const DOG_SCALE_FACTOR = .9;
 export const DOG_MODEL_SCALE = 1.8 * DOG_SCALE_FACTOR;
 const ARRIVAL_DISTANCE = .075;
 const TURN_RATE = 4.8;
+const TURN_ACCELERATION = 34;
 const ACCELERATION = 3.4;
 const BRAKING = 5.5;
 const GAZE_YAW = .46;
@@ -18,6 +19,13 @@ export function dogTurnDelta(heading: number, target: number) {
 export function dogTurn(heading: number, target: number, dt: number) {
   const difference = dogTurnDelta(heading, target);
   return heading + MathUtils.clamp(difference, -TURN_RATE * dt, TURN_RATE * dt);
+}
+
+/** The next turning speed: eases into and out of a turn, so the dog swings round instead of snapping. */
+export function dogTurnSpeed(current: number, difference: number, dt: number) {
+  const target = MathUtils.clamp(difference * 9, -TURN_RATE, TURN_RATE);
+  const speed = current + MathUtils.clamp(target - current, -TURN_ACCELERATION * dt, TURN_ACCELERATION * dt);
+  return Math.abs(speed * dt) > Math.abs(difference) ? difference / dt : speed;
 }
 
 export function dogTravelSpeed(current: number, cruise: number, distance: number, turn: number, dt: number, finalWaypoint = true) {

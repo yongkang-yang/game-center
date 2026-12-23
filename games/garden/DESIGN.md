@@ -46,6 +46,8 @@
 ### Scale and player readability
 
 - Keep believable and consistent proportions between characters, pets, trees, roads, buildings, and small scenery.
+  Measure against the main cottage door, about 0.85 units high: bench seats about 0.33, tables 0.5–0.75, garden lamps about 1.6, a cow 0.9, a pig 0.5, a hen 0.3, grown trees 2.5. Decoration sizes live in `DECOR_SCALE` (`src/scene/props.ts`); changing them must not change spacing rules or saves.
+- Lay out working islands as composed gardens: keep open lawn in the middle, join doors with one paved path, plant single-color groups along the rim, and give each building its own yard. Generated planting yields to anything the players have placed.
 - Visual changes cannot break interaction hit areas, plant growth stages, placement freedom, save compatibility, or current gameplay.
 - Review object occlusion and readability at real gameplay camera distances on desktop viewports. Polished detail must not obscure planting plots, intersections, characters, or interface cues.
 - **Do not prescribe player-placed landscaping density, building arrangement, or path layout.** The player controls the garden. Fixed scenery-layer dressing (rim vegetation, vines, underside rocks) is art direction and may be densified.

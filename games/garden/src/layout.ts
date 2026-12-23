@@ -1,7 +1,8 @@
 // Shared coordinates for scenery, placement rules and pet navigation. No renderer dependency.
+import { WIDE_CRAFTS } from './craft-recipes.js';
 /** Decorations with a wide footprint (bench, swing and the two walk-through arches): other things keep
  *  0.85 from them instead of the small-decor default. */
-export const wideDecor = (kind?: string) => kind === 'bench' || kind === 'swing' || kind === 'arch' || kind === 'rainbow_arch';
+export const wideDecor = (kind?: string) => kind === 'bench' || kind === 'swing' || kind === 'arch' || kind === 'rainbow_arch' || (kind !== undefined && WIDE_CRAFTS.has(kind));
 
 export const COTTAGE_AT = { x: -5.6, z: -3.3, rot: 0.1, halfW: 1.92, back: -1.55, front: 3.05 };
 // The upgraded eaves remain inside the original decoration exclusion margin.
