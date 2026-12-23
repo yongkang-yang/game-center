@@ -401,11 +401,11 @@ export function crownLeaves(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp,
     ivyLeaf(g, at, [Math.cos(t) * turn, droop, Math.sin(t) * turn], d, size * r.uniform(.75, 1.25), white ? SNOW : ramp[lit], white ? SNOW : ramp[lit - 1]);
   }
 }
-/** Blossom all over a crown in flower: nearly white in the sun, the crown's own pink in the shade. */
+/** A light sprinkle of open flowers over a crown in blossom; its lobes carry the colour. */
 function crownBlossom(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp, size: number) {
-  const n = 150, pale = [ramp[2], ramp[3], ramp[4], '#fdeaf0', '#fff4f6'];
+  const n = 16, pale = [ramp[2], ramp[3], ramp[4], '#fdeaf0', '#fff4f6'];
   for (const l of lobes) for (let i = 0; i < n; i++) {
-    const y = 1 - 1.8 * (i + .5) / n, a = i * 2.399963 + r.uniform(-.12, .12), q = Math.sqrt(1 - y * y), d: V3 = [q * Math.cos(a), y, q * Math.sin(a)];
+    const y = 1 - 1.8 * (i + .5) / n, a = i * 2.399963 + r.uniform(-.5, .5), q = Math.sqrt(1 - y * y), d: V3 = [q * Math.cos(a), y, q * Math.sin(a)];
     const at: V3 = [l.c[0] + d[0] * l.rad[0], l.c[1] + d[1] * l.rad[1] * (y < 0 ? .84 : 1), l.c[2] + d[2] * l.rad[2]];
     if (buried(lobes, at, l)) continue;
     const lit = Math.max(0, Math.min(4, Math.round(y * 1.5 + 2.2 + r.uniform(-.7, .7))));
