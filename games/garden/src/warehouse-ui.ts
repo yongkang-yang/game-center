@@ -116,7 +116,8 @@ export function setupWarehouse(ctx: {
       content = `${bagHtml(g, true)}<div class="warehouse-grid">${cards || '<p class="muted">这里暂时没有物品。</p>'}</div>${detail}${specialIds.filter((id) => c.items[id].kind !== 'collection' && c.items[id].category === (tab === 0 ? 'raw' : tab === 1 ? 'processed' : 'farm')).map((id) => specialHtml(g, id)).join('')}`;
     } else if (tab === 3) {
       content = '<p class="muted">装饰与树苗不占仓库容量。摆放时可旋转，点场景中的装饰可收回。</p><div class="warehouse-decor-grid">';
-      content += DECOR.filter((d) => (g.inventory[d.kind] ?? 0) + g.decor.filter((x) => x.kind === d.kind).length > 0).map((d) => {
+      content += DECOR.filter((d) => (g.inventory[d.kind] ?? 0) + g.decor.filter((x) => x.kind === d.kind).length > 0)
+        .sort((a, b) => Number((g.inventory[b.kind] ?? 0) > 0) - Number((g.inventory[a.kind] ?? 0) > 0)).map((d) => {
         const placed = g.decor.filter((x) => x.kind === d.kind), n = g.inventory[d.kind] ?? 0;
         return `<article class="warehouse-decor">${img(decorThumb(d.kind), d.name)}<b>${d.name}</b><small>可摆放 ${n} · 已摆放 ${placed.length}</small><p>${esc(d.blurb)}</p><small>来源：${d.questOnly ? '已领取的探索奖励' : d.craftOnly ? '木工作坊手作' : '小店、每日小惊喜'} · 用途：花园摆放</small><div class="btns"><button class="pill small" data-wh-place="${d.kind}" ${n ? '' : 'disabled'}>摆放 / 旋转</button>${placed.map((x) => `<button class="pill small" data-wh-pickup="${esc(x.id)}">收回一件</button>`).join('')}</div></article>`;
       }).join('');

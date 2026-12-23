@@ -1,7 +1,9 @@
 import type { ManorContext } from './manor-ui';
 import type { Garden } from './sim';
 import { addNeeds } from './needs';
-import { facilityHint, nextFacility } from './facility-guide';
+import { AIRSHIP_LANE } from './vehicle-lanes';
+import { voyageStatus } from './voyage-status';
+import { facilityHint, inOrder, nextFacility } from './facility-guide';
 import { stockText, usedSP, reservedSP } from './materials';
 import { FACILITIES, NAMES, VOLCANO, VOLCANO_LINE, MOORING, LOCAL_SP, MOORING_SP, AIRSHIP_SP, HANDLING_RATE,
   rates, hasVolcano, hasPortAccess, PORT_ANCHOR, producerDepot, facilityPrice, BUILD_MS } from './volcano-island';
@@ -12,9 +14,9 @@ export function setupVolcano(ctx: ManorContext & { openWarehouse: () => void; op
     const g = ctx.garden(); if (!g || !hasPortAccess(g)) return '';
     const r = g.volcanoIsland, t = ctx.now(), line = g.freight.lines?.[VOLCANO_LINE];
     const v = line?.voyage && g.freight.voyages.find(v => v.id === line.voyage);
-    const status = v ? `${v.route.to === PORT_ANCHOR ? '前往工业港飞艇锚台' : '返回火山岛'} · 在途 ${stockText(v.cargo) || '空载调位'} · ${duration(v.arrivesAt - t)} 后到站`
+    const status = v ? voyageStatus(AIRSHIP_LANE, v, t, ...(v.route.to === PORT_ANCHOR ? ['前往工业港飞艇锚台', '工业港飞艇锚台'] : ['返回火山岛', '火山岛系泊站']) as [string, string])
       : !line ? '建好系泊站与飞艇后自动往返' : line.waiting === 'fuel' ? '灯塔缺油，停止新航次' : line.waiting === 'storage' ? '接收锚台空间不足，货物安全等候' : '在泊位等货';
-    const cards = FACILITIES.map(id => {
+    const cards = inOrder('volcano', FACILITIES).map((id) => {
       const f = r.facilities[id], c = f.construction;
       if (id === 'anchor' && !f.level) return '<p>先在建设栏建好工业港飞艇锚台。</p>';
       if (id !== 'anchor' && !hasVolcano(g)) return '';

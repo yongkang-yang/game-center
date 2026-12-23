@@ -7,7 +7,7 @@ import { isBuilt } from '../expansion';
 import { TROPICAL_DECK, TROPICAL_PADS, TROPICAL_STRIP_Z, CARGO_APRON, CARGO_CONNECTOR, CARGO_DOCK, CARGO_STAND, TROPICAL_STAND } from '../tropical-island-assets';
 import { tropicalFlight } from '../tropical-flight';
 import { loadModel } from '../loading';
-import { Geo } from './artisan';
+import { Geo, P, Rand, range } from './artisan';
 import { farTropical } from './far-isles';
 import { goodsPile, scaffold, stakedPlot } from './yard-kit';
 import { badge } from './props';
@@ -16,6 +16,14 @@ interface ModelRegion { root: Group; revision: number; key: string }
 const region = (): ModelRegion => ({ root: new Group(), revision: 0, key: '' });
 const point = (p: { x: number; y: number; z: number }) => new Vector3(p.x, p.y, p.z);
 /** Geo uses shared artisan materials by default; these meshes belong to one disposable region. */
+/** The strip rests on a shelf of rock growing out of the island, with turf along its foot and lamps on its edge. */
+function flightLedge(g: Geo) {
+  const r = new Rand(226), rock = ['#a07a5e', '#8f6c55', '#b08a6a'], turf = ['#6fae3f', '#7dbb49'];
+  for (const k of range(13)) { const x = -4.6 + k * .77, depth = 1.15 * (1 - Math.abs(x) / 9) + r.uniform(-.1, .15); g.ell(x, -.12 - depth * .62, TROPICAL_STRIP_Z - .15 + r.uniform(-.12, .12), .62, depth * .7, .98 - Math.abs(x) * .03, r.choice(rock), 7, 4); }
+  for (const k of range(8)) { const x = -3.6 + k * 1.03; g.ell(x, -.5 - r.uniform(0, .2), 4.75 + r.uniform(-.15, .15), .75, .62, .8, r.choice(rock), 7, 4); }
+  for (const k of range(16)) { const x = -4.7 + k * .63; g.ell(x, -.02, TROPICAL_STRIP_Z - 1.12 + r.uniform(-.06, .06), .42, .12, .3, r.choice(turf), 7, 3); g.ell(x, -.05, TROPICAL_STRIP_Z + 1.1, .4, .1, .16, r.choice(turf), 7, 3); }
+  for (const s of [-1, 1]) for (const k of range(7)) { const x = -4.65 + k * 1.55, z = TROPICAL_STRIP_Z + s * 1.0; g.cyl([x, .12, z], [x, .2, z], .045, '#6c6a60', 6); g.ell(x, .235, z, .05, .05, .05, P.window, 6, 4); }
+}
 function ownedGeo(geo: Geo) {
   const group = geo.toGroup({ cast: true, receive: true });
   group.traverse(o => { if (o instanceof Mesh) { o.material = (o.material as MeshStandardMaterial).clone(); (o.material as MeshStandardMaterial).fog = false; } });
@@ -96,7 +104,7 @@ export class TropicalIslandScene {
       // Reuse the approved runway's pavement/stripe language on a short cantilever flight deck.
       const deck = new Geo(); deck.box(0, -.08, TROPICAL_STRIP_Z, 10, .2, 2.2, '#bcb8a6'); deck.box(0, .12, TROPICAL_STRIP_Z, 9.6, .03, 1.8, '#85928a');
       for (const x of [-4, -2, 0, 2, 4]) deck.box(x, .15, TROPICAL_STRIP_Z, .65, .008, .1, '#eee6d2');
-      for (const x of [-4, 4]) deck.cyl([x, -1.1, 4.2], [x, -.08, TROPICAL_STRIP_Z + .9], .08, '#a8a392', 6);
+      flightLedge(deck);
       r.root.add(ownedGeo(deck));
     }
   }

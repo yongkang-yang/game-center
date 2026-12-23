@@ -1,7 +1,9 @@
 import type { ManorContext } from './manor-ui';
 import type { Garden } from './sim';
 import { addNeeds } from './needs';
-import { facilityHint, nextFacility } from './facility-guide';
+import { CABLE_LANE } from './vehicle-lanes';
+import { voyageStatus } from './voyage-status';
+import { facilityHint, inOrder, nextFacility } from './facility-guide';
 import { stockText, usedSP, reservedSP } from './materials';
 import { platformLevel, platformDepot } from './harbor';
 import { PLATFORM_SP, PLATFORM_RATE } from './harbor-projects';
@@ -14,9 +16,9 @@ export function setupSnow(ctx: ManorContext & { openWarehouse: () => void }) {
     const g = ctx.garden(); if (!g || !hasSnow(g)) return '';
     const r = g.snowIsland, t = ctx.now(), line = g.freight.lines?.[SNOW_LINE];
     const v = line?.voyage && g.freight.voyages.find(v => v.id === line.voyage);
-    const status = v ? `${v.route.to === PORT_DEPOT ? '前往工业港缆车站' : '返回冰雪装卸站'} · ${stockText(v.cargo) || '空载调位'} · ${duration(v.arrivesAt - t)} 后到站`
+    const status = v ? voyageStatus(CABLE_LANE, v, t, ...(v.route.to === PORT_DEPOT ? ['前往工业港缆车站', '工业港缆车站'] : ['返回冰雪装卸站', '冰雪装卸站']) as [string, string])
       : !line ? '建好装卸站与缆车后自动往返' : line.waiting === 'storage' ? '接收站空间不足，货物安全等候' : '在站内等货';
-    const cards = FACILITIES.map(id => {
+    const cards = inOrder('snow', FACILITIES).map((id) => {
       const f = r.facilities[id], c = f.construction;
       const w = id === 'mine' ? g.freight.depots[MINE_DEPOT] : id === 'station' ? g.freight.depots[STATION_DEPOT] : undefined;
       const detail = !f.level ? '尚未建造' : id === 'cable' ? `每趟 ${CABLE_SP[f.level - 1]} SP · 单程 30 分钟 · 一条线一台`

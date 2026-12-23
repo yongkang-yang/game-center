@@ -1,5 +1,6 @@
 // What to build next on a resource island, in the order its goods travel: gather, load, ship, then the rest.
 // The islands' own panels and the needs bar read the same answer.
+import { isBuilt } from './expansion.js';
 import { hasResourceIsland } from './resource-island.js';
 import { hasPortAccess, hasVolcano } from './volcano-island.js';
 import { hasSnow } from './snow-island.js';
@@ -37,6 +38,11 @@ export const FACILITY_ORDER: Record<GuidedIsland, readonly Row[]> = {
     ['herb', '灵草培育区', '灵草能催花，灵木能搭小亭子'],
   ],
 };
+/** A panel's cards in the order worth building them; anything the guide does not list (the freighter) stays last. */
+export function inOrder<T extends string>(island: GuidedIsland, ids: readonly T[]): T[] {
+  const at = (id: string) => { const i = FACILITY_ORDER[island].findIndex(r => r[0] === id); return i < 0 ? 99 : i; };
+  return [...ids].sort((a, b) => at(a) - at(b));
+}
 const facilitiesOf = (g: Garden, island: GuidedIsland) => (island === 'beach' ? hasResourceIsland(g) && g.resourceIsland
   : island === 'volcano' ? hasPortAccess(g) && g.volcanoIsland : island === 'snow' ? hasSnow(g) && g.snowIsland : hasTropical(g) && g.tropicalIsland) || undefined;
 
@@ -44,7 +50,8 @@ export function nextFacility(g: Garden, island: GuidedIsland): FacilityStep | un
   const f = facilitiesOf(g, island)?.facilities as Record<string, { level: number; construction?: unknown }> | undefined;
   if (!f) return;
   for (const [id, name, why] of FACILITY_ORDER[island]) {
-    if (island === 'volcano' && id !== 'anchor' && !hasVolcano(g)) return;
+    // the harbour's half of the line is a building project first; until it stands the plan is what to follow
+    if (island === 'volcano' && !(id === 'anchor' ? isBuilt(g, 'volcano_anchor') : hasVolcano(g))) return;
     if (!f[id].level) return { id, name, why, ...(f[id].construction ? { building: true } : {}) };
   }
 }

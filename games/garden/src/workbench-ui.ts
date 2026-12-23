@@ -20,9 +20,9 @@ export function setupWorkbench(ctx: ManorContext & { decorate: () => void }) {
       return `<div class="item craft-item"><img class="thumb" src="${decorThumb(r.kind)}" alt="${r.name}" loading="lazy"><div class="item-t"><b>${r.name}</b><small>${r.blurb}${owned ? ` · 已做好 ${owned} 个` : ''}</small><small class="craft-cost">${cost}</small></div>
         <button class="primary small" data-bench="craft:${r.kind}" ${missing.length ? 'disabled' : ''}>${missing.length ? '材料不够' : '做一个'}</button></div>`;
     }).join('');
-    return `<h2>木工作坊</h2><p class="muted">把仓库里的材料做成小家具和摆件，做好后放进装饰仓库，可以自由摆放。</p>${rows}
-      ${more > 0 ? `<p class="muted small-print">还有 ${more} 种手作，等你们找到新的材料再说。</p>` : ''}
-      <div class="btns"><button class="pill" data-bench="place">去摆放</button></div>`;
+    return `<h2>木工作坊</h2><p class="muted">把仓库里的材料做成小家具和摆件，做好后放进装饰仓库，可以自由摆放。</p>
+      <div class="btns"><button class="pill" data-bench="place">去摆放</button></div>${rows}
+      ${more > 0 ? `<p class="muted small-print">还有 ${more} 种手作，等你们找到新的材料再说。</p>` : ''}`;
   }
   const orderRow = (o: HarborOrder) => {
     const g = ctx.garden()!, m = nameOf(o.item), got = have(g.warehouse, o.item), ok = canFill(g, o);

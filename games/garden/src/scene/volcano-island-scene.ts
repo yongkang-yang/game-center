@@ -5,9 +5,10 @@ import type { Garden } from '../sim';
 import { ISLAND_DESIGN } from '../islands';
 import { VOLCANO, VOLCANO_LINE, MOORING, FACILITIES, hasVolcano, producerDepot } from '../volcano-island';
 import { loadModel } from '../loading';
-import { Geo, P, barrel } from './artisan';
+import { Geo, Rand, barrel, range } from './artisan';
 import { farVolcano } from './far-isles';
 import { goodsPile, scaffold, stakedPlot } from './yard-kit';
+import { airshipModel } from './airship-model';
 import { volcanoYard } from './volcano-yards';
 import { mooringMast } from './port-docks';
 import { AIRSHIP_LANE, AIRSHIP_OUT, AIRSHIP_QUAY, lanePose, mooredPose } from '../vehicle-lanes';
@@ -22,6 +23,15 @@ function disposeModel(root: Object3D) {
       m.dispose();
     }
   } });
+}
+/** The oil works stand on a footing of basalt blocks, broken along its edge, instead of one slab. */
+function basaltFooting(g: Geo) {
+  const r = new Rand(227), tones = ['#6d5c62', '#7a686c', '#5f5058'];
+  g.box(0, -.2, 0, 3.6, .44, 3.3, '#8d7f80');
+  for (const s of [-1, 1]) for (const [n, w, d, side] of [[7, 3.9, 1.66, 0], [6, 3.4, 1.82, 1]] as const) for (const k of range(n)) for (const c of range(2)) {
+    const t = ((k + .5 + c * .3) / n - .5) * w * .97, off = s * (d + r.uniform(-.03, .06)), len = w / n * .95, h = r.uniform(.2, .235);
+    if (side) g.box(off, -.22 + c * .235, t, .26, h, len, r.choice(tones)); else g.box(t, -.22 + c * .235, off, len, h, .26, r.choice(tones));
+  }
 }
 export class VolcanoIslandScene {
   readonly group = new Group();
@@ -117,7 +127,7 @@ export class VolcanoIslandScene {
       root.position.set(pad[0], id === 'oil' ? .38 : -.15, pad[1]); root.name = `volcano-${id}-mount`; this.detail.add(root);
       if (!f.level) { const plot = new Geo(); (f.construction ? scaffold : stakedPlot)(plot); const mark = plot.toGroup({ cast: true }); mark.scale.setScalar(1.7); mark.position.y = id === 'oil' ? .3 : .1; root.add(mark); }
       if (id === 'oil' && f.level) {
-        const foundation = new Geo(); foundation.box(0, -.2, 0, 3.8, .45, 3.5, '#95898a'); root.add(foundation.toGroup({ cast: true, receive: true }));
+        const foundation = new Geo(); basaltFooting(foundation); root.add(foundation.toGroup({ cast: true, receive: true }));
       }
       const shape = new Group(); root.add(shape);
       if (f.level) { const yard = volcanoYard(id, f.level).toGroup({ glow: this.glow, cast: true, receive: true }); yard.position.y = id === 'oil' ? .27 : .12; shape.add(yard); }
@@ -154,10 +164,8 @@ export class VolcanoIslandScene {
     if (shipKey !== this.shipKey) {
       this.shipKey = shipKey; this.clear(this.shipShape, true);
       if (this.airship.visible) {
-        const geo = new Geo(); geo.ell(0, 1.4, 0, .9, 1, 2.5, '#b67f59', 9, 4); geo.box(0, .25, 0, 1, .45, 2.2, P.tin2);
-        const jets = new Geo(); for (const x of [-.8, .8]) jets.ell(x, -.05, -1.4, .12, .3, .12, '#d28a57', 7, 3);
-        const exhaust = jets.toGroup({ cast: false }); exhaust.name = 'airship-exhaust'; exhaust.traverse(o => { if (o instanceof Mesh) o.material = this.heat; });
-                const fallback = geo.toGroup({ glow: this.glow, cast: true }); fallback.add(exhaust); this.shipShape.add(fallback); // the detailed ship has engines of its own
+        // the detailed ship has engines and burners of its own
+        this.shipShape.add(airshipModel(g.volcanoIsland.facilities.airship.level).toGroup({ glow: this.glow, cast: true }));
         if (shipNear) this.mount(`airship_lv${g.volcanoIsland.facilities.airship.level}`, this.shipShape, low, 5.2, true);
       }
     }
@@ -173,7 +181,5 @@ export class VolcanoIslandScene {
       this.shipCargo.traverse(o => { if (o instanceof Mesh) o.geometry.dispose(); }); this.shipCargo.clear(); this.shipCargo.userData.key = cargoKey;
       if (v && Object.values(v.cargo).some(n => n! > 0)) { const geo = new Geo(); goodsPile(geo, v.cargo, true); const load = geo.toGroup({ cast: true }); load.scale.setScalar(.6); load.position.set(0, .12, .2); this.shipCargo.add(load); }
     }
-    const exhaust = this.airship.getObjectByName('airship-exhaust');
-    if (exhaust) exhaust.scale.y = (pose.moving ? .9 : .35) + Math.sin(t * 8) * (pose.moving ? .2 : .05);
       }
 }

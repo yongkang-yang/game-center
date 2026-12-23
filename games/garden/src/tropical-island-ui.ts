@@ -1,7 +1,8 @@
 import type { ManorContext } from './manor-ui';
 import type { Garden } from './sim';
 import { addNeeds } from './needs';
-import { facilityHint, nextFacility } from './facility-guide';
+import { flightWindow } from './tropical-flight';
+import { facilityHint, inOrder, nextFacility } from './facility-guide';
 import { have, stockText, usedSP, reservedSP } from './materials';
 import { platformLevel } from './harbor';
 import { PLATFORM_SP, PLATFORM_RATE } from './harbor-projects';
@@ -23,12 +24,12 @@ export function setupTropical(ctx: Pick<ManorContext, 'garden' | 'now' | 'act' |
       const can = g.petals >= FREIGHTER_PRICE && Object.entries(FREIGHTER_MATERIALS).every(([id, n]) => have(g.warehouse, id as keyof typeof FREIGHTER_MATERIALS) >= n!);
       return `<h3>航空货运</h3>${buttons}<p>旅行机与资源货机分别使用。购买一架可用货机后，才能开始建设热带种子岛。</p><p>✿${FREIGHTER_PRICE} · ${stockText(FREIGHTER_MATERIALS)}</p><button class="primary" data-tropical="buy" ${can ? '' : 'disabled'}>购买资源货机</button>`;
     }
-    const status = voyage ? `${voyage.settledAt !== undefined ? '已抵达，等待接收仓卸货' : voyage.route.to === AIRPORT_CARGO ? '飞往机场货运区' : '前往热带装卸站'} · ${stockText(voyage.cargo) || '空载调位'}${voyage.settledAt !== undefined ? '' : ` · ${wait(voyage.arrivesAt - t)}后到达`}`
+    const status = voyage ? `${voyage.settledAt !== undefined ? '已抵达，等待接收仓卸货' : voyage.route.to === AIRPORT_CARGO ? t < flightWindow(voyage).from ? '在热带岛装货，准备飞往机场' : '飞往机场货运区' : t < flightWindow(voyage).to ? '前往热带装卸站' : '停在热带岛卸货'} · ${stockText(voyage.cargo) || '空载调位'}${voyage.settledAt !== undefined ? '' : ` · ${wait(voyage.arrivesAt - t)}后完成`}`
       : !line ? '货机停靠在机场，建好岛上装卸站后自动运货' : line.readyAt > t ? `${line.waiting === 'runway' ? '等待跑道' : '地面装卸'} · ${wait(line.readyAt - t)}后可起飞`
       : line.waiting === 'fuel' ? '灯塔已熄灭，货机在当前站点等候补油' : line.waiting === 'storage' ? '接收仓空间不足，货物安全等候' : '在站点等货';
     const head = `<h3>航空货运 <small>货机 Lv${r.facilities.plane.level}</small></h3><p>${status}</p>${buttons}`;
     if (!hasTropical(g)) return head + '<p>货机已经购入。下一步：在建设面板开启热带种子岛工程，两人可以分别放奠基石、分批送材料。</p>';
-    const cards = FACILITIES.map(id => {
+    const cards = inOrder('tropical', FACILITIES).map((id) => {
       const f = r.facilities[id], c = f.construction, key = id === 'seed' ? SEED_DEPOT : id === 'herb' ? HERB_DEPOT : STATION_DEPOT;
       const w = g.freight.depots[key];
       const detail = !f.level ? '尚未建造' : id === 'plane' ? `每趟 ${PLANE_SP[f.level - 1]} SP · 单程 30 分钟 · 独立于旅行机`
