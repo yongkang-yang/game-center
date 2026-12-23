@@ -159,7 +159,7 @@ export function grassTuft(g: Geo, r: Rand, c: V3, h: number, tones: readonly str
   for (let i = 0; i < n; i++) {
     const a = (i / n) * 6.283 + r.uniform(-0.3, 0.3), q = h * r.uniform(0.25, 0.5), w = h * 0.105, ca = Math.cos(a), sa = Math.sin(a), tall = h * r.uniform(0.75, 1.1) * 0.94;
     const at = (out: number, y: number, side: number): V3 => [c[0] + ca * q * out - sa * w * side, c[1] + tall * y, c[2] + sa * q * out + ca * w * side], light: V3 = [ca * 0.45, 1, sa * 0.45];
-    g.softPoly([at(0, 0, -0.8), at(0, 0, 0.8), at(0.42, 0.62, 1), at(0.82, 0.92, 0.72), at(1, 1, 0), at(0.82, 0.92, -0.72), at(0.42, 0.62, -1)], r.choice(tones), light);
+    g.softPoly([at(0, 0, -0.85), at(0, 0, 0.85), at(0.66, 0.8, 0.95), at(1, 1, 0), at(0.66, 0.8, -0.95)], r.choice(tones), light);
   }
 }
 

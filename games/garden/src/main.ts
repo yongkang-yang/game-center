@@ -335,8 +335,9 @@ function render() {
 
   // real weather from Buienradar (stored on the garden by the server)
   const w = garden.loc ? garden.weather : null;
-  const kind = forcedWeather ?? (w && t - w.at < 3 * HOUR ? playableWeather(w.kind) : null);
-  world.airTemp = forcedWeather ? null : w?.temp ?? null;
+  const recent = w && t - w.at < 3 * HOUR ? w : null; // an old reading says nothing about now
+  const kind = forcedWeather ?? (recent ? playableWeather(recent.kind) : null);
+  world.airTemp = forcedWeather ? null : recent?.temp ?? null;
   if (kind !== world.weather) world.setWeather(kind, forcedWeather ? (q.has('wind') ? Number(q.get('wind')) : 6) : w?.wind ?? 0);
   if (!locPreview) world.setLocation(garden.loc?.lat ?? null, garden.loc?.lon ?? null);
   setRain(kind === 'heavy' || kind === 'thunder' ? 1 : kind === 'rain' || kind === 'hail' ? 0.7 : kind === 'drizzle' || kind === 'sleet' ? 0.4 : 0);

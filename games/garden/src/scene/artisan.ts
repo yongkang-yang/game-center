@@ -48,6 +48,8 @@ const heading = (fn: (p: V3) => V3, p: V3, d: V3): V3 => {
   const e = .01 / (Math.hypot(d[0], d[1], d[2]) || 1), a = fn(p), b = fn([p[0] + d[0] * e, p[1] + d[1] * e, p[2] + d[2] * e]);
   return [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
 };
+/** Whether the triangle at `i` has soft normals in `own` (see `Geo.softly`). */
+const lit = (own: number[], i: number) => i < own.length && (own[i] !== 0 || own[i + 1] !== 0 || own[i + 2] !== 0);
 /** Soft normals are stored this long, which tells the weather shader to keep them the same on both sides of a leaf. */
 const SOFT_LENGTH = .6;
 
@@ -59,8 +61,11 @@ export class Geo {
   /** Colours of dug earth, which get their own material so snow lies thinner on them. */
   earth = new Set<string>();
 
-  /** Lighting normals of the triangles that take their light softly (see `soft`), by colour and offset into its array. */
-  private softly = new Map<string, Map<number, Soft>>();
+  /**
+   * Lighting normals of the triangles that take their light softly (see `soft`), laid out like the colour's positions:
+   * nine numbers a triangle, all zero (or past the end) where the triangle keeps its own flat facet.
+   */
+  private softly = new Map<string, number[]>();
 
   /**
    * A triangle lit as part of a rounded mass rather than as its own flat facet: leaves and grass share the light of
@@ -71,8 +76,10 @@ export class Geo {
     if (f) { const turn = (p: V3, d: V3) => heading(f, p, d); n = corners(n) ? [turn(a, n[0]), turn(b, n[1]), turn(c, n[2])] : turn(a, n); }
     this.tri(a, b, c, color);
     let own = this.softly.get(color);
-    if (!own) { own = new Map(); this.softly.set(color, own); }
-    own.set(at, n);
+    if (!own) { own = []; this.softly.set(color, own); }
+    while (own.length < at) own.push(0);
+    const [p, q, r] = corners(n) ? n : [n, n, n];
+    own.push(p[0], p[1], p[2], q[0], q[1], q[2], r[0], r[1], r[2]);
   }
   /** A fan of `soft` triangles; `n` gives one direction, or one per point. */
   softPoly(points: V3[], color: string, n: V3 | V3[]) {
@@ -91,8 +98,9 @@ export class Geo {
     for (const [color, a] of other.g) {
       const own = other.softly.get(color);
       for (let i = 0; i < a.length; i += 9) {
-        const p: V3 = [a[i], a[i + 1], a[i + 2]], q: V3 = [a[i + 3], a[i + 4], a[i + 5]], s: V3 = [a[i + 6], a[i + 7], a[i + 8]], n = own?.get(i);
-        if (n) this.soft(p, q, s, color, n); else this.tri(p, q, s, color);
+        const p: V3 = [a[i], a[i + 1], a[i + 2]], q: V3 = [a[i + 3], a[i + 4], a[i + 5]], s: V3 = [a[i + 6], a[i + 7], a[i + 8]];
+        if (own && lit(own, i)) this.soft(p, q, s, color, [[own[i], own[i + 1], own[i + 2]], [own[i + 3], own[i + 4], own[i + 5]], [own[i + 6], own[i + 7], own[i + 8]]]);
+        else this.tri(p, q, s, color);
       }
     }
   }
@@ -201,9 +209,15 @@ export class Geo {
   transformSince(m: Map<string, number>, fn: (p: V3) => V3) {
     for (const [c, arr] of this.g) {
       const own = this.softly.get(c), from = m.get(c) ?? 0;
-      if (own) for (const [i, n] of own) if (i >= from) {
-        const turn = (k: number, d: V3) => heading(fn, [arr[i + k], arr[i + k + 1], arr[i + k + 2]], d);
-        own.set(i, corners(n) ? [turn(0, n[0]), turn(3, n[1]), turn(6, n[2])] : turn(0, n));
+      if (own) for (let i = from; i < own.length; i += 9) {
+        if (!lit(own, i)) continue;
+        // a leaf lit from one direction keeps one direction
+        const x = own[i], y = own[i + 1], z = own[i + 2], one = x === own[i + 3] && y === own[i + 4] && z === own[i + 5] && x === own[i + 6] && y === own[i + 7] && z === own[i + 8];
+        for (let k = 0; k < 9; k += 3) {
+          if (one && k) { own[i + k] = own[i]; own[i + k + 1] = own[i + 1]; own[i + k + 2] = own[i + 2]; continue; }
+          const d = heading(fn, [arr[i + k], arr[i + k + 1], arr[i + k + 2]], [own[i + k], own[i + k + 1], own[i + k + 2]]);
+          own[i + k] = d[0]; own[i + k + 1] = d[1]; own[i + k + 2] = d[2];
+        }
       }
       for (let i = from; i < arr.length; i += 3) {
         const q = fn([arr[i], arr[i + 1], arr[i + 2]]);
@@ -232,12 +246,12 @@ export class Geo {
         const ax = arr[i + 3] - arr[i], ay = arr[i + 4] - arr[i + 1], az = arr[i + 5] - arr[i + 2];
         const bx = arr[i + 6] - arr[i], by = arr[i + 7] - arr[i + 1], bz = arr[i + 8] - arr[i + 2];
         const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-        const soft = own?.get(i);
+        const soft = own && lit(own, i) ? own : null;
         for (let v = o; v < o + 9; v += 3) {
           col[v] = c.r * j; col[v + 1] = c.g * j; col[v + 2] = c.b * j;
           if (soft) {
-            const n = corners(soft) ? soft[(v - o) / 3] : soft, k = SOFT_LENGTH / (Math.hypot(n[0], n[1], n[2]) || 1);
-            nor[v] = n[0] * k; nor[v + 1] = n[1] * k; nor[v + 2] = n[2] * k;
+            const w = i + v - o, x = soft[w], y = soft[w + 1], z = soft[w + 2], k = SOFT_LENGTH / (Math.hypot(x, y, z) || 1);
+            nor[v] = x * k; nor[v + 1] = y * k; nor[v + 2] = z * k;
           } else { nor[v] = nx / len; nor[v + 1] = ny / len; nor[v + 2] = nz / len; }
         }
       }

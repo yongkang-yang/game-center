@@ -288,6 +288,7 @@ export class Pond {
     // Removable rim stones are rendered by the shared landscape batch.
     const geo = new Geo(), r = new Rand(404), big = shoreline === 2 || shoreline === 3;
     const to = (x: number, z: number) => waterPoint(shoreline, x, z), free = (x: number, z: number) => this.wet(x, z, .16) && this.clearOfIslet(x, z, .62);
+    if (this.winter) this.line = waterline(to, LID_Y, POND_BOTTOM, this.surface); // before anything asks whether it is on the water
     pondBank(geo, shoreline, FULL);
     // Cattails and pads follow the tier's shoreline and leave the centre free for fish.
     for (const [start, n] of (level === 1 ? [[-2.2, 6], [-1.85, 4]] : [[-1.7, 6], [-1.45, 5], [2.72, 6], [2.93, 5], [.2, 5]]) as [number, number][]) {
@@ -296,8 +297,7 @@ export class Pond {
     for (const [i, [px, pz, n]] of (level === 1 ? [[.42, -.34, 5], [-.5, .42, 4]] : [[.45, -.4, 6], [-.63, -.12, 5], [-.36, .66, 6], [.12, .7, 4], [.24, -.66, 4]]).entries()) {
       const p = to(px, pz); lilyRaft(geo, r, p.x, p.z, this.surface, big ? n : n - 1, free, ['#f7a3c1', '#fff1ea', '#f9c56f'][i % 3]);
     }
-    if (this.winter) {
-      this.line = waterline(to, LID_Y, POND_BOTTOM, this.surface);
+    if (this.line) {
       // the last leaves of autumn float in by the bank, and some lie on the mud
       for (let i = 0; i < (big ? 46 : 20); i++) {
         const a = r.uniform(0, TAU), edge = this.line(a), afloat = i % 3 > 0, q = edge * (afloat ? 1 - r.uniform(.04, .5) ** 1.4 : 1.05), x = Math.cos(a) * q, z = Math.sin(a) * q, t = r.uniform(0, TAU), tone = r.choice(WITHERED);
@@ -416,7 +416,9 @@ export class Pond {
     if (algae && !this.algae.children.length) {
       const r = rng(9);
       for (let k = 0; k < 9; k++) {
-        const b = new Mesh(paint(place(new CylinderGeometry(0.12 + r() * 0.12, 0.12, 0.01, 7), [(r() - 0.5) * 2, this.surface + 0.012, (r() - 0.5) * 1.4]), '#4d8a2e', 0.12, r), flat());
+        const size = 0.12 + r() * 0.12, at = this.clampToWater((r() - 0.5) * 2, (r() - 0.5) * 1.4, 1, size);
+        const b = new Mesh(paint(place(new CylinderGeometry(size, 0.12, 0.01, 7), [at.x, this.surface + 0.012, at.z]), '#4d8a2e', 0.12, r), flat());
+        b.renderOrder = INSIDE_ORDER;
         this.algae.add(b);
       }
     } else if (!algae) this.algae.clear();
@@ -436,10 +438,23 @@ export class Pond {
     }
   }
 
-  private clampToWater(x: number, z: number, limit: number) {
+  /**
+   * Lays something afloat near a world position: on the water even when winter has drawn it back from the bank, clear of
+   * the full basin's front deck, and drawn after the basin.
+   */
+  float(o: Object3D, x: number, z: number, margin = .3) {
+    let at = { x: x - this.group.position.x, z: z - this.group.position.z };
+    if (this.shoreline === 3 && at.z > 0 && this.along(at.x, at.z) > .7) at = { x: -1.35, z: 1.6 }; // the deck hides that stretch of bank
+    if (this.line) at = this.clampToWater(at.x, at.z, 1, margin);
+    o.position.set(at.x + this.group.position.x, this.surface - .04, at.z + this.group.position.z);
+    o.traverse(c => { c.renderOrder = Math.max(c.renderOrder, INSIDE_ORDER); });
+  }
+
+  /** The nearest point within `limit` of the way to the bank, and at least `margin` inside the winter waterline. */
+  private clampToWater(x: number, z: number, limit: number, margin = 0) {
     const a = Math.atan2(z, x), distance = Math.hypot(x, z);
     const edge = waterPoint(this.shoreline, Math.cos(a), Math.sin(a));
-    const reach = Math.hypot(edge.x, edge.z) * limit;
+    const reach = Math.min(Math.hypot(edge.x, edge.z) * limit, this.line ? this.line(a) - margin : Infinity);
     return distance <= reach ? { x, z } : { x: x * reach / distance, z: z * reach / distance };
   }
 
@@ -472,7 +487,7 @@ export class Pond {
     if (this.rainRate > 0 && Math.random() < this.rainRate * dt) {
       const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * (this.winter ? .74 : .85);
       const point = waterPoint(this.shoreline, Math.cos(a) * d, Math.sin(a) * d);
-      this.ripple(point.x, point.z);
+      if (this.wet(point.x, point.z, .1)) this.ripple(point.x, point.z);
     }
     for (const r of this.ripples) {
       r.t += dt;

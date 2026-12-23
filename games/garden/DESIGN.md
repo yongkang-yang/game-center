@@ -36,7 +36,7 @@
 ### Models, materials, and detail
 
 - **Trees:** rounded and generously filled crowns with distinct large and secondary masses; coherent trunk/crown ratios; recognizable species, ages, and seasons.
-- **Flowers and grass:** readable stems, leaves, and layered blossoms from the practical camera distance; avoid a few overscaled flat planes or noisy thin lines.
+- **Flowers and grass:** readable stems, leaves, and layered blossoms from the practical camera distance; avoid a few overscaled flat planes or noisy thin lines. Leaves, petals and blades have rounded or blunt tips and are lit softly as one mass (`Geo.soft`); buildings, rocks and wood keep their flat facets.
 - **Rocks and floating islands:** warm gray or region-appropriate mineral palettes; large and small faceted masses that support one silhouette; avoid permanently black undersides. The grass edge lip, underside rock tiers, and rock variety are scenery-layer work and may be remodeled; preserve the gameplay footprint, topology, and collision behavior.
 - **Paths and roads:** coherent stone, wood, and soil materials and edge treatment, without photographic or highly repetitive textures. **The player or the gameplay system determines every route.**
 - **Buildings and machinery:** roofs, walls, openings, fences, tools, and machines share related shape thickness, scale, and material treatment; functional industrial silhouettes may remain distinct.

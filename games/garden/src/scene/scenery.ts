@@ -392,6 +392,11 @@ const LOBE_CORNERS = sharedCorners(LOBE), LOBE_SMALL_CORNERS = sharedCorners(LOB
 /** How far foliage is lit as one round mass. */
 export const LEAFY = .7;
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3();
+/** The direction of a lobe's surface at `p`, mixed with the facet's own by `round`. */
+function swell(p: V3, c: V3, rad: V3, face: Vector3, round: number): V3 {
+  const x = (p[0] - c[0]) / rad[0] ** 2, y = (p[1] - c[1]) / rad[1] ** 2, z = (p[2] - c[2]) / rad[2] ** 2, k = round / (Math.hypot(x, y, z) || 1);
+  return [x * k + face.x * (1 - round), y * k + face.y * (1 - round), z * k + face.z * (1 - round)];
+}
 /**
  * One soft lobe: an icosphere with gentle per-vertex jitter, faces coloured by how much they look up. `round` above 0
  * lights it as a rounded mass (1 = no facets at all), which is what foliage wants.
@@ -408,11 +413,7 @@ export function lobe(g: Geo, r: Rand, c: V3, rad: V3, ramp: Ramp, jitter = 0.045
     const face = _b.fromArray(b).sub(_a.fromArray(a)).cross(_c.fromArray(d).sub(_a)).normalize(), ny = face.y;
     const step = Math.max(0, Math.min(4, Math.round((ny * 0.5 + 0.5) * 4 + r.uniform(-0.22, 0.22) * (1 - round * 0.6)))), color = ramp[step];
     if (!round) { g.tri(a, b, d, color); continue; }
-    const flat = [face.x, face.y, face.z], n = (p: V3): V3 => {
-      const x = (p[0] - c[0]) / rad[0] ** 2, y = (p[1] - c[1]) / rad[1] ** 2, z = (p[2] - c[2]) / rad[2] ** 2, k = round / (Math.hypot(x, y, z) || 1);
-      return [x * k + flat[0] * (1 - round), y * k + flat[1] * (1 - round), z * k + flat[2] * (1 - round)];
-    };
-    g.soft(a, b, d, color, [n(a), n(b), n(d)]);
+    g.soft(a, b, d, color, [swell(a, c, rad, face, round), swell(b, c, rad, face, round), swell(d, c, rad, face, round)]);
   }
 }
 /** A crown's lobe: centre and half sizes. */
@@ -459,7 +460,7 @@ export const WITHERED = ['#b07c3f', '#c4924a', '#99623a', '#a8763c', '#8d5a38'];
 export function berries(g: Geo, r: Rand, c: V3, rad: V3, n: number, size: number) {
   for (let i = 0; i < n; i++) {
     const y = r.uniform(-.1, .9), a = r.uniform(0, 6.283), q = Math.sqrt(1 - y * y), at: V3 = [c[0] + q * Math.cos(a) * rad[0] * 1.08, c[1] + y * rad[1] * 1.08, c[2] + q * Math.sin(a) * rad[2] * 1.08];
-    for (let k = 0; k < 2 + i % 2; k++) g.ell(at[0] + r.uniform(-1, 1) * size, at[1] + r.uniform(-1, 1) * size, at[2] + r.uniform(-1, 1) * size, size * .62, size * .62, size * .62, k ? '#c8382f' : '#dc4b3a', 5, 3);
+    for (let k = 0; k < 2 + i % 2; k++) g.ell(at[0] + r.uniform(-1, 1) * size, at[1] + r.uniform(-1, 1) * size, at[2] + r.uniform(-1, 1) * size, size * .66, size * .66, size * .66, k ? '#c8382f' : '#dc4b3a', 4, 2);
   }
 }
 /** An old tree at rest: a leaning, bent trunk, boughs that sag and turn up again, and the last withered leaves. */
@@ -471,7 +472,7 @@ function bareTree(g: Geo, r: Rand, x: number, y: number, z: number, s: number): 
   const hang = (at: V3, out: V3, size: number) => { const a = Math.atan2(out[2], out[0]) + r.uniform(-1, 1), t = r.choice(WITHERED); ivyLeaf(g, at, [Math.cos(a) * .45, -.89, Math.sin(a) * .45], [out[0] * .8, .5, out[2] * .8], size, t, mixHex(t, '#6a4526', .5)); };
   const tip = (at: V3, out: V3) => {
     if (r.random() < .34) for (let k = 0; k < (r.random() < .4 ? 2 : 1); k++) hang([at[0] + k * .06 * s, at[1] - k * .07 * s, at[2]], out, r.uniform(.12, .18) * s);
-    else g.ell(at[0], at[1], at[2], .018 * s, .026 * s, .018 * s, '#a9714c', 4, 3);
+    else g.ell(at[0], at[1], at[2], .018 * s, .028 * s, .018 * s, '#a9714c', 3, 2);
   };
   // the lowest bough reaches far out to one side, the others answer it higher up and close the crown
   for (const [turn, from, up, len, thick] of [[.2, 2, .75, 1.42, .1], [2.5, 3, .5, 1.36, .1], [4.4, 3, .55, 1.3, .095], [1.3, 4, .5, 1.24, .085], [3.4, 4, .62, 1.16, .08], [5.4, 4, .55, 1.2, .08]]) {

@@ -144,7 +144,7 @@ The user will create native Plane templates separately; **do not commit a substi
 **DESIGN.md is the source of truth for Garden visuals.** Use a warm, polished, natural, lived-in **storybook low-poly** style. Match the reference image's rendering quality and atmosphere, **not its geography, structure, placement, or player layout**.
 
 - Keep low-poly facets, rounded and full silhouettes, and gentle surface color variation; avoid photorealistic detail, sharp rock silhouettes, and muddy black shadows.
-- Default to flat shading and vertex/solid colors. A small, controlled hand-painted texture is permissible **only after the user approves the exception** and the asset meets DUET-26 texture and performance constraints. Do not import photographic materials.
+- Default to flat shading and vertex/solid colors. Foliage is the exception: leaves, petals, grass and leafy crowns share the soft light of the mass they belong to (`Geo.soft`), because flat facets make them look sharp. A small, controlled hand-painted texture is permissible **only after the user approves the exception** and the asset meets DUET-26 texture and performance constraints. Do not import photographic materials.
 - The P palette in src/scene/artisan.ts reflects the **current implementation**, not approved final target colors. Validate changes with actual in-game screenshots.
 - The manor, industrial and resource islands, cultivation continent, and upper realm can have different local palettes and cultural references while sharing form language, material treatment, and scale.
 - Use separate materials for emissive elements managed by world.ts. Do not hide silhouettes behind bloom or change player freedom to arrange scenery.

@@ -1277,24 +1277,25 @@ export class World {
 
   /** Draws the quest objects this member can tap; each carries its mark id for picking. */
   setQuestObjects(marks: QuestMark[]) {
-    const key = JSON.stringify([this.homeTerrainLevel, marks.map((k) => [k.id, k.kind, k.at])]);
+    const key = JSON.stringify([this.homeTerrainLevel, this.pond.currentShape, marks.map((k) => [k.id, k.kind, k.at])]);
     if (key === this.questObjects.userData.key) return;
     this.questObjects.userData.key = key;
     if (!this.questObjects.parent) this.scene.add(this.questObjects);
     this.clearGroup(this.questObjects);
     marks.forEach((k, i) => {
       const w = toWorld(manorIslandPose(k.at.island, this.homeTerrainLevel), k.at.x, k.at.z);
-      // the pond bottle floats on the water; everything else lies on the grass
-      const y = w.y + (k.kind === 'drift_bottle' ? this.pond.surface - 0.04 : placementElevation(k.at.island, k.at.x, k.at.z));
       const o = questObjectModel(k.kind, i + 3);
-      o.position.set(w.x, y, w.z);
+      // the pond bottle floats on the water; everything else lies on the grass
+      if (k.kind === 'drift_bottle') this.pond.float(o, w.x, w.z);
+      else o.position.set(w.x, w.y + placementElevation(k.at.island, k.at.x, k.at.z), w.z);
+      const { x, y, z } = o.position;
       o.rotation.y = k.kind === 'rainbow' ? -0.35 : 0.4 + i;
       if (k.kind === 'drift_bottle') o.userData.bob = y;
       o.traverse((c) => { c.userData.questObject = k.id; });
       this.questObjects.add(o);
       if (k.kind !== 'rainbow') {
         const glint = sparkle('#ffe59a'), h = k.kind === 'letter_mound' ? 0.55 : 0.45;
-        glint.position.set(w.x, y + h, w.z); glint.scale.setScalar(0.6); glint.userData.glint = y + h;
+        glint.position.set(x, y + h, z); glint.scale.setScalar(0.6); glint.userData.glint = y + h;
         glint.traverse((c) => { c.userData.questObject = k.id; });
         this.questObjects.add(glint);
       }
