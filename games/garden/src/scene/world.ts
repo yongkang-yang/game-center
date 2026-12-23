@@ -63,7 +63,8 @@ import { IndoorWalk } from './indoor-walk';
 import { grassField, setGrassCleared, gpuSea, gpu } from './grass';
 import { surface, weathered } from './surface';
 import { seasonAt, blendPalette, SeasonFx } from './seasons';
-import { BASE_MAT } from './artisan';
+import { BASE_MAT, EARTH_MAT } from './artisan';
+import { plantMaterial } from './plants';
 import { GRASS_BY_SEASON } from './scenery';
 import type { TreeKind } from '../sim';
 import { WeatherFx } from './weatherfx';
@@ -414,6 +415,9 @@ export class World {
   private frostWant = 0;
   private initSnow() {
     weathered(BASE_MAT);
+    // furrows and plants stay readable under snow: what grows where matters more than an even blanket
+    weathered(EARTH_MAT, false, 0.42);
+    weathered(plantMaterial, false, 0.3);
     weathered(this.groundMat, true);
   }
   private snowCover = 0;
@@ -2346,6 +2350,8 @@ export class World {
       if (u.rain) { o.position.y = -((t * 14) % 7); }
       if (u.bees) o.children.forEach((b, k) => { const c = this.plotCenter(k % 6); const p = b.userData.phase as number; b.position.set(c.x + Math.cos(t * 3 + p) * b.userData.rad, 0.9 + Math.sin(t * 5 + k) * 0.2, c.z + Math.sin(t * 2.4 + p) * b.userData.rad); b.rotation.y = Math.atan2(-Math.cos(t * 2.4 + p) * 2.4, -Math.sin(t * 3 + p) * 3); });
       if (u.flutter !== undefined) {
+        // butterflies keep out of the wet and the cold
+        o.visible = this.season !== 'winter' && this.overcast < 0.5 && surface.snow.value < 0.1;
         const c = this.plotCenter(u.flutter);
         o.position.set(c.x + Math.sin(t * 0.7 + u.phase) * 0.6, c.y + 1.3 + Math.sin(t * 1.9 + u.phase) * 0.25, c.z + Math.cos(t * 0.5 + u.phase) * 0.5);
         o.rotation.y = t * 0.7 + u.phase;

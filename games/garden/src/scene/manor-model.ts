@@ -1,7 +1,7 @@
 import { Mesh, type Group, type Object3D } from 'three';
 import { manorModelPath, type ManorModelSlot } from '../home-model-slots';
 import { loadModel } from '../loading';
-import { BASE_MAT, GLOW_MAT, METAL_MAT } from './artisan';
+import { BASE_MAT, EARTH_MAT, GLOW_MAT, METAL_MAT } from './artisan';
 
 /** Called only when the corresponding landscaping or optional building exists. */
 export async function loadManorModel(slot: ManorModelSlot, low: boolean, step?: string) {
@@ -31,6 +31,6 @@ export function disposeManorMesh(node: Object3D) {
   if (!(node instanceof Mesh)) return;
   node.geometry.dispose();
   for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
-    if (mat !== BASE_MAT && mat !== METAL_MAT && mat !== GLOW_MAT) mat.dispose();
+    if (mat !== BASE_MAT && mat !== EARTH_MAT && mat !== METAL_MAT && mat !== GLOW_MAT) mat.dispose();
   }
 }

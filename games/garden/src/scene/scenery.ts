@@ -249,6 +249,7 @@ export function sandField(g: Geo, r: Rand, hx: number, hz: number, x = 0, z = 0)
   // so light catches the surface unevenly. Facets are far smaller than a plot and coloured at random per
   // triangle, so no tiles or plot grid can be read in it.
   const top = 0.1, step = 0.17, sand = ['#7a5236', '#734d33', '#80573a', '#6c482f', '#7d5538']; // rich garden soil
+  for (const c of sand) g.earth.add(c);
   const nx = Math.ceil((hx * 2) / step), nz = Math.ceil((hz * 2) / step);
   const lift: number[][] = [];
   for (let i = 0; i <= nx; i++) { lift.push([]); for (let j = 0; j <= nz; j++) {

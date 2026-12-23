@@ -45,6 +45,8 @@ export class Geo {
   g = new Map<string, number[]>();
   /** Optional per-vertex transform applied as triangles are added (for posing whole sub-parts). */
   xf: ((p: V3) => V3) | null = null;
+  /** Colours of dug earth, which get their own material so snow lies thinner on them. */
+  earth = new Set<string>();
 
   tri(a: V3, b: V3, c: V3, color: string) {
     let arr = this.g.get(color);
@@ -162,8 +164,8 @@ export class Geo {
   }
 
   /** All triangles as one flat-shaded, vertex-coloured geometry. `kind` filters glow/metal/base parts. */
-  geometry(kind: 'all' | 'base' | 'glow' | 'metal' = 'all', tint?: (c: Color) => Color): BufferGeometry | null {
-    const kindOf = (hex: string) => GLOW.has(hex) ? 'glow' : METAL.has(hex) ? 'metal' : 'base';
+  geometry(kind: 'all' | 'base' | 'glow' | 'metal' | 'earth' = 'all', tint?: (c: Color) => Color): BufferGeometry | null {
+    const kindOf = (hex: string) => GLOW.has(hex) ? 'glow' : METAL.has(hex) ? 'metal' : this.earth.has(hex) ? 'earth' : 'base';
     const parts = [...this.g].filter(([hex]) => kind === 'all' || kindOf(hex) === kind);
     const size = parts.reduce((sum, [, arr]) => sum + arr.length, 0);
     if (!size) return null;
@@ -203,6 +205,7 @@ export class Geo {
       grp.add(m);
     };
     add(this.geometry('base'), BASE_MAT);
+    add(this.geometry('earth'), EARTH_MAT);
     add(this.geometry('metal'), METAL_MAT);
     add(this.geometry('glow'), opts.glow ?? GLOW_MAT);
     return grp;
@@ -210,6 +213,7 @@ export class Geo {
 }
 
 export const BASE_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.9, metalness: 0 });
+export const EARTH_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.95, metalness: 0 });
 export const METAL_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.48, metalness: 0.28 });
 export const GLOW_MAT = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, roughness: 0.9, emissive: '#ffc477', emissiveIntensity: 0.35 });
 

@@ -55,13 +55,14 @@ const SETTLE = /* glsl */`#include <normal_fragment_maps>
           float graze = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.62 + uSurfSky * (0.16 + 0.5 * graze), pool * 0.85);
           diffuseColor.rgb += uSurfSky * ring * pool * 0.45;
-          roughnessFactor = mix(roughnessFactor, 0.12, pool);
+          // not a mirror: a nearby lantern would burn a hard arc where its glint meets the edge of the water
+          roughnessFactor = mix(roughnessFactor, 0.42, pool);
         }
       #endif
     }
     if (uSnow > 0.004) {
       float lies = smoothstep(0.28, 0.80, sfUp);
-      float cover = smoothstep(0.0, 0.16, lies * uSnow * 1.75 - sfDrift * 0.78);
+      float cover = smoothstep(0.0, 0.16, lies * uSnow * SNOW_HOLD * 1.75 - sfDrift * 0.78);
       // thin snow lets the ground through; deep snow is softly blue in its hollows
       vec3 white = mix(vec3(0.80, 0.86, 0.95), vec3(0.95, 0.965, 0.99), smoothstep(0.2, 0.75, sfDrift));
       diffuseColor.rgb = mix(diffuseColor.rgb, white, cover * (0.72 + 0.28 * smoothstep(0.2, 0.7, uSnow)));
@@ -70,29 +71,32 @@ const SETTLE = /* glsl */`#include <normal_fragment_maps>
   }`;
 
 /** Adds snow, rain and lamplight to a compiled standard material's shader. */
-export function weatherShader(sh: Shader, puddles = false) {
+export function weatherShader(sh: Shader, puddles = false, hold = 1) {
   sh.uniforms.uSnow = surface.snow;
   sh.uniforms.uWet = surface.wet;
   sh.uniforms.uRain = surface.rain;
   sh.uniforms.uSurfSky = surface.sky;
   sh.uniforms.uSurfTime = gpu.time;
-  sh.fragmentShader = (puddles ? '#define SURFACE_PUDDLES\n' : '') + HELPERS + sh.fragmentShader.replace('#include <normal_fragment_maps>', SETTLE);
+  sh.fragmentShader = `#define SNOW_HOLD ${hold.toFixed(2)}\n` + (puddles ? '#define SURFACE_PUDDLES\n' : '') + HELPERS + sh.fragmentShader.replace('#include <normal_fragment_maps>', SETTLE);
   withLightPools(sh);
 }
 
-/** Lets the weather settle on a material, keeping any shader changes it already has. Its clones inherit it. */
-export function weathered<T extends Material>(material: T, puddles = false): T {
+/**
+ * Lets the weather settle on a material, keeping any shader changes it already has. Its clones inherit it.
+ * `hold` below 1 keeps less snow: dug earth and living plants show through where a lawn is already white.
+ */
+export function weathered<T extends Material>(material: T, puddles = false, hold = 1): T {
   if (material.userData.weathered) return material;
   const before = Object.hasOwn(material, 'onBeforeCompile') ? material.onBeforeCompile : null;
-  const key = `weather${puddles ? ':puddles' : ''}${before ? `:${before.toString()}` : ''}`;
-  material.onBeforeCompile = (sh, renderer) => { before?.call(material, sh, renderer); weatherShader(sh as unknown as Shader, puddles); };
+  const key = `weather${puddles ? ':puddles' : ''}${hold === 1 ? '' : `:${hold}`}${before ? `:${before.toString()}` : ''}`;
+  material.onBeforeCompile = (sh, renderer) => { before?.call(material, sh, renderer); weatherShader(sh as unknown as Shader, puddles, hold); };
   material.customProgramCacheKey = () => key;
   material.userData.weathered = true;
   const plain = material as Material, clone = plain.clone;
   plain.clone = function (this: Material) {
     const copy = clone.call(this) as Material;
     copy.userData.weathered = false;
-    return weathered(copy, puddles);
+    return weathered(copy, puddles, hold);
   } as Material['clone'];
   material.needsUpdate = true;
   return material;

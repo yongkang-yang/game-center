@@ -10,6 +10,7 @@ const FURROW = ['#5b3a27', '#643f2a', '#523322'];
 const STRAW = ['#e3c273', '#d3ad5b', '#edd18a'];
 
 function bed(g: Geo, r: Rand, bx: number, bz: number, half: number) {
+  for (const c of FURROW) g.earth.add(c);
   // earth first: a dark slab, then low rounded furrows running along the bed
   g.box(bx, 0, bz, half * 2 - .1, .135, half * 2 - .1, FURROW[2]);
   const rows = 7, inner = half - .11, step = inner * 2 / rows;
