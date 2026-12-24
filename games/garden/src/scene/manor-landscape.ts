@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, Group, Mesh, PointLight, Vector3 } from 'three';
+import { CatmullRomCurve3, Group, Mesh, PointLight, Vector3, type MeshStandardMaterial } from 'three';
 import { constructionSiteOn, deliveredShare, shownIslands, type Site } from '../expansion';
 import { homeComplete, homeLv3Complete, homePondShape, homeTerrainLevel, inPond, manorLv3Project, POND_FALL_ANGLE, pondCenter, pondPoint, type PondShape } from '../home-expansion';
 import { AMENITIES, amenityPlot, builtAmenities, type Amenity } from '../manor-amenities';
@@ -8,10 +8,10 @@ import { manorGroundProps } from '../manor-grounds';
 import { LANDSCAPE, LV2_RESERVED } from '../landscape';
 import { inSecondaryCottage } from '../secondary-cottage';
 import { originalPresent, type Garden } from '../sim';
-import { Geo, GLOW_MAT, P, Rand, lantern, lanternGlowY, type V3 } from './artisan';
+import { Geo, GLOW_MAT, P, Rand, lantern, lanternBox, lanternGlowY, type V3 } from './artisan';
 import { boulder, FIELD_STONE, IVY, ivyLeaf, starFlower } from './island-mesh';
 import { flowerDrift, layPath, leafyBush, paveStones, plantingSeason, pottedPlant, topiary, type PavingStone } from './planting';
-import { shrub, tree, TREE_BY_SEASON } from './scenery';
+import { cypress, shrub, tree, TREE_BY_SEASON } from './scenery';
 
 const TAU = Math.PI * 2;
 const PAVING = ['#c6b298', '#cbb8a0', '#cebaa0', '#c2ad92', '#c9b49a'];
@@ -110,7 +110,13 @@ function furnish(geo: Geo, random: Rand, g: Garden) {
         geo.cyl([x, .46, z], [x, .49, z], .044, P.woodlight, 6);
       }
       for (const y of [.35, .18]) geo.cyl([p.x, y, p.z], [p.x2, y, p.z2], .025, P.woodmid, 5);
-    } else if (p.kind === 'tree') tree(geo, random, p.x, p.z, .66, plantingSeason() === 'summer' ? [P.leaf2, P.leaf3, '#8fb653'] : TREE_BY_SEASON[plantingSeason()], plantingSeason() === 'winter', 0);
+    } else if (p.kind === 'lamp') lantern(geo, p.x, p.z, 0, .84);
+    else if (p.kind === 'cypress') cypress(geo, new Rand(Math.round(p.x * 100 + p.z * 1000)), p.x, p.z, .34 + .04 * Math.sin(p.x * 3));
+    else if (p.kind === 'hedge') {
+      // a clipped box hedge in a low plank trough
+      geo.box(p.x, 0, p.z, 1.5, .13, .3, P.woodmid, p.rot); geo.box(p.x, .13, p.z, 1.42, .02, .22, P.soil3, p.rot);
+      const own = new Rand(41); for (let i = 0; i < 7; i++) leafyBush(geo, own, [p.x - .6 + i * .2, .2, p.z], [.13, .11, .12], undefined, i % 2 ? ['#fffaf0'] : [], 1, true);
+    } else if (p.kind === 'tree') tree(geo, random, p.x, p.z, .66, plantingSeason() === 'summer' ? [P.leaf2, P.leaf3, '#8fb653'] : TREE_BY_SEASON[plantingSeason()]);
     else if (p.kind === 'table') {
       geo.cyl([p.x, 0, p.z], [p.x, .36, p.z], .09, P.wooddark, 7);
       geo.cyl([p.x, .36, p.z], [p.x, .42, p.z], .40, P.woodlight, 10);
@@ -171,7 +177,7 @@ function rimPlanting(geo: Geo, r: Rand, g: Garden, stones: readonly PavingStone[
   }
 }
 
-function perimeter(g: Garden) {
+function perimeter(g: Garden, glow: MeshStandardMaterial) {
   const geo = new Geo(), random = new Rand(214);
   const stones: PavingStone[] = [];
   for (const { a, b, wa, wb, route } of manorPathSegments(g)) {
@@ -235,11 +241,11 @@ function perimeter(g: Garden) {
   }
   rimPlanting(geo, new Rand(733), g, stones, shape);
   const paved = underPaving(stones);
-  return { group: geo.toGroup({ receive: true }), covered: (x: number, z: number) => paved(x, z) || [fountain, shop, tower].some((p, i) => built.includes((['fountain', 'woodshop', 'observatory'] as const)[i]) && Math.hypot(x - p.x, z - p.z) < p.radius) || inSecondaryCottage(x, z, 0) };
+  return { group: geo.toGroup({ glow, receive: true }), covered: (x: number, z: number) => paved(x, z) || [fountain, shop, tower].some((p, i) => built.includes((['fountain', 'woodshop', 'observatory'] as const)[i]) && Math.hypot(x - p.x, z - p.z) < p.radius) || inSecondaryCottage(x, z, 0) };
 }
 
 /** Lv2 stone paths, furniture and the two stone-bordered earth plots. */
-function lv2Grounds(g: Garden) {
+function lv2Grounds(g: Garden, glow: MeshStandardMaterial) {
   const geo = new Geo(), random = new Rand(202);
   const shape = homePondShape(g), water = pondCenter(shape), placed = placedOnLawn(g);
   for (const plot of LV2_RESERVED) {
@@ -286,7 +292,7 @@ function lv2Grounds(g: Garden) {
     if (!blocked(x, z)) flowerDrift(geo, random, x, z, 5, .26);
   }
   const paved = underPaving(stones);
-  return { group: geo.toGroup({ receive: true }), covered: (x: number, z: number) => paved(x, z) || LV2_RESERVED.some(p => {
+  return { group: geo.toGroup({ glow, receive: true }), covered: (x: number, z: number) => paved(x, z) || LV2_RESERVED.some(p => {
     const c = Math.cos(p.rot), n = Math.sin(p.rot), dx = x - p.x, dz = z - p.z;
     return Math.abs(dx * c - dz * n) < p.w / 2 + .1 && Math.abs(dx * n + dz * c) < p.d / 2 + .1;
   }) };
@@ -328,7 +334,7 @@ export function climber(geo: Geo, r: Rand, a: V3, b: V3, width = .12) {
 }
 
 /** A straight wooden pier at Lv2 and a wider, continuous curved deck at Lv3. */
-export function manorBoardwalk(shape: PondShape = 3, level = 3) {
+export function manorBoardwalk(shape: PondShape = 3, level = 3, glow = GLOW_MAT) {
   const geo = new Geo(), rand = new Rand(8);
   if (level === 2) {
     // Straight wooden pier along the front-right pond edge matching the Lv2 reference.
@@ -374,7 +380,8 @@ export function manorBoardwalk(shape: PondShape = 3, level = 3) {
       const p = pondShorePoint(shape, a, -.56);
       geo.cyl([p.x, -.38, p.z], [p.x, .58, p.z], .054, P.wooddark, 8);
       geo.cyl([p.x, .51, p.z], [p.x, .55, p.z], .061, P.rope, 8);
-      geo.cyl([p.x, .58, p.z], [p.x, .604, p.z], .062, P.woodlight, 8);
+      if (i === 1 || i === 6) { geo.cyl([p.x, .55, p.z], [p.x, .82, p.z], .046, P.wooddark, 8); lanternBox(geo, p.x, 1.1, p.z, .8); }
+      else geo.cyl([p.x, .58, p.z], [p.x, .604, p.z], .062, P.woodlight, 8);
       const land = pondShorePoint(shape, a, .02);
       geo.cyl([land.x, -.04, land.z], [land.x, .17, land.z], .05, P.wooddark, 7);
       geo.cyl([p.x, .135, p.z], [land.x, .135, land.z], .046, P.woodmid, 6);
@@ -410,7 +417,7 @@ export function manorBoardwalk(shape: PondShape = 3, level = 3) {
       }
     }
   }
-  return geo.toGroup({ receive: true });
+  return geo.toGroup({ glow, receive: true });
 }
 
 export function manorWaterfallShore(shape: PondShape) {
@@ -431,7 +438,7 @@ export function manorWaterfallShore(shape: PondShape) {
       boulder(geo, rand, [x, top - h, z], [w * .95, h, w * rand.uniform(.8, .95)], FIELD_STONE, 18);
       boulder(geo, rand, [x, (top - h) * .4, z], [w, Math.max(.12, h * .8), w * .95], FIELD_STONE, 16);
       if (!channel) {
-        if (rand.random() < .75) leafyBush(geo, rand, [x, top + .02, z], [w * .42, .09, w * .38], undefined, ['#fffaf0', '#f28fae', '#ffd257']);
+        if (rand.random() < .75) leafyBush(geo, rand, [x, top + .02, z], [w * .42, .09, w * .38], undefined, ['#fffaf0', '#f28fae', '#ffd257'], 1, true);
       }
     }
   }
@@ -446,7 +453,7 @@ export function manorWaterfallShore(shape: PondShape) {
     const x = p.x - Math.sin(POND_FALL_ANGLE) * side;
     const z = p.z + Math.cos(POND_FALL_ANGLE) * side;
     boulder(geo, rand, [x, y, z], [w * .95, h, d], FIELD_STONE, 18);
-    if (i < 4 && i % 2 === 0) leafyBush(geo, rand, [x, y + h * .82, z], [w * .42, .09, d * .4], undefined, ['#fffaf0']);
+    if (i < 4 && i % 2 === 0) leafyBush(geo, rand, [x, y + h * .82, z], [w * .42, .09, d * .4], undefined, ['#fffaf0'], 1, true);
   }
   return geo.toGroup({ receive: true });
 }
@@ -495,6 +502,8 @@ export class ManorLandscape {
   private lots = new Map<Amenity, Group>();
   private siteKey = '';
   private groundsKey = '';
+  /** Where the lamps along the walks burn. */
+  lamps: [number, number, number][] = [];
   private pondLamp: PointLight | null = null;
   private pondLantern: Group | null = null;
 
@@ -542,9 +551,10 @@ export class ManorLandscape {
         this.groundsKey = key;
         this.grounds?.removeFromParent();
         this.grounds?.traverse(o => { if (o instanceof Mesh) o.geometry.dispose(); });
-        const { group, covered } = complete ? perimeter(g) : lv2Grounds(g);
+        const { group, covered } = complete ? perimeter(g, this.glow) : lv2Grounds(g, this.glow);
         this.grounds = group;
         this.covered = covered;
+        this.lamps = manorGroundProps(g).filter(p => p.kind === 'lamp').map(p => [p.x, lanternGlowY(.84), p.z]);
         changed = true;
         this.grounds.name = complete ? 'manor-perimeter-path' : 'manor-lv2-grounds';
         this.group.add(this.grounds);

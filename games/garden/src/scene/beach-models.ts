@@ -110,7 +110,7 @@ export function beachMountain(coarse = false) {
     crag(g, r, -3.05, -3.4, .8, .7, 1.35); crag(g, r, 3.45, -3.1, .75, .7, 1.2);
     // pines and bushes hold on to the ledges
     for (const [x, y, z, s] of [[-2.35, 1.5, -2.3, .3], [2.55, 1.24, -2.25, .27], [-.2, .72, -1.4, .24], [.8, 2.35, -3.3, .24], [-1.2, 4.05, -3.15, .3]] as const) art.cypress(g, r, x, z, s, y);
-    for (const [x, y, z] of [[-.6, 1.5, -1.95], [1.35, 1.25, -1.85], [-2.1, 2.9, -2.6], [2.1, 2.45, -2.5]] as const) leafyBush(g, r, [x, y, z], [.24, .17, .2], undefined, [], .5);
+    for (const [x, y, z] of [[-.6, 1.5, -1.95], [1.35, 1.25, -1.85], [-2.1, 2.9, -2.6], [2.1, 2.45, -2.5]] as const) leafyBush(g, r, [x, y, z], [.24, .17, .2], undefined, [], .5, true);
   }
   return g;
 }
@@ -135,13 +135,13 @@ export function* beachGreenery(g: Geo, low: boolean): Generator<void> {
   const r = new Rand(733), leaves = ['#6f9d48', '#7fae50', '#5f8f42'];
   for (const [i, [x, z, s]] of ([[-4.55, -1.75, .52], [-3.95, -2.75, .46], [-5.2, -2.45, .38], [4.35, -1.85, .5], [4.9, -2.65, .4], [-2.7, -1.55, .34], [3.55, -1.65, .36]] as const).entries()) {
     if (low && i > 3) break;
-    art.tree(g, r, x, z, s, leaves, false); if (i % 2) yield;
+    art.tree(g, r, x, z, s, leaves); if (i % 2) yield;
   }
   yield;
   for (const [x, z, h, lean, dir] of [[-4.45, 3.35, 1.75, .5, 2.2], [-4.95, 3.75, 1.35, .42, 3], [-1.25, 5.65, 1.65, .55, 1.9], [4.95, 2.95, 1.6, .45, -.3], [1.15, 5.6, 1.3, .4, .9]] as const) palm(g, r, x, z, h, lean, dir);
   yield;
   if (low) return;
-  for (const [x, z] of [[-4.75, -1.35], [-3.4, -2.2], [4.75, -1.4], [-5.4, -1.7]] as const) leafyBush(g, r, [x, .14, z], [.3, .22, .26]);
+  for (const [x, z] of [[-4.75, -1.35], [-3.4, -2.2], [4.75, -1.4], [-5.4, -1.7]] as const) leafyBush(g, r, [x, .14, z], [.3, .22, .26], undefined, [], 1, true);
   // dune grass along the edge of the sand
   for (const i of range(18)) { const ray = sandRay(.05 + i * .053), edge = ray.at(ray.from + .05); for (const k of range(5)) { const x = edge[0] + r.uniform(-.09, .09), z = edge[1] + r.uniform(-.09, .09), d = r.uniform(0, 6.28); g.tri([x - .012, .03, z], [x + .012, .03, z], [x + Math.cos(d) * .07, r.uniform(.16, .27), z + Math.sin(d) * .07], r.choice(['#b9b46c', '#9aa85a', '#cdbf7f'])); if (k > 2 && i % 2) break; } }
   // shore finds: boulders, shells, a starfish, driftwood, a skiff drawn up on the sand
@@ -158,7 +158,7 @@ export function* beachGreenery(g: Geo, low: boolean): Generator<void> {
 /** What stands in for all this from the manor and the next islands: same outline, few faces. */
 export function farBeach() {
   const g = new Geo(), r = new Rand(226);
-  art.island(g, beachGrassRadius, 0, 0, 0, 4.8, 226, 'summer', { vines: 0, pillars: 0, stones: 0, rim: false, coarseCap: true });
+  art.island(g, beachGrassRadius, 0, 0, 0, 4.8, 226, 'summer', { vines: 0, pillars: 0, stones: 0, rim: false, coarseCap: true, coast: 0 });
   beachSand(g, true);
   g.ell(LAGOON.x, .03, LAGOON.z - .15, LAGOON.rx * .86, .05, LAGOON.rz * .8, '#6fbab6', 12, 3);
   g.merge(beachMountain(true));

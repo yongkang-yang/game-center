@@ -381,6 +381,18 @@ export const lanternGlowY = (h: number) => h * 1.35 - 0.15 * lampHead(h);
 /** Small lamps have small heads: a slim post carrying its light, never a hut on a stump. */
 const lampHead = (h: number) => Math.min(1.25, 0.42 + h * 0.5);
 
+/** The glass box and cap alone, glass ending at `top`, for a lamp on a post of its own. */
+export function lanternBox(g: Geo, x: number, top: number, z: number, k: number) {
+  const box = 0.3 * k, dark = '#4a3128';
+  g.box(x, top - box - 0.015 * k, z, 0.27 * k, 0.03 * k, 0.27 * k, dark);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.cyl([x + sx * 0.1 * k, top - box, z + sz * 0.1 * k], [x + sx * 0.12 * k, top, z + sz * 0.12 * k], 0.013 * k, dark, 4);
+  g.cyl([x, top - box + 0.012, z], [x, top - 0.005, z], 0.118 * k, P.window, 4, 0.142 * k);
+  g.ell(x, top - box * 0.55, z, 0.055 * k, 0.085 * k, 0.055 * k, P.window2, 6, 4);
+  g.box(x, top - 0.01, z, 0.31 * k, 0.03 * k, 0.31 * k, dark);
+  g.lathe(x, top + 0.02 * k, z, [[0.245 * k, 0], [0.13 * k, 0.1 * k], [0.05 * k, 0.21 * k], [0, 0.24 * k]], P.roof2, 9);
+  g.ell(x, top + 0.27 * k, z, 0.024 * k, 0.04 * k, 0.024 * k, P.gold, 5, 3);
+}
+
 /**
  * A garden lamp post: stepped foot, slim dark timber post with a collar and little brackets, a four-paned glass box
  * with a warm core and a red tiled cap with a brass finial. Glass parts glow. It stands about 1.6 × h tall.
@@ -392,11 +404,5 @@ export function lantern(g: Geo, x: number, z: number, y = 0, h = 1.75) {
   g.box(x, y, z, w, top - box - y, w, dark);
   g.box(x, top - box - 0.12 * k, z, 0.15 * k, 0.03 * k, 0.15 * k, P.wood);
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) g.cyl([x + dx * w * 0.4, top - box - 0.13 * k, z + dz * w * 0.4], [x + dx * 0.11 * k, top - box - 0.01 * k, z + dz * 0.11 * k], 0.013 * k, dark, 4);
-  g.box(x, top - box - 0.015 * k, z, 0.27 * k, 0.03 * k, 0.27 * k, dark);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.cyl([x + sx * 0.1 * k, top - box, z + sz * 0.1 * k], [x + sx * 0.12 * k, top, z + sz * 0.12 * k], 0.013 * k, dark, 4);
-  g.cyl([x, top - box + 0.012, z], [x, top - 0.005, z], 0.118 * k, P.window, 4, 0.142 * k);
-  g.ell(x, top - box * 0.55, z, 0.055 * k, 0.085 * k, 0.055 * k, P.window2, 6, 4);
-  g.box(x, top - 0.01, z, 0.31 * k, 0.03 * k, 0.31 * k, dark);
-  g.lathe(x, top + 0.02 * k, z, [[0.245 * k, 0], [0.13 * k, 0.1 * k], [0.05 * k, 0.21 * k], [0, 0.24 * k]], P.roof2, 9);
-  g.ell(x, top + 0.27 * k, z, 0.024 * k, 0.04 * k, 0.024 * k, P.gold, 5, 3);
+  lanternBox(g, x, top, z, k);
 }

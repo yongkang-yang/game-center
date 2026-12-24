@@ -348,7 +348,7 @@ for (const [aspect, fov] of [[1280 / 900, 32], [1672 / 941, 32]]) {
 }
 const models: Record<ManorModelSlot, string> = {
   'home-cottage-lv3': 'cottage-lv3', 'home-pond-lv3': 'pond-lv3', 'home-boardwalk-lv3': 'pond-boardwalk',
-  'home-pond-boat': 'pond-boat', 'manor-fountain': 'fountain', 'manor-woodshop': 'woodshop',
+  'home-pond-boat': 'pond-boat', 'manor-fountain': 'fountain',
   'manor-observatory': 'observatory',
 };
 for (const [slot, file] of Object.entries(models)) {
@@ -414,7 +414,9 @@ try {
   const boardwalk = pond.group.getObjectByName('home-boardwalk-lv3')!;
   assert.ok(boardwalk.children.some(node => node instanceof Mesh), 'the curved deck is present at low detail');
   assert.equal(boardwalk.children[0].userData.modelUrl, undefined);
-  for (const kind of ['fountain', 'woodshop', 'observatory']) {
+  const woodshop = amenities.group.getObjectByName('manor-woodshop')!;
+  assert.ok(woodshop.children.length && woodshop.children[0].userData.modelUrl === undefined, 'the woodshop is drawn in code');
+  for (const kind of ['fountain', 'observatory']) {
     const anchor = amenities.group.getObjectByName(`manor-${kind}`)!;
     assert.equal(anchor.children[0].userData.modelUrl, `./models/manor/${kind}.lod.glb`);
   }

@@ -2,12 +2,12 @@ import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, PointLight } from 
 import { AMENITIES, amenityPlot, builtAmenities, type Amenity } from '../manor-amenities';
 import type { Garden } from '../sim';
 import { Geo, GLOW_MAT, P, Rand, lantern, lanternGlowY } from './artisan';
-import { climber } from './manor-landscape';
+import { woodshopModel } from './manor-buildings';
 import { flowerClump, leafyBush, paveRings, pottedPlant, topiary } from './planting';
 import { disposeManorMesh, loadManorModel, mountManorModel } from './manor-model';
 import { addPanes } from './night-windows';
 
-function placeholder(kind: Amenity) {
+function placeholder(kind: Amenity, glow: MeshStandardMaterial) {
   const geo = new Geo();
   if (kind === 'fountain') {
     geo.cyl([0, 0, 0], [0, .24, 0], .62, P.stone, 12, .59);
@@ -19,17 +19,8 @@ function placeholder(kind: Amenity) {
   } else if (kind === 'observatory') {
     geo.cyl([0, 0, 0], [0, 1.0, 0], 1.5, P.walls, 14);
     geo.ell(0, 1.0, 0, 1.55, 1.5, 1.55, '#5b82b8', 14, 6);
-  } else {
-    geo.box(0, 0, 0, 1.92, .16, 1.62, P.stone);
-    geo.box(0, .16, -.08, 1.75, 1.15, 1.42, P.walls);
-    geo.quad([-1.05, 1.30, -.99], [1.05, 1.30, -.99], [1.05, 1.84, -.08], [-1.05, 1.84, -.08], P.roof2);
-    geo.quad([-1.05, 1.84, -.08], [1.05, 1.84, -.08], [1.05, 1.30, .84], [-1.05, 1.30, .84], P.roof);
-    for (const x of [-.88, .88]) geo.tri([x, 1.24, -.78], [x, 1.24, .63], [x, 1.81, -.08], P.woodmid);
-    geo.box(0, .16, .647, .51, .88, .045, P.wooddark);
-    geo.box(.58, .67, .65, .35, .32, .05, P.shutter2);
-    geo.box(-.63, .30, .74, .44, .10, .40, P.woodmid);
-  }
-  return geo.toGroup({ receive: true });
+  } else woodshopModel(geo);
+  return geo.toGroup({ glow, receive: true });
 }
 
 const OBSERVATORY_BASE = .12;
@@ -106,9 +97,8 @@ export class ManorAmenities {
       anchor.name = slot;
       if (kind === 'woodshop') {
         root.rotation.y = -.32;
-        anchor.scale.setScalar(.84);
       }
-      anchor.add(placeholder(kind));
+      anchor.add(placeholder(kind, this.glow));
       root.add(anchor);
       if (kind === 'observatory') {
         // Everything scales with the plot, so a facility kept on its earlier, smaller plot stays inside it.
@@ -141,19 +131,7 @@ export class ManorAmenities {
             else flowerClump(geo, r, fx, fz, .05, .7);
           }
         } else {
-          // Woodshop: compact left vine pergola trellis + low wooden courtyard fences + flower clusters (Lv3 reference)
           const r = new Rand(317);
-          const px0 = -1.52, px1 = -.88, pz0 = -.38, pz1 = .52, ph = 1.12;
-          for (const [px, pz] of [[px0, pz0], [px0, pz1], [px1, pz0], [px1, pz1]] as const) {
-            geo.cyl([px, 0, pz], [px, ph, pz], .036, P.wooddark, 6);
-          }
-          geo.cyl([px0, ph, pz0], [px1, ph, pz0], .028, P.woodmid, 5);
-          geo.cyl([px0, ph, pz1], [px1, ph, pz1], .028, P.woodmid, 5);
-          for (let k = 0; k <= 3; k++) {
-            const px = px0 + (px1 - px0) * k / 3;
-            geo.cyl([px, ph + .025, pz0], [px, ph + .025, pz1], .024, P.woodlight, 5);
-            climber(geo, r, [px, ph + .05, pz0], [px, ph + .05, pz1], .14);
-          }
           // Low wooden courtyard rail segments in front of the woodshop
           for (const [x0, z0, x1, z1] of [[-1.45, .92, -.42, 1.02], [.48, 1.0, 1.32, .80]] as const) {
             for (let i = 0; i <= 3; i++) {
@@ -176,15 +154,12 @@ export class ManorAmenities {
       if (kind === 'fountain') this.addWater(root, false, anchor.scale.x);
       this.active.set(kind, root);
       this.group.add(root);
-      void loadManorModel(slot, low).then(model => {
+      if (kind === 'woodshop') continue; // drawn in code, see manor-buildings.ts
+      void loadManorModel(`manor-${kind}`, low).then(model => {
         if (!model) return;
         if (this.active.get(kind) !== root) { model.scene.traverse(disposeManorMesh); return; }
         mountManorModel(anchor, model.scene);
         if (kind === 'observatory') { anchor.scale.setScalar(1); addPanes(model.scene, 'observatory', this.glow); }
-        if (kind === 'woodshop') {
-          const scale = a === AMENITIES.woodshop ? 1.04 : .96;
-          anchor.scale.set(scale, scale * 1.04, scale);
-        }
         if (kind === 'fountain') {
           this.clearWater();
           this.addWater(root, true, anchor.scale.x);

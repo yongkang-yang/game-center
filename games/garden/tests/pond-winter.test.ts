@@ -1,4 +1,4 @@
-// The winter pond: the water stands lower inside the same bank, and everything that floats or swims goes down with it.
+// The winter pond: as full as in summer, with colder water and mist, and everything that floats or swims stays in it.
 import assert from 'node:assert/strict';
 import { Box3, Group, Mesh, Vector3, type BufferGeometry } from 'three';
 import { questObjectModel } from '../src/scene/decor-quest';
@@ -11,8 +11,8 @@ const reach = (pond: Pond) => { const p = water(pond).geometry.getAttribute('pos
 for (const [level, shape] of [[1, 1], [2, 'legacy'], [2, 2], [3, 3]] as [number, PondShape][]) {
   setPlantingSeason('summer'); const summer = new Pond(level, false, shape);
   setPlantingSeason('winter'); const winter = new Pond(level, false, shape), label = `level ${level}, shape ${shape}`;
-  assert.ok(winter.surface < summer.surface - .3, `${label}: the water is lower`);
-  assert.ok(reach(winter) < reach(summer) * .95, `${label}: and leaves a margin of mud`);
+  assert.equal(winter.surface, summer.surface, `${label}: the pond stays full`);
+  assert.equal(reach(winter), reach(summer), `${label}: right up to the bank`);
   assert.ok(winter.group.getObjectByName('pond-mist') && !summer.group.getObjectByName('pond-mist'), `${label}: mist belongs to winter`);
   const p = water(winter).geometry.getAttribute('position'), c = pondCenter(shape);
   for (let i = 0; i < p.count; i++) { assert.ok(Number.isFinite(p.getX(i) + p.getZ(i)), `${label}: finite`); assert.ok(inPond(c.x + p.getX(i), c.z + p.getZ(i), shape, .02), `${label}: water stays inside the bank`); }
@@ -24,7 +24,7 @@ for (const [level, shape] of [[1, 1], [2, 'legacy'], [2, 2], [3, 3]] as [number,
     for (const f of fish) assert.ok(new Box3().setFromObject(f, true).max.y - pond.group.position.y < pond.surface + .01, `${label}: fish stay under the water`);
   }
 }
-// What drifts on the pond stays on the narrower winter water, and is drawn after the basin, which paints over everything drawn before it.
+// What drifts on the pond stays on the water, and is drawn after the basin, which paints over everything drawn before it.
 const BASIN = 1.15;
 for (const season of ['summer', 'winter'] as const) for (const [level, shape] of [[1, 1], [2, 'legacy'], [2, 2], [3, 3]] as [number, PondShape][]) {
   setPlantingSeason(season);

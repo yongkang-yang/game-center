@@ -22,6 +22,12 @@ export function seasonAt(d = PREVIEW ?? new Date()) {
   return { season, next, w };
 }
 
+/** How far through its season a date is, 0..1, in half-month steps, so trees change little by little without being rebuilt daily. */
+export function seasonProgress(d = PREVIEW ?? new Date()) {
+  const month = d.getMonth(), half = (month + 1) % 3 * 2 + (d.getDate() > 15 ? 1 : 0); // December, March, June and September open a season
+  return half / 5;
+}
+
 /** A palette that is mostly `cur` with a share `w` of `next` — leaves turning gradually instead of overnight. */
 export function blendPalette(cur: string[], next: string[], w: number) {
   if (w <= 0) return cur;
@@ -34,7 +40,7 @@ const LEAF: Record<Season, string[]> = {
   spring: ['#fbd0dd', '#f6b9cd', '#fde6ee', '#ffffff'],
   summer: ['#7fa84f', '#6f9a46'],
   autumn: ['#d9682f', '#e08a3a', '#c8452e', '#e3a548', '#b8362a'],
-  winter: ['#b07c3f', '#c4924a', '#99623a'],
+  winter: [], // nothing falls in winter
 };
 
 /** `id`: the landscape piece a fixed emitter belongs to (an original tree), so clearing it stops the leaves. */
@@ -150,10 +156,10 @@ export class SeasonFx {
   update(t: number, dt: number, night: boolean, wind: number) {
     // which emitters drop things this season
     const active = this.emitters.filter((e) =>
-      this.season === 'autumn' ? e.kind === 'tree' || e.kind === 'maple'
+      this.season === 'autumn' ? e.kind === 'tree' || e.kind === 'maple' || e.kind === 'sakura'
       : this.season === 'spring' ? e.kind === 'sakura'
-      : this.season === 'summer' ? e.kind === 'sakura' || e.kind === 'tree' : e.kind === 'tree' || e.kind === 'maple');
-    const rate = this.season === 'autumn' ? 9 : this.season === 'spring' ? 6 : this.season === 'summer' ? 1.2 : 0.35; // per second, spread over emitters
+      : this.season === 'summer' && (e.kind === 'sakura' || e.kind === 'tree'));
+    const rate = this.season === 'autumn' ? 9 : this.season === 'spring' ? 6 : 1.2; // per second, spread over emitters
     this.acc += dt * rate * (active.length ? 1 : 0);
     while (this.acc >= 1) {
       this.acc -= 1;

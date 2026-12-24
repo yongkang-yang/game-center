@@ -50,13 +50,15 @@ import { DogObservation, type DogObservationSuggestion } from './dog-observation
 import { safeDogCamera } from './dog-camera-safety';
 import { Post } from './post';
 import { Debris } from './debris';
-import { plantedTree, treeTop } from './trees';
+import { plantedTree, shakeTones, treeTop } from './trees';
 import { cachedModel } from './model-cache';
 import { Blackboard, Fireworks } from './blackboard';
 import { Mailbox } from './mailbox';
 import { BOARD_AT, type Garden } from '../sim';
 import { FarmScene } from './farm-scene';
 
+import { GATE_S, inRailCorridor, railPoint } from './rail-path';
+import { AIRPORT_BUILDING_PADS } from './airport-buildings';
 import { porchFacade } from './decor-fancy';
 import { CottageHome, HOME_LAYER } from './home';
 import { IndoorWalk } from './indoor-walk';
@@ -285,6 +287,14 @@ const DAMP_ALPHA = (() => {
   return new CanvasTexture(c);
 })();
 
+/** On a line from an island's middle through a landing, within `room` of it, however far out the rim lies. */
+const onHeading = (x: number, z: number, at: { x: number; z: number }, room: number) => { const l = Math.hypot(at.x, at.z); return x * at.x + z * at.z > 0 && Math.abs(x * at.z - z * at.x) / l < room; };
+const GATE_AT = railPoint(GATE_S), DOCK_X = ISLAND_DESIGN['runway-2'].at.x + AIRPORT_BUILDING_PADS.terminal.x;
+/** Where the home island's shore keeps to its outline: the bridges, the railway and its gate, the gondola's dock. */
+const homeCalm = (x: number, z: number) => LINKS.some(l => l.kind === 'bridge' && l.a.island === HOME && onHeading(x, z, l.a, .8))
+  || inRailCorridor(x, z, 1.5) || Math.hypot(x - GATE_AT.x, z - GATE_AT.z) < 3 || z < 0 && Math.abs(x - DOCK_X) < 1.1;
+const isletCalm = (x: number, z: number) => LINKS.some(l => l.b.island === FLOWER_ISLET && onHeading(x, z, l.b, .7));
+
 export class World {
   home!: CottageHome;
   insideHome = false;
@@ -436,6 +446,7 @@ export class World {
     this.season = season ?? current.season;
     setPlantingSeason(this.season);
     this.pond = new Pond();
+    this.pond.glow = this.lanternMat;
     this.leaves = blendPalette(TREE_BY_SEASON[this.season], TREE_BY_SEASON[current.next], season ? 0 : current.w);
     this.landscape = new Landscape(this.season, this.leaves);
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: true });
@@ -663,7 +674,7 @@ export class World {
     const R = homeOutline(1);
     // the island itself (its own material so snow can settle on it)
     const ground = new Geo();
-    art.island(ground, R, 0, 0, 0, 6.4, 89, this.season, { vines: 36, pillars: 34, stones: 0 });
+    art.island(ground, R, 0, 0, 0, 6.4, 89, this.season, { vines: 36, pillars: 34, stones: 0, calm: homeCalm });
     const gm = new Mesh(ground.geometry('all')!, this.groundMat);
     gm.receiveShadow = true; this.homeTerrain = gm;
     this.islandGroup(HOME).add(gm);
@@ -740,7 +751,8 @@ export class World {
   setHomeExpansion(g: Garden) {
     const low = this.low;
     this.amenities.sync(g, low);
-    if (this.manorLandscape.sync(g)) this.lawnStale = true;
+    if (this.manorLandscape.sync(g)) { this.lawnStale = true; this.dropGlow(this.walkLamps); this.addGlow(this.walkLamps, this.manorLandscape.lamps); if (!this.walkLamps.parent) this.scene.add(this.walkLamps); }
+    this.walkLamps.visible = this.manorLandscape.group.visible;
     const level = homeTerrainLevel(g), pondLevel = homePondLevel(g);
     const lv3Complete = homeLv3Complete(g);
     this.mainGardenGroup.visible = !lv3Complete;
@@ -748,7 +760,7 @@ export class World {
       this.isletBedsLv3.visible = lv3Complete;
       if (lv3Complete && this.isletBeds) this.isletBeds.visible = false;
     }
-    this.secondaryCottage.sync(g, low);
+    this.secondaryCottage.sync(g);
     this.landscape.setSecondaryCottage(secondaryCottageVisible(g));
     this.pond.onArtChanged = loaded => {
       this.landscape.setPondArt(loaded);
@@ -783,7 +795,7 @@ export class World {
       this.homeTerrainLevel = level;
       this.lawnStale = true;
       const ground = new Geo();
-      art.island(ground, level === 3 ? manorGrassOutline : homeOutline(level), 0, 0, 0, 6.4, 89, this.season, { vines: 36, pillars: 34, stones: 0 });
+      art.island(ground, level === 3 ? manorGrassOutline : homeOutline(level), 0, 0, 0, 6.4, 89, this.season, { vines: 36, pillars: 34, stones: 0, calm: homeCalm });
       this.homeTerrain.geometry.dispose(); this.homeTerrain.geometry = ground.geometry('all')!;
     }
     if (shapeChanged || this.lawnStale) {
@@ -854,6 +866,24 @@ export class World {
   }
 
   private glowSprites: Sprite[] = [];
+  private glowTex: ReturnType<typeof glowTexture> | null = null;
+  private walkLamps = new Group();
+  private dropGlow(parent: Object3D) {
+    for (const sp of this.glowSprites) if (sp.parent === parent) { parent.remove(sp); sp.material.dispose(); }
+    this.glowSprites = this.glowSprites.filter(sp => sp.parent !== null);
+  }
+  /** A soft halo at each lamp; at night it also leaves a pool of light on the ground (scanPoolSources). */
+  private addGlow(parent: Object3D, at: readonly (readonly [number, number, number])[]) {
+    this.glowTex ??= glowTexture();
+    for (const [x, y, z] of at) {
+      const sp = new Sprite(new SpriteMaterial({ map: this.glowTex, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: this.nightGlow * 0.3 }));
+      sp.position.set(x, y, z);
+      sp.scale.set(1.2, 1.2, 1);
+      parent.add(sp);
+      this.glowSprites.push(sp);
+    }
+    this.poolScanAt = -Infinity;
+  }
   private buildLanterns() {
     const hx = (COLS * PITCH) / 2 + 0.48, hz = (ROWS * PITCH) / 2 + 0.48;
     const spots: [number, number][] = [
@@ -865,14 +895,7 @@ export class World {
     const g = new Geo();
     for (const [x, z] of spots) art.lantern(g, x, z, 0, 0.86);
     this.addGeo(g, this.lanternMat, this.mainGardenGroup);
-    const tex = glowTexture();
-    for (const [x, z] of spots) {
-      const sp = new Sprite(new SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0 }));
-      sp.position.set(x, lanternGlowY(0.86), z);
-      sp.scale.set(1.2, 1.2, 1);
-      this.mainGardenGroup.add(sp);
-      this.glowSprites.push(sp);
-    }
+    this.addGlow(this.mainGardenGroup, spots.map(([x, z]) => [x, lanternGlowY(0.86), z]));
     for (const [x, z] of [spots[2], spots[0]]) {
       const l = new PointLight('#ffc070', 0, 8, 1.5);
       l.position.set(x, lanternGlowY(0.86), z);
@@ -891,15 +914,17 @@ export class World {
     const key = links.map((l) => `${l.id}:${l.manorTerrainLevel ?? 1}`).join(',');
     if (key === this.bridgesKey) return;
     this.bridgesKey = key;
+    this.dropGlow(this.bridges);
     this.clearGroup(this.bridges);
-    const g = new Geo();
+    const g = new Geo(), lamps: [number, number, number][] = [];
     for (const link of links) {
       const { a, b } = linkEnds(link);
       const rows = Math.max(8, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / .55));
-      art.ropeBridge(g, [a.x, a.y, a.z], [b.x, b.y, b.z], rows, link.sag,
-        t => linkDeckY(link, t), link.raisedLanding ? bridgeLanding(link) : undefined);
+      lamps.push(...art.ropeBridge(g, [a.x, a.y, a.z], [b.x, b.y, b.z], rows, link.sag,
+        t => linkDeckY(link, t), link.raisedLanding ? bridgeLanding(link) : undefined));
     }
     this.addGeo(g, this.lanternMat, this.bridges);
+    this.addGlow(this.bridges, lamps);
     if (!this.bridges.parent) this.scene.add(this.bridges);
   }
   private buildBridge() {
@@ -927,7 +952,7 @@ export class World {
   private isletTerrain!: Mesh;
   private isletGround(k: number) {
     const islet = new Geo();
-    art.island(islet, k === 1 ? isletOutline : a => isletOutline(a) * k, 0, 0, 0, 2.6 * k, 990, this.season, { vines: 10, pillars: 9, stones: k === 1 ? 28 : 18 });
+    art.island(islet, k === 1 ? isletOutline : a => isletOutline(a) * k, 0, 0, 0, 2.6 * k, 990, this.season, { vines: 10, pillars: 9, stones: k === 1 ? 28 : 18, calm: isletCalm });
     return islet.geometry('all')!;
   }
   private buildGardenIslet() {
@@ -959,7 +984,7 @@ export class World {
     const lighthouseSite = ISLAND_DESIGN.lighthouse.at;
     art.island(lg, lighthouseGrassRadius, lighthouseSite.x, lighthouseSite.z, lighthouseSite.y, 3.96, 11, this.season,
       { vines: 8, pillars: 10, stones: 22 });
-    art.tree(lg, r, -36.4, -31.2, 0.6, leaves, this.season === 'winter', -3);
+    art.tree(lg, r, -36.4, -31.2, 0.6, leaves, -3);
     const lighthouseIsle = lg.toGroup({ glow: this.windowMat, cast: false, receive: false });
     lighthouseIsle.traverse((o) => { o.userData.lighthouse = true; });
     this.lighthouseIsle = lighthouseIsle;
@@ -967,12 +992,12 @@ export class World {
     // The bare far islet behind the farm, until the finished manor's garden islet takes its place.
     const far = new Geo();
     isl(31, -6, -33, 0.9, 23, far);
-    art.tree(far, r, 31, -33, 0.9, leaves, this.season === 'winter', -6);
-    art.tree(far, r, 33, -32, 0.6, leaves, this.season === 'winter', -6);
+    art.tree(far, r, 31, -33, 0.9, leaves, -6);
+    art.tree(far, r, 33, -32, 0.6, leaves, -6);
     this.farIslet.add(far.toGroup({ cast: false, receive: false }));
     this.distantScenery.add(this.farIslet);
     isl(38, -4, 8, 0.7, 31);
-    art.tree(g, r, 38, 8, 0.7, leaves, this.season === 'winter', -4);
+    art.tree(g, r, 38, 8, 0.7, leaves, -4);
     isl(-38, -8, 16, 0.8, 47);
     for (let k = 0; k < 3; k++) art.shrub(g, r, -38 + r.uniform(-1, 1), 16 + r.uniform(-1, 1), 2, -8);
     const grp = g.toGroup({ glow: this.windowMat, cast: false, receive: false });
@@ -1389,7 +1414,7 @@ export class World {
     this.treeShake.set(id, this.t);
     const holder = this.trees.children.find((o) => o.userData.tree === id);
     if (!holder) return;
-    const cols = kind === 'sakura' ? ['#f9c5d5', '#f6b0c8', '#fde0ea'] : kind === 'maple' ? ['#d9682f', '#c8452e', '#e08a3a'] : ['#f39c32', '#5f8f3e', '#f7a93e'];
+    const cols = shakeTones(kind, this.season);
     for (let k = 0; k < 26; k++) {
       const mat = new MeshStandardMaterial({ color: cols[k % cols.length], flatShading: true, side: DoubleSide, transparent: true });
       const m = new Mesh(new PlaneGeometry(0.09, 0.06), mat);

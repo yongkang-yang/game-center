@@ -1,7 +1,7 @@
 // Island scenery in the "artisan" style, laid out on the game's own coordinates (plots, pond, islet, paths).
 // Everything here is static and returns geometry into a Geo; World turns it into a few merged meshes.
 import { Color, IcosahedronGeometry, Vector3 } from 'three';
-import { Geo, Rand, P, V3, foliage, barrel, pottery, wheelbarrow, wateringCan, mushroom, lantern, linspace } from './artisan';
+import { Geo, Rand, P, V3, foliage, barrel, pottery, wheelbarrow, wateringCan, mushroom, lantern, lanternBox, linspace } from './artisan';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
@@ -10,21 +10,20 @@ export const GRASS_BY_SEASON: Record<Season, [string, string, string, string]> =
   spring: ['#a3c558', '#b9d46c', '#8db54c', '#86ab46'],
   summer: ['#a2bf52', '#b6cc62', '#8cab46', '#83a23f'],
   autumn: ['#b0b252', '#c6bd62', '#979c46', '#8b9040'],
-  winter: ['#b4b568', '#cdc07c', '#9aa253', '#87914a'], // olive going to straw: resting, not frozen
+  winter: ['#a2b465', '#b3c276', '#8ea256', '#82964c'], // a cooler, quieter green
 };
 export const TREE_BY_SEASON: Record<Season, string[]> = {
   spring: ['#8fc455', '#f4b6c8', '#f7c8d5', '#a8cc5c'],
   summer: ['#7fae48', '#92ba4e', '#74a645', '#a6bf52'],
   autumn: ['#d9822b', '#e8a33a', '#c4542a', '#d8b23f', '#e0b040'],
-  winter: ['#4f7f45', '#5d8d4c', '#46703f'],
+  winter: ['#6f9650', '#7ca25a', '#658c4a'],
 };
 
 /** Island outline: radius at angle a (same function the old terrain used, so the shape stays). */
 export type Outline = (a: number) => number;
 
-import { grassTuft, ivyLeaf, mixHex, starFlower } from './island-mesh';
-import { limb, spray, unit } from './wood';
-import { flowerClump, leafyBush, paveStones, type PavingStone } from './planting';
+import { grassTuft, ivyLeaf, starFlower } from './island-mesh';
+import { FOLIAGE, flowerClump, leafyBush, paveStones, plantingSeason, type PavingStone } from './planting';
 export { island, islandSteps } from './island-mesh';
 
 /** A five-petal blossom facing out and slightly up. */
@@ -304,18 +303,9 @@ export function keeperHut(g: Geo, x: number, y: number, z: number, rot = 0) {
   g.transformSince(m, ([px, py, pz]) => [x + px * c + pz * s, y + py, z - px * s + pz * c]);
 }
 
-/** A few snowdrops: nodding white bells on short green stems. */
-export function snowdrops(g: Geo, r: Rand, x: number, y: number, z: number, n = 3) {
-  for (let i = 0; i < n; i++) {
-    const a = r.uniform(0, 6.283), q = r.uniform(0.02, 0.09), h = r.uniform(0.09, 0.14), px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q, dx = Math.cos(a) * 0.022, dz = Math.sin(a) * 0.022;
-    g.cyl([px, y, pz], [px, y + h, pz], 0.005, '#6f9a4a', 3); g.cyl([px, y + h, pz], [px + dx, y + h - 0.008, pz + dz], 0.004, '#6f9a4a', 3);
-    g.cyl([px + dx, y + h - 0.045, pz + dz], [px + dx, y + h - 0.008, pz + dz], 0.022, '#fdfbf4', 5, 0.007);
-  }
-}
-
-/** Lawn detail: grass tufts and small patches of daisies and buttercups scattered over the grass. */
+/** Lawn detail: grass tufts, small patches of daisies and buttercups through spring and summer, fallen leaves after that. */
 export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: number) => boolean, y = 0, season: Season = 'summer') {
-  const [G1, G2, G3, LIP] = GRASS_BY_SEASON[season], blades = [G1, G3, LIP, G2], winter = season === 'winter';
+  const [G1, G2, G3, LIP] = GRASS_BY_SEASON[season], blades = [G1, G3, LIP, G2];
   for (let k = 0; k < 230; k++) {
     const a = r.random() * Math.PI * 2, rad = R(a) * Math.sqrt(r.random()) * 0.9, x = rad * Math.cos(a), z = rad * Math.sin(a);
     if (blocked(x, z)) continue;
@@ -326,17 +316,9 @@ export function lawnDetail(g: Geo, r: Rand, R: Outline, blocked: (x: number, z: 
       const lx = x + Math.cos(t) * q, lz = z + Math.sin(t) * q, tones = season === 'autumn' ? ['#d9822b', '#c4542a', '#e0b040', '#b86a2c'] : ['#f9d3de', '#f4b6c8', '#fff1f4'];
       if (!blocked(lx, lz)) ivyLeaf(g, [lx, y + 0.022, lz], [Math.cos(t * 3), 0, Math.sin(t * 3)], [0, 1, 0], s, r.choice(tones), r.choice(tones));
     }
-    if (winter) {
-      // what autumn left behind, and the first snowdrops
-      const own = new Rand(r.seed);
-      if (k % 3 === 0) for (let i = 0; i < 4; i++) {
-        const t = own.uniform(0, 6.283), q = own.uniform(0.05, 0.5), lx = x + Math.cos(t) * q, lz = z + Math.sin(t) * q, tone = own.choice(['#9a6b3c', '#b07a42', '#8a5a38', '#c08f50']);
-        if (!blocked(lx, lz)) ivyLeaf(g, [lx, y + 0.02, lz], [Math.cos(t * 3), 0, Math.sin(t * 3)], [0, 1, 0], own.uniform(0.06, 0.1), tone, tone);
-      } else if (k % 3 === 1) snowdrops(g, own, x, y, z);
-      continue;
-    }
-    if (r.random() < 0.5) continue;
-    const gold = r.random() < 0.3, f = 2 + Math.floor(r.random() * 4);
+    if (season === 'winter') continue; // the lawn rests from flowering
+    if (r.random() < (season === 'summer' ? 0.62 : 0.5) || season === 'autumn') continue;
+    const gold = r.random() < (season === 'spring' ? 0.45 : 0.15), f = 2 + Math.floor(r.random() * 4);
     for (let i = 0; i < f; i++) {
       const p: V3 = [x + r.uniform(-0.17, 0.17), y + r.uniform(0.05, 0.11), z + r.uniform(-0.17, 0.17)];
       g.cyl([p[0], y, p[2]], p, 0.005, LIP, 3);
@@ -454,8 +436,6 @@ function crownBlossom(g: Geo, r: Rand, lobes: readonly Lobe[], ramp: Ramp, size:
     starFlower(g, r, [at[0] + d[0] * .012, at[1] + d[1] * .012, at[2] + d[2] * .012], d, size * r.uniform(.8, 1.15), pale[lit], '#e07a9c');
   }
 }
-/** Leaves that never fell: tan, russet and dull gold. */
-export const WITHERED = ['#b07c3f', '#c4924a', '#99623a', '#a8763c', '#8d5a38'];
 /** Red berries in twos and threes over the sunny side of a bush or crown. */
 export function berries(g: Geo, r: Rand, c: V3, rad: V3, n: number, size: number) {
   for (let i = 0; i < n; i++) {
@@ -463,37 +443,14 @@ export function berries(g: Geo, r: Rand, c: V3, rad: V3, n: number, size: number
     for (let k = 0; k < 2 + i % 2; k++) g.ell(at[0] + r.uniform(-1, 1) * size, at[1] + r.uniform(-1, 1) * size, at[2] + r.uniform(-1, 1) * size, size * .66, size * .66, size * .66, k ? '#c8382f' : '#dc4b3a', 4, 2);
   }
 }
-/** An old tree at rest: a leaning, bent trunk, boughs that sag and turn up again, and the last withered leaves. */
-function bareTree(g: Geo, r: Rand, x: number, y: number, z: number, s: number): Lobe[] {
-  const bark = ['#5b4030', '#745239', '#8d6a4b'], lean = r.uniform(0, 6.283), c = Math.cos(lean), d = Math.sin(lean);
-  const on = (out: number, side: number, up: number): V3 => [x + (c * out - d * side) * s, y + up * s, z + (d * out + c * side) * s];
-  const trunk = [on(0, 0, 0), on(.09, .04, .55), on(.03, .12, 1.1), on(-.12, .05, 1.6), on(-.1, -.08, 2.1), on(.06, -.08, 2.55)];
-  limb(g, r, trunk, .25 * s, .08 * s, bark, 9, .55, 4);
-  const hang = (at: V3, out: V3, size: number) => { const a = Math.atan2(out[2], out[0]) + r.uniform(-1, 1), t = r.choice(WITHERED); ivyLeaf(g, at, [Math.cos(a) * .45, -.89, Math.sin(a) * .45], [out[0] * .8, .5, out[2] * .8], size, t, mixHex(t, '#6a4526', .5)); };
-  const tip = (at: V3, out: V3) => {
-    if (r.random() < .34) for (let k = 0; k < (r.random() < .4 ? 2 : 1); k++) hang([at[0] + k * .06 * s, at[1] - k * .07 * s, at[2]], out, r.uniform(.12, .18) * s);
-    else g.ell(at[0], at[1], at[2], .018 * s, .028 * s, .018 * s, '#a9714c', 3, 2);
-  };
-  // the lowest bough reaches far out to one side, the others answer it higher up and close the crown
-  for (const [turn, from, up, len, thick] of [[.2, 2, .75, 1.42, .1], [2.5, 3, .5, 1.36, .1], [4.4, 3, .55, 1.3, .095], [1.3, 4, .5, 1.24, .085], [3.4, 4, .62, 1.16, .08], [5.4, 4, .55, 1.2, .08]]) {
-    const a = lean + turn + r.uniform(-.2, .2), h = Math.cos(up);
-    spray(g, r, trunk[from], [Math.cos(a) * h, Math.sin(up), Math.sin(a) * h], len * s, thick * s, bark, 2, tip);
-  }
-  spray(g, r, trunk[5], unit([c * .25, 1, d * .25]), .95 * s, .08 * s, bark, 2, tip);
-  // the rest of the leaves lie round the foot
-  for (let k = 0; k < 24; k++) { const a = r.uniform(0, 6.283), q = r.uniform(.4, 1.9) * s, t = r.uniform(0, 6.283), tone = r.choice(WITHERED); ivyLeaf(g, [x + Math.cos(a) * q, y + .02, z + Math.sin(a) * q], [Math.cos(t), 0, Math.sin(t)], [0, 1, 0], r.uniform(.1, .16) * Math.min(1, s + .2), tone, tone); }
-  return [{ c: [x, y + 2.9 * s, z], rad: [1.7 * s, 1.1 * s, 1.6 * s] }];
-}
 /**
  * A broadleaf tree. `leaves` is the season's palette: each tree takes one colour from it (so autumn mixes
  * orange, gold and green trees, spring brings blossom), and its lobes are shaded from that colour.
  * Footprint and height stay close to the previous tree (crown radius about 2·s, top about 4.4·s).
  */
-export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leaves: string[], winter = false, y = 0): Lobe[] {
+export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leaves: string[], y = 0): Lobe[] {
   const r = new Rand(Math.floor(outer.random() * 4294967296)); // one draw from the caller, so its later layout is stable
   const base = r.choice(leaves), ramp = leafRamp(base), tint = new Color(base), inFlower = tint.b > tint.g; // a pink tree is one in flower
-  const bare = winter && r.random() < .5; // half the wood sleeps in winter, half is holly in berry
-  if (bare) return bareTree(g, r, x, y, z, s);
   const bark = P.wood, barkDark = P.wooddark;
   g.cyl([x, y, z], [x + 0.03 * s, y + 1.35 * s, z], 0.3 * s, bark, 9, 0.2 * s);
   for (let k = 0; k < 6; k++) {
@@ -526,7 +483,6 @@ export function tree(g: Geo, outer: Rand, x: number, z: number, s: number, leave
   }
   else {
     crownLeaves(g, r, crowns, ramp, .22 * s, 66);
-    if (winter) for (const l of crowns) berries(g, r, l.c, l.rad, 7, .055 * s);
   }
   return crowns;
 }
@@ -566,7 +522,7 @@ export function tufts(g: Geo, r: Rand, n: number, inArea: (x: number, z: number)
   for (let k = 0; k < n; k++) {
     const x = r.uniform(area[0], area[1]), z = r.uniform(area[2], area[3]);
     if (!inArea(x, z)) continue;
-    foliage(g, r, x, 0.16, z, 0.13);
+    foliage(g, r, x, 0.16, z, 0.13, FOLIAGE[plantingSeason()]);
   }
 }
 
@@ -575,13 +531,14 @@ export { barrel, pottery, wheelbarrow, wateringCan, mushroom };
 
 export function plantedBarrel(g: Geo, r: Rand, x: number, z: number, y = 0) {
   barrel(g, x, y, z);
-  leafyBush(g, r, [x, y + 0.62, z], [0.27, 0.2, 0.27], undefined, ['#fffaf0', '#f59ab4'], 1.1);
+  leafyBush(g, r, [x, y + 0.62, z], [0.27, 0.2, 0.27], undefined, ['#fffaf0', '#f59ab4'], 1.1, true);
 }
 
 /** A sagging rope bridge from a to b: plank rows with nails, posts with rope knots, two hand ropes. */
 export function ropeBridge(g: Geo, a: V3, b: V3, rows = 8, sag = .5,
   deckY = (t: number) => a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag,
-  landing?: { x: number; z: number }) {
+  landing?: { x: number; z: number }): V3[] {
+  const lamps: V3[] = [];
   const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
   const ux = dx / len, uz = dz / len, nx = -uz, nz = ux; // along and across
   const ang = Math.atan2(-uz, ux);
@@ -616,7 +573,11 @@ export function ropeBridge(g: Geo, a: V3, b: V3, rows = 8, sag = .5,
       const px = x + nx * side * width, pz = z + nz * side * width;
       if (i === 0 || i === rows - 1 || i === Math.floor(rows / 2)) {
         g.cyl([px, y, pz], [px, y + 1.12, pz], 0.074, P.wooddark, 7);
-        g.ell(px, y + 1.14, pz, 0.085, 0.04, 0.085, P.woodlight, 7, 3);
+        // a lantern on each post at either end lights the way on and off the bridge
+        if (i === 0 || i === rows - 1) {
+          g.box(px, y + 1.1, pz, 0.2, 0.05, 0.2, P.woodmid, ang);
+          lanternBox(g, px, y + 1.47, pz, 0.95); lamps.push([px, y + 1.31, pz]);
+        } else g.ell(px, y + 1.14, pz, 0.085, 0.04, 0.085, P.woodlight, 7, 3);
         for (const h of [0.88, 0.94, 1.0]) g.lathe(px, y, pz, [[0.075, h], [0.083, h + 0.005], [0.083, h + 0.025], [0.075, h + 0.03]], P.rope, 8);
       } else {
         const rt = at(t);
@@ -625,10 +586,11 @@ export function ropeBridge(g: Geo, a: V3, b: V3, rows = 8, sag = .5,
     }
   }
   for (const side of [-1, 1]) {
-    g.tube(linspace(0, 1, 33).map((t) => {
+    g.tube(linspace(.5 / rows, 1 - .5 / rows, 33).map((t) => {
       const [x, y, z] = at(t);
       return [x + nx * side * width, y + 0.98 + Math.sin(t * Math.PI) * sag * 0.6 - 0.16 * Math.sin(t * Math.PI * 2) ** 2, z + nz * side * width] as V3;
     }), 0.028, P.rope, 5);
   }
+  return lamps;
 }
 

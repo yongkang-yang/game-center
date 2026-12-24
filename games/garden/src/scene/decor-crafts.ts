@@ -54,16 +54,16 @@ function picnicTable(g: Geo, r: Rand) {
   g.lathe(.02, .652, -.04, [[0, 0], [.13, .004], [.14, .03], [.12, .03], [0, .016]], P.woodlight, 14);
   for (const k of range(3)) g.ell(-.04 + k * .06, .71, -.04, .04, .045, .055, k % 2 ? P.woodlight : '#d99a56', 8, 5);
   g.lathe(.02, .652, .2, [[.035, 0], [.05, .03], [.045, .1], [.03, .12], [.034, .13]], P.tin2, 10);
-  flowerClump(g, r, .02, .2, .76, .62, P.gold, 'daisy');
+  flowerClump(g, r, .02, .2, .76, .62, P.gold, 'daisy', true);
 }
 function brickPlanter(g: Geo, r: Rand) {
   brickRing(g, r, .36, 13, 4);
   g.lathe(0, .33, 0, [[.29, 0], [.425, 0], [.43, .035], [.29, .035]], P.stone2, 20);
   g.cyl([0, 0, 0], [0, .33, 0], .31, P.soil3, 14);
-  leafyBush(g, r, [0, .44, 0], [.2, .2, .2], '#6ba34a', [P.white, P.pink2], 1);
+  leafyBush(g, r, [0, .44, 0], [.2, .2, .2], '#6ba34a', [P.white, P.pink2], 1, true);
   for (const k of range(7)) {
     const a = k / 7 * Math.PI * 2;
-    flowerClump(g, r, Math.cos(a) * .22, Math.sin(a) * .22, .33, .95, [P.pink, P.gold, P.purple][k % 3], (['daisy', 'cup', 'star'] as const)[k % 3]);
+    flowerClump(g, r, Math.cos(a) * .22, Math.sin(a) * .22, .33, .95, [P.pink, P.gold, P.purple][k % 3], (['daisy', 'cup', 'star'] as const)[k % 3], true);
   }
 }
 function glasshouse(g: Geo, r: Rand, out: Group) {
@@ -84,7 +84,7 @@ function glasshouse(g: Geo, r: Rand, out: Group) {
   // staging, seed trays and a small warm lantern inside
   for (const [y, z] of [[.3, -.22], [.3, .22]] as const) { g.box(-.08, y, z, .82, .03, .24, P.woodlight); for (const x of [-.44, .28]) g.box(x, 0, z, .035, .3, .2, P.wood); }
   for (const [x, z, c] of [[-.38, -.22, P.pink], [-.1, -.2, P.gold], [.18, -.22, P.purple], [-.3, .22, P.white], [.02, .22, P.pink2]] as const) {
-    g.cyl([x, .33, z], [x, .43, z], .055, P.terra, 9, .075); leafyBush(g, r, [x, .5, z], [.09, .08, .09], '#6ba34a', [c], .7);
+    g.cyl([x, .33, z], [x, .43, z], .055, P.terra, 9, .075); leafyBush(g, r, [x, .5, z], [.09, .08, .09], '#6ba34a', [c], .7, true);
   }
   g.cyl([.24, .33, .22], [.24, .42, .22], .035, P.window, 8); g.cone(.24, .42, .22, .05, .05, P.wooddark, 8);
   const pane = clear(q => {
@@ -129,7 +129,7 @@ function hotSpring(g: Geo, r: Rand, out: Group) {
   g.cyl([-.62, .1, -.42], [-.62, .62, -.42], .035, P.leaf3, 8); g.cyl([-.66, .55, -.45], [-.3, .45, -.2], .03, P.leaf3, 8);
   g.lathe(.56, .24, .36, [[.09, 0], [.115, .13], [.1, .13], [.08, .03], [0, .03]], P.woodlight, 11); g.cyl([.56, .28, .36], [.56, .295, .36], .118, P.wooddark, 11);
   for (const [i, c] of [P.white, P.pink].entries()) g.box(.66, .25 + i * .035, -.16, .15, .034, .11, c, .5);
-  leafyBush(g, r, [-.36, .26, -.66], [.17, .16, .13], '#6ba34a', [P.white], .8);
+  leafyBush(g, r, [-.36, .26, -.66], [.17, .16, .13], '#6ba34a', [P.white], .8, true);
   out.add(clear(q => q.cyl([0, .1, 0], [0, .19, 0], .55, P.white, 18), WATER_MAT));
   for (const k of range(4)) {
     const puff = new Mesh(new IcosahedronGeometry(.09 + k * .02, 1), STEAM_MAT);

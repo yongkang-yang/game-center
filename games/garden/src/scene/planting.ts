@@ -14,9 +14,9 @@ const BUSH: Record<Season, string[]> = {
   spring: ['#6fa84a', '#7fb554', '#5f9a48'],
   summer: ['#74ab4c', '#83b852', '#649c49'],
   autumn: ['#b3843a', '#a5643a', '#7f8d42'],
-  winter: ['#5c8747', '#6a934e', '#4f7841'],
+  winter: ['#6b9050', '#789c5a', '#608548'],
 };
-/** Bed flowers: whites and pinks lead, with yellow and violet between. Autumn turns to asters and rust, winter to a few hardy blooms. */
+/** Bed flowers: whites and pinks lead, with yellow and violet between. Autumn turns to asters and rust. Winter's are for tended pots only: the ground bears none. */
 export const BED: Record<Season, string[]> = {
   spring: ['#fff6ea', '#f7a6bd', '#ffd45e', '#b89be2', '#fff6ea', '#ef7f9f'],
   summer: ['#fffaf0', '#f28fae', '#ffd257', '#a98adb', '#fffaf0', '#8fa6ea'],
@@ -27,16 +27,16 @@ export const FOLIAGE: Record<Season, string[]> = {
   spring: ['#6aa548', '#7db554', '#589345'],
   summer: ['#5a9242', '#6ea54b', '#4b833d'],
   autumn: ['#8c9142', '#a2843c', '#74863f'],
-  winter: ['#76864c', '#918f58', '#627645'],
+  winter: ['#6f9650', '#7fa35c', '#618948'],
 };
+
+/** A bed's own colour, turned to one of autumn's when that season has come. The same colour always turns the same way. */
+export const seasonTone = (color: string) => season !== 'autumn' || BED.autumn.includes(color) ? color : BED.autumn[[...color].reduce((n, c) => n + c.charCodeAt(0), 0) % BED.autumn.length];
 
 const unit = (x: number, y: number, z: number): V3 => { const d = Math.hypot(x, y, z) || 1; return [x / d, y / d, z / d]; };
 
-/**
- * A leafy bush: a dark faceted core under a coat of separate leaves, optionally in flower. `rad` = half size on each
- * axis, `c` = its centre. `density` scales the number of leaves.
- */
-export function leafyBush(g: Geo, r: Rand, c: V3, rad: V3, leaf = r.choice(BUSH[season]), blooms: readonly string[] = [], density = 1) {
+/** A rounded core with overlapping leaves all over it, light on top and dark below. Returns the area it covers. */
+function leafCoat(g: Geo, r: Rand, c: V3, rad: V3, leaf: string, density: number) {
   const ramp = leafRamp(leaf), core: Ramp = [mixHex(ramp[0], '#1f3a22', .25), ramp[0], ramp[1], mixHex(ramp[1], ramp[2], .5), ramp[2]];
   lobe(g, r, c, [rad[0] * .9, rad[1] * .9, rad[2] * .9], core, .06, .7, true, LEAFY);
   const mean = (rad[0] + rad[1] + rad[2]) / 3, size = Math.min(.15, .045 + mean * .2), broad = size * 1.16;
@@ -51,6 +51,16 @@ export function leafyBush(g: Geo, r: Rand, c: V3, rad: V3, leaf = r.choice(BUSH[
     // broad leaves cover with fewer of them; the draws stay the same, so whatever is planted next keeps its place
     if (i % 3 !== 1) ivyLeaf(g, at, dir, out, s, ramp[lit], ramp[Math.max(0, lit - 1)]);
   }
+  return area;
+}
+/**
+ * A leafy bush: a dark faceted core under a coat of separate leaves, optionally in flower. `rad` = half size on each
+ * axis, `c` = its centre. `density` scales the number of leaves. Out of flower they carry berries in autumn (not the
+ * `evergreen` ones: clipped box, pots, window boxes) and, every other one, in winter.
+ */
+export function leafyBush(g: Geo, r: Rand, c: V3, rad: V3, leaf = r.choice(BUSH[season]), blooms: readonly string[] = [], density = 1, evergreen = false) {
+  const area = leafCoat(g, r, c, rad, leaf, density);
+  const mean = (rad[0] + rad[1] + rad[2]) / 3;
   if (season === 'winter') {
     // every other bush is a holly or cotoneaster in berry
     const own = new Rand(r.seed);
@@ -58,24 +68,28 @@ export function leafyBush(g: Geo, r: Rand, c: V3, rad: V3, leaf = r.choice(BUSH[
     return;
   }
   if (!blooms.length) return;
+  if (season === 'autumn' && !evergreen) { berries(g, new Rand(r.seed), c, rad, Math.round(2 + area * 5), Math.min(.034, .016 + mean * .05)); return; } // the flowers have set fruit
   const m = Math.round(area * 26 * density) + 2;
   for (let i = 0; i < m; i++) {
     const y = r.uniform(-.1, 1), a = r.uniform(0, 6.283), q = Math.sqrt(1 - y * y), d: V3 = [q * Math.cos(a), y, q * Math.sin(a)];
-    starFlower(g, r, [c[0] + d[0] * rad[0] * 1.08, c[1] + d[1] * rad[1] * 1.08, c[2] + d[2] * rad[2] * 1.08], d, r.uniform(.045, .065), r.choice(blooms));
+    starFlower(g, r, [c[0] + d[0] * rad[0] * 1.08, c[1] + d[1] * rad[1] * 1.08, c[2] + d[2] * rad[2] * 1.08], d, r.uniform(.045, .065), seasonTone(r.choice(blooms)));
   }
 }
 
 /** A clipped ball of box, or a short cone of it, on the ground. */
 export function topiary(g: Geo, r: Rand, x: number, y: number, z: number, size: number, cone = false) {
-  const leaf = season === 'winter' ? '#527052' : '#4b8040';
-  if (!cone) { leafyBush(g, r, [x, y + size * .85, z], [size, size, size], leaf, [], 1.1); return; }
+  const leaf = '#4b8040';
+  if (!cone) { leafyBush(g, r, [x, y + size * .85, z], [size, size, size], leaf, [], 1.1, true); return; }
   g.cyl([x, y, z], [x, y + size * .5, z], size * .14, P.wood, 5);
-  for (const [h, w] of [[.95, 1], [1.7, .74], [2.4, .46]] as const) leafyBush(g, r, [x, y + size * h, z], [size * w * .8, size * .62, size * w * .8], leaf, [], .8);
+  for (const [h, w] of [[.95, 1], [1.7, .74], [2.4, .46]] as const) leafyBush(g, r, [x, y + size * h, z], [size * w * .8, size * .62, size * w * .8], leaf, [], .8, true);
 }
 
-type Head = 'star' | 'daisy' | 'spire' | 'globe' | 'cup';
+export type Head = 'star' | 'daisy' | 'spire' | 'globe' | 'cup' | 'daffodil' | 'hyacinth';
+/** What each kind of summer flower gives way to: bulbs in spring, asters and chrysanthemums in autumn. */
+const SPRING_HEAD: Record<Head, Head> = { star: 'daffodil', daisy: 'cup', spire: 'hyacinth', globe: 'daffodil', cup: 'cup', daffodil: 'daffodil', hyacinth: 'hyacinth' };
+const AUTUMN_HEAD: Record<Head, Head> = { star: 'daisy', daisy: 'daisy', spire: 'globe', globe: 'globe', cup: 'globe', daffodil: 'daisy', hyacinth: 'globe' };
 /** One flower on its stem. */
-function flower(g: Geo, r: Rand, x: number, y: number, z: number, h: number, head: Head, color: string) {
+export function flower(g: Geo, r: Rand, x: number, y: number, z: number, h: number, head: Head, color: string) {
   const green = r.choice(FOLIAGE[season]), top: V3 = [x + r.uniform(-.04, .04), y + h, z + r.uniform(-.04, .04)];
   g.cyl([x, y, z], top, .008, green, 3);
   const lean: V3 = [r.uniform(-.45, .45), 1, r.uniform(-.2, .65)];
@@ -87,6 +101,12 @@ function flower(g: Geo, r: Rand, x: number, y: number, z: number, h: number, hea
       const p = (a: number, q: number, dy: number): V3 => [top[0] + Math.cos(a) * q, yy + dy, top[2] + Math.sin(a) * q], turn = i * .8;
       for (let k = 0; k < 4; k++) { const a = turn + k * 1.5708; g.tri(p(a, w, 0), p(a + 1.5708, w, 0), p(a + .7854, w * .35, len * .19), k % 2 ? color : i > 4 ? pale : dark); }
     }
+  } else if (head === 'hyacinth') {
+    // a short, thick column of bells
+    for (let i = 0; i < 4; i++) { const w = [.04, .046, .038, .022][i]; g.ell(top[0], top[1] - .075 + i * .034, top[2], w, .026, w, i % 2 ? color : mixHex(color, i ? '#ffffff' : '#6a4aa0', .22), 6, 3); }
+  } else if (head === 'daffodil') {
+    const o = unit(lean[0], .55, lean[2] + .5), rim: V3 = [top[0] + o[0] * .036, top[1] + o[1] * .036, top[2] + o[2] * .036];
+    starFlower(g, r, top, o, .062, color, '#f2a52e'); g.cyl(top, rim, .013, '#f6b53a', 6, .023);
   } else if (head === 'globe') {
     lobe(g, r, top, [.065, .055, .065], [mixHex(color, '#7a4a78', .35), mixHex(color, '#7a4a78', .15), color, mixHex(color, '#ffffff', .2), mixHex(color, '#ffffff', .4)], .16, .8, true);
   } else if (head === 'cup') {
@@ -99,8 +119,32 @@ function flower(g: Geo, r: Rand, x: number, y: number, z: number, h: number, hea
   } else starFlower(g, r, top, lean, head === 'daisy' ? .062 : .055, color, color === '#ffd257' || color === '#ffd45e' ? '#b9791f' : P.gold);
 }
 
-/** A flowering clump: blades and leaves at the foot, then five or six flowers of one kind above them. */
-export function flowerClump(g: Geo, r: Rand, x: number, z: number, y = 0, scale = 1, color = r.choice(BED[season]), head: Head = r.choice(['star', 'daisy', 'spire', 'globe', 'cup'])) {
+/** Silvergrass: arching blades under a few feathery plumes, the beds' last show in autumn. */
+export function plumeGrass(g: Geo, r: Rand, x: number, y: number, z: number, h: number, n = 5) {
+  const stem = '#b39a55', plumes = ['#e3c3a0', '#d6a98c', '#ecd5b0'];
+  grassTuft(g, r, [x, y, z], h * .55, ['#a9a04a', '#c0a850', '#8f9142']);
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + r.uniform(-.4, .4), tall = h * r.uniform(.78, 1.05), ca = Math.cos(a), sa = Math.sin(a), out = tall * r.uniform(.2, .38), tone = r.choice(plumes);
+    const mid: V3 = [x + ca * out * .35, y + tall * .62, z + sa * out * .35], end: V3 = [x + ca * out, y + tall, z + sa * out], dir = unit(end[0] - mid[0], end[1] - mid[1], end[2] - mid[2]);
+    g.cyl([x + ca * .02, y, z + sa * .02], mid, .007, stem, 3); g.cyl(mid, end, .006, stem, 3);
+    const at = (t: number): V3 => [end[0] + dir[0] * t * h, end[1] + dir[1] * t * h, end[2] + dir[2] * t * h];
+    // a full, soft plume that nods at the tip
+    const nod = (t: number, k: number): V3 => { const p = at(t); return [p[0] + ca * h * k, p[1] - h * k * .7, p[2] + sa * h * k]; }, w = .013 + h * .046;
+    g.cyl(at(-.16), at(-.06), .007, tone, 6, w); g.cyl(at(-.06), nod(.05, .01), w, tone, 6, w * .92); g.cyl(nod(.05, .01), nod(.13, .04), w * .92, tone, 6, w * .5); const tip = nod(.13, .04); g.ell(tip[0], tip[1], tip[2], w * .55, w * .55, w * .55, tone, 6, 4);
+  }
+}
+
+/**
+ * A clump of flowers of one kind over blades and leaves, following the year: bulbs in spring, the named `head` in summer,
+ * asters, chrysanthemums and grasses in autumn. In winter it is a low cushion of green leaves; `tended` clumps (in a pot or
+ * a window box) and one wild clump in four open a few low hardy flowers.
+ */
+export function flowerClump(g: Geo, r: Rand, x: number, z: number, y = 0, scale = 1, color = r.choice(BED[season]), head: Head = r.choice(['star', 'daisy', 'spire', 'globe', 'cup']), tended = false) {
+  const own = new Rand(r.seed), roll = own.random();
+  if (!tended && season === 'autumn' && roll > .82) {
+    r.random(); // so the next clump makes its own choice
+    plumeGrass(g, own, x, y, z, own.uniform(.36, .5) * scale, 4); return;
+  }
   const tones = FOLIAGE[season];
   for (let i = 0; i < 9; i++) {
     const a = r.uniform(0, 6.283), q = r.uniform(.02, .1) * scale, dir = unit(Math.cos(a), r.uniform(.25, .9), Math.sin(a));
@@ -108,20 +152,16 @@ export function flowerClump(g: Geo, r: Rand, x: number, z: number, y = 0, scale 
   }
   grassTuft(g, r, [x, y, z], .15 * scale, tones);
   if (season === 'winter') {
-    // a low winter bloomer, or the seed heads the last summer left standing
-    const own = new Rand(r.seed), alive = own.random() < .45, tone = own.choice(BED.winter);
-    for (let i = 0; i < (alive ? 4 : 5); i++) {
-      const a = i * 2.4 + own.uniform(-.4, .4), q = (.03 + .08 * Math.sqrt(i / 5)) * scale, px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q;
-      if (alive) { flower(g, own, px, y, pz, own.uniform(.11, .17) * scale, tone === '#a8648f' ? 'cup' : 'star', tone); continue; }
-      const h = own.uniform(.2, .34) * scale, top: V3 = [px + own.uniform(-.05, .05), y + h, pz + own.uniform(-.05, .05)];
-      g.cyl([px, y, pz], top, .007, '#a58a58', 3); g.ell(top[0], top[1], top[2], .024, .03, .024, own.choice(['#7d5a3a', '#94704a', '#6d4c34']), 6, 4);
-    }
+    if (!tended && roll > .25) return;
+    const tone = own.choice(BED.winter);
+    for (let i = 0; i < 4; i++) { const a = i * 2.4 + own.uniform(-.4, .4), q = (.03 + .08 * Math.sqrt(i / 4)) * scale; flower(g, own, x + Math.cos(a) * q, y, z + Math.sin(a) * q, own.uniform(.1, .15) * scale, 'star', tone); }
     return;
   }
-  const n = head === 'spire' ? 3 : 4 + Math.floor(r.random() * 3);
+  const kind = season === 'spring' ? SPRING_HEAD[head] : season === 'autumn' ? AUTUMN_HEAD[head] : head, tone = kind === 'daffodil' ? own.choice(['#ffe27a', '#fff6d8', '#ffd45e']) : seasonTone(color);
+  const n = kind === 'spire' ? 3 : 4 + Math.floor(r.random() * 3), [low, high] = kind === 'spire' ? [.3, .44] : season === 'spring' ? [.15, .23] : season === 'autumn' ? [.13, .22] : [.18, .3];
   for (let i = 0; i < n; i++) {
     const a = i * 2.4 + r.uniform(-.4, .4), q = (.03 + .1 * Math.sqrt(i / n)) * scale;
-    flower(g, r, x + Math.cos(a) * q, y, z + Math.sin(a) * q, (head === 'spire' ? r.uniform(.3, .44) : r.uniform(.17, .29)) * scale, head, color);
+    flower(g, r, x + Math.cos(a) * q, y, z + Math.sin(a) * q, r.uniform(low, high) * scale, kind, tone);
   }
 }
 
@@ -139,7 +179,7 @@ export function flowerDrift(g: Geo, r: Rand, x: number, z: number, n = 4, spread
 export function pottedPlant(g: Geo, r: Rand, x: number, y: number, z: number, s: number, ball = false) {
   pottery(g, x, y, z, s);
   if (ball) { topiary(g, r, x, y + .34 * s, z, .26 * s); return; }
-  leafyBush(g, r, [x, y + .5 * s, z], [.24 * s, .17 * s, .24 * s], undefined, [r.choice(BED[season]), r.choice(BED[season])], 1.2);
+  leafyBush(g, r, [x, y + .5 * s, z], [.24 * s, .17 * s, .24 * s], undefined, [r.choice(BED[season]), r.choice(BED[season])], 1.2, true);
 }
 
 /** Ivy leaves scattered over a slab standing at `at`, facing `out`: a wall patch `w` wide and `h` tall, thinning to the top. */

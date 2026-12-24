@@ -5,6 +5,7 @@ import { Color, Vector3 } from 'three';
 import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js';
 import { Geo, P, Rand, V3 } from './artisan';
 import { SNOW_ROLL } from './snow-field';
+import { leafyBush, plantingSeason, plumeGrass } from './planting';
 import { GRASS_BY_SEASON, type Outline, type Ramp, type Season } from './scenery';
 
 /** A hex colour part way from a to b. */
@@ -89,7 +90,7 @@ export const IVY: Record<Season, string[]> = {
   spring: ['#5f9a45', '#76ad4f', '#8cbd59', '#4f8840'],
   summer: ['#4f8a40', '#649a45', '#7bad4e', '#417a3b'],
   autumn: ['#a65a32', '#c2773a', '#8f8a3f', '#b4492f'],
-  winter: ['#5f7d43', '#74884a', '#8a6b45', '#4f6d3c'], // evergreen, bronzed by the cold
+  winter: ['#5f8c48', '#6f9a52', '#7fa65c', '#548040'],
 };
 const VINE_BLOOM: Record<Season, string[]> = {
   spring: ['#fff8ef', '#ffe0ea', '#fff8ef'],
@@ -131,7 +132,7 @@ export function ivyFall(g: Geo, r: Rand, at: V3, a: number, width: number, lengt
  * Snow lying over the rim: it swells a little above the lawn, rolls over the edge and hangs in uneven scallops. It
  * sits just outside the turf lip, whose thickness is `lip`.
  */
-function snowRoll(g: Geo, r: Rand, R: Outline, cx: number, cz: number, top: number, lip: number, size: number, n: number, keepOut?: (x: number, z: number) => boolean) {
+function snowRoll(g: Geo, r: Rand, R: Outline, cx: number, cz: number, top: number, sink: (a: number) => number, lip: number, size: number, n: number, keepOut?: (x: number, z: number) => boolean) {
   const ph = [r.uniform(0, 6.28), r.uniform(0, 6.28), r.uniform(0, 6.28)], lobes = Math.max(4, Math.round(n / 11));
   const hang = (a: number) => {
     const s = 0.5 + 0.28 * Math.sin(a * lobes + ph[0] + 1.3 * Math.sin(a * 2 + ph[1])) + 0.22 * Math.sin(a * lobes * 2.3 + ph[2]);
@@ -139,7 +140,7 @@ function snowRoll(g: Geo, r: Rand, R: Outline, cx: number, cz: number, top: numb
   };
   const rows = Array.from({ length: n }, (_, i) => {
     const a = (i / n) * Math.PI * 2, d = hang(a), q = R(a), fat = r.uniform(0.9, 1.1) * size;
-    const p = (off: number, y: number): V3 => [cx + (q + off * size) * Math.cos(a), top + y, cz + (q + off * size) * Math.sin(a)];
+    const p = (off: number, y: number): V3 => [cx + (q + off * size) * Math.cos(a), top - sink(a) * (1 + Math.min(0, off)) + y, cz + (q + off * size) * Math.sin(a)];
     // full tongues bulge, thin places lie close to the turf
     return [p(-0.5, 0.004), p(-0.2, 0.05 * fat), p(0.0, 0.05 * fat), p(0.09 + 0.05 * d, 0.0), p(0.12 + 0.14 * d, -lip * d * 0.5), p(0.11 + 0.16 * d, -lip * d * 0.9), p(0.06 + 0.12 * d, -lip * d * 1.02), p(0.0, -lip * d * 0.92)];
   });
@@ -163,7 +164,9 @@ export function grassTuft(g: Geo, r: Rand, c: V3, h: number, tones: readonly str
   }
 }
 
-export type IslandOptions = { vines?: number; pillars?: number; stones?: number; rim?: number | false; coarseCap?: boolean; keepOut?: (x: number, z: number) => boolean };
+export type IslandOptions = { vines?: number; pillars?: number; stones?: number; rim?: number | false; coarseCap?: boolean; keepOut?: (x: number, z: number) => boolean;
+  /** How far the wild shore may grow beyond the outline, as a share of the usual reach; 0 keeps the plain rim. */ coast?: number;
+  /** Places where the shore stays at the outline (a bridge landing, a waterfall) though the rim is planted as usual. */ calm?: (x: number, z: number) => boolean };
 
 /**
  * A floating island with its lawn at y = top. `vines` sets how much ivy hangs from the rim, `stones` how many loose
@@ -174,6 +177,83 @@ export type IslandOptions = { vines?: number; pillars?: number; stones?: number;
 export function island(...args: Parameters<typeof islandSteps>) {
   const steps = islandSteps(...args);
   while (!steps.next().done) { /* Synchronous callers build the complete island. */ }
+}
+
+/**
+ * The wild shore: how far the land runs out past the outline at each angle, in headlands and coves. It never cuts into
+ * the outline, so walking and building are untouched, and it dies away beside landings and falls.
+ */
+export function shoreline(R: Outline, cx: number, cz: number, seed: number, around: number, reach: number, opts: IslandOptions) {
+  const r = new Rand(seed + 4177), most = Math.min(1.15, reach * 0.125) * (opts.coast ?? 1), ph = [0, 1, 2, 3].map(() => r.uniform(0, 6.28));
+  const m = Math.max(24, Math.ceil(around / 0.2)), step = around / m, waves = [8.4, 4.4].map((l, i) => Math.max(2 + i, Math.round(around / l)));
+  const blocked = Array.from({ length: m }, (_, i) => {
+    const a = (i / m) * Math.PI * 2;
+    return [0, 0.5, 1].some(t => { const q = R(a) + most * t, x = cx + q * Math.cos(a), z = cz + q * Math.sin(a); return !!(opts.keepOut?.(x, z) || opts.calm?.(x, z)); });
+  });
+  const open = blocked.map((_, i) => {
+    for (let d = 0; d * step < 1.9; d++) if (blocked[(i + d) % m] || blocked[(i - d + m * 9) % m]) { const t = Math.max(0, (d * step - 0.35) / 1.55); return t * t * (3 - 2 * t); }
+    return 1;
+  });
+  // soft bays and rounded headlands: the raw line is averaged over about a metre and a half, so no point stays sharp
+  const raw = open.map((_, i) => {
+    const a = (i / m) * Math.PI * 2, v = 0.5 + 0.36 * Math.sin(waves[0] * a + ph[0] + 0.5 * Math.sin(2 * a + ph[1])) + 0.24 * Math.sin(waves[1] * a + ph[2] + 0.5 * Math.sin(3 * a + ph[3])), t = Math.min(1, Math.max(0, v));
+    return most * t * t * (3 - 2 * t);
+  });
+  const w = Math.max(1, Math.round(Math.min(0.8, reach * 0.12) / step)), line = raw.map((_, i) => { let sum = 0, all = 0; for (let d = -w * 2; d <= w * 2; d++) { const g = Math.exp(-((d / w) ** 2)); sum += g * raw[(i + d + m * 4) % m]; all += g; } return (sum / all) * open[i]; });
+  return (a: number) => {
+    const f = ((((a / (Math.PI * 2)) % 1) + 1) % 1) * m, i = Math.floor(f) % m, t = f % 1, p = [-1, 0, 1, 2].map(d => line[(i + d + m) % m]);
+    return Math.max(0, p[1] + 0.5 * t * (p[2] - p[0] + t * (2 * p[0] - 5 * p[1] + 4 * p[2] - p[3] + t * (3 * (p[1] - p[2]) + p[3] - p[0]))));
+  };
+}
+
+/** What stands on the wild shore: crags breaking through the turf, grassy ledges below it, and rough growth between. */
+function* wildShore(g: Geo, r: Rand, R: Outline, shore: Outline, sink: Outline, cx: number, cz: number, top: number, around: number, reach: number, season: Season, opts: IslandOptions): Generator<void> {
+  const size = Math.min(1, 0.36 + reach / 14), [G1, G2, G3, LIP] = GRASS_BY_SEASON[season], blades = [G3, LIP, G2], here = season === plantingSeason();
+  const spot = (a: number, off: number, y = 0): V3 => { const q = R(a) + off; return [cx + q * Math.cos(a), top + y, cz + q * Math.sin(a)]; };
+  const clear = (a: number, room: number) => [-room, 0, room].every(d => { const p = spot(a + d / reach, 0.3); return !opts.keepOut?.(p[0], p[2]) && !opts.calm?.(p[0], p[2]); });
+  const turf = (c: V3, w: number, h: number) => { // a cushion of grass over a rock
+    const n = 9, ring = Array.from({ length: n }, (_, i): V3 => { const a = (i / n) * 6.283, q = w * r.uniform(0.84, 1.08); return [c[0] + Math.cos(a) * q, c[1] - h * r.uniform(0.5, 1.1), c[2] + Math.sin(a) * q]; });
+    const crown = ring.map((p): V3 => [c[0] + (p[0] - c[0]) * 0.62, c[1] + r.uniform(-0.01, 0.02), c[2] + (p[2] - c[2]) * 0.62]);
+    ring.forEach((p, i) => { const j = (i + 1) % n; g.tri(crown[i], crown[j], p, r.choice([LIP, G3])); g.tri(crown[j], ring[j], p, r.choice([G3, LIP])); g.tri(c, crown[j], crown[i], r.choice([G1, G2, G1])); });
+  };
+  // crags: a leader and its smaller neighbours, shouldering out of the edge
+  const crags = Math.round(around / 4.6), turn = r.uniform(0, 6.283);
+  for (let k = 0; k < crags; k++) {
+    if (k % 3 === 2) yield;
+    const a = turn + ((k + r.uniform(-0.38, 0.38)) / crags) * 6.283, e = shore(a), ramp = r.choice(CLIFF_RAMPS), w = r.uniform(0.3, 0.62) * size, many = 2 + Math.floor(r.random() * 3);
+    if (!clear(a, w * 2.4)) continue;
+    for (let i = 0; i < many; i++) {
+      const s = w * (i ? r.uniform(0.4, 0.72) : 1), b = a + (i ? (i % 2 ? 1 : -1) * (w * 0.95 + s * 0.5) * (1 + (i >> 1) * 0.6) / reach : 0), rise = i ? r.uniform(0.02, 0.4) : r.uniform(0.35, 0.95);
+      boulder(g, r, spot(b, Math.max(s * 0.75, shore(b) - s * r.uniform(0.0, 0.5)), -sink(b) + s * (rise - 0.75)), [s * r.uniform(0.65, 1.25), s * r.uniform(0.75, 1.35), s * r.uniform(0.6, 1.05)], ramp, 10 + Math.floor(r.random() * 4));
+    }
+    for (let i = 0; i < 3; i++) { const b = a + r.uniform(-1.6, 1.6) * w / reach, p = spot(b, Math.max(0.05, e - w * r.uniform(1.1, 1.7)), -sink(b) * 0.4); grassTuft(g, r, p, r.uniform(0.16, 0.3) * size, blades); }
+  }
+  yield;
+  // ledges: a shelf of rock below the edge with its own patch of green
+  const ledges = Math.round(around / 9);
+  for (let k = 0; k < ledges; k++) {
+    if (k % 3 === 2) yield;
+    const a = turn + 0.5 + ((k + r.uniform(-0.3, 0.3)) / ledges) * 6.283, w = r.uniform(0.42, 0.78) * size;
+    if (!clear(a, w * 1.6)) continue;
+    const c = spot(a, shore(a) + w * r.uniform(0.25, 0.55), -sink(a) - r.uniform(0.45, 0.95) * size);
+    boulder(g, r, [c[0], c[1] - w * 0.55, c[2]], [w * 0.98, w * 0.62, w * 0.9], r.choice(CLIFF_RAMPS), 17);
+    boulder(g, r, [c[0] - Math.cos(a) * w * 0.4, c[1] - w * 1.25, c[2] - Math.sin(a) * w * 0.4], [w * 0.7, w * 0.75, w * 0.66], r.choice(CLIFF_RAMPS), 14);
+    turf([c[0], c[1] + 0.05, c[2]], w * 0.94, 0.13);
+    for (let i = 0; i < 4; i++) { const b = r.uniform(0, 6.283), q = w * r.uniform(0.2, 0.65); grassTuft(g, r, [c[0] + Math.cos(b) * q, c[1] + 0.03, c[2] + Math.sin(b) * q], r.uniform(0.12, 0.24) * size, blades); }
+    if (here && w > 0.36) leafyBush(g, r, [c[0], c[1] + w * 0.3, c[2]], [w * 0.38, w * 0.33, w * 0.36], undefined, [], 0.7);
+  }
+  yield;
+  // rough growth along the headlands: long grass, low bushes, a plume or two
+  const spots = Math.round(around / 0.85);
+  for (let k = 0; k < spots; k++) {
+    if (k % 16 === 15) yield;
+    const a = ((k + r.uniform(-0.45, 0.45)) / spots) * 6.283, e = shore(a), roll = r.random(), f = r.uniform(0.35, 0.85);
+    if (e < 0.16 || !clear(a, 0.3)) continue;
+    const p = spot(a, e * f, -sink(a) * f ** 1.6 - 0.02);
+    if (here && roll < 0.2 && e > 0.3) { const s = r.uniform(0.14, 0.26) * size; leafyBush(g, r, [p[0], p[1] + s * 0.6, p[2]], [s * 1.15, s * 0.9, s], undefined, [], 0.7); }
+    else if (here && roll < 0.36 && season === 'autumn') plumeGrass(g, r, p[0], p[1], p[2], r.uniform(0.4, 0.62) * size, 4);
+    else if (roll < 0.85) for (let i = 0; i < 2; i++) grassTuft(g, r, [p[0] + r.uniform(-0.14, 0.14), p[1], p[2] + r.uniform(-0.14, 0.14)], r.uniform(0.18, 0.36) * size, blades);
+  }
 }
 
 /** Allows a scene to retain its distant silhouette while building the same detailed geometry over several frames. */
@@ -206,6 +286,8 @@ export function* islandSteps(g: Geo, R: Outline, cx: number, cz: number, top: nu
       return [cx + q * Math.cos(a), top + (k === K ? 0 : r.uniform(0, 0.01)), cz + q * Math.sin(a)];
     });
   };
+  const shore = shoreline(R, cx, cz, seed, around, reach, opts), wild = new Rand(seed + 5303);
+  const E: Outline = a => R(a) + shore(a), sink = (a: number) => { const e = shore(a); return e * (0.2 + 0.05 * Math.sin(a * 3 + seed)); };
   let inner = ringAt(0);
   for (let k = 1; k <= K; k++) {
     if (k % 6 === 0) yield;
@@ -217,6 +299,19 @@ export function* islandSteps(g: Geo, R: Outline, cx: number, cz: number, top: nu
     }
     inner = outer;
   }
+  // past the outline the ground rolls down to the headlands
+  for (const f of [0.5, 1]) {
+    const outer = Array.from({ length: n }, (_, i): V3 => {
+      const a = (i / n) * Math.PI * 2, q = R(a) + shore(a) * f;
+      return [cx + q * Math.cos(a), top - sink(a) * f ** 1.6 + (f < 1 ? wild.uniform(-0.02, 0.05) * Math.min(1, shore(a) * 2) : 0), cz + q * Math.sin(a)];
+    });
+    const drift = (a: V3, b: V3, c: V3) => tones[Math.max(0, Math.min(4, Math.floor((noise((a[0] + b[0] + c[0]) / 3 - cx, (a[2] + b[2] + c[2]) / 3 - cz) + wild.uniform(-0.16, 0.12)) * 5)))];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n; if (Math.max(shore((i / n) * Math.PI * 2), shore((j / n) * Math.PI * 2)) < 0.004) continue;
+      g.tri(inner[i], outer[j], outer[i], drift(inner[i], outer[j], outer[i])); g.tri(inner[i], inner[j], outer[j], drift(inner[i], inner[j], outer[j]));
+    }
+    inner = outer;
+  }
   yield;
 
   // ---- the turf lip: rounded over the edge, hanging lower in uneven scallops
@@ -224,8 +319,8 @@ export function* islandSteps(g: Geo, R: Outline, cx: number, cz: number, top: nu
   const size = Math.min(1, reach / 5);
   const scallop = (a: number) => 0.62 * Math.abs(Math.sin((a * lobes) / 2 + ph + 0.9 * Math.sin(a * 3 + ph2))) + 0.38 * Math.abs(Math.sin(a * lobes * 1.13 + ph2));
   const lipRing = (off: (s: number) => number, drop: (s: number) => number, shift = 0): V3[] => Array.from({ length: n }, (_, i) => {
-    const a = ((i + shift) / n) * Math.PI * 2, s = scallop(a), q = R(a) + off(s) * size + r.uniform(-0.012, 0.012);
-    return [cx + q * Math.cos(a), top - drop(s) * lip + r.uniform(-0.01, 0.01), cz + q * Math.sin(a)];
+    const a = ((i + shift) / n) * Math.PI * 2, s = scallop(a), q = E(a) + off(s) * size + r.uniform(-0.012, 0.012);
+    return [cx + q * Math.cos(a), top - sink(a) - drop(s) * lip + r.uniform(-0.01, 0.01), cz + q * Math.sin(a)];
   });
   const turf = [
     inner,
@@ -246,13 +341,13 @@ export function* islandSteps(g: Geo, R: Outline, cx: number, cz: number, top: nu
   }
   yield;
 
-  if (season === 'winter') snowRoll(g, new Rand(seed + 7001), R, cx, cz, top, lip, size, Math.round(n * 1.4), opts.keepOut);
+  if (season === 'winter') snowRoll(g, new Rand(seed + 7001), E, cx, cz, top, sink, lip, size, Math.round(n * 1.4), opts.keepOut);
 
   // ---- the core behind the boulders, so no gap shows the sky
   const core: V3[][] = [turf[turf.length - 1]];
   const small = Math.min(1, reach / 4);
   for (const [f, d] of [[0.9, 0.24], [0.76, 0.42], [0.52, 0.66], [0.2, 0.9]] as const) core.push(Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * Math.PI * 2, q = R(a) * f * r.uniform(0.95, 1.03);
+    const a = (i / n) * Math.PI * 2, q = (R(a) + shore(a) * (f > 0.7 ? 1 : 0.5)) * f * r.uniform(0.95, 1.03);
     return [cx + q * Math.cos(a), top - height * d * r.uniform(0.95, 1.05), cz + q * Math.sin(a)];
   }));
   for (let k = 0; k < core.length - 1; k++) for (let i = 0; i < n; i++) {
@@ -273,11 +368,11 @@ export function* islandSteps(g: Geo, R: Outline, cx: number, cz: number, top: nu
         if (k % 10 === 9) yield;
         const a = turn + ((k + r.uniform(-0.16, 0.16)) / count) * Math.PI * 2, k1 = r.uniform(0.82, 1.18);
         const tall = height * 0.19 * r.uniform(0.85, 1.35) * (tier === 3 ? 1.1 : 1);
-        const q = Math.max(0, R(a) * f - w * 0.42 * small);
+        const q = Math.max(0, (R(a) + shore(a) * [1, 0.8, 0.4, 0][tier]) * f - w * 0.42 * small);
         // the block is built facing +x, then turned to face off the island
         const block = new Geo(), ca = Math.cos(a), sa = Math.sin(a), y = top - height * d - r.uniform(-0.05, 0.08) * height;
         block.xf = ([x, yy, z]) => [cx + (q + x) * ca - z * sa, yy, cz + (q + x) * sa + z * ca];
-        boulder(block, r, [0, y, 0], [w * r.uniform(0.6, 0.8), tall, w * k1], r.choice(CLIFF_RAMPS), 16 + Math.floor(r.random() * 7), tier === 0 ? ceiling : Infinity);
+        boulder(block, r, [0, y, 0], [w * r.uniform(0.6, 0.8), tall, w * k1], r.choice(CLIFF_RAMPS), 16 + Math.floor(r.random() * 7), tier === 0 ? ceiling - sink(a) : Infinity);
         for (const [c, tris] of block.g) { const into = g.g.get(c); if (into) for (const v of tris) into.push(v); else g.g.set(c, tris); }
       }
     }
@@ -288,12 +383,13 @@ export function* islandSteps(g: Geo, R: Outline, cx: number, cz: number, top: nu
   const vines = opts.vines ?? 30, falls = Math.ceil(vines * 0.78);
   for (let k = 0; k < falls; k++) {
     if (k % 4 === 3) yield;
-    const a = ((k + r.uniform(-0.32, 0.32)) / falls) * Math.PI * 2, q = R(a) + 0.02;
+    const a = ((k + r.uniform(-0.32, 0.32)) / falls) * Math.PI * 2, q = E(a) + 0.02;
     const x = cx + q * Math.cos(a), z = cz + q * Math.sin(a), width = r.uniform(0.35, 1.35) * Math.min(1, 0.35 + reach / 9);
     const len = r.uniform(0.35, 1) * Math.min(3.4, height * 0.56);
     if (opts.keepOut?.(x, z)) continue;
-    ivyFall(g, r, [x, top, z], a, width, len, season);
+    ivyFall(g, r, [x, top - sink(a), z], a, width, len, season);
   }
+  if (opts.pillars !== 0 && opts.coast !== 0) { yield; yield* wildShore(g, wild, R, shore, sink, cx, cz, top, around, reach, season, opts); }
 
   // ---- the rim: loose stones, tufts and small flowers, never tall enough to hide what stands behind
   const at = (a: number, f: number): [number, number] => [cx + R(a) * f * Math.cos(a), cz + R(a) * f * Math.sin(a)];
@@ -310,14 +406,14 @@ export function* islandSteps(g: Geo, R: Outline, cx: number, cz: number, top: nu
   if (opts.rim === false) return;
   yield;
   const blades = [G3, LIP, mixHex(G3, '#4d7a33', 0.45), G2];
-  const petals = season === 'winter' ? ['#fdfaf0', '#fdfaf0', '#e7b3c4'] : season === 'autumn' ? ['#f0b64a', '#e98a4a', '#fff1d8', '#c77fa8'] : ['#fffaf0', '#ffd257', '#f59ab4', '#b59ae0', '#fffaf0'];
+  const petals = season === 'autumn' ? ['#f0b64a', '#e98a4a', '#fff1d8', '#c77fa8'] : season === 'spring' ? ['#fffaf0', '#ffd257', '#f59ab4', '#ffd257'] : ['#fffaf0', '#8fa6ea', '#f59ab4', '#b59ae0', '#fffaf0'];
   const spots = Math.round(around / (0.62 * (opts.rim ?? 1)));
   for (let k = 0; k < spots; k++) {
     if (k % 24 === 23) yield;
     const a = ((k + r.uniform(-0.4, 0.4)) / spots) * 6.283, [x, z] = at(a, near + r.uniform(-0.01, 0.03) * Math.min(1, 4 / reach)), roll = r.random();
     if (opts.keepOut?.(x, z) || roll > 0.8) continue;
     grassTuft(g, r, [x, top - 0.01, z], r.uniform(0.12, 0.26), blades);
-    if (roll > (season === 'winter' ? 0.14 : 0.42)) continue;
+    if (roll > { spring: 0.42, summer: 0.36, autumn: 0.16, winter: 0 }[season]) continue;
     const color = r.choice(petals), m = 2 + Math.floor(r.random() * 4);
     for (let i = 0; i < m; i++) {
       const c: V3 = [x + r.uniform(-0.2, 0.2), top + r.uniform(0.07, 0.2), z + r.uniform(-0.2, 0.2)];

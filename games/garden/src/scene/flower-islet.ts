@@ -1,5 +1,5 @@
 // The Lv3 flower islet's four planting beds and everything around them: a low plank frame round each bed, a stone
-// cross path, a bean trellis, a scarecrow, a work table and a rope-linked rim. Built around the islet's own origin.
+// cross path, a gourd trellis, a scarecrow, a work table and a rope-linked rim. Built around the islet's own origin.
 import { ISLET_BEDS_LV3, isletOutline, isletScale } from '../islands';
 import { Geo, P, Rand, lantern, type V3 } from './artisan';
 import { ivyLeaf, mixHex, starFlower } from './island-mesh';
@@ -60,32 +60,48 @@ function scarecrow(g: Geo, r: Rand, x: number, z: number) {
   g.cyl(at(0, .995), at(.004, 1.02), .245, STRAW[1], 12, .225); g.cyl(at(0, 1.02), at(.02, 1.17), .145, STRAW[0], 10, .085); g.cyl(at(0, 1.02), at(0, 1.055), .149, '#c65a48', 10, .142);
 }
 
+/** A small striped gourd hanging from (x, y, z). */
+function gourd(g: Geo, x: number, y: number, z: number, s: number, tone: string, rib: string) {
+  g.cyl([x, y, z], [x, y - .07, z], .009, '#5d7a3c', 4);
+  for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283; g.ell(x + Math.cos(a) * s * .48, y - .07 - s * .82, z + Math.sin(a) * s * .48, s * .56, s * .84, s * .56, k % 2 ? tone : rib, 7, 5); }
+  g.cyl([x, y - .1, z], [x, y - .06, z], .02, '#6f8a45', 5, .012);
+}
+
+/** The climbing frame: two stout posts with a pole lashed across, rungs and strings, and a gourd vine over all of it. */
 function trellis(g: Geo, r: Rand, a: [number, number], b: [number, number]) {
-  const winter = plantingSeason() === 'winter', H = 1.18, n = 5;
+  const season = plantingSeason(), H = 1.62, n = 7;
   const p = (t: number, y: number, off = 0): V3 => {
     const dx = b[0] - a[0], dz = b[1] - a[1], d = Math.hypot(dx, dz) || 1;
     return [a[0] + dx * t - dz / d * off, y, a[1] + dz * t + dx / d * off];
   };
-  for (let k = 0; k <= n; k++) g.cyl(p(k / n, 0), p(k / n, k % n ? H - .05 : H), k % n ? .016 : .038, k % n ? P.woodmid : P.wooddark, 6);
-  for (const y of [.3, .62, .94]) g.cyl(p(0, y), p(1, y), .016, P.woodmid, 5);
-  g.cyl(p(-.04, H), p(1.04, H), .034, P.woodmid, 6);
-  if (winter) return;
-  const leaves = ['#5f9a41', '#74ab4b', '#4d8539', '#86b957'];
+  for (const t of [0, 1]) {
+    const [x, , z] = p(t, 0); g.box(x, 0, z, .17, .06, .17, P.stone);
+    g.cyl(p(t, 0), p(t, H + .16), .052, P.woodmid, 8, .044); g.ell(x, H + .16, z, .046, .025, .046, P.woodlight, 8, 4);
+    g.cyl(p(t, .02, -.26), p(t, .78, -.02), .026, P.wood, 6); // a prop behind each post
+    for (const y of [H - .035, H, H + .035]) g.lathe(x, y, z, [[.05, -.012], [.064, 0], [.05, .012]], P.rope, 9);
+  }
+  g.cyl(p(-.07, H, .05), p(1.07, H + .01, .05), .042, P.woodlight, 7); g.cyl(p(-.05, .84, .045), p(1.05, .85, .045), .03, P.woodmid, 7); g.cyl(p(-.05, .2, .045), p(1.05, .2, .045), .026, P.woodmid, 7);
+  for (let k = 1; k < n; k++) g.cyl(p(k / n, .02, .03), p(k / n + r.uniform(-.01, .01), H, .03), .014, k % 2 ? P.woodlight : P.woodmid, 5);
+  for (const y of [.52, 1.12, 1.38]) g.cyl(p(0, y, .03), p(1, y + r.uniform(-.02, .02), .03), .011, P.rope, 4);
+  // Young vines climb in spring, flower and set fruit in summer, and hang heavy and yellowing in autumn; in
+  // winter the frame is simply green.
+  const leaves = { spring: ['#7fb452', '#74a94b', '#90c062'], summer: ['#5f9a41', '#6da548', '#4d8539', '#7cb352'], autumn: ['#b59a42', '#8f9142', '#c4a950', '#7f9a45'], winter: ['#6a934e', '#78a05a', '#5f8847'] }[season];
+  const stem = '#5d8a3c', off = .1, height = season === 'spring' ? .62 : 1;
   for (let k = 0; k <= n * 2; k++) {
-    // each vine wanders up its string, thick with leaves, with yellow flowers and hanging beans
-    const t0 = k / (n * 2), top = r.uniform(.78, 1.14), turn = r.uniform(0, 6);
-    let last = p(t0, .02);
-    for (let i = 1; i <= 9; i++) {
-      const y = top * i / 9, q = p(Math.min(1, Math.max(0, t0 + Math.sin(turn + i * .9) * .045)), y, Math.cos(turn + i) * .025);
-      g.cyl(last, q, .008, '#5d8a3c', 3); last = q;
-      for (let j = 0; j < 4; j++) {
-        const s = r.choice([-1, 1, 1]), w = r.uniform(0, 6.283);
-        ivyLeaf(g, [q[0] + Math.cos(w) * .05, q[1] + r.uniform(-.05, .05), q[2] + s * r.uniform(.03, .08)], [Math.cos(w), -.45, Math.sin(w) * .4], [0, .35, s], r.uniform(.1, .15), r.choice(leaves), r.choice(leaves));
+    const t0 = k / (n * 2), top = Math.min(H + .1, r.uniform(1.3, 1.78)) * height, turn = r.uniform(0, 6);
+    let last = p(t0, .02, off * .5);
+    for (let i = 1; i <= 11; i++) {
+      const q = p(Math.min(1.02, Math.max(-.02, t0 + Math.sin(turn + i * .8) * .05)), top * i / 11, off * .6 + Math.cos(turn + i) * .025);
+      g.cyl(last, q, .01, stem, 4); last = q;
+      for (let j = 0; j < 3; j++) {
+        const w = r.uniform(0, 6.283), s = r.random() < .72 ? 1 : -1, c = r.choice(leaves);
+        ivyLeaf(g, [q[0] + Math.cos(w) * .07, q[1] + r.uniform(-.06, .06), q[2] + s * r.uniform(.03, .1)], [Math.cos(w) * .8, -.6, Math.sin(w) * .3], [0, .4, s], r.uniform(.13, .2), c, mixHex(c, '#ffffff', .1));
       }
-      if (i > 2 && r.random() < .3) starFlower(g, r, [q[0], q[1], q[2] + .12], [r.uniform(-.3, .3), .2, 1], .055, '#ffd257', '#e2932f');
-      if (i > 3 && r.random() < .35) { const x = q[0] + r.uniform(-.05, .05); g.cyl([x, q[1], q[2] + .09], [x + .015, q[1] - .17, q[2] + .1], .016, '#8dbb4e', 5, .006); }
+      if (i > 2 && r.random() < (season === 'summer' ? .3 : season === 'spring' ? .14 : 0)) starFlower(g, r, [q[0], q[1], q[2] + .13], [r.uniform(-.3, .3), .2, 1], r.uniform(.07, .09), '#ffd23f', '#e2932f');
     }
   }
+  const fruit: [number, number, number][] = season === 'spring' || season === 'winter' ? [] : [[.09, 1.02, .085], [.24, 1.5, .08], [.36, .76, .1], [.5, 1.22, .09], [.63, .68, .095], [.74, 1.48, .085], [.9, 1.02, .1]];
+  for (const [t, y, s] of fruit) { const [x, , z] = p(t, 0, .15), k = season === 'summer' ? .85 : 1.1; gourd(g, x, y, z, s * k, ...(season === 'summer' ? ['#e9b93f', '#d9c04e'] : ['#e58a34', '#d97a2a']) as [string, string]); }
 }
 
 /** A plank table with a crate of roots, a stack of pots and a watering can beneath. Faces the middle of the islet. */
@@ -118,7 +134,7 @@ export function flowerIsletGarden(g: Geo): { x: number; z: number } {
   paveStones(g, r, walk);
 
   scarecrow(g, r, ...rim(-2.02, .62));
-  trellis(g, r, rim(-1.5, .42), rim(-.98, .42));
+  trellis(g, new Rand(506), [.12, -2.66], [1.78, -2.58]);
   workTable(g, r, ...rim(3.1, .5));
   // Stone posts and a slack rope round the open front, flowers heaped at their feet.
   let last: [number, number] | null = null;
@@ -134,8 +150,7 @@ export function flowerIsletGarden(g: Geo): { x: number; z: number } {
     }
     last = [x, z];
   }
-  for (const a of [-1.72, -.78, -2.78]) { const [x, z] = rim(a, .3); leafyBush(g, r, [x, .13, z], [.24, .19, .22], undefined, [colors[0], mixHex('#f28fae', '#ffffff', .2)], 1.1); }
+  for (const a of [-1.85, -.62, -2.78]) { const [x, z] = rim(a, .3); leafyBush(g, r, [x, .13, z], [.24, .19, .22], undefined, [colors[0], mixHex('#f28fae', '#ffffff', .2)], 1.1); }
   const [x, z] = [hx + .42, -hx - .12]; lantern(g, x, z, 0, .72);
-  const [bx, bz] = rim(-2.2, .42); lantern(g, bx, bz, 0, .6);
   return { x, z };
 }

@@ -60,30 +60,6 @@
     "preview": null
   },
   {
-    "id": "farm/barn",
-    "name": "barn",
-    "category": "farm",
-    "file": "games/garden/public/models/farm/barn.glb",
-    "game_path": "games/garden/public/models/farm/barn.glb",
-    "status": "inventory",
-    "license": "own-work",
-    "bytes": 1190580,
-    "source": "Yongkang's own AI-generated model (stated in games/garden/src/scene model-cache.ts, world.ts, farm-scene.ts); loaded by the game",
-    "preview": null
-  },
-  {
-    "id": "farm/coop",
-    "name": "coop",
-    "category": "farm",
-    "file": "games/garden/public/models/farm/coop.glb",
-    "game_path": "games/garden/public/models/farm/coop.glb",
-    "status": "inventory",
-    "license": "own-work",
-    "bytes": 1198932,
-    "source": "Yongkang's own AI-generated model (stated in games/garden/src/scene model-cache.ts, world.ts, farm-scene.ts); loaded by the game",
-    "preview": null
-  },
-  {
     "id": "farm/cow",
     "name": "cow",
     "category": "farm",
@@ -116,18 +92,6 @@
     "status": "inventory",
     "license": "own-work",
     "bytes": 1201164,
-    "source": "Yongkang's own AI-generated model (stated in games/garden/src/scene model-cache.ts, world.ts, farm-scene.ts); loaded by the game",
-    "preview": null
-  },
-  {
-    "id": "farm/pigsty",
-    "name": "pigsty",
-    "category": "farm",
-    "file": "games/garden/public/models/farm/pigsty.glb",
-    "game_path": "games/garden/public/models/farm/pigsty.glb",
-    "status": "inventory",
-    "license": "own-work",
-    "bytes": 1178416,
     "source": "Yongkang's own AI-generated model (stated in games/garden/src/scene model-cache.ts, world.ts, farm-scene.ts); loaded by the game",
     "preview": null
   },

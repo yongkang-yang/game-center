@@ -1,12 +1,13 @@
 // The finished Lv3 manor's flower garden: a rose arch, a cherry tree, a bench, a broad winding path over a small lawn,
 // and flower borders planted in big single-colour groups. Built around its own origin; the props the dog walks around
 // come from the shared island rules.
+import { seasonProgress } from './seasons';
 import { GARDEN_ISLET_WALK } from '../island-placement';
 import { GARDEN_ISLET_PROPS as AT, gardenIsletOutline } from '../islands';
 import { Geo, P, Rand, lantern, type V3 } from './artisan';
 import * as art from './scenery';
 import { boulder, FIELD_STONE, IVY, ivyLeaf, mixHex, starFlower } from './island-mesh';
-import { flowerClump, layPath, leafyBush, paveStones, type PavingStone } from './planting';
+import { flower, flowerClump, layPath, leafyBush, paveStones, plantingSeason, plumeGrass, type PavingStone } from './planting';
 import type { Season } from './scenery';
 import { CHERRY, speciesTree } from './species-trees';
 
@@ -43,30 +44,34 @@ function delphinium(g: Geo, r: Rand, x: number, z: number, h: number, color: str
 
 /** One planted group: a bank of leaves carrying many flowers of the same kind and colour. */
 export type BorderGroup = { x: number; z: number; s: number; kind: 'spires' | 'hydrangea' | 'roses' | 'daisies'; color: string };
-export function plant(g: Geo, r: Rand, p: BorderGroup, winter: boolean) {
-  // hydrangea heads dry on the bush and stand all winter
-  const { x, z, s } = p, color = winter && p.kind === 'hydrangea' ? mixHex(p.color, '#b8946c', .72) : p.color;
+export function plant(g: Geo, r: Rand, p: BorderGroup) {
+  const season = plantingSeason(), winter = season === 'winter';
+  // hydrangeas bud green in spring and flush antique rose in autumn; shrubs only keep their leaves in winter
+  const { x, z, s } = p, color = p.kind !== 'hydrangea' ? p.color : season === 'autumn' ? mixHex(p.color, '#a8606c', .55) : season === 'spring' ? '#bfd493' : p.color;
   if (p.kind === 'daisies') {
     for (let k = 0; k < 8; k++) { const a = k * 2.4, q = .34 * s * Math.sqrt((k + .3) / 8); flowerClump(g, r, x + Math.cos(a) * q, z + Math.sin(a) * q, 0, 1.15 * s, color, 'daisy'); }
     return;
   }
   if (p.kind === 'spires') {
     leafyBush(g, r, [x, .08 * s, z], [.34 * s, .17 * s, .28 * s], LEAF[0], [], .7);
-    if (!winter) for (let k = 0; k < 9; k++) { const a = k * 2.4, q = .3 * s * Math.sqrt((k + .2) / 9); delphinium(g, r, x + Math.cos(a) * q * 1.15, z + Math.sin(a) * q, s * (.86 - q * .9 + r.uniform(-.06, .06)), k % 4 ? color : mixHex(color, '#ffffff', .25)); }
+    // tulips before the delphiniums, silvergrass after them
+    if (season === 'spring') for (let k = 0; k < 14; k++) { const a = k * 2.4, q = .34 * s * Math.sqrt((k + .3) / 14); flower(g, r, x + Math.cos(a) * q * 1.1, .1 * s, z + Math.sin(a) * q, r.uniform(.2, .3) * s, 'cup', k % 4 ? color : mixHex(color, '#ffffff', .4)); }
+    else if (season === 'autumn') for (const [dx, dz] of [[-.13, .02], [.14, -.05], [.02, .14]]) plumeGrass(g, r, x + dx * s, .06 * s, z + dz * s, r.uniform(.6, .78) * s, 5);
+    else if (season === 'summer') for (let k = 0; k < 9; k++) { const a = k * 2.4, q = .3 * s * Math.sqrt((k + .2) / 9); delphinium(g, r, x + Math.cos(a) * q * 1.15, z + Math.sin(a) * q, s * (.86 - q * .9 + r.uniform(-.06, .06)), k % 4 ? color : mixHex(color, '#ffffff', .25)); }
     return;
   }
   const high = p.kind === 'roses' ? .27 : .24, rad: V3 = [.36 * s, high * s, .32 * s];
   leafyBush(g, r, [x, high * .75 * s, z], rad, LEAF[p.kind === 'roses' ? 1 : 2], [], .8);
-  if (winter && p.kind === 'roses') return;
-  const n = p.kind === 'roses' ? 15 : 11;
+  if (winter) return;
+  const n = p.kind === 'roses' ? { spring: 6, summer: 15, autumn: 5 }[season] : 11, open = season === 'spring' ? .62 : 1;
   for (let k = 0; k < n; k++) {
     // spread over the upper half, the way real heads crowd the top of a bush
     const y = 1 - (k + .5) / n * .92, a = k * 2.399963 + r.uniform(-.2, .2), q = Math.sqrt(1 - y * y), d: V3 = [q * Math.cos(a), y, q * Math.sin(a)];
     const c: V3 = [x + d[0] * rad[0] * 1.02, high * .75 * s + d[1] * rad[1] * 1.06, z + d[2] * rad[2] * 1.02];
-    if (p.kind === 'roses') rose(g, r, c, [d[0], d[1] + .35, d[2]], r.uniform(.075, .1) * s, color);
+    if (p.kind === 'roses') rose(g, r, c, [d[0], d[1] + .35, d[2]], r.uniform(.075, .1) * s * open, color);
     else {
-      const w = r.uniform(.105, .135) * s, deep = mixHex(color, '#5a3f86', .35), base = k % 3 ? color : mixHex(color, '#f3b4d6', .3);
-      art.lobe(g, r, c, [w, w * .82, w], [deep, mixHex(base, deep, .45), base, mixHex(base, '#ffffff', .22), mixHex(base, '#ffffff', .42)], .13, .7);
+      const w = r.uniform(.105, .135) * s * open, deep = mixHex(color, '#5a3f86', .35), base = k % 3 ? color : mixHex(color, '#f3b4d6', .3), pale = '#ffffff';
+      art.lobe(g, r, c, [w, w * .82, w], [deep, mixHex(base, deep, .45), base, mixHex(base, pale, .22), mixHex(base, pale, .42)], .13, .7);
     }
   }
 }
@@ -90,8 +95,8 @@ export function gardenIslet(season: Season, leaves: string[]) {
   const ground = new Geo(), detail = new Geo(), r = new Rand(23), winter = season === 'winter';
   art.island(ground, gardenIsletOutline, 0, 0, 0, 3.2, 23, season, { vines: 12, pillars: 10, stones: 16,
     keepOut: (x, z) => Math.hypot(x + 1.05, z - 2.95) < .95 }); // the bridge landing stays open
-  speciesTree(detail, r, { kind: 'sakura', season, leaves: CHERRY, stage: 2, size: .96, at: [AT.sakura.x, 0, AT.sakura.z] });
-  art.tree(detail, r, AT.tree.x, AT.tree.z, .34, leaves, winter);
+  speciesTree(detail, r, { kind: 'sakura', progress: seasonProgress(), season, leaves: CHERRY, stage: 2, size: .96, at: [AT.sakura.x, 0, AT.sakura.z] });
+  art.tree(detail, r, AT.tree.x, AT.tree.z, .34, leaves);
 
   // From the bridge landing, over the lawn, up one step and under the arch.
   const walk: PavingStone[] = [];
@@ -111,7 +116,7 @@ export function gardenIslet(season: Season, leaves: string[]) {
       const u = r.uniform(0, 6.283), v = r.uniform(-.21, .21), out: V3 = [Math.cos(u), Math.sin(u) * .7, v * 4], q = r.uniform(.07, .13);
       ivyLeaf(detail, [vx + Math.cos(u) * q, vy + Math.sin(u) * q, az + v], [r.uniform(-.6, .6), -.7, r.uniform(-.5, .5)], out, r.uniform(.1, .16), r.choice(IVY[season]), r.choice(IVY[season]));
     }
-    if (winter) continue;
+    if (winter || season === 'spring' && k % 2 || season === 'autumn' && k % 4) continue; // the climber opens in spring and fades out in autumn
     for (const s of [-1, 1]) for (let i = 0; i < 2; i++) if (s > 0 || i) rose(detail, r, [vx + r.uniform(-.1, .1), vy + r.uniform(-.07, .09), az + s * r.uniform(.2, .25)], [(vx - mid) * .5 + r.uniform(-.3, .3), .25, s], r.uniform(.07, .105), r.choice(roses));
   }
   for (const s of [-1, 1]) leafyBush(detail, r, [mid + s * (half + .1), .14, az + .05], [.24, .2, .26], LEAF[1], winter ? [] : [ROSE, WHITE], 1.1);
@@ -126,13 +131,13 @@ export function gardenIslet(season: Season, leaves: string[]) {
   }
   detail.transformSince(mark, ([x, y, z]) => [bx + x * ca - z * sa, y, bz + x * sa + z * ca]);
 
-  for (const b of BORDERS) plant(detail, r, b, winter);
+  for (const b of BORDERS) plant(detail, r, b);
   for (const [x, z, s] of [[-2.0, .78, .15], [-2.45, 2.02, .2], [2.28, -.35, .16], [.78, 1.92, .17], [2.32, 2.0, .2], [-2.05, -1.55, .17], [.92, -2.0, .14]] as const) {
     boulder(detail, r, [x, s * .3, z], [s * 1.2, s * .85, s], FIELD_STONE, 16);
     boulder(detail, r, [x + s * 1.35, s * .14, z + s * .5], [s * .6, s * .45, s * .55], FIELD_STONE, 12);
   }
   // a few daisies loose in the lawn, never in groups
-  if (!winter) for (let k = 0; k < 26; k++) {
+  if (season === 'spring' || season === 'summer') for (let k = 0; k < 26; k++) {
     const a = r.uniform(0, 6.283), q = 2.1 * Math.sqrt(r.random()), x = Math.cos(a) * q, z = Math.sin(a) * q;
     if (walk.some(s => Math.hypot(s.x - x, s.z - z) < .34)) continue;
     detail.cyl([x, 0, z], [x, .07, z], .005, LEAF[2], 3); starFlower(detail, r, [x, .075, z], [r.uniform(-.3, .3), 1, .2], .034, r.choice([WHITE, WHITE, GOLD]));

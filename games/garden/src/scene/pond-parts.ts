@@ -8,7 +8,6 @@ import { boulder, FIELD_STONE, grassTuft, mixHex } from './island-mesh';
 import { BED, FOLIAGE, flowerClump, plantingSeason } from './planting';
 import { GRASS_BY_SEASON, type Ramp } from './scenery';
 import { surface } from './surface';
-import { limb } from './wood';
 
 const TAU = Math.PI * 2;
 export type ToWater = (x: number, z: number) => { x: number; z: number };
@@ -36,39 +35,18 @@ const CAUSTIC = `
   }`;
 const worldVarying = (vertex: string) => 'varying vec3 vPondW;\n' + vertex.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPondW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
 
-/** The water stands lower in winter and leaves a belt of the bed dry. */
-export const pondLevel = () => plantingSeason() === 'winter' ? -.185 : .17;
-/** The sloping bed as rings of points, bank first; shared by the basin and by the winter waterline. */
-function contours(to: ToWater, top: number, bottom: number, steps: number) {
+/** The inside of the basin, drawn through the opening the lid cuts: a sloping bed as rings of points, bank first. */
+export function pondBasin(to: ToWater, top: number, bottom: number, steps: number): Mesh {
+  const pos: number[] = [], col: number[] = [], index: number[] = [], c = new Color();
   // the deeper contours round off the bays of the bank, so the slope has no hard folds
   const reach = range(steps).map(k => { const p = to(Math.cos(k / steps * TAU), Math.sin(k / steps * TAU)); return Math.hypot(p.x, p.z); });
   const soft = reach.map((own, k) => { let sum = 0, all = 0; for (let j = -Math.round(steps * .12); j <= steps * .12; j++) { const w = Math.cos(j / (steps * .12) * 1.4) + .02; sum += Math.log(reach[(k + j + steps) % steps]) * w; all += w; } return Math.min(own * 1.25, Math.exp(sum / all)); });
   const bed = (k: number, q: number) => { const i = k % steps, a = i / steps * TAU, own = reach[i] * q, w = Math.max(0, Math.min(1, (q - .72) / .28)), d = Math.min(own * w + soft[i] * q * (1 - w), reach[i] * (.55 + .45 * q)); return { x: Math.cos(a) * d, z: Math.sin(a) * d }; };
-  return BED_PROFILE.map(([t], i) => range(steps + 1).map(k => {
-    const a = k / steps * TAU, wave = t > .3 && t < .98 ? .035 * Math.sin(a * 3 + i) + .025 * Math.sin(a * 7 + i * 2) : 0, q = t + wave * .6;
-    const p = bed(k, q), d = Math.min(1, BED_PROFILE[i][1] + (i && t ? .03 * Math.sin(a * 5 + i * 1.7) * Math.min(1, t * 2) : 0));
-    return { x: p.x, y: top - Math.max(0, d) * (top - bottom), z: p.z, a, t, d };
-  }));
-}
-/** Where the bed comes out of the water, from the middle at angle `a` (pond-local metres). */
-export function waterline(to: ToWater, top: number, bottom: number, water: number, steps = 84) {
-  const rings = contours(to, top, bottom, steps), reach = range(steps).map(k => {
-    const i = Math.max(1, rings.findIndex(ring => ring[k].y <= water)), p = rings[i - 1][k], q = rings[i][k], u = Math.max(0, Math.min(1, (p.y - water) / (p.y - q.y || 1)));
-    return Math.hypot(p.x + (q.x - p.x) * u, p.z + (q.z - p.z) * u);
-  });
-  // the basins reach far out from a centre near their north bank, so round the line off where the reach changes fast
-  const near = (k: number, j: number) => Math.min(reach[(k + j + steps) % steps], reach[k] * 1.3), full = reach.map((_, k) => Math.max(near(k, -1), reach[k], near(k, 1)));
-  const eased = full.map((_, k) => Math.exp([-3, -2, -1, 0, 1, 2, 3].reduce((sum, j) => sum + Math.log(full[(k + j + steps) % steps]) * (4 - Math.abs(j)), 0) / 16));
-  return (a: number) => { const at = ((a / TAU % 1 + 1) % 1) * steps, k = Math.floor(at), f = at - k; return eased[k % steps] * (1 - f) + eased[(k + 1) % steps] * f; };
-}
-
-/** The inside of the basin, drawn through the opening the lid cuts. */
-export function pondBasin(to: ToWater, top: number, bottom: number, steps: number): Mesh {
-  const pos: number[] = [], col: number[] = [], index: number[] = [], c = new Color(), winter = plantingSeason() === 'winter';
-  const tones: [number, Color][] = (winter ? [[0, '#c9b489'], [.17, '#bba377'], [.32, '#a8966c'], [.42, '#8fa391'], [.62, '#5f9298'], [.85, '#437c8b'], [1, '#386f80']]
-    : [[0, '#d9c79a'], [.17, '#e3d6ac'], [.32, '#b9d8b8'], [.42, '#85cdc0'], [.62, '#4aaeb6'], [.85, '#2c869f'], [1, '#246f8d']]).map(([d, tone]) => [d as number, new Color(tone as string)]);
-  for (const [i, ring] of contours(to, top, bottom, steps).entries()) for (const [k, { x, y, z, a, t, d }] of ring.entries()) {
-    pos.push(x, y, z);
+  const tones: [number, Color][] = [[0, '#d9c79a'], [.17, '#e3d6ac'], [.32, '#b9d8b8'], [.42, '#85cdc0'], [.62, '#4aaeb6'], [.85, '#2c869f'], [1, '#246f8d']].map(([d, tone]) => [d as number, new Color(tone as string)]);
+  for (const [i, [t]] of BED_PROFILE.entries()) for (const k of range(steps + 1)) {
+    const a = k / steps * TAU, wave = t > .3 && t < .98 ? .035 * Math.sin(a * 3 + i) + .025 * Math.sin(a * 7 + i * 2) : 0;
+    const p = bed(k, t + wave * .6), d = Math.min(1, BED_PROFILE[i][1] + (i && t ? .03 * Math.sin(a * 5 + i * 1.7) * Math.min(1, t * 2) : 0));
+    pos.push(p.x, top - Math.max(0, d) * (top - bottom), p.z);
     const j = Math.max(1, tones.findIndex(([at]) => at >= d)), [d0, c0] = tones[j - 1], [d1, c1] = tones[j];
     c.lerpColors(c0, c1, Math.max(0, Math.min(1, (d - d0) / (d1 - d0)))).multiplyScalar(1 + .035 * Math.sin(a * 11 + i * 3) * Math.min(1, t * 1.5)); col.push(c.r, c.g, c.b);
     if (i && k) { const n = i * (steps + 1) + k; index.push(n - steps - 2, n, n - 1, n - steps - 2, n - steps - 1, n); }
@@ -76,27 +54,21 @@ export function pondBasin(to: ToWater, top: number, bottom: number, steps: numbe
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setAttribute('color', new Float32BufferAttribute(col, 3)); g.setIndex(index); g.computeVertexNormals();
   const m = new MeshStandardMaterial({ vertexColors: true, roughness: .92, side: g.getAttribute('normal').getY(steps * 4) > 0 ? undefined : BackSide, depthFunc: AlwaysDepth, stencilWrite: true, stencilRef: 1, stencilFunc: EqualStencilFunc });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uTime = gpu.time; sh.uniforms.uDay = gpu.day; sh.uniforms.uSnow = snowOnGround; sh.uniforms.uLevel = { value: pondLevel() };
+    sh.uniforms.uTime = gpu.time; sh.uniforms.uDay = gpu.day;
     sh.vertexShader = worldVarying(sh.vertexShader);
-    sh.fragmentShader = `uniform float uTime, uDay, uSnow, uLevel; varying vec3 vPondW;${CAUSTIC}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = `uniform float uTime, uDay; varying vec3 vPondW;${CAUSTIC}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float net = clamp(pondNet(vPondW.xz * 2.1 + 40.0, uTime * .42), 0.0, 1.0);
-      diffuseColor.rgb *= 1.0 + net * .5 * uDay * smoothstep(-.62, -.05, vPondW.y - .06) * (1.0 - smoothstep(-.02, .01, vPondW.y - uLevel));
-      // the dry belt: wet mud by the water, with the lines the falling water left, and paler silt above
-      float dry = vPondW.y - uLevel, grit = .5 + .5 * sin(vPondW.x * 23.0 + 3.0 * sin(vPondW.z * 17.0)) * sin(vPondW.z * 29.0 + 2.0 * sin(vPondW.x * 13.0));
-      float bare = smoothstep(-.012, .004, dry);
-      diffuseColor.rgb *= 1.0 - bare * (.42 * (1.0 - smoothstep(.0, .075, dry + grit * .02)) + .16 * smoothstep(.55, .95, sin(dry * 95.0 + grit * 1.4)) + .07 * grit);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .95), smoothstep(.03, .07, dry + grit * .03) * smoothstep(.3, .55, uSnow));`);
+      diffuseColor.rgb *= 1.0 + net * .5 * uDay * smoothstep(-.62, -.05, vPondW.y - .06);`);
   };
   const mesh = new Mesh(g, m); mesh.receiveShadow = true;
   return mesh;
 }
 
 /** The surface: `shore` runs from 1 at the edge to 0 about half a metre out. */
-export function pondSurface(to: ToWater, steps: number, edge?: (a: number) => number): BufferGeometry {
+export function pondSurface(to: ToWater, steps: number): BufferGeometry {
   const pos: number[] = [], shore: number[] = [], index: number[] = [], rings = [1, .97, .93, .87, .78, .6, .3, 0];
   for (const [i, t] of rings.entries()) for (const k of range(steps + 1)) {
-    const a = k / steps * TAU, e = to(Math.cos(a), Math.sin(a)); let p = to(Math.cos(a) * t, Math.sin(a) * t);
-    if (edge) { const q = Math.min(edge(a), Math.hypot(e.x, e.z) * .985); e.x = Math.cos(a) * q; e.z = Math.sin(a) * q; p = { x: e.x * t, z: e.z * t }; }
+    const a = k / steps * TAU, e = to(Math.cos(a), Math.sin(a)), p = to(Math.cos(a) * t, Math.sin(a) * t);
     pos.push(p.x, 0, p.z); shore.push(Math.max(0, 1 - Math.hypot(e.x - p.x, e.z - p.z) / .55));
     if (i && k) { const n = i * (steps + 1) + k; index.push(n - steps - 2, n - 1, n, n - steps - 2, n, n - steps - 1); }
   }
@@ -186,7 +158,7 @@ export function blade(g: Geo, base: V3, tip: V3, bow: V3, width: number, tone: s
   for (const k of range(2)) g.softPoly([edge(k * .38, w[k], -1), edge(k * .38, w[k], 1), edge((k + 1) * .38, w[k + 1], 1), edge((k + 1) * .38, w[k + 1], -1)], k ? tone : dark, n);
   g.softPoly([edge(.76, w[2], -1), edge(.76, w[2], 1), edge(.94, width * .42, 1), at(1), edge(.94, width * .42, -1)], tone, n);
 }
-const reedTones = { spring: ['#7fa84a', '#5f8c3c'], summer: ['#6d9a42', '#4f7d38'], autumn: ['#b9a04c', '#8f8440'], winter: ['#b7a878', '#94865f'] } as const;
+const reedTones = { spring: ['#7fa84a', '#5f8c3c'], summer: ['#6d9a42', '#4f7d38'], autumn: ['#b9a04c', '#8f8440'], winter: ['#6f9a4c', '#54803f'] } as const;
 /** A stand of cattails: arching leaves with a few brown heads above them. */
 export function cattails(g: Geo, r: Rand, x: number, z: number, foot: number, water: number, n = 5) {
   const [light, dark] = reedTones[plantingSeason()];
@@ -216,12 +188,12 @@ export function iris(g: Geo, r: Rand, x: number, y: number, z: number, tone: str
 
 /** One lily pad: a notched disc with pale veins and a lifted, darker rim. */
 function lilyPad(g: Geo, r: Rand, x: number, y: number, z: number, s: number) {
-  const season = plantingSeason(), base = season === 'winter' ? r.choice(['#8b7440', '#7d7c46', '#a07a45']) : r.random() < .1 || season === 'autumn' && r.random() < .5 ? '#8d9a48' : r.choice(['#5f9a4a', '#6ea853', '#558f47']), n = 14, turn = r.uniform(0, TAU), gap = .34;
+  const season = plantingSeason(), base = r.random() < .1 || season === 'autumn' && r.random() < .5 ? '#8d9a48' : r.choice(['#5f9a4a', '#6ea853', '#558f47']), n = 14, turn = r.uniform(0, TAU), gap = .34;
   const pt = (k: number, q: number, up: number): V3 => { const a = turn + gap + (TAU - gap * 2) * k / n; return [x + Math.cos(a) * s * q, y + up, z + Math.sin(a) * s * q * .96]; };
   for (const k of range(n)) {
-    const tone = k % 2 ? base : mixHex(base, season === 'winter' ? '#c9a868' : '#c8dc82', .22);
+    const tone = k % 2 ? base : mixHex(base, '#c8dc82', .22);
     g.tri([x, y, z], pt(k + 1, .82, .004), pt(k, .82, .004), tone);
-    g.quad(pt(k, .82, .004), pt(k + 1, .82, .004), pt(k + 1, 1, .018 + (k + 1) % 3 * .006), pt(k, 1, .018 + k % 3 * .006), mixHex(base, season === 'winter' ? '#5a4026' : '#2f5f35', season === 'winter' ? .4 : .2));
+    g.quad(pt(k, .82, .004), pt(k + 1, .82, .004), pt(k + 1, 1, .018 + (k + 1) % 3 * .006), pt(k, 1, .018 + k % 3 * .006), mixHex(base, '#2f5f35', .2));
   }
 }
 /** An open water lily: three rings of pointed petals round a gold heart. */
@@ -233,32 +205,16 @@ function waterLily(g: Geo, r: Rand, x: number, y: number, z: number, s: number, 
   }
   g.ell(x, y + .3 * s, z, .16 * s, .13 * s, .16 * s, P.gold, 7, 4);
 }
-/** What a lotus leaves standing: stems that have bent over, a crumpled leaf hanging from some, a seed head on others. */
-export function lotusRemains(g: Geo, r: Rand, x: number, z: number, water: number, n: number, ok: (x: number, z: number) => boolean) {
-  for (let k = 0, tries = 0; k < n && tries < 40; tries++) {
-    const a = r.uniform(0, TAU), q = r.uniform(.05, .42), px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q; if (!ok(px, pz)) continue;
-    const h = r.uniform(.2, .44), b = r.uniform(0, TAU), c = Math.cos(b), d = Math.sin(b), stem = r.choice(['#7d6238', '#8d7042', '#6b5533']), out = r.uniform(.07, .15), pod = k % 3 === 1;
-    const line: V3[] = [[px, water - .16, pz], [px + c * .015, water + h * .55, pz + d * .015], [px + c * out * .45, water + h, pz + d * out * .45], [px + c * out, water + h * (pod ? .97 : .74), pz + d * out]];
-    limb(g, r, line, .0085, .006, [stem, stem, stem], 4, 0, 3);
-    const [ex, ey, ez] = line[3]; k++;
-    if (pod) { g.cyl([ex, ey - .012, ez], [ex + c * .012, ey - .066, ez + d * .012], .012, '#6f5433', 8, .036); g.ell(ex + c * .013, ey - .068, ez + d * .013, .035, .008, .035, '#8c6c43', 8, 3); continue; }
-    // the leaf folds down round its stalk like a closed umbrella
-    const size = r.uniform(.075, .12), tone = r.choice(['#8f6b3d', '#a57f49', '#7c6040', '#8a7a48']), m = 9, turn = r.uniform(0, TAU);
-    const pt = (i: number, u: number): V3 => { const w = turn + i / m * TAU, pleat = i % 2 ? 1 : .68, fall = i % 3 ? 1 : .8; return [ex + Math.cos(w) * size * u * pleat * .72, ey - size * u * u * 1.15 * fall, ez + Math.sin(w) * size * u * pleat * .72]; };
-    for (const i of range(m)) { g.soft([ex, ey + .004, ez], pt(i + 1, .55), pt(i, .55), mixHex(tone, '#d2ab6c', .25), [0, 1, 0]); const lit = i % 2 ? tone : mixHex(tone, '#4f3a22', .3), w = turn + (i + .5) / m * TAU, n: V3 = [Math.cos(w) * .8, .6, Math.sin(w) * .8]; g.soft(pt(i, .55), pt(i + 1, .55), pt(i + 1, 1), lit, n); g.soft(pt(i, .55), pt(i + 1, 1), pt(i, 1), lit, n); }
-  }
-}
-/** Rafts of pads, larger outside and smaller at their edge, with flowers through the warm half of the year. */
+/** Rafts of pads, larger outside and smaller at their edge, in flower in summer, with a bud or two in spring. */
 export function lilyRaft(g: Geo, r: Rand, x: number, z: number, water: number, n: number, ok: (x: number, z: number) => boolean, tone: string) {
   const placed: [number, number, number][] = [], season = plantingSeason();
-  if (season === 'winter') { lotusRemains(g, r, x, z, water, n, ok); n = 2; }
   for (let tries = 0; placed.length < n && tries < 60; tries++) {
     const a = r.uniform(0, TAU), s = placed.length ? r.uniform(.075, .16) : .18, q = placed.length ? r.uniform(.2, .2 + n * .055) : 0, px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q;
     if (!ok(px, pz) || placed.some(p => Math.hypot(p[0] - px, p[1] - pz) < p[2] + s * .82)) continue;
     placed.push([px, pz, s]); lilyPad(g, r, px, water + .006, pz, s);
   }
-  if (season === 'winter' || !placed.length) return;
-  const [px, pz, s] = placed[0]; waterLily(g, r, px + s * .2, water + .02, pz, .125, tone);
+  if (season === 'winter' || season === 'autumn' || !placed.length) return;
+  const [px, pz, s] = placed[0]; if (season === 'summer') waterLily(g, r, px + s * .2, water + .02, pz, .125, tone);
   if (placed.length > 4) { const [bx, bz] = placed[3]; g.cyl([bx, water, bz], [bx, water + .1, bz], .008, '#6d9a42', 4); g.ell(bx, water + .13, bz, .026, .045, .026, tone, 6, 4); }
 }
 

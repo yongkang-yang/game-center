@@ -143,7 +143,7 @@ function flowerCar(g: Geo, r: Rand) {
   underframe(g);
   const blooms = BLOOMS[plantingSeason()], top = sides(g, r, 2, [CREAM, '#ead7ab', '#f6e9c8'], '#5f9a6c');
   // window boxes along both sides, spilling over the edge
-  for (const s of [-1, 1]) for (const z of [-.6, 0, .6]) { g.box(s * .535, .52, z, .085, .1, .48, '#b56a45'); g.box(s * .535, .61, z, .1, .02, .5, '#cc805a'); leafyBush(g, r, [s * .535, .655, z], [.055, .065, .23], undefined, [...blooms], 1.3); }
+  for (const s of [-1, 1]) for (const z of [-.6, 0, .6]) { g.box(s * .535, .52, z, .085, .1, .48, '#b56a45'); g.box(s * .535, .61, z, .1, .02, .5, '#cc805a'); leafyBush(g, r, [s * .535, .655, z], [.055, .065, .23], undefined, [...blooms], 1.3, true); }
   // an arched arbour: four posts, three hoops and roses along the ridge
   const hoop = (k: number, z: number): V3 => { const a = Math.PI * k / 8; return [Math.cos(a) * .44, 1.02 + Math.sin(a) * .28, z]; };
   for (const z of [-.86, 0, .86]) { for (const s of [-1, 1]) g.box(s * .44, top, z, .05, 1.03 - top, .05, '#f6ecd2'); for (const k of range(8)) g.cyl(hoop(k, z), hoop(k + 1, z), .024, '#f6ecd2', 5); }

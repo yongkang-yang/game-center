@@ -2,8 +2,9 @@
 // inside its group (see World.islandGroup); rebuilt only when what is built changes. The animals are Yongkang's
 // AI models (models/farm/*.glb, loaded once there is a farm) wandering about with a little code animation.
 import { Group, Mesh, MeshStandardMaterial, Object3D, Sprite, Vector3, type Material } from 'three';
-import { Geo, Rand, P } from './artisan';
-import { bridgeLift, farmGrounds } from './farm-landscape';
+import { Geo, Rand, P, lantern } from './artisan';
+import { barnModel, coopModel, pigstyModel } from './farm-buildings';
+import { CREEK_MOUTH, bridgeLift, farmGrounds } from './farm-landscape';
 import * as art from './scenery';
 import { badge } from './props';
 import { loadModel } from '../loading';
@@ -21,7 +22,7 @@ const MODEL: Record<AnimalKind, string> = { hen: 'hen', pig: 'pig', cow: 'cow' }
 /** Beside a farmhouse door of 0.85: a cow at the shoulder of it, pigs at knee height, hens at the ankle. */
 const ANIMAL_SCALE: Record<AnimalKind, number> = { hen: 0.8, pig: 0.82, cow: 0.82 };
 /** Yongkang's building models; until one has loaded (or if it can't), the code-built stand-in shows. */
-const BUILDING_MODEL: Record<Building['id'], string> = { coop: 'coop', pen: 'pigsty', barn: 'barn' };
+const BUILDING: Record<Building['id'], (g: Geo) => void> = { coop: coopModel, pen: pigstyModel, barn: barnModel };
 
 /** Where each kind roams (island-local): pigs inside their pen, the cow in front of the barn (hens: henNextSpot). */
 function roam(kind: AnimalKind, r: () => number, index = 0) {
@@ -45,7 +46,6 @@ export class FarmScene {
   private stateKey = '';
   private walkers: Walker[] = [];
   private models: Partial<Record<AnimalKind, Object3D>> = {};
-  private buildings: Partial<Record<Building['id'], Object3D>> = {};
   private loading = false;
   private r = new Rand(77);
   private eggs = new Group();
@@ -85,6 +85,7 @@ export class FarmScene {
     // the farm: a grassy island; the site: a smaller rocky platform waiting for its grass
     // the site already has the island's full shape (the bridge lands on it); the buildings come with the work
     art.island(g, farmOutline, 0, 0, 0, 3.8, 1201, this.season, { vines: kind === 'farm' ? 16 : 6, pillars: 14, stones: 36,
+      calm: (x, z) => Math.hypot(x + 4.15, z - 1.2) < 1.1 || Math.hypot(x - CREEK_MOUTH[0], z - CREEK_MOUTH[1]) < 1.1,
       ...(kind === 'farm' ? { keepOut: (x: number, z: number) => nearGardenDock(x, z, 1) } : {}) });
     const m = new Mesh(g.geometry('all')!, this.ground);
     m.castShadow = true; m.receiveShadow = true; m.userData.own = true;
@@ -105,9 +106,9 @@ export class FarmScene {
       this.structures.add(planted, grounds.water);
       for (const b of FARM_BUILDINGS) {
         if (level < b.level) continue;
-        const model = this.buildings[b.id];
-        if (model) { const o = model.clone(true); o.position.set(b.x, 0.004, b.z); this.structures.add(o); continue; }
-        if (b.id === 'coop') coop(geo, b); else if (b.id === 'pen') pen(geo, b, r); else barn(geo, b, r);
+        const own = new Geo(); BUILDING[b.id](own);
+        const house = own.toGroup({ glow: this.glow, cast: true, receive: true }); house.position.set(b.x, 0.004, b.z);
+        house.traverse((o) => { o.userData.own = true; }); this.structures.add(house);
       }
       // the farm's two trees are tidy-able landscape items now (island-scenery.ts: farm-tree:0/1)
       lanterns(geo, level);
@@ -129,13 +130,6 @@ export class FarmScene {
   private async loadAnimals() {
     this.loading = true;
     const base = `${import.meta.env.BASE_URL}models/farm/`;
-    void Promise.all((Object.keys(BUILDING_MODEL) as Building['id'][]).map(async (id) => {
-      try {
-        const o = (await loadModel(`${base}${BUILDING_MODEL[id]}.glb`)).scene;
-        o.traverse((x) => { if ((x as Mesh).isMesh) { x.castShadow = true; x.receiveShadow = true; } });
-        this.buildings[id] = o;
-      } catch (e) { console.warn(`farm: ${id} model could not load`, e); }
-    })).then(() => { if (this.garden) { this.buildKey = ''; this.sync(this.garden, Date.now(), this.preview); } });
     await Promise.all((Object.keys(MODEL) as AnimalKind[]).map(async (k) => {
       try { this.models[k] = (await loadModel(`${base}${MODEL[k]}.glb`)).scene; }
       catch (e) { console.warn(`farm: ${k} model could not load`, e); } // no model: that animal just isn't shown
@@ -237,64 +231,12 @@ export class FarmScene {
 const cbox = (g: Geo, x: number, y: number, z: number, w: number, h: number, d: number, c: string, rot = 0) => g.box(x, y - h / 2, z, w, h, d, c, rot);
 /** Lanterns by the coop and barn doors and on the pen post: they light up at night (glass uses the glow material). */
 function lanterns(g: Geo, level: number) {
-  const lamp = (x: number, z: number, h: number) => {
-    g.cyl([x, 0, z], [x, h, z], 0.025, P.wooddark, 5);
-    cbox(g, x, h + 0.07, z, 0.11, 0.13, 0.11, P.window);
-    cbox(g, x, h + 0.16, z, 0.15, 0.04, 0.15, P.wooddark);
-  };
   for (const b of FARM_BUILDINGS) {
     if (level < b.level) continue;
-    if (b.id === 'coop') lamp(b.x - 0.55, b.z + b.hz + 0.1, 0.55);
-    if (b.id === 'barn') lamp(b.x + 0.75, b.z + b.hz + 0.15, 0.85);
-    if (b.id === 'pen') lamp(b.x - b.hx - 0.12, b.z - b.hz + 0.2, 0.7);
+    if (b.id === 'coop') lantern(g, b.x - 0.85, b.z + b.hz + 0.05, 0, 0.55);
+    if (b.id === 'barn') lantern(g, b.x + 0.98, b.z + b.hz + 0.12, 0, 0.62);
+    if (b.id === 'pen') lantern(g, b.x - b.hx - 0.12, b.z - b.hz + 0.2, 0, 0.58);
   }
-}
-function gable(g: Geo, x: number, y: number, z: number, w: number, d: number, h: number, color: string, over = 0.12, gableWall: string = P.walls2) {
-  const hw = w / 2 + over, hd = d / 2 + over;
-  for (const [a, b, c, d] of [[[x - hw, y, z - hd], [x, y + h, z - hd], [x, y + h, z + hd], [x - hw, y, z + hd]], [[x + hw, y, z + hd], [x, y + h, z + hd], [x, y + h, z - hd], [x + hw, y, z - hd]]] as [number, number, number][][]) {
-    g.quad(a, b, c, d, color); g.quad(d, c, b, a, color); // both sides: the roof reads from every angle
-  }
-  for (const s of [1, -1]) {
-    const a: [number, number, number] = [x - w / 2, y, z + s * d / 2], b: [number, number, number] = [x + w / 2, y, z + s * d / 2], c: [number, number, number] = [x, y + h, z + s * d / 2];
-    g.tri(a, b, c, gableWall); g.tri(b, a, c, gableWall);
-  }
-}
-function coop(g: Geo, b: Building) {
-  const { x, z } = b, w = b.hx * 2 - 0.1, d = b.hz * 2 - 0.1;
-  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) cbox(g, x + dx * (w / 2 - 0.06), 0.15, z + dz * (d / 2 - 0.06), 0.08, 0.3, 0.08, P.wooddark);
-  cbox(g, x, 0.7, z, w, 0.8, d, P.walls);
-  for (let k = 0; k < 5; k++) cbox(g, x - w / 2 + 0.12 + k * (w - 0.24) / 4, 0.7, z + d / 2 + 0.005, 0.035, 0.8, 0.02, P.woodlight);
-  gable(g, x, 1.1, z, w, d, 0.5, P.roof2);
-  cbox(g, x + 0.25, 0.6, z + d / 2 + 0.02, 0.34, 0.42, 0.03, P.wooddark); // the hens' door
-  cbox(g, x - 0.3, 0.8, z + d / 2 + 0.02, 0.24, 0.2, 0.03, P.window);
-  // the ramp down to the yard
-  const r0: [number, number, number] = [x + 0.25, 0.4, z + d / 2 + 0.04], r1: [number, number, number] = [x + 0.25, 0.01, z + d / 2 + 0.75];
-  g.quad([r0[0] - 0.16, r0[1], r0[2]], [r0[0] + 0.16, r0[1], r0[2]], [r1[0] + 0.16, r1[1], r1[2]], [r1[0] - 0.16, r1[1], r1[2]], P.woodlight);
-  cbox(g, x - 0.95, 0.13, z + 1.0, 0.5, 0.14, 0.2, P.wood); cbox(g, x - 0.95, 0.21, z + 1.0, 0.42, 0.03, 0.13, '#e8c87a'); // grain trough
-}
-function pen(g: Geo, b: Building, r: Rand) {
-  const { x, z, hx, hz } = b;
-  const post = (px: number, pz: number) => cbox(g, px, 0.3, pz, 0.08, 0.6, 0.08, P.wooddark);
-  const rail = (ax: number, az: number, bx: number, bz: number) => { for (const y of [0.22, 0.46]) g.cyl([ax, y, az], [bx, y, bz], 0.03, P.wood, 5); };
-  const pts: [number, number][] = [[x - hx, z - hz], [x + hx, z - hz], [x + hx, z + hz], [x - hx, z + hz]];
-  for (let k = 0; k < 4; k++) { const [ax, az] = pts[k], [bx, bz] = pts[(k + 1) % 4]; post(ax, az); rail(ax, az, bx, bz); post((ax + bx) / 2, (az + bz) / 2); }
-  g.ell(x + 0.35, 0.008, z - 0.25, 0.6, 0.012, 0.42, '#7a5536', 9, 2); // the mud puddle
-  g.ell(x + 0.25, 0.016, z - 0.3, 0.28, 0.01, 0.16, '#8d6440', 7, 2);
-  cbox(g, x - 0.75, 0.12, z + hz - 0.25, 0.7, 0.18, 0.22, P.wood); cbox(g, x - 0.75, 0.21, z + hz - 0.25, 0.6, 0.03, 0.14, '#a7c46a'); // trough
-  for (let k = 0; k < 3; k++) g.ell(x + r.uniform(-0.6, 0.6), 0.02, z + r.uniform(-0.5, 0.5), 0.06, 0.02, 0.05, P.grass3, 5, 2);
-}
-function barn(g: Geo, b: Building, r: Rand) {
-  const { x, z } = b, w = b.hx * 2, d = b.hz * 2, red = '#c0574a';
-  cbox(g, x, 0.95, z, w, 1.9, d, red);
-  gable(g, x, 1.9, z, w, d, 0.85, P.roof3, 0.16, red);
-  // the big door with its white cross, facing the farm (+Z)
-  cbox(g, x, 0.7, z + d / 2 + 0.01, 1.1, 1.4, 0.03, '#a8473c');
-  for (const s of [-1, 1]) g.cyl([x - s * 0.52, 0.04, z + d / 2 + 0.03], [x + s * 0.52, 1.36, z + d / 2 + 0.03], 0.035, P.white, 4);
-  cbox(g, x, 0.7, z + d / 2 + 0.03, 1.1, 0.06, 0.03, P.white);
-  cbox(g, x, 1.7, z + d / 2 + 0.01, 0.34, 0.3, 0.03, P.window);
-  // hay bales and a milk bucket
-  for (const [hx2, hz2] of [[x + w / 2 + 0.35, z + 0.0], [x + w / 2 + 0.35, z + 0.55]]) cbox(g, hx2, 0.18, hz2, 0.5, 0.36, 0.36, '#e3c66b', r.uniform(-0.2, 0.2));
-  g.cyl([x - w / 2 - 0.3, 0, z + d / 2 + 0.2], [x - w / 2 - 0.3, 0.26, z + d / 2 + 0.2], 0.12, P.tin2, 8, 0.14);
 }
 /** Where a site's props go: the middle of a new island, or the building's own spot on the farm. */
 function sitePlace(site: Site, level: number) {
